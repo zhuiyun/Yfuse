@@ -15,7 +15,7 @@ jobs:
       - name: Acquire the exact R36 package
         env: {API_TOKEN: '${{ github.token }}'}
         run: bash qa-integrated/acquire-qualified-candidate.sh 44369298786 94ec647fac5132b5f3ee92e1304b98f57084e078
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: {name: arm-input-driver, path: driver, run-id: 44358745639, github-token: '${{ github.token }}'}
       - run: bash qa-arm-dual/redroid.sh
       - name: Measure four full-size playback windows
