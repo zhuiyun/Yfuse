@@ -10,6 +10,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -17,7 +18,13 @@ import androidx.core.view.WindowCompat
 
 @Composable
 internal actual fun DialogTouchPassThrough(enabled: Boolean) {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val window = LocalView.current.findDialogWindow() ?: return
+    val defaultAnimation = remember(window) { window.attributes.windowAnimations }
+    val animation = if (LocalAccessibilityOptions.current.reduceMotion) android.R.style.Animation else defaultAnimation
+    SideEffect {
+        // The platform's separate window transition can fade a fully drawn, reduced-motion panel.
+        if (window.attributes.windowAnimations != animation) window.setWindowAnimations(animation)
+    }
     DisposableEffect(window, enabled) {
         if (enabled) {
             window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)

@@ -1,5 +1,6 @@
 package com.yfuse.feature.player
 
+import android.app.ActivityOptions
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -66,7 +67,9 @@ class PlayerPanelNavigationInstrumentedTest {
                 "网络恢复",
                 "检查服务器可达性与下载速度，再重试当前片源。",
             )
-        return launchMainActivityForInput().use { scenario ->
+        // Capture the dialog opening on an already visible player, without the host Activity transition.
+        val launch = ActivityOptions.makeCustomAnimation(instrumentation.targetContext, 0, 0).toBundle()
+        return launchMainActivityForInput(launch).use { scenario ->
             scenario.onActivity { it.setContent { ProblemContrastFixture(dark, backing) } }
             await("Diagnostic captions visible on $name") { labels.all { find(it) != null } }
             instrumentation.waitForIdleSync()

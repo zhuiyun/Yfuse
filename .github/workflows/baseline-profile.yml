@@ -98,8 +98,13 @@ jobs:
           disk-size: 4096M
           emulator-boot-timeout: 600
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
-          script: ./gradlew :macrobenchmark:connectedProfileAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.yfuse.macrobenchmark.BaselineProfileGenerator -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR --no-daemon
+          # Use the same Android 15 software renderer as the instrumentation lane.
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: >-
+            ./gradlew :macrobenchmark:connectedProfileAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.yfuse.macrobenchmark.BaselineProfileGenerator
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+            "-Dorg.gradle.jvmargs=-Xmx1024m -Dfile.encoding=UTF-8" --max-workers=2 --no-daemon
       # The physical-device lane's own export: no fixture classes, only unobfuscated Yfuse rules,
       # and a startup profile that reached the real MainActivity, or no profile at all.
       - name: Export the rules the app ships
