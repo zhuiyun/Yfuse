@@ -50,12 +50,15 @@ private const val LIFT_MENU_ROW = "加入收藏"
 
 private const val LIFT_TIMEOUT_MS = 5_000L
 
+/** The production tile exposes its title as text inside the clickable poster. */
+private val liftPoster = By.clickable(true).hasDescendant(By.text(LIFT_POSTER)).hasAncestor(By.res("home-feed"))
+
 /** Scrolls the fixture's feed until [LIFT_POSTER] sits clear of both of its edges. */
 internal fun MacrobenchmarkScope.liftPosterInView(): UiObject2 {
     val feed = (device.findObject(By.res("home-feed")) ?: failOnScreen("Production home list is missing")).visibleBounds
     val x = feed.centerX()
     repeat(6) {
-        device.findObject(By.desc(LIFT_POSTER))?.let { poster ->
+        device.findObject(liftPoster)?.let { poster ->
             val bounds = poster.visibleBounds
             if (bounds.top > feed.top + feed.height() / 8 && bounds.bottom < feed.bottom - feed.height() / 8) {
                 return poster
@@ -71,7 +74,7 @@ internal fun MacrobenchmarkScope.liftPosterInView(): UiObject2 {
 internal fun MacrobenchmarkScope.liftMenuJourney() {
     repeat(10) {
         // Found again every time: the settle re-composes the tile and retires the old node.
-        (device.findObject(By.desc(LIFT_POSTER)) ?: failOnScreen("$LIFT_POSTER left the screen")).longClick()
+        (device.findObject(liftPoster) ?: failOnScreen("$LIFT_POSTER left the screen")).longClick()
         assertOnScreen("浮起菜单 did not open", device.wait(Until.hasObject(By.text(LIFT_MENU_ROW)), LIFT_TIMEOUT_MS))
         device.pressBack()
         assertOnScreen("浮起菜单 did not close", device.wait(Until.gone(By.text(LIFT_MENU_ROW)), LIFT_TIMEOUT_MS))
