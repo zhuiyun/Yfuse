@@ -1,5 +1,8 @@
 package com.yfuse.feature.home
 
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.HeroInk
+import com.yfuse.core.designsystem.liquidGlass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -192,10 +195,13 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                     .padding(start = 18.dp, top = 12.dp)
                                     .pressableTarget(CircleShape, onClickLabel = "返回上一页", onClick = component.onBack)
                                     .size(38.dp)
-                                    .solidGlass(
+                                    .shadow(GlassLift.control, CircleShape)
+                                    .liquidGlass(
                                         shape = CircleShape,
-                                        fill = Color(0xFF11151F).copy(alpha = 0.28f),
+                                        fill = Color(0xFF11151F).copy(alpha = 0.30f),
                                         border = Color.White.copy(alpha = 0.34f),
+                                        over = HeroInk,
+                                        sheen = 0.82f,
                                     ).padding(10.dp),
                         )
                     }
@@ -218,11 +224,10 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             Modifier
                                 .fillMaxWidth()
                                 .shadow(Shadows.sheet, AppShapes.card)
-                                .solidGlass(
-                                    shape = AppShapes.card,
-                                    fill = palette.card2,
-                                    border = palette.border,
-                                ).padding(infoInset),
+                                .clip(AppShapes.card)
+                                .background(palette.card2)
+                                .border(Dimens.hairline, palette.border, AppShapes.card)
+                                .padding(infoInset),
                         ) {
                             Row(
                                 Modifier.fillMaxWidth(),

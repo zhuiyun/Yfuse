@@ -77,6 +77,7 @@ watchTogetherServer/calendarRenderer/renderer-state/storage-state.json
 /.gradle-tmp/
 /.gradle-codex/
 /.worktrees/
+/.workbuddy/
 /.codex-calendar-optimization/
 /audit/**/before/
 

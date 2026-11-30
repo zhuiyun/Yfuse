@@ -115,7 +115,7 @@ object AppIcons {
             horizontalLineTo(17.0f)
         }.andDots(7.6f to 7.5f, 7.6f to 16.5f).build()
 
-    /** Stremio 插件 — modern isometric modular cube. */
+    /** 插件 — modern isometric modular cube. */
     val SettingsPlugin =
         strokeVector("settings-plugin") {
             moveTo(12f, 3.8f)

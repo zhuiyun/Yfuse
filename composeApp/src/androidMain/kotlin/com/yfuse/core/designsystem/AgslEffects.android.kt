@@ -1,0 +1,103 @@
+package com.yfuse.core.designsystem
+
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+
+/**
+ * Single-pass interleaved gradient noise (IGN) dithering shader.
+ * Breaks up 8-bit dark gradient banding on OLED displays without visible static.
+ */
+private const val CINEMA_DITHER_AGSL = """
+uniform shader content;
+uniform float strength;
+
+half4 main(float2 fragCoord) {
+    half4 color = content.eval(fragCoord);
+    float ign = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));
+    half grain = half((ign - 0.5) * strength);
+    color.rgb = clamp(color.rgb + half3(grain), half3(0.0), half3(1.0));
+    return color;
+}
+"""
+
+/**
+ * Luminance-modulated holographic foil shimmer (`compose-graphics/agsl-recipes.md` #2 & #6).
+ * Preserves sharp typography and artwork while sweeping a subtle cinema-grade prismatic highlight.
+ */
+private const val HOLOGRAPHIC_FOIL_AGSL = """
+uniform shader content;
+uniform float2 resolution;
+uniform float phase;
+uniform float intensity;
+
+half4 main(float2 fragCoord) {
+    half4 color = content.eval(fragCoord);
+    if (color.a <= 0.001) return color;
+    float2 uv = fragCoord / max(resolution, float2(1.0));
+    float diag = uv.x * 0.85 + uv.y * 0.45;
+    float band = exp(-pow((diag - phase) * 5.2, 2.0));
+    float n = diag * 9.0 + phase * 4.0;
+    half3 prism = half3(
+        sin(n) * 0.5 + 0.5,
+        sin(n + 2.094) * 0.5 + 0.5,
+        sin(n + 4.188) * 0.5 + 0.5
+    );
+    half luma = dot(color.rgb, half3(0.299, 0.587, 0.114));
+    half boost = half(band * intensity) * (half(0.45) + luma * half(0.85));
+    half3 shimmer = mix(half3(1.0), prism, half(0.55));
+    color.rgb = clamp(color.rgb + shimmer * boost, half3(0.0), half3(1.0));
+    return color;
+}
+"""
+
+actual fun cinemaDitherRenderEffect(strength: Float): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || strength <= 0f) return null
+    return buildCinemaDitherEffect(strength)
+}
+
+actual fun holographicFoilRenderEffect(
+    widthPx: Float,
+    heightPx: Float,
+    phase: Float,
+    intensity: Float,
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || intensity <= 0f) return null
+    return buildHolographicFoilEffect(widthPx, heightPx, phase, intensity)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private val cinemaDitherShader =
+    object : ThreadLocal<RuntimeShader>() {
+        override fun initialValue(): RuntimeShader = RuntimeShader(CINEMA_DITHER_AGSL)
+    }
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private val holographicFoilShader =
+    object : ThreadLocal<RuntimeShader>() {
+        override fun initialValue(): RuntimeShader = RuntimeShader(HOLOGRAPHIC_FOIL_AGSL)
+    }
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun buildCinemaDitherEffect(strength: Float): RenderEffect {
+    val shader = cinemaDitherShader.get() ?: RuntimeShader(CINEMA_DITHER_AGSL)
+    shader.setFloatUniform("strength", strength)
+    return AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun buildHolographicFoilEffect(
+    widthPx: Float,
+    heightPx: Float,
+    phase: Float,
+    intensity: Float,
+): RenderEffect {
+    val shader = holographicFoilShader.get() ?: RuntimeShader(HOLOGRAPHIC_FOIL_AGSL)
+    shader.setFloatUniform("resolution", widthPx, heightPx)
+    shader.setFloatUniform("phase", phase)
+    shader.setFloatUniform("intensity", intensity)
+    return AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+}

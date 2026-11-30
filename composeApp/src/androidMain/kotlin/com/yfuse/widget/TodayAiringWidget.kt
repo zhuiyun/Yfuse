@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
@@ -26,6 +29,15 @@ class TodayAiringWidget : AppWidgetProvider() {
         manager: AppWidgetManager,
         ids: IntArray,
     ) = scheduleTodayAiringWidgetUpdate(context)
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) scheduleTodayAiringWidgetUpdate(context)
+    }
 }
 
 fun scheduleTodayAiringWidgetUpdate(context: Context) {
@@ -52,14 +64,6 @@ class TodayAiringWidgetWorker(
                 .followed
                 .value
                 .filter { entry -> entry.seriesItemId != null && servers.any { it.id == entry.serverId } }
-                .take(3)
-
-        val view = RemoteViews(context.packageName, R.layout.widget_today_airing)
-        view.setTextViewText(R.id.widget_today_header, "今日追剧")
-        view.setTextViewText(
-            R.id.widget_today_count,
-            if (followed.isEmpty()) "点击打开日历" else "已追 ${followed.size} 部",
-        )
 
         fun openIntent(
             kind: String,
@@ -89,32 +93,70 @@ class TodayAiringWidgetWorker(
             )
         }
 
-        val rowIds = intArrayOf(R.id.widget_today_row_1, R.id.widget_today_row_2, R.id.widget_today_row_3)
-        if (followed.isEmpty()) {
-            view.setViewVisibility(R.id.widget_today_row_1, View.VISIBLE)
-            view.setTextViewText(R.id.widget_today_row_1, "暂无追剧，点此打开追剧日历")
-            view.setOnClickPendingIntent(R.id.widget_today_row_1, openIntent("open", null, null, 301))
-            view.setViewVisibility(R.id.widget_today_row_2, View.GONE)
-            view.setViewVisibility(R.id.widget_today_row_3, View.GONE)
-        } else {
-            rowIds.forEachIndexed { index, viewId ->
-                val item = followed.getOrNull(index)
-                if (item != null) {
-                    view.setViewVisibility(viewId, View.VISIBLE)
-                    view.setTextViewText(viewId, "· ${item.title}")
-                    view.setOnClickPendingIntent(
-                        viewId,
-                        openIntent("detail", item.serverId, item.seriesItemId, 310 + index),
-                    )
-                } else {
-                    view.setViewVisibility(viewId, View.GONE)
+        fun render(visibleRows: Int): RemoteViews {
+            val view = RemoteViews(context.packageName, R.layout.widget_today_airing)
+            view.setTextViewText(R.id.widget_today_header, "今日追剧")
+            view.setTextViewText(
+                R.id.widget_today_count,
+                if (followed.isEmpty()) "点击打开日历" else "已追 ${followed.size} 部",
+            )
+
+            val rowIds = intArrayOf(R.id.widget_today_row_1, R.id.widget_today_row_2, R.id.widget_today_row_3)
+            if (followed.isEmpty()) {
+                view.setViewVisibility(R.id.widget_today_row_1, View.VISIBLE)
+                view.setTextViewText(R.id.widget_today_row_1, "暂无追剧，点此打开追剧日历")
+                view.setOnClickPendingIntent(R.id.widget_today_row_1, openIntent("open", null, null, 301))
+                view.setViewVisibility(R.id.widget_today_row_2, View.GONE)
+                view.setViewVisibility(R.id.widget_today_row_3, View.GONE)
+            } else {
+                rowIds.forEachIndexed { index, viewId ->
+                    val item = followed.getOrNull(index)
+                    if (item != null && index < visibleRows) {
+                        view.setViewVisibility(viewId, View.VISIBLE)
+                        view.setTextViewText(viewId, "· ${item.title}")
+                        view.setOnClickPendingIntent(
+                            viewId,
+                            openIntent("detail", item.serverId, item.seriesItemId, 310 + index),
+                        )
+                    } else {
+                        view.setViewVisibility(viewId, View.GONE)
+                    }
                 }
             }
+            view.setOnClickPendingIntent(R.id.widget_today_root, openIntent("open", null, null, 300))
+            return view
         }
-        view.setOnClickPendingIntent(R.id.widget_today_root, openIntent("open", null, null, 300))
 
+        // On a compact launcher grid the header and three touch targets cannot all fit.
+        // Keep fewer complete rows and leave the full list reachable through the widget.
+        val fontScale = context.resources.configuration.fontScale
+        val headerHeight = 24f + 18f * fontScale
+        val rowHeight = maxOf(48f, 36f * fontScale)
+        val twoRows = headerHeight + 2f * rowHeight
+        val threeRows = headerHeight + 3f * rowHeight
+        val one = render(1)
+        val two = render(2)
+        val three = render(3)
         val manager = AppWidgetManager.getInstance(context)
-        manager.updateAppWidget(ComponentName(context, TodayAiringWidget::class.java), view)
+        val provider = ComponentName(context, TodayAiringWidget::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The host picks immediately when the widget is resized or rotated.
+            val layouts = mapOf(SizeF(1f, 1f) to one, SizeF(1f, twoRows) to two, SizeF(1f, threeRows) to three)
+            manager.updateAppWidget(provider, RemoteViews(layouts))
+        } else {
+            fun forHeight(height: Int): RemoteViews =
+                when {
+                    height >= threeRows -> three
+                    height >= twoRows || height <= 0 -> two
+                    else -> one
+                }
+            manager.getAppWidgetIds(provider).forEach { id ->
+                val options = manager.getAppWidgetOptions(id)
+                val landscape = forHeight(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))
+                val portrait = forHeight(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
+                manager.updateAppWidget(id, RemoteViews(landscape, portrait))
+            }
+        }
         return Result.success()
     }
 }

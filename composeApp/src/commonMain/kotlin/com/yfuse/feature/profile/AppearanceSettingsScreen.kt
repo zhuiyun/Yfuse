@@ -64,7 +64,6 @@ private fun AppearanceOverview(
 ) {
     val posterNames by prefs.posterNames.collectAsState()
     val mode by prefs.mode.collectAsState()
-    val glass by prefs.glassStyle.collectAsState()
     val background by prefs.backgroundImage.collectAsState()
     val motion by prefs.motionTheme.collectAsState()
     val modes = listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)
@@ -80,15 +79,6 @@ private fun AppearanceOverview(
                         AppIcons.Cloud,
                         SettingTint.appearance,
                     )
-                    SettingsDivider()
-                    SettingSegmentRow(
-                        "视觉效果",
-                        GlassStyle.entries.map { it.label },
-                        GlassStyle.entries.indexOf(glass),
-                        { prefs.setGlassStyle(GlassStyle.entries[it]) },
-                        AppIcons.Grid,
-                        SettingTint.components,
-                    )
                 }
             }
         }
@@ -102,15 +92,6 @@ private fun AppearanceOverview(
                         { onAction(AppearanceAction.Background) },
                         AppIcons.AspectFit,
                         SettingTint.appearance,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "玻璃材质",
-                        "底色与透明度",
-                        true,
-                        { onOpenPage(ProfilePage.GlassMaterial) },
-                        AppIcons.AspectFill,
-                        SettingTint.components,
                     )
                     SettingsDivider()
                     SettingRow(

@@ -1876,17 +1876,12 @@ internal class AndroidAdaptiveCore2YPlayer(
                     sameRouteRecoveryAttempts[prematureEndRecoveryKey] =
                         (sameRouteRecoveryAttempts[prematureEndRecoveryKey] ?: 0) + 1
                     mutableState.value =
-                        reportedChildState.copy(
-                            phase = YPlaybackPhase.Preparing,
-                            playing = false,
-                            playbackRequested = requestedPlay,
-                            buffering = requestedPlay,
-                            diagnostics =
-                                reportedChildState.diagnostics.copy(
-                                    reason =
-                                        "Remote source read failed; " +
-                                            "reopening from verified output position",
-                                ),
+                        reportedChildState.projectForTransportRecovery(
+                            currentIndex = childIndex(),
+                            itemCount = queueItems.size,
+                            requestedPlay = requestedPlay,
+                            chapters = childChapters,
+                            priorCodecResetCount = codecResetCounts[childIndex()] ?: 0,
                         )
                     AppLog.warning(
                         category = "player.network",

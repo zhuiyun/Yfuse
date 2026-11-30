@@ -1,5 +1,15 @@
 package com.yfuse.feature.home
 
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.BackdropState
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.HeroInk
+import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -427,8 +437,17 @@ internal fun HomeContentBody(
             onRefresh = refreshPage,
             state = pullState,
             indicator = { RefreshIndicator(pullState, state.refreshing, Modifier.align(Alignment.TopCenter)) },
-            // Still composed under a 查看全部 page, where a screen reader would walk on through it.
-            modifier = Modifier.fillMaxSize().then(if (rowPageOpen) Modifier.clearAndSetSemantics {} else Modifier),
+            // Still composed under a 查看全部 page, where a screen reader or keyboard/D-pad would walk on through it.
+            modifier =
+                Modifier.fillMaxSize().then(
+                    if (rowPageOpen) {
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .focusProperties { canFocus = false }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             SkeletonArrivalScope(state.loading && state.content.isEmpty) {
                 LazyColumn(
@@ -459,8 +478,9 @@ internal fun HomeContentBody(
                             )
                         } else {
                             Box {
+                                val topHeroSlides = remember(heroSlides) { heroSlides.take(8) }
                                 HomeHeroCarousel(
-                                    items = heroSlides.take(8),
+                                    items = topHeroSlides,
                                     listState = listState,
                                     userName = state.server?.userName,
                                     height = heroHeight,
@@ -549,7 +569,9 @@ internal fun HomeContentBody(
                                     Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = Dimens.pageHorizontal)
-                                        .glass(AppShapes.chip, palette.card2, palette.border)
+                                        .clip(AppShapes.chip)
+                                        .background(palette.card2)
+                                        .border(Dimens.hairline, palette.border, AppShapes.chip)
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1044,6 +1066,7 @@ private fun HeroSlide(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    val artworkBackdrop = if (current && item != null) rememberBackdropState() else null
     val playerArtworkKey = item?.let { MediaSharedElementKey(null, "tmdb:${it.id}") }
     val artworkUrls: List<String?> =
         remember(item) { tmdbHeroArtworkUrls(item) }
@@ -1075,32 +1098,35 @@ private fun HeroSlide(
                 },
             ),
     ) {
-        LivingPosterArtworkPlane(artwork, framed, pageColor) {
-            if (item != null) {
-                FallbackImage(
-                    urls = artworkUrls,
-                    contentDescription = item.title,
-                    onResolvedUrl = { resolvedArtworkUrl = it },
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .homeArtworkParallax {
-                                if (listState.firstVisibleItemIndex ==
-                                    0
-                                ) {
-                                    listState.firstVisibleItemScrollOffset
-                                } else {
-                                    0
-                                }
-                            }.playerArtworkSource(playerArtworkKey, artworkUrls)
-                            .carouselArtworkMotion(pageOffset, LocalAccessibilityOptions.current.reduceMotion),
-                )
+        Box(Modifier.matchParentSize().then(artworkBackdrop?.let { Modifier.backdropSource(it) } ?: Modifier)) {
+            LivingPosterArtworkPlane(artwork, framed, pageColor) {
+                if (item != null) {
+                    FallbackImage(
+                        urls = artworkUrls,
+                        contentDescription = item.title,
+                        onResolvedUrl = { resolvedArtworkUrl = it },
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .homeArtworkParallax {
+                                    if (listState.firstVisibleItemIndex ==
+                                        0
+                                    ) {
+                                        listState.firstVisibleItemScrollOffset
+                                    } else {
+                                        0
+                                    }
+                                }.playerArtworkSource(playerArtworkKey, artworkUrls)
+                                .carouselArtworkMotion(pageOffset, LocalAccessibilityOptions.current.reduceMotion),
+                    )
+                }
             }
         }
         if (item != null) {
             HeroCaption(
                 item = item,
                 selected = settled,
+                backdrop = artworkBackdrop,
                 onPlay = if (canResolvePlayback) playerArtworkOnClick(playerArtworkKey, onPlay) else null,
                 onFavorite = onFavorite,
                 modifier = Modifier.align(Alignment.BottomStart).livingPosterCaptionPadding(hasIndicator),
@@ -1171,10 +1197,11 @@ private fun HeroHeader(
                 Modifier
                     .pressableTarget(CircleShape, onClick = onOpenCalendar)
                     .size(36.dp)
-                    .glass(
+                    .shadow(GlassLift.control, CircleShape)
+                    .glassControlSurface(
+                        role = if (onArtwork) GlassSurfaceRole.Clear else GlassSurfaceRole.Regular,
                         shape = CircleShape,
-                        fill = if (onArtwork) Color.White.copy(alpha = 0.14f) else palette.card2,
-                        border = if (onArtwork) Color.White.copy(alpha = 0.34f) else palette.border,
+                        darkSurface = onArtwork || palette.isDark,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1211,6 +1238,7 @@ private fun HeroHeader(
 @Composable
 private fun HeroCaption(
     item: TmdbItem,
+    backdrop: BackdropState?,
     selected: Boolean,
     onPlay: (() -> Unit)?,
     onFavorite: () -> Unit,
@@ -1233,11 +1261,13 @@ private fun HeroCaption(
             modifier =
                 Modifier
                     .carouselCaptionEntry(captionProgress, stage = 0)
-                    .glass(
-                        shape = AppShapes.chip,
-                        fill = Color.White.copy(alpha = 0.14f),
-                        border = Color.White.copy(alpha = 0.30f),
-                    ).padding(horizontal = 9.dp, vertical = 3.dp),
+                    .liquidGlass(
+                        shape = AppShapes.pill,
+                        fill = Color(0xFF141826).copy(alpha = 0.36f),
+                        border = Color.White.copy(alpha = 0.28f),
+                        over = HeroInk,
+                        sheen = 0.72f,
+                    ).padding(horizontal = 10.dp, vertical = 3.dp),
         )
         Spacer(Modifier.height(10.dp))
         Text(
@@ -1299,6 +1329,7 @@ private fun HeroCaption(
         Spacer(Modifier.height(14.dp))
         HeroActionDock(
             modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 2),
+            backdrop = backdrop,
             onPlay = onPlay,
             onFavorite = onFavorite,
         )
@@ -1332,11 +1363,10 @@ private fun HomeSourceBadge(source: String) {
         color = accent.accent,
         modifier =
             Modifier
-                .glass(
-                    shape = AppShapes.chip,
-                    fill = accent.container,
-                    border = accent.border,
-                ).padding(horizontal = 7.dp, vertical = 2.dp),
+                .clip(AppShapes.chip)
+                .background(accent.container)
+                .border(Dimens.hairline, accent.border, AppShapes.chip)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
 

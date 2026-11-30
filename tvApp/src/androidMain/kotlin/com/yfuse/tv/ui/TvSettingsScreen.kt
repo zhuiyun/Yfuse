@@ -148,7 +148,6 @@ private fun TvSettingsPageContent(
         TvSettingsPage.SyncStatus,
         TvSettingsPage.Handoff,
         TvSettingsPage.Trakt,
-        TvSettingsPage.Stremio,
         ->
             TvProductSettingsPage(
                 page = page,
@@ -342,7 +341,6 @@ private fun TvSettingsRootPage(
             TvSettingsPage.Handoff,
             TvSettingsPage.PhoneRemote,
             TvSettingsPage.Trakt,
-            TvSettingsPage.Stremio,
         ).filter { it.availableInCurrentBuild() }.forEach { target ->
             item(key = "settings-product:${target.name}") {
                 TvSettingRow(

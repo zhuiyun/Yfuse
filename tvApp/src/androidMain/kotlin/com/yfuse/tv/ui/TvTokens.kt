@@ -29,9 +29,8 @@ import com.yfuse.core.designsystem.resolveAccentColors
 // palette. They used to be six literals chosen by eye, a shade off the phone's in every
 // case, with the error and warning inks written out again wherever a screen needed one.
 //
-// Surfaces are the *opaque* stand-ins ([Palette.reducedFill]): a ten-foot UI on a set-top
-// GPU does not blur what is behind a card, so it takes the plates the phone uses when it
-// is asked not to either.
+// Focusable rows and posters use static plates. Open dialogs can sample the page;
+// reduced transparency and constrained rendering budgets use the shared opaque fallback.
 
 internal val TvBackground: Color = DarkPalette.background
 internal val TvSurface: Color = Color(0xFF243247)

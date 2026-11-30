@@ -1,5 +1,8 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -17,7 +20,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
@@ -34,8 +39,10 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,7 +148,7 @@ class BackdropState internal constructor(
      */
     val active: Boolean get() = enabled
 
-    /** Where the captured content sits in root coordinates. */
+    /** Shared screen coordinates also align a page with a surface inside another window. */
     internal var origin by mutableStateOf(Offset.Zero)
 
     /** False until the source has drawn once; there is nothing to sample before that. */
@@ -155,7 +162,7 @@ class BackdropState internal constructor(
      * its blurred copy would be captured once and then sit frozen while the page scrolled
      * beneath it.
      */
-    private val frames = BackdropFrames()
+    internal val frames = BackdropFrames()
     private var requestGeneration by mutableIntStateOf(0)
 
     internal fun recorded() {
@@ -194,15 +201,15 @@ class BackdropState internal constructor(
  */
 @Composable
 @ReadOnlyComposable
-fun backdropBlurAvailable(): Boolean = supportsBackdropBlur && !LocalMotionBudget.current.reduced
+fun backdropBlurAvailable(): Boolean =
+    supportsBackdropBlur && !LocalMotionBudget.current.reduced && !LocalAccessibilityOptions.current.opaqueGlass
 
 @Composable
 fun rememberBackdropState(): BackdropState {
     val layer = rememberGraphicsLayer()
-    val reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency
     // 降低透明度 asks for opaque surfaces; blurring what cannot be seen through is work
     // with nothing to show for it.
-    val enabled = backdropBlurAvailable() && !reduceTransparency
+    val enabled = backdropBlurAvailable()
     return remember(layer, enabled) { BackdropState(layer, enabled) }
 }
 
@@ -224,7 +231,7 @@ fun Modifier.backdropSource(
 ): Modifier {
     if (!state.enabled) return this
     return this
-        .onGloballyPositioned { state.origin = it.positionInRoot() }
+        .onGloballyPositioned { state.origin = it.backdropOrigin() }
         .drawWithContent {
             state.observeRequests()
             if (!record()) {
@@ -334,6 +341,7 @@ fun Modifier.backdropBlur(
     refraction: BackdropRefraction? = null,
     alpha: () -> Float = { 1f },
 ): Modifier {
+    if (!state.enabled) return this
     val frosted = frostedGlass()
     val resolvedRadius = radius ?: if (frosted) FrostedBackdropBlurRadius else BackdropBlurRadius
     val resolvedSaturation =
@@ -371,9 +379,8 @@ fun Modifier.backdropBlur(
     // that reads it is an invalidation loop.
     val refractive = remember(resolvedSaturation, radiusPx, refraction, refractionPx) { RefractionCache() }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    if (!state.enabled) return this
     return this
-        .onGloballyPositioned { origin = it.positionInRoot() }
+        .onGloballyPositioned { origin = it.backdropOrigin() }
         .clip(shape)
         .drawBehind {
             val visibility = alpha().coerceIn(0f, 1f)
@@ -441,7 +448,7 @@ internal class PathBackdropBlur internal constructor(
     private val effect: RenderEffect,
     private val vibrancyFallback: Paint?,
 ) {
-    /** Where the drawing node sits in root coordinates — see [Modifier.pathBackdropBlurOrigin]. */
+    /** Where the drawing node sits in screen coordinates — see [Modifier.pathBackdropBlurOrigin]. */
     internal var origin by mutableStateOf(Offset.Zero)
 
     /** Draws what the backdrop captured behind this node, blurred, inside [clip]. */
@@ -480,9 +487,9 @@ internal fun rememberPathBackdropBlur(
     radius: Dp,
     saturation: Float,
 ): PathBackdropBlur? {
+    if (!state.enabled) return null
     val layer = rememberGraphicsLayer()
     val radiusPx = with(LocalDensity.current) { radius.toPx() }
-    if (!state.enabled) return null
     return remember(state, layer, radiusPx, saturation) {
         val chained = saturatedBlurEffect(radiusPx, saturation)
         PathBackdropBlur(
@@ -503,7 +510,10 @@ internal fun rememberPathBackdropBlur(
 
 /** Keeps [blur]'s idea of where this node is in step with layout. */
 internal fun Modifier.pathBackdropBlurOrigin(blur: PathBackdropBlur?): Modifier =
-    if (blur == null) this else onGloballyPositioned { blur.origin = it.positionInRoot() }
+    if (blur == null) this else onGloballyPositioned { blur.origin = it.backdropOrigin() }
+
+private fun LayoutCoordinates.backdropOrigin(): Offset =
+    positionOnScreen().let { if (it.isSpecified) it else positionInRoot() }
 
 /** The saturation [backdropBlur] gives a surface that does not name its own. */
 @Composable
@@ -515,3 +525,86 @@ internal fun defaultBackdropSaturation(): Float =
 @Composable
 @ReadOnlyComposable
 internal fun defaultBackdropRadius(): Dp = if (frostedGlass()) FrostedBackdropBlurRadius else BackdropBlurRadius
+
+/** Edge where a [GlassProgressiveBlur] band anchors to protect floating chrome over scrolling content. */
+enum class GlassEdge {
+    Top,
+    Bottom,
+}
+
+/**
+ * Progressive edge blur band aligned with Liquid Glass Engineering (`GlassProgressiveBlur`).
+ *
+ * On platforms with live [BackdropState] blur, draws 4 stepped horizontal blur strips whose
+ * blur radius and veil ramp smoothly toward [edge], keeping status/navigation icons and floating
+ * glass bars legible without a hard divider line. On older devices or reduced transparency it
+ * gracefully degrades to a smooth vertical fade toward [scrimColor].
+ */
+@Composable
+fun GlassProgressiveBlur(
+    edge: GlassEdge,
+    backdrop: BackdropState?,
+    modifier: Modifier = Modifier,
+    size: Dp = 84.dp,
+    blur: Dp = 18.dp,
+    scrimColor: Color = Color.Unspecified,
+) {
+    val palette = LocalPalette.current
+    val resolvedScrim = if (scrimColor != Color.Unspecified) scrimColor else palette.background
+    val active = backdrop != null && backdrop.active
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(size),
+    ) {
+        if (active) {
+            // 4 stepped progressive strips from outer edge inward (strongest blur at edge).
+            val fractions = floatArrayOf(1.0f, 0.72f, 0.45f, 0.22f)
+            val weights = floatArrayOf(0.36f, 0.58f, 0.80f, 1.0f)
+            val align =
+                if (edge == GlassEdge.Top) {
+                    androidx.compose.ui.Alignment.TopCenter
+                } else {
+                    androidx.compose.ui.Alignment.BottomCenter
+                }
+            for (i in fractions.indices.reversed()) {
+                val bandHeight = size * weights[i]
+                val bandBlur = (blur.value * fractions[i]).coerceAtLeast(2f).dp
+                val bandAlpha = (0.35f + 0.65f * fractions[i]).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .align(align)
+                        .fillMaxWidth()
+                        .height(bandHeight)
+                        .backdropBlur(
+                            state = backdrop,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
+                            radius = bandBlur,
+                            saturation = 1.12f,
+                            alpha = { bandAlpha },
+                        ),
+                )
+            }
+        }
+        val veilAlpha = if (active) (if (palette.isDark) 0.42f else 0.34f) else (if (palette.isDark) 0.78f else 0.72f)
+        val gradient =
+            if (edge == GlassEdge.Top) {
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to resolvedScrim.copy(alpha = veilAlpha),
+                    0.55f to resolvedScrim.copy(alpha = veilAlpha * 0.42f),
+                    1f to Color.Transparent,
+                )
+            } else {
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.45f to resolvedScrim.copy(alpha = veilAlpha * 0.42f),
+                    1f to resolvedScrim.copy(alpha = veilAlpha),
+                )
+            }
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind { drawRect(gradient) },
+        )
+    }
+}

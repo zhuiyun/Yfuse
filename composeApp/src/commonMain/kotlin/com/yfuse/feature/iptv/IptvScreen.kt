@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,9 +24,9 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
@@ -125,7 +123,7 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                     (query.isBlank() || it.name.contains(query.trim(), true))
             }
         }
-    GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = true) {
+    GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = false) {
         OverlayHeader(title = "IPTV · 电视直播", subtitle = "支持 HTTP / HTTPS 频道；刷新失败会保留旧列表", onClose = onDismiss)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 650.dp),
@@ -289,17 +287,14 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                             },
                         )
                         val favorited = channel.id in selected.favorites
-                        TextButton(
+                        GlassToolbarIconButton(
+                            icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
+                            contentDescription = if (favorited) "取消收藏${channel.name}" else "收藏${channel.name}",
+                            tint = if (favorited) LocalAccentColors.current.accent else palette.sub,
+                            iconSize = 18.dp,
                             enabled = !busy,
                             onClick = { perform { repository.toggleFavorite(selected.id, channel.id) } },
-                        ) {
-                            Icon(
-                                if (favorited) AppIcons.StarFilled else AppIcons.Star,
-                                contentDescription = if (favorited) "取消收藏${channel.name}" else "收藏${channel.name}",
-                                tint = if (favorited) LocalAccentColors.current.accent else palette.sub,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                        )
                     }
                 }
                 if (channels.isEmpty()) item(key = "iptv-empty") { Text("当前分组或筛选没有频道", color = palette.sub2) }

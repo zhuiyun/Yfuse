@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -25,29 +24,14 @@ fun GlassActionCluster(
     content: @Composable RowScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
-    val fill =
-        if (onArtwork) {
-            HeroInk.copy(alpha = 0.34f)
-        } else {
-            palette.glassStrong
-        }
-    val border =
-        if (onArtwork) {
-            Color.White.copy(alpha = 0.28f)
-        } else {
-            palette.tabbarBorder
-        }
-    val over = if (onArtwork) HeroInk else palette.background
     Row(
         modifier =
             modifier
                 .shadow(GlassLift.control, CircleShape)
-                .liquidGlass(
+                .glassControlSurface(
+                    role = if (onArtwork) GlassSurfaceRole.Clear else GlassSurfaceRole.Regular,
                     shape = CircleShape,
-                    fill = fill,
-                    border = border,
-                    over = over,
-                    sheen = 0.75f,
+                    darkSurface = onArtwork || palette.isDark,
                 ).padding(horizontal = horizontalPadding, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.CenterVertically,

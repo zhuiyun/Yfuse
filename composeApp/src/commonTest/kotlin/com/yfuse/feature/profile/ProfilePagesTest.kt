@@ -104,9 +104,9 @@ class ProfilePagesTest {
         pages.open(ProfilePage.Appearance)
         assertEquals(listOf(ProfilePage.Root, ProfilePage.Appearance), pages.shown())
 
-        pages.open(ProfilePage.GlassMaterial)
+        pages.open(ProfilePage.AppearanceMotion)
         pages.open(ProfilePage.Appearance)
-        assertEquals(listOf(ProfilePage.Root, ProfilePage.GlassMaterial, ProfilePage.Appearance), pages.shown())
+        assertEquals(listOf(ProfilePage.Root, ProfilePage.AppearanceMotion, ProfilePage.Appearance), pages.shown())
     }
 
     @Test
@@ -181,11 +181,11 @@ class ProfilePagesTest {
         val stateKeeper = StateKeeperDispatcher()
         val pages = pages(stateKeeper)
         pages.open(ProfilePage.Appearance)
-        pages.open(ProfilePage.GlassMaterial)
+        pages.open(ProfilePage.AppearanceMotion)
 
         val restored = pages(StateKeeperDispatcher(stateKeeper.save().throughProcessDeath()))
 
-        assertEquals(listOf(ProfilePage.Root, ProfilePage.Appearance, ProfilePage.GlassMaterial), restored.shown())
+        assertEquals(listOf(ProfilePage.Root, ProfilePage.Appearance, ProfilePage.AppearanceMotion), restored.shown())
     }
 
     @Test

@@ -25,11 +25,14 @@ import com.yfuse.core.cast.CastManager
 import com.yfuse.core.cast.CastPlaybackStatus
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.BackdropRefraction
+import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
+import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
@@ -59,6 +62,7 @@ internal fun ActivityStatusCapsule(
     enter: EnterTransition,
     exit: ExitTransition,
     modifier: Modifier = Modifier,
+    backdrop: BackdropState? = null,
     onHeightChanged: (Dp) -> Unit = {},
 ) {
     val offline = root.dependencies.offlineMediaManager
@@ -105,8 +109,8 @@ internal fun ActivityStatusCapsule(
     }
     val lastCast = remember { arrayOfNulls<String>(1) }
     val wasCasting = remember { booleanArrayOf(false) }
-    if (casting) castState.deviceName?.let { lastCast[0] = it }
-    LaunchedEffect(casting) {
+    LaunchedEffect(casting, castState.deviceName) {
+        if (casting) castState.deviceName?.let { lastCast[0] = it }
         if (wasCasting[0] && !casting) flash = castEndedFlash(lastCast[0])
         wasCasting[0] = casting
     }
@@ -138,25 +142,37 @@ internal fun ActivityStatusCapsule(
         )
     var lastLabel by remember { mutableStateOf("") }
     val flashing = flash
-    if (flashing != null) {
-        lastLabel = flashing
-    } else if (labels.isNotEmpty()) {
-        lastLabel = labels.joinToString("  ·  ")
+    val currentLabel = flashing ?: labels.takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
+    LaunchedEffect(currentLabel) {
+        if (currentLabel != null) lastLabel = currentLabel
     }
+    val shownLabel = currentLabel ?: lastLabel
     val reportHeight by rememberUpdatedState(onHeightChanged)
     val density = LocalDensity.current
     AnimatedVisibility(visible = shown, modifier = modifier, enter = enter, exit = exit, label = "activityCapsule") {
         // Zero once it has gone rather than as it starts to leave: sliding away, it is still over
         // the page and still takes a tap.
         DisposableEffect(Unit) { onDispose { reportHeight(0.dp) } }
+        val capsuleRefraction = remember { BackdropRefraction(edgeX = 0.18f, edgeY = 0.34f, strength = 14.dp) }
         Column(
             Modifier
                 .onSizeChanged { reportHeight(with(density) { it.height.toDp() }) }
                 .fillMaxWidth()
                 .pressableTarget(AppShapes.chip, onClick = { expanded = true })
-                .liquidGlass(
+                .then(
+                    if (backdrop != null && backdrop.active) {
+                        Modifier.backdropBlur(
+                            state = backdrop,
+                            shape = AppShapes.chip,
+                            radius = 18.dp,
+                            refraction = capsuleRefraction,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).liquidGlass(
                     shape = AppShapes.chip,
-                    fill = palette.glassStrong,
+                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.56f else palette.glassStrong.alpha),
                     border = palette.border,
                     over = palette.background,
                 ).motionAwareAnimateContentSize()
@@ -165,7 +181,7 @@ internal fun ActivityStatusCapsule(
             // Stable wording — 「一起看 · 重连中」, 「下载任务 · 3 项」 — so it is read out when it
             // changes; the ticking percentage lives in the dialog, not here.
             Text(
-                lastLabel,
+                shownLabel,
                 style = AppTypography.caption.strong,
                 color = if (flashing != null) LocalAccentColors.current.accent else palette.text,
                 maxLines = 2,

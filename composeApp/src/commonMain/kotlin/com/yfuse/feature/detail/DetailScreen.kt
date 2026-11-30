@@ -1,5 +1,6 @@
 package com.yfuse.feature.detail
 
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import com.yfuse.core.data.CalendarIdentityAmbiguousException
 import com.yfuse.core.data.CalendarReminderMode
 import com.yfuse.core.data.TmdbSeriesIdentityCandidate
 import com.yfuse.core.data.rankServerSources
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AnimatedColorContent
 import com.yfuse.core.designsystem.ArtworkAccent
@@ -590,6 +592,7 @@ fun DetailScreen(component: DetailComponent) {
                 val listState =
                     rememberSaveable(component.itemId, saver = LazyListState.Saver) { LazyListState() }
                 val detailBackdrop = rememberBackdropState()
+                val routeVisible = LocalRouteVisible.current
                 // The season list follows its title, but not off the page: scrolling closes it.
                 LaunchedEffect(listState) {
                     snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
@@ -625,12 +628,20 @@ fun DetailScreen(component: DetailComponent) {
                 // Still composed under 全部剧集, where a screen reader would walk on through the page
                 // and its top bar. Given back once that layer starts to leave, which the reader no
                 // longer finds.
-                val underAllEpisodes = if (allEpisodesOpen) Modifier.clearAndSetSemantics {} else Modifier
+                val underAllEpisodes =
+                    if (allEpisodesOpen) {
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .focusProperties { canFocus = false }
+                    } else {
+                        Modifier
+                    }
 
                 Box(
                     Modifier.fillMaxSize().backdropSource(
                         detailBackdrop,
-                        record = { topBarProgress.value > 0f || seasonPickerOpen },
+                        // The floating keys sample the hero even with the collapsed bar fully transparent.
+                        record = { routeVisible && !allEpisodesOpen },
                     ),
                 ) {
                     if (cinemaArtwork != null) {

@@ -26,6 +26,9 @@ import androidx.compose.ui.input.key.type
  * their own steps, as they always have.
  */
 internal fun KeyEvent.playerKey(anchorFocused: Boolean): PlayerKey? {
+    if (key == Key.Slash && !isAltPressed && (isCtrlPressed || isMetaPressed || isShiftPressed)) {
+        return PlayerKey.Help
+    }
     if (isCtrlPressed || isAltPressed || isMetaPressed || isShiftPressed) return null
     return when (key) {
         Key.Spacebar, Key.K -> PlayerKey.PlayPause
@@ -37,13 +40,15 @@ internal fun KeyEvent.playerKey(anchorFocused: Boolean): PlayerKey? {
         Key.M -> PlayerKey.Mute
         Key.Comma -> PlayerKey.FrameBack
         Key.Period -> PlayerKey.FrameForward
+        Key.LeftBracket -> PlayerKey.SpeedDown
+        Key.RightBracket -> PlayerKey.SpeedUp
         else -> null
     }
 }
 
 /** Keys that flip something: held down, auto-repeat would flip it ten times a second. */
 private val PlayerKey.toggles: Boolean
-    get() = this == PlayerKey.PlayPause || this == PlayerKey.Fill || this == PlayerKey.Mute
+    get() = this == PlayerKey.PlayPause || this == PlayerKey.Fill || this == PlayerKey.Mute || this == PlayerKey.Help
 
 /**
  * 键盘快捷键 across key events: the flip keys that are down, so auto-repeat answers once, and the

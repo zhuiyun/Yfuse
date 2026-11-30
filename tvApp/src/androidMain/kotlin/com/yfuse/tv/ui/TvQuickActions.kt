@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -258,7 +259,7 @@ private fun TvQuickActionRow(
         focusMemory = focusMemory,
         onClick = run,
         contentDescription = listOfNotNull(action.label, action.detail).joinToString("，"),
-        modifier = Modifier.fillMaxWidth().height(TvQuickActionRowHeight),
+        modifier = Modifier.fillMaxWidth().heightIn(min = TvQuickActionRowHeight),
         focusRequester = focusRequester,
         shape = RoundedCornerShape(12.dp),
         scaleWhenFocused = TvFocusMotion.ROW_SCALE,
@@ -267,9 +268,10 @@ private fun TvQuickActionRow(
         val restInk = if (action.destructive) TvDanger else TvOnSurface
         Row(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = TvQuickActionRowHeight)
                 .drawBehind { drawRect(Color.White.copy(alpha = focus.value.coerceIn(0f, 1f))) }
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             action.icon?.let { icon ->

@@ -43,6 +43,13 @@ import com.yfuse.core.data.ServerStats
 import com.yfuse.core.data.formatServerCount
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.BackdropRefraction
+import com.yfuse.core.designsystem.BackdropState
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.backdropBlur
+import androidx.compose.runtime.remember
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.HapticSignal
@@ -101,12 +108,15 @@ internal fun ServersHeader(
     onLayout: (ServerLayout) -> Unit,
     filter: ServerListFilter,
     onFilter: () -> Unit,
+    backdrop: BackdropState? = null,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
+    val pillRefraction = remember { BackdropRefraction(edgeX = 0.20f, edgeY = 0.34f, strength = 14.dp) }
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxWidth().padding(bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -124,21 +134,35 @@ internal fun ServersHeader(
                         ).refreshAction(enabled = hasServers && !refreshing, onRefresh = onRefreshAll),
             )
             if (hasServers && onAdd != null) {
+                val addInk = contentColorForSurface(accent.accent)
+                // The single tinted prominent Liquid Glass action on this screen.
                 Row(
                     Modifier
-                        .pressableTarget(AppShapes.chip, onClickLabel = "添加服务器", onClick = onAdd)
-                        .shadow(GlassLift.control, AppShapes.chip)
-                        .liquidGlass(
-                            shape = AppShapes.chip,
-                            fill = accent.container,
-                            border = glassControlHighlight(accent, palette.isDark),
-                            sheen = 0.7f,
-                        ).padding(horizontal = 13.dp, vertical = 9.dp),
+                        .pressableTarget(AppShapes.pill, onClickLabel = "添加服务器", onClick = onAdd)
+                        .shadow(GlassLift.control, AppShapes.pill)
+                        .then(
+                            if (backdrop != null && backdrop.active) {
+                                Modifier.backdropBlur(
+                                    state = backdrop,
+                                    shape = AppShapes.pill,
+                                    radius = 16.dp,
+                                    refraction = pillRefraction,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).liquidGlass(
+                            shape = AppShapes.pill,
+                            fill = accent.accent.copy(alpha = 0.82f),
+                            border = Color.White.copy(alpha = 0.36f),
+                            over = palette.background,
+                            sheen = 0.90f,
+                        ).padding(horizontal = 14.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(AppIcons.Add, null, tint = accent.accent, modifier = Modifier.size(13.dp))
-                    Text("添加", style = AppTypography.body.strong, color = accent.accent)
+                    Icon(AppIcons.Add, null, tint = addInk, modifier = Modifier.size(13.dp))
+                    Text("添加", style = AppTypography.body.strong, color = addInk)
                 }
             }
         }
@@ -157,14 +181,12 @@ internal fun ServersHeader(
             Row(
                 Modifier
                     .weight(1f)
-                    .pressableTarget(AppShapes.chip, onClickLabel = "打开排序与筛选", onClick = onFilter)
-                    .shadow(GlassLift.control, AppShapes.chip)
-                    .liquidGlass(
-                        shape = AppShapes.chip,
-                        fill = if (filterActive) accent.container else palette.card2,
-                        border = if (filterActive) glassControlHighlight(accent, palette.isDark) else palette.border,
-                        sheen = 0.75f,
-                    ).padding(horizontal = 12.dp, vertical = 9.dp),
+                    .pressableTarget(AppShapes.pill, onClickLabel = "打开排序与筛选", onClick = onFilter)
+                    .shadow(GlassLift.control, AppShapes.pill)
+                    .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill, backdrop)
+                    .then(
+                        if (filterActive) Modifier.border(1.dp, accent.border, AppShapes.pill) else Modifier,
+                    ).padding(horizontal = 14.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -182,64 +204,60 @@ internal fun ServersHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val layoutFocus = rememberTouchTargetFocus(CircleShape)
-            Box(
-                Modifier
-                    .pressable(
-                        focusShape = layoutFocus,
-                        haptic = HapticSignal.Select,
-                        label = "切换布局",
-                        onClickLabel =
-                            if (layout == ServerLayout.Grid) "改为列表展示" else "改为网格展示",
-                        onClick = {
-                            onLayout(
-                                if (layout == ServerLayout.Grid) {
-                                    ServerLayout.List
-                                } else {
-                                    ServerLayout.Grid
-                                },
-                            )
-                        },
-                    ).semantics {
-                        stateDescription = if (layout == ServerLayout.Grid) "当前网格" else "当前列表"
-                    }.touchTarget(focus = layoutFocus)
-                    .shadow(GlassLift.control, CircleShape)
-                    .liquidGlass(CircleShape, palette.card2, palette.border, sheen = 0.75f)
-                    .size(ServerHeaderCircleSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (layout == ServerLayout.Grid) AppIcons.Menu else AppIcons.Grid,
-                    contentDescription = null,
-                    tint = palette.sub2,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            // The orb in the key while its refresh runs, then the key again. The spinning glyph,
-            // the result glyph after it and the toast on top were three answers to one request;
-            // a failure still gets the toast.
-            val refreshFocus = rememberTouchTargetFocus(CircleShape)
-            Box(
-                Modifier
-                    .pressable(
-                        focusShape = refreshFocus,
-                        enabled = !refreshing,
-                        label = "刷新全部服务器",
-                        onClick = onRefreshAll,
-                    ).semantics { if (refreshing) stateDescription = "正在刷新" }
-                    .touchTarget(focus = refreshFocus)
-                    .shadow(GlassLift.control, CircleShape)
-                    .liquidGlass(CircleShape, palette.card2, palette.border, sheen = 0.75f)
-                    .size(ServerHeaderCircleSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                InlineLoadingContent(loading = refreshingFromKey, slotSize = 15.dp, color = accent.accent) {
+            // Grouped into one Liquid Glass toolbar cluster (1 GPU surface, zero glass-on-glass).
+            GlassToolbarCluster(backdrop = backdrop) {
+                val layoutFocus = rememberTouchTargetFocus(CircleShape)
+                Box(
+                    Modifier
+                        .pressable(
+                            focusShape = layoutFocus,
+                            haptic = HapticSignal.Select,
+                            label = "切换布局",
+                            onClickLabel =
+                                if (layout == ServerLayout.Grid) "改为列表展示" else "改为网格展示",
+                            onClick = {
+                                onLayout(
+                                    if (layout == ServerLayout.Grid) {
+                                        ServerLayout.List
+                                    } else {
+                                        ServerLayout.Grid
+                                    },
+                                )
+                            },
+                        ).semantics {
+                            stateDescription = if (layout == ServerLayout.Grid) "当前网格" else "当前列表"
+                        }.touchTarget(focus = layoutFocus)
+                        .size(ServerHeaderCircleSize),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        AppIcons.Refresh,
+                        if (layout == ServerLayout.Grid) AppIcons.Menu else AppIcons.Grid,
                         contentDescription = null,
-                        tint = palette.sub2,
-                        modifier = Modifier.size(15.dp),
+                        tint = palette.text.copy(alpha = 0.84f),
+                        modifier = Modifier.size(16.dp),
                     )
+                }
+                val refreshFocus = rememberTouchTargetFocus(CircleShape)
+                Box(
+                    Modifier
+                        .pressable(
+                            focusShape = refreshFocus,
+                            enabled = !refreshing,
+                            label = "刷新全部服务器",
+                            onClick = onRefreshAll,
+                        ).semantics { if (refreshing) stateDescription = "正在刷新" }
+                        .touchTarget(focus = refreshFocus)
+                        .size(ServerHeaderCircleSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InlineLoadingContent(loading = refreshingFromKey, slotSize = 15.dp, color = accent.accent) {
+                        Icon(
+                            AppIcons.Refresh,
+                            contentDescription = null,
+                            tint = palette.text.copy(alpha = 0.84f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -352,9 +370,13 @@ internal fun CurrentServerHero(
                         color = palette.statusText(Semantic.Success),
                         modifier =
                             Modifier
-                                .clip(AppShapes.pill)
-                                .background(Semantic.Success.copy(alpha = 0.16f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .liquidGlass(
+                                    shape = AppShapes.pill,
+                                    fill = Semantic.Success.copy(alpha = if (palette.isDark) 0.22f else 0.16f),
+                                    border = Semantic.Success.copy(alpha = 0.38f),
+                                    over = badgeColor,
+                                    sheen = 0.75f,
+                                ).padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
                 Row(
@@ -406,12 +428,27 @@ internal fun CurrentServerHero(
             }
             Row(
                 Modifier
-                    .heightIn(min = 48.dp)
-                    .pressable(
-                        focusShape = AppShapes.pill,
+                    .pressableTarget(
+                        shape = AppShapes.pill,
                         onClickLabel = "$enterLabel${server.serverName}",
                         onClick = onOpen,
-                    ).padding(horizontal = 4.dp, vertical = 4.dp),
+                    ).liquidGlass(
+                        shape = AppShapes.pill,
+                        fill =
+                            if (palette.isDark) {
+                                Color.White.copy(alpha = 0.12f)
+                            } else {
+                                Color.White.copy(alpha = 0.62f)
+                            },
+                        border =
+                            if (palette.isDark) {
+                                Color.White.copy(alpha = 0.24f)
+                            } else {
+                                palette.border
+                            },
+                        over = badgeColor,
+                        sheen = 0.85f,
+                    ).padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

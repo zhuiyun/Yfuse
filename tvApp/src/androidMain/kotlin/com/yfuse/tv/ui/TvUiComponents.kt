@@ -519,6 +519,18 @@ internal fun TvFocusableSurface(
                     // The clip removes the outer half of a centred stroke, so twice the width
                     // leaves exactly the token inside the shape — what `border` used to draw.
                     val edge = lerp(restEdgeWidth, TvFocusMotion.focusBorder, amount).toPx()
+                    // A white focus ring can disappear against a pale poster. Its dark
+                    // inner edge and the selected accent remain visible over the artwork.
+                    if (amount > 0f) {
+                        if (selected) {
+                            drawOutline(
+                                outline,
+                                TvAccent.copy(alpha = amount),
+                                style = Stroke((edge + 3.dp.toPx()) * 2f),
+                            )
+                        }
+                        drawOutline(outline, Color.Black.copy(alpha = amount), style = Stroke((edge + 1.dp.toPx()) * 2f))
+                    }
                     drawOutline(outline, lerp(restEdge, Color.White, amount), style = Stroke(edge * 2f))
                 }
             }

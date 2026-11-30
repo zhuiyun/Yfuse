@@ -204,20 +204,24 @@ class ServerSyncManager(
             ),
         )
     val state: StateFlow<ServerSyncState> = _state.asStateFlow()
-    val autoSync = MutableStateFlow(settings.getBoolean(AUTO_KEY, true))
+    private val _autoSync = MutableStateFlow(settings.getBoolean(AUTO_KEY, true))
+    val autoSync: StateFlow<Boolean> = _autoSync.asStateFlow()
 
     // Metadata and artwork mirroring are not implemented by this user-state synchronizer.
     // Expose them as disabled for cloud-snapshot compatibility instead of persisting no-op flags.
-    val syncMetadata = MutableStateFlow(false)
+    private val _syncMetadata = MutableStateFlow(false)
+    val syncMetadata: StateFlow<Boolean> = _syncMetadata.asStateFlow()
     val syncProgress = progressPreferences.enabled
-    val syncArtwork = MutableStateFlow(false)
-    val syncFavorites = MutableStateFlow(settings.getBoolean(FAVORITES_KEY, true))
+    private val _syncArtwork = MutableStateFlow(false)
+    val syncArtwork: StateFlow<Boolean> = _syncArtwork.asStateFlow()
+    private val _syncFavorites = MutableStateFlow(settings.getBoolean(FAVORITES_KEY, true))
+    val syncFavorites: StateFlow<Boolean> = _syncFavorites.asStateFlow()
     private val appForeground = MutableStateFlow(false)
     private var automaticJob: Job? = null
     private var automaticScope: CoroutineScope? = null
 
     fun start(scope: CoroutineScope) {
-        if (automaticJob != null) return
+        if (automaticJob?.isActive == true) return
         automaticScope = scope
         AppLog.info(
             category = "sync",
@@ -262,13 +266,13 @@ class ServerSyncManager(
     }
 
     fun setAutoSync(value: Boolean) {
-        autoSync.value = value
+        _autoSync.value = value
         settings.putBoolean(AUTO_KEY, value)
         if (value && appForeground.value) automaticScope?.launch { syncAll() }
     }
 
     fun setMetadata(value: Boolean) {
-        syncMetadata.value = false
+        _syncMetadata.value = false
         settings.remove(METADATA_KEY)
     }
 
@@ -278,12 +282,12 @@ class ServerSyncManager(
     }
 
     fun setArtwork(value: Boolean) {
-        syncArtwork.value = false
+        _syncArtwork.value = false
         settings.remove(ARTWORK_KEY)
     }
 
     fun setFavorites(value: Boolean) {
-        syncFavorites.value = value
+        _syncFavorites.value = value
         settings.putBoolean(FAVORITES_KEY, value)
         if (value && appForeground.value) automaticScope?.launch { syncAll() }
     }

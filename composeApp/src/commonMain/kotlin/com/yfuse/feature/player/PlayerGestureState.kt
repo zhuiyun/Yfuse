@@ -11,6 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import com.yfuse.core.designsystem.DragAxis
 import kotlin.math.abs
 
+/** Each jump gets its own display interval, even at a timeline boundary. */
+internal class StepSeekPreview(
+    val positionMs: Long,
+)
+
 /**
  * Which way a drag across the picture goes: sideways to seek, up and down for brightness or volume.
  * Decided once, by the way the finger went to get past touch slop, and kept until it lets go
@@ -103,11 +108,23 @@ internal class PlayerGestureState(
     /** Whether a tap going [direction] now adds to the running burst. */
     fun burstContinues(direction: Int): Boolean = burst.continues(direction)
 
+    var stepSeekPreview: StepSeekPreview? by mutableStateOf(null)
+        private set
+
+    fun previewStepSeek(positionMs: Long) {
+        stepSeekPreview = StepSeekPreview(positionMs)
+    }
+
+    fun clearStepSeekPreview() {
+        stepSeekPreview = null
+    }
+
     private var burstTargetMs: Long? = null
 
     fun resetBurst() {
         burst.reset()
         burstTargetMs = null
+        clearStepSeekPreview()
         reading = null
     }
 
@@ -140,6 +157,38 @@ internal class PlayerGestureState(
         pulseRevision++
         say("${if (direction < 0) "快退" else "快进"} ${burst.totalMs / 1_000L} 秒")
         return doubleTapSeekTarget(base, durationMs, direction * moved).also { burstTargetMs = it }
+    }
+
+    // -------------------------------------------------------- 长按左侧快退
+
+    private var heldRewindMs: Long? by mutableStateOf(null)
+
+    val rewinding: Boolean get() = heldRewindMs != null
+
+    fun startRewind(
+        positionMs: Long,
+        durationMs: Long,
+    ): Boolean {
+        if (positionMs <= 0L || durationMs <= 0L) return false
+        clearStepSeekPreview()
+        heldRewindMs = positionMs.coerceAtMost(durationMs)
+        return advanceRewind(durationMs)
+    }
+
+    fun advanceRewind(durationMs: Long): Boolean {
+        val current = heldRewindMs ?: return false
+        if (current <= 0L || durationMs <= 0L) return false
+        val target = (current.coerceAtMost(durationMs) - PICTURE_REWIND_STEP_MS).coerceAtLeast(0L)
+        heldRewindMs = target
+        follow("快退 · ${target.asClock()}", GestureHudKind.Seek)
+        return true
+    }
+
+    fun endRewind(commit: Boolean): Long? {
+        val target = heldRewindMs ?: return null
+        heldRewindMs = null
+        if (commit) settleHud() else reading = null
+        return target.takeIf { commit }
     }
 
     // -------------------------------------------------------- 长按中间
@@ -228,6 +277,7 @@ internal class PlayerGestureState(
         dragTotalX = 0f
         dragTotalY = 0f
         axis.reset()
+        clearStepSeekPreview()
         pictureScrubMs = null
         dragSeekMs = positionMs
         dragOriginMs = positionMs
@@ -257,9 +307,7 @@ internal class PlayerGestureState(
         hasNext: Boolean = false,
         hasPrevious: Boolean = false,
     ): PictureLevel? {
-        // A finger that drifts during 长按中间 is still holding, not scrubbing: a slide then
-        // changes gear instead.
-        if (boosting) return null
+        if (boosting || rewinding) return null
         dragTotalX += dx
         dragTotalY += dy
         axis.follow(dragTotalX, dragTotalY)
@@ -368,9 +416,9 @@ internal class PlayerGestureState(
         pictureScrubMs = null
     }
 
-    /** The frame a swipe across the picture has got to, for [PictureScrubPreview]. */
+    /** The current target of a held rewind or a swipe across the picture. */
     val previewMs: Long?
-        get() = pictureScrubMs
+        get() = heldRewindMs ?: pictureScrubMs
 
     // -------------------------------------------------------- 进度条
 
@@ -389,6 +437,7 @@ internal class PlayerGestureState(
     fun scrub(): Boolean {
         fineScrubArmed = true
         if (scrubbing) return false
+        clearStepSeekPreview()
         scrubbing = true
         return true
     }
@@ -406,6 +455,7 @@ internal class PlayerGestureState(
      */
     fun secondFinger(): Boolean {
         val boostEnded = endBoost()
+        endRewind(commit = false)
         pictureScrubMs = null
         reading = null
         return boostEnded

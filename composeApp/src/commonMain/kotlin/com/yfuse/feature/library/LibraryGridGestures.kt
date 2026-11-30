@@ -183,7 +183,7 @@ internal class GridDensityState(
         // Held by the poster at the top middle rather than the row's first: asking the grid for
         // the position it already has would leave every tile to spring to its new place on top
         // of the zoom, where a real move of the scroll position lays them out in one go.
-        origin = Offset(availableWidth / 2f, 0f)
+        origin = Offset(availableWidth / 2f, -gridState.layoutInfo.viewportStartOffset.toFloat())
         anchor = anchorAt(origin)
         target = current.toFloat()
         zooming = true
@@ -236,16 +236,21 @@ internal class GridDensityState(
 
     /** The poster under [point], or the nearest one to it, and how far down it the point is. */
     private fun anchorAt(point: Offset): GridAnchor? {
-        val items = gridState.layoutInfo.visibleItemsInfo
-        val item = items.firstOrNull { it.contains(point) } ?: items.minByOrNull { it.distanceTo(point) } ?: return null
+        val layout = gridState.layoutInfo
+        // Layout item offsets exclude beforeContentPadding. Gestures arrive in viewport pixels,
+        // including the space under the floating toolbar.
+        val contentPoint = point.copy(y = point.y + layout.viewportStartOffset)
+        val items = layout.visibleItemsInfo
+        val item = items.firstOrNull { it.contains(contentPoint) }
+            ?: items.minByOrNull { it.distanceTo(contentPoint) } ?: return null
         val height = item.size.height.toFloat()
         if (height <= 0f) return null
         val tile = item.size.width.toFloat()
         if (showPosterNames) captionPx = max(0f, height - tile * GRID_POSTER_ASPECT)
         return GridAnchor(
             item.index,
-            focusY = point.y,
-            fraction = ((point.y - item.offset.y) / height).coerceIn(0f, 1f),
+            focusY = contentPoint.y,
+            fraction = ((contentPoint.y - item.offset.y) / height).coerceIn(0f, 1f),
         )
     }
 }

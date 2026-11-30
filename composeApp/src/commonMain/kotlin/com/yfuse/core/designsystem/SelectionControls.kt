@@ -1,8 +1,10 @@
 package com.yfuse.core.designsystem
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -273,57 +275,99 @@ internal fun SegmentedRow(
 internal fun PillSwitch(
     checked: Boolean,
     activeColor: Color? = null,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val progress by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = Motion.settle<Float>(reduceMotion),
-        label = "switchKnob",
-    )
-    val offTrack = Color(0xFF8190A2).copy(alpha = if (palette.isDark) 0.38f else 0.28f)
-    val track by animateColorAsState(
-        targetValue = if (checked) activeColor ?: accent.accent else offTrack,
-        animationSpec = Motion.settle<Color>(reduceMotion),
-        label = "switchTrack",
-    )
+    val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
+    val transition = androidx.compose.animation.core.updateTransition(targetState = checked, label = "pillSwitch")
+    val progress =
+        transition.animateFloat(
+            transitionSpec = { Motion.settle(reduceMotion) },
+            label = "switchKnob",
+        ) { isChecked -> if (isChecked) 1f else 0f }
+    val trackTint = Color(0xFF8190A2).copy(alpha = if (palette.isDark) 0.38f else 0.28f)
+    val offTrack = if (reduceTransparency) trackTint.compositeOver(palette.background) else trackTint
+    val onTrack = activeColor ?: accent.accent
+    val track =
+        transition.animateColor(
+            transitionSpec = { Motion.settle(reduceMotion) },
+            label = "switchTrack",
+        ) { isChecked -> if (isChecked) onTrack else offTrack }
     Box(
-        Modifier
+        modifier
             .width(50.dp)
             .height(30.dp)
             .clip(AppShapes.pill)
-            .background(track)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent, Color.Black.copy(alpha = 0.04f)),
-                ),
-            ).border(
-                0.75.dp,
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.06f)),
-                ),
-                AppShapes.pill,
-            ),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .padding(horizontal = 3.dp)
-                // Placed rather than composed: the knob moves every frame of the spring, and
-                // the dp overload would recompose the row for each of them.
-                .offset { IntOffset((SwitchTravel.toPx() * progress).roundToInt(), 0) }
-                .size(24.dp)
-                .shadow(CssShadow(0.dp, 1.dp, 4.dp, 0.dp, Color(0xFF17263B).copy(alpha = 0.20f)), CircleShape)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEEF2F7))))
-                .border(
-                    0.75.dp,
-                    Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.60f))),
-                    CircleShape,
-                ),
-        )
-    }
+            .drawBehind {
+                // Draw track + stretched optical lens knob entirely in draw phase (zero per-frame recomposition).
+                val p = progress.value.coerceIn(0f, 1f)
+                val corner = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                drawRoundRect(color = track.value, cornerRadius = corner)
+                drawRoundRect(
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.08f)),
+                        ),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.48f), Color.Black.copy(alpha = 0.10f)),
+                        ),
+                    cornerRadius = corner,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()),
+                )
+                val inFlight = kotlin.math.sin(kotlin.math.PI * p).toFloat()
+                val insetPx = 3.dp.toPx()
+                val knobHeightPx = 24.dp.toPx()
+                val knobWidthPx = 24.dp.toPx() + 6.dp.toPx() * inFlight
+                val travelPx = (size.width - insetPx * 2f - knobWidthPx).coerceAtLeast(0f)
+                val left = insetPx + travelPx * p
+                val top = (size.height - knobHeightPx) / 2f
+                val knobCorner = androidx.compose.ui.geometry.CornerRadius(knobHeightPx / 2f)
+                val glassAlpha = if (reduceTransparency) 1f else (1f - 0.42f * inFlight)
+                // Soft lifted contact shadow under knob
+                drawRoundRect(
+                    color = Color(0xFF17263B).copy(alpha = 0.20f),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top + 1.5.dp.toPx()),
+                    size = Size(knobWidthPx, knobHeightPx),
+                    cornerRadius = knobCorner,
+                )
+                drawRoundRect(
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = glassAlpha),
+                                Color(0xFFEAF0F7).copy(alpha = if (reduceTransparency) 1f else glassAlpha * 0.92f),
+                            ),
+                            startY = top,
+                            endY = top + knobHeightPx,
+                        ),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    size = Size(knobWidthPx, knobHeightPx),
+                    cornerRadius = knobCorner,
+                )
+                drawRoundRect(
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.92f),
+                                Color.White.copy(alpha = 0.32f),
+                                Color.White.copy(alpha = 0.68f),
+                            ),
+                            startY = top,
+                            endY = top + knobHeightPx,
+                        ),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    size = Size(knobWidthPx, knobHeightPx),
+                    cornerRadius = knobCorner,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(0.85.dp.toPx()),
+                )
+            },
+    )
 }
 
 private val SwitchTravel = 20.dp
@@ -448,6 +492,13 @@ internal fun GlassSlider(
         contentAlignment = Alignment.CenterStart,
     ) {
         val travel = maxWidth - SliderThumb
+        val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
+        val lensLift =
+            animateFloatAsState(
+                targetValue = if (dragging && !reduceMotion) 1f else 0f,
+                animationSpec = Motion.settle<Float>(reduceMotion),
+                label = "sliderLensLift",
+            )
         Box(
             Modifier
                 .fillMaxWidth()
@@ -460,14 +511,65 @@ internal fun GlassSlider(
                     drawRect(accent.accent, size = Size(size.width * knob.value, size.height))
                 },
         )
+        val restingColor = contentColorForSurface(accent.accent)
+        // Fixed max-size box with draw-phase sizing/rim so dragging never recomposes the slider.
+        val maxThumbWidth = SliderThumb + 12.dp
+        val maxThumbHeight = SliderThumb + 2.dp
         Box(
             Modifier
-                .offset { IntOffset((travel.toPx() * knob.value).roundToInt(), 0) }
-                .size(SliderThumb)
-                .shadow(GlassLift.control, CircleShape)
-                .clip(CircleShape)
-                .background(contentColorForSurface(accent.accent))
-                .then(if (focused) Modifier.border(SliderFocusRing, accent.accent, CircleShape) else Modifier),
+                .offset {
+                    val centerX = travel.toPx() * knob.value + SliderThumb.toPx() / 2f
+                    IntOffset((centerX - maxThumbWidth.toPx() / 2f).roundToInt(), 0)
+                }.width(maxThumbWidth)
+                .height(maxThumbHeight)
+                .drawBehind {
+                    val lift = lensLift.value.coerceIn(0f, 1f)
+                    val w = SliderThumb.toPx() + 12.dp.toPx() * lift
+                    val h = SliderThumb.toPx() + 2.dp.toPx() * lift
+                    val left = (size.width - w) / 2f
+                    val top = (size.height - h) / 2f
+                    val corner = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+                    val thumbAlpha = if (reduceTransparency) 1f else (1f - 0.56f * lift)
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = (if (palette.isDark) 0.34f else 0.16f)),
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top + (2.dp + 2.dp * lift).toPx()),
+                        size = Size(w, h),
+                        cornerRadius = corner,
+                    )
+                    drawRoundRect(
+                        brush =
+                            Brush.verticalGradient(
+                                0f to restingColor.copy(alpha = (thumbAlpha + 0.14f).coerceAtMost(1f)),
+                                0.5f to restingColor.copy(alpha = thumbAlpha),
+                                1f to restingColor.copy(alpha = if (reduceTransparency) 1f else thumbAlpha * 0.88f),
+                                startY = top,
+                                endY = top + h,
+                            ),
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        size = Size(w, h),
+                        cornerRadius = corner,
+                    )
+                    val rimWidth = if (focused) SliderFocusRing.toPx() else 0.9.dp.toPx()
+                    val rimBrush =
+                        if (focused) {
+                            Brush.linearGradient(listOf(accent.accent, accent.accent))
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = 0.92f),
+                                0.35f to Color.White.copy(alpha = 0.25f + 0.30f * (1f - lift)),
+                                1f to Color.White.copy(alpha = 0.65f),
+                                startY = top,
+                                endY = top + h,
+                            )
+                        }
+                    drawRoundRect(
+                        brush = rimBrush,
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        size = Size(w, h),
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(rimWidth),
+                    )
+                },
         )
     }
 }
@@ -519,7 +621,7 @@ internal fun SettingIconTile(
     val midFill = base.copy(alpha = (topAlpha + bottomAlpha) / 2f).compositeOver(surface)
     val ink = readableSurfaceInk(base, midFill)
     val shape = RoundedCornerShape(size * 0.32f)
-    val reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency
+    val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
     val fillModifier =
         if (reduceTransparency) {
             Modifier.background(midFill, shape)

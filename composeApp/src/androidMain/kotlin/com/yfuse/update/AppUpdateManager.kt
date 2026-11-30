@@ -846,11 +846,10 @@ class AppUpdateManager(
                             "currentVersionCode" to BuildConfig.VERSION_CODE.toString(),
                         ),
                 )
-                runCatching {
+                com.yfuse.core.util.suspendRunCatching {
                     withContext(Dispatchers.IO) {
-                        runCatching { PlaybackRemotePolicyRegistry.refreshFromNetwork() }
+                        com.yfuse.core.util.suspendRunCatching { PlaybackRemotePolicyRegistry.refreshFromNetwork() }
                             .onFailure { error ->
-                                if (error is CancellationException) throw error
                                 if (error is PlaybackRemotePolicyUnpublishedException) {
                                     AppLog.info(
                                         category = "player.remote_policy",
@@ -1281,7 +1280,7 @@ class AppUpdateManager(
             if (!isCurrentRequest(generation)) break
             // A completed or paused transfer is done either way; only a throw is retried.
             val error =
-                runCatching { downloadOnce(manifest, generation) }
+                com.yfuse.core.util.suspendRunCatching { downloadOnce(manifest, generation) }
                     .exceptionOrNull() ?: break
             attempt += 1
             val downloaded = partialFile(manifest).takeIf(File::isFile)?.length() ?: 0L

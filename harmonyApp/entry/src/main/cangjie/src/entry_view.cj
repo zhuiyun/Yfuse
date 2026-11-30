@@ -39,7 +39,8 @@ class EntryView {
                     NavButton("搜索", 3)
                     NavButton("我的", 4)
                 }
-                .height(56)
+                .height(DesignTokens.tabBarHeight)
+                .backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
             }
         }
         .width(100.percent)
@@ -74,7 +75,7 @@ class EntryView {
     func SecondaryContent() {
         Column {
             Row {
-                Button("‹ 返回").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { popToRoot() })
+                Button("‹ 返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { popToRoot() })
                 Blank()
             }.height(52).padding(left: 12, right: 12)
 
@@ -134,7 +135,7 @@ class EntryView {
 
     @Builder
     func NavButton(label: String, index: Int64) {
-        Button(label).backgroundColor(Color(if (selectedTab == index) { DesignTokens.darkAccent } else { DesignTokens.darkSurface })).fontColor(Color(if (selectedTab == index) { DesignTokens.darkOnAccent } else { DesignTokens.darkText })).borderRadius(DesignTokens.radiusSmall)
+        Button(label).backgroundColor(Color(if (selectedTab == index) { DesignTokens.darkAccent } else { DesignTokens.glassPanel })).fontColor(Color(if (selectedTab == index) { DesignTokens.darkOnAccent } else { DesignTokens.darkText })).borderRadius(DesignTokens.radiusLarge)
             .onClick { event =>
                 if (selectedTab == index) { popToRoot() } else { selectedTab = index }
             }

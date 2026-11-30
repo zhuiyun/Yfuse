@@ -1016,7 +1016,7 @@ private class AndroidCastManager(
                 return@withContext false
             }
             val accepted =
-                runCatching {
+                com.yfuse.core.util.suspendRunCatching {
                     withTimeoutOrNull(CAST_COMMAND_TIMEOUT_MS) { command(remote).awaitSuccess() } == true
                 }.getOrDefault(false)
             if (!accepted) {
@@ -1864,7 +1864,7 @@ private class AndroidCastManager(
         val transportState = queryDlnaTransportStatus(target)
         val status = dlnaStatus(transportState)
         val positionResponse =
-            runCatching {
+            com.yfuse.core.util.suspendRunCatching {
                 soap(
                     target.avTransportUrl,
                     "GetPositionInfo",

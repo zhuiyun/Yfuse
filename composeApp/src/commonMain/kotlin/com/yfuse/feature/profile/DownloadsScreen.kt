@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.yfuse.core.designsystem.liquidGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.ConfirmDialog
@@ -109,7 +113,6 @@ import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.coversAll
 import com.yfuse.core.designsystem.dragSelect
 import com.yfuse.core.designsystem.dragSelectRow
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -177,12 +180,20 @@ internal fun downloadSelectionActions(
     val pausable = ids(DownloadSwipe.Pause)
     val resumable = ids(DownloadSwipe.Resume, DownloadSwipe.Retry)
     return listOf(
-        SelectionAction("暂停", enabled = pausable.isNotEmpty(), onClickLabel = "暂停所选下载") { onPause(pausable) },
-        SelectionAction("继续/重试", enabled = resumable.isNotEmpty(), onClickLabel = "继续或重试所选下载") {
+        SelectionAction(
+            if (pausable.isNotEmpty()) "暂停 ${pausable.size} 项" else "暂停",
+            enabled = pausable.isNotEmpty(),
+            onClickLabel = "暂停所选下载",
+        ) { onPause(pausable) },
+        SelectionAction(
+            if (resumable.isNotEmpty()) "继续/重试 ${resumable.size} 项" else "继续/重试",
+            enabled = resumable.isNotEmpty(),
+            onClickLabel = "继续或重试所选下载",
+        ) {
             onResume(resumable)
         },
         SelectionAction(
-            "删除",
+            if (selection.isNotEmpty()) "删除 ${selection.size} 项" else "删除",
             enabled = selection.isNotEmpty(),
             destructive = true,
             onClickLabel = "删除所选下载",
@@ -448,7 +459,7 @@ internal fun DownloadsScreen(
                             Box(
                                 Modifier
                                     .size(48.dp)
-                                    .glass(AppShapes.pill, palette.card2, palette.border)
+                                    .glassControlSurface(GlassSurfaceRole.Clear, AppShapes.pill)
                                     .pressable(
                                         focusShape = AppShapes.pill,
                                         enabled = access.canManageServers,
@@ -1016,7 +1027,7 @@ private fun BatchAction(
         modifier =
             modifier
                 .pressableTarget(AppShapes.chip, enabled = enabled, onClickLabel = label, onClick = onClick)
-                .glass(AppShapes.chip, palette.card3, palette.border)
+                .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.chip)
                 .padding(horizontal = 11.dp, vertical = 7.dp),
     )
 }
@@ -1085,7 +1096,10 @@ private fun DownloadTaskRow(
                 if (selected) {
                     Modifier.glassSelection(AppShapes.card, selection)
                 } else {
-                    Modifier.glass(AppShapes.card, palette.card, palette.border)
+                    Modifier
+                        .clip(AppShapes.card)
+                        .background(palette.card)
+                        .border(Dimens.hairline, palette.border, AppShapes.card)
                 },
             ).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1118,7 +1132,9 @@ private fun DownloadTaskRow(
                         Modifier
                             .align(Alignment.TopStart)
                             .padding(4.dp)
-                            .glass(CircleShape, palette.card, palette.border)
+                            .clip(CircleShape)
+                            .background(palette.card)
+                            .border(Dimens.hairline, palette.border, CircleShape)
                             .padding(2.dp),
                     ) {
                         SelectionMark(selected)
@@ -1184,8 +1200,13 @@ private fun DownloadTaskRow(
                                     AppShapes.pill,
                                     onClickLabel = "$actionLabel${item.title}",
                                     onClick = primaryAction,
-                                ).glass(AppShapes.pill, palette.controlSurface, palette.controlBorder)
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                ).liquidGlass(
+                                    shape = AppShapes.pill,
+                                    fill = palette.controlSurface,
+                                    border = palette.controlBorder,
+                                    over = palette.card,
+                                    sheen = 0.72f,
+                                ).padding(horizontal = 12.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

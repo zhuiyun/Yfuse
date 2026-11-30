@@ -1,5 +1,7 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -282,25 +285,22 @@ fun Modifier.glass(
     val accessibility = LocalAccessibilityOptions.current
     if (LocalMutedGlass.current) return mutedGlassControl(shape, fill, border)
     val frosted = frostedGlass()
-    val resolvedBorder = glassPlateBorder(border, palette, accessibility.reduceTransparency, frosted)
+    val resolvedBorder = if (accessibility.increaseContrast && border != null) {
+        readableSurfaceInk(border, fill.compositeOver(palette.background), 3f)
+    } else {
+        glassPlateBorder(border, palette, accessibility.opaqueGlass, frosted)
+    }
     val animatedFill = rememberThemeConsumerColor(fill)
     val animatedBorder = rememberThemeConsumerColor(resolvedBorder ?: Color.Transparent)
     return clip(shape).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(Dimens.hairline.toPx() * 2f)
+        val stroke = Stroke((if (accessibility.increaseContrast) 1.dp else Dimens.hairline).toPx() * 2f)
         // The cache observes paint state, so steady surfaces reuse their brush between draws.
         val surface =
-            glassPlateSurface(animatedFill.value, palette, accessibility.reduceTransparency, frosted, weight)
-        val opticalRim =
-            if (resolvedBorder != null && !accessibility.reduceTransparency && !frosted) {
-                glassRim(palette.isDark, weight.liquidSheen)
-            } else {
-                null
-            }
+            glassPlateSurface(animatedFill.value, palette, accessibility.opaqueGlass, frosted, weight)
         onDrawBehind {
             drawOutline(outline, brush = surface)
             if (resolvedBorder != null) drawOutline(outline, animatedBorder.value, style = stroke)
-            if (opticalRim != null) drawOutline(outline, brush = opticalRim, style = stroke)
         }
     }
 }
@@ -469,34 +469,29 @@ fun Modifier.glass(
     val materialBorder = resolveGlassMaterialBorder(border, palette)
     val resolvedBorder =
         when {
-            accessibility.reduceTransparency -> reducedTransparencyBorder(materialBorder, palette)
+            accessibility.increaseContrast && materialBorder != null ->
+                readableSurfaceInk(materialBorder, palette.reducedFill.card, 3f)
+            accessibility.opaqueGlass -> reducedTransparencyBorder(materialBorder, palette)
             frosted -> frostedMaterialBorder(materialBorder, palette)
             else -> materialBorder
         }
     return clip(shape).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(Dimens.hairline.toPx() * 2f)
+        val stroke = Stroke((if (accessibility.increaseContrast) 1.dp else Dimens.hairline).toPx() * 2f)
         val frostedOverlay =
-            if (frosted && !accessibility.reduceTransparency) {
+            if (frosted && !accessibility.opaqueGlass) {
                 resolveFrostedMaterialTones(palette.card, palette).body
             } else {
                 null
             }
-        val opticalRim =
-            if (resolvedBorder != null && !accessibility.reduceTransparency && !frosted) {
-                glassRim(palette.isDark, GlassWeight.Standard.liquidSheen)
-            } else {
-                null
-            }
         onDrawBehind {
-            if (accessibility.reduceTransparency) {
+            if (accessibility.opaqueGlass) {
                 drawOutline(outline, palette.reducedFill.card)
             } else {
                 drawOutline(outline, brush = fill)
                 if (frostedOverlay != null) drawOutline(outline, frostedOverlay)
             }
             if (resolvedBorder != null) drawOutline(outline, resolvedBorder, style = stroke)
-            if (opticalRim != null) drawOutline(outline, brush = opticalRim, style = stroke)
         }
     }
 }
@@ -563,9 +558,11 @@ fun AppBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val layers = appBackdropBrushes()
-    val etching = imageUri == null && !LocalAccessibilityOptions.current.reduceTransparency && !frostedGlass()
-    Box(modifier.fillMaxSize()) {
-        if (imageUri != null) {
+    val options = LocalAccessibilityOptions.current
+    val etching = imageUri == null && !options.opaqueGlass && !frostedGlass() && !LocalMotionBudget.current.reduced
+    val ground = LocalPalette.current.background
+    Box(modifier.fillMaxSize().background(ground)) {
+        if (imageUri != null && !options.opaqueGlass) {
             // Cropped to fill: a wallpaper chosen on a phone is portrait and the window is
             // portrait, so the alternative is letterboxing the user's own picture.
             AsyncImage(
@@ -582,8 +579,9 @@ fun AppBackdrop(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (imageUri == null) 1f else dim.coerceIn(MIN_BACKGROUND_DIM, 1f) }
+                .graphicsLayer { alpha = if (imageUri == null || options.opaqueGlass) 1f else dim.coerceIn(MIN_BACKGROUND_DIM, 1f) }
                 .drawBehind { layers.forEach { drawRect(it) } }
+                .cinemaDitherGrain(strength = if (LocalPalette.current.isDark) 0.014f else 0.008f)
                 .then(if (etching) Modifier.glassStrata(LocalPalette.current.isDark) else Modifier),
         )
         content()
@@ -743,36 +741,114 @@ fun Modifier.shadow(
         shape,
     )
 
-/** Shared paint math for fixed and animated material; geometry never depends on the frame colour. */
+/**
+ * Shared optical paint math for [Modifier.liquidGlass]:
+ * - Clear/Regular vertical depth ramp with crisp top specular catch
+ * - Soft inner diffuse glow just under the upper bevel
+ * Borders stay flat single-color strokes rather than gradients.
+ */
 private fun liquidGlassBrushes(
     fill: Color,
     over: Color,
     sheen: Float,
 ): Pair<Brush, Brush> {
-    // The theme is the wrong signal here — the play key is pale glass under both, and 返回
-    // is dense glass over artwork on the light one. What the fill composites to is the right
-    // one, so that is what the ramps are keyed off.
     val pale = fill.compositeOver(over).luminance() > 0.42f
     val depth = tonesFor(pale).controlDepth
     val body =
         Brush.verticalGradient(
             0f to
-                lerp(fill, Color.White, if (pale) 0.38f else 0.16f)
-                    .copy(alpha = (fill.alpha * 1.18f).coerceAtMost(1f)),
-            0.50f to fill,
+                lerp(fill, Color.White, if (pale) 0.42f else 0.18f)
+                    .copy(alpha = (fill.alpha * 1.16f).coerceAtMost(1f)),
+            0.46f to fill,
             1f to
-                lerp(fill, depth, if (pale) 0.16f else 0.30f)
-                    .copy(alpha = (fill.alpha * 0.96f).coerceAtMost(1f)),
+                lerp(fill, depth, if (pale) 0.18f else 0.34f)
+                    .copy(alpha = (fill.alpha * 0.96f).coerceIn(0f, 1f)),
         )
+    // Soft inner diffuse glow concentrated along the top bevel + faint lower bounce.
     val gloss =
-        cssLinearGradient(
-            145f,
-            0f to Color.White.copy(alpha = (if (pale) 0.58f else 0.28f) * sheen),
-            0.20f to Color.White.copy(alpha = (if (pale) 0.14f else 0.06f) * sheen),
-            0.52f to Color.Transparent,
-            1f to Color.White.copy(alpha = (if (pale) 0.20f else 0.10f) * sheen),
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = (if (pale) 0.44f else 0.24f) * sheen),
+            0.26f to Color.White.copy(alpha = (if (pale) 0.10f else 0.05f) * sheen),
+            0.78f to Color.Transparent,
+            1f to Color.White.copy(alpha = (if (pale) 0.16f else 0.09f) * sheen),
         )
     return body to gloss
+}
+
+/**
+ * Exact concentric corner radius for a child inset inside a [ContinuousRoundedCornerShape]
+ * (`liquid-glass-compose` optical rule: `R - inset / 1.528`).
+ */
+fun concentricGlassRadius(
+    outerRadius: androidx.compose.ui.unit.Dp,
+    inset: androidx.compose.ui.unit.Dp,
+): androidx.compose.ui.unit.Dp = (outerRadius.value - inset.value / 1.528f).coerceAtLeast(4f).dp
+
+/**
+ * Liquid Glass Engineering elastic press + touch glow modifier (`liquid-glass` §3 Motion).
+ *
+ * Unlike flat downscale presses, interactive glass expands slightly (`1.035x`) and catches a soft
+ * internal specular glow under the finger, springing back cleanly on release. Respects reduced
+ * motion and calm-motion preferences.
+ */
+@Composable
+fun Modifier.liquidGlassInteractive(
+    shape: Shape,
+    interactionSource: androidx.compose.foundation.interaction.InteractionSource,
+    enabled: Boolean = true,
+    pressScale: Float = 1.035f,
+): Modifier {
+    val pressed by interactionSource.collectVisiblePressAsState()
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    val transition =
+        androidx.compose.animation.core.updateTransition(
+            targetState = enabled && pressed,
+            label = "liquidGlassInteractive",
+        )
+    val glowAlpha =
+        transition.animateFloat(
+            transitionSpec = {
+                if (reduceMotion) {
+                    androidx.compose.animation.core.snap()
+                } else {
+                    androidx.compose.animation.core.spring(dampingRatio = 0.65f, stiffness = 480f)
+                }
+            },
+            label = "liquidGlassGlow",
+        ) { active -> if (active) 1f else 0f }
+    val scale =
+        transition.animateFloat(
+            transitionSpec = {
+                if (reduceMotion) {
+                    androidx.compose.animation.core.snap()
+                } else {
+                    androidx.compose.animation.core.spring(dampingRatio = 0.52f, stiffness = 460f)
+                }
+            },
+            label = "liquidGlassElasticScale",
+        ) { active -> if (active && !reduceMotion) pressScale else 1f }
+    return this
+        .graphicsLayer {
+            val s = scale.value
+            scaleX = s
+            scaleY = s
+        }.drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val glow =
+                Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.28f),
+                    0.65f to Color.White.copy(alpha = 0.08f),
+                    1f to Color.Transparent,
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.35f),
+                    radius = (maxOf(size.width, size.height) * 0.72f).coerceAtLeast(1f),
+                )
+            onDrawBehind {
+                val a = glowAlpha.value
+                if (a > 0.005f) {
+                    drawOutline(outline, brush = glow, alpha = a)
+                }
+            }
+        }
 }
 
 /** Animated material inputs are read during drawing, not by the enclosing screen composition. */
@@ -785,50 +861,47 @@ fun Modifier.liquidGlass(
     sheen: Float = 1f,
 ): Modifier {
     val palette = LocalPalette.current
-    val reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency
+    val options = LocalAccessibilityOptions.current
     val muted = LocalMutedGlass.current
     val frosted = frostedGlass()
     return clip(shape).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(Dimens.hairline.toPx() * 2f)
-        val mutedStroke = Stroke(1.dp.toPx())
-        onDrawBehind {
-            val body = fill()
-            val requestedBorder = border()
-            val edge = resolveGlassMaterialBorder(requestedBorder, palette)
-            when {
-                muted -> {
-                    drawOutline(
-                        outline,
-                        modalControlFill(body, palette, reduceTransparency),
-                    )
-                    if (requestedBorder !=
-                        null
-                    ) {
-                        modalControlBorder(
-                            requestedBorder,
-                            palette,
-                        )?.let { drawOutline(outline, it, style = mutedStroke) }
-                    }
+        val stroke = Stroke((if (options.increaseContrast) 1.dp else Dimens.hairline).toPx() * 2f)
+        val body = fill()
+        val edge = resolveGlassMaterialBorder(border(), palette)
+        // Reading colours here rebuilds the paint on a theme transition. Scrolling beneath
+        // an unchanged control can redraw the sampled backdrop and reuse these brushes.
+        when {
+            muted || options.opaqueGlass -> {
+                val paint = if (muted) {
+                    modalControlFill(body, palette, options.opaqueGlass)
+                } else {
+                    reducedTransparencyFill(body, palette, over())
                 }
-                reduceTransparency -> {
-                    drawOutline(outline, reducedTransparencyFill(body, palette, over()))
-                    reducedTransparencyBorder(edge, palette)?.let { drawOutline(outline, it, style = stroke) }
+                val rim = when {
+                    options.increaseContrast -> edge?.let { readableSurfaceInk(it, paint.compositeOver(over()), 3f) }
+                    muted -> modalControlBorder(edge, palette)
+                    else -> reducedTransparencyBorder(edge, palette)
                 }
-                frosted -> {
-                    if (body.alpha > 0.001f || edge != null) {
-                        drawOutline(outline, frostedSurfaceBrush(body, palette, GlassWeight.Strong.frostDensity))
-                        frostedMaterialBorder(edge, palette)?.let { drawOutline(outline, it, style = stroke) }
-                    }
+                onDrawBehind {
+                    drawOutline(outline, paint)
+                    if (rim != null) drawOutline(outline, rim, style = stroke)
                 }
-                else -> {
-                    val (ramp, gloss) = liquidGlassBrushes(body, over(), sheen)
+            }
+            frosted -> {
+                val brush = frostedSurfaceBrush(body, palette, GlassWeight.Strong.frostDensity)
+                val rim = frostedMaterialBorder(edge, palette)
+                onDrawBehind {
+                    drawOutline(outline, brush)
+                    if (rim != null) drawOutline(outline, rim, style = stroke)
+                }
+            }
+            else -> {
+                val (ramp, gloss) = liquidGlassBrushes(body, over(), sheen)
+                onDrawBehind {
                     drawOutline(outline, ramp)
                     drawOutline(outline, gloss)
-                    if (edge != null) {
-                        drawOutline(outline, edge, style = stroke)
-                        drawOutline(outline, brush = glassRim(palette.isDark, sheen), style = stroke)
-                    }
+                    if (edge != null) drawOutline(outline, edge, style = stroke)
                 }
             }
         }

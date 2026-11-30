@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -94,7 +95,7 @@ private val tvDestinations =
 /** Public Android-TV entry point used by TvMainActivity. */
 @Composable
 fun TvApp(component: RootComponent) {
-    TvTheme(component.themePreferences) {
+    TvTheme(component.themePreferences, hasPageBackdrop = true) {
         com.yfuse.app.BindProductServices(component)
         val savedServers by component.dependencies.serverRegistry.data
             .collectAsState()
@@ -114,6 +115,7 @@ fun TvApp(component: RootComponent) {
 @Composable
 internal fun TvTheme(
     preferences: ThemePreferences,
+    hasPageBackdrop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // The phone's builder: the person's switches plus the system's 「移除动画」, which the
@@ -144,12 +146,11 @@ internal fun TvTheme(
         loadingAnimation = loadingAnimation,
         motionTheme = motionTheme,
     ) {
-        // Dialog panels stay opaque, like every other plate on the television (see TvTokens):
-        // with no page backdrop to sample, the shared dialog paints its solid body instead of
-        // blurring the whole page behind it for as long as it is open.
+        // The activity owns a Compose page. The separate remote overlay over playback
+        // has no such backdrop and uses the shared opaque material.
         com.yfuse.core.designsystem.SkeletonPulseProvider {
             CompositionLocalProvider(
-                LocalDialogBackdrop provides null,
+                LocalDialogBackdrop provides if (hasPageBackdrop) LocalDialogBackdrop.current else null,
                 LocalPosterCaptionsVisible provides posterNames,
                 content = content,
             )
@@ -275,7 +276,11 @@ fun TvRoot(component: RootComponent) {
         TvCinemaSpotlightHost(
             Modifier
                 .fillMaxSize()
-                .background(TvBackground)
+                .background(
+                    remember {
+                        Brush.linearGradient(listOf(TvSurface, TvBackground, TvBackground))
+                    },
+                )
                 .recordTvFocusTravel(focusTravel),
         ) {
             // Each page renders from the target it was handed, never from the live stacks: the page

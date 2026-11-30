@@ -116,7 +116,7 @@ class WatchTogetherClient internal constructor(
             capacity = WATCH_OUTGOING_QUEUE_CAPACITY,
             isCurrentOwner = { sessionOwnership.current() === it },
             sender = { session, message ->
-                runCatching {
+                com.yfuse.core.util.suspendRunCatching {
                     session.send(
                         json.encodeToString(
                             WatchWireMessage.serializer(),
@@ -522,7 +522,7 @@ class WatchTogetherClient internal constructor(
         job?.cancel()
         if (session != null) {
             scope.launch {
-                runCatching {
+                com.yfuse.core.util.suspendRunCatching {
                     session.close("leave")
                 }.onFailure {
                     AppLog.warning(
@@ -605,7 +605,7 @@ class WatchTogetherClient internal constructor(
 
     private suspend fun connectionLoop(generation: Long) {
         while (currentCoroutineContext().isActive && isCurrentGeneration(generation)) {
-            val outcome = runCatching { runSession(generation) }
+            val outcome = com.yfuse.core.util.suspendRunCatching { runSession(generation) }
             if (!currentCoroutineContext().isActive) return
 
             val failure = outcome.exceptionOrNull()
@@ -614,7 +614,7 @@ class WatchTogetherClient internal constructor(
                 val refreshed =
                     if (!authenticationRetryUsed && endpoint != null) {
                         authenticationRetryUsed = true
-                        runCatching { accountTokens.refreshAccessTokenFor(endpoint) }.getOrNull()
+                        com.yfuse.core.util.suspendRunCatching { accountTokens.refreshAccessTokenFor(endpoint) }.getOrNull()
                     } else {
                         null
                     }
@@ -740,7 +740,7 @@ class WatchTogetherClient internal constructor(
                                 return@launch
                             }
                             val sentAt = clock.startPing()
-                            runCatching {
+                            com.yfuse.core.util.suspendRunCatching {
                                 send(
                                     json.encodeToString(
                                         WatchWireMessage.serializer(),

@@ -304,6 +304,8 @@ private fun LiftLayer(
         }
 
         val menuRect = placement.menu
+        val menuShape = remember { ContinuousRoundedCornerShape(28.dp) }
+        val menuRefraction = remember { BackdropRefraction(edgeX = 0.16f, edgeY = 0.24f, strength = 16.dp) }
         Column(
             Modifier
                 .offset {
@@ -312,8 +314,24 @@ private fun LiftLayer(
                 .graphicsLayer {
                     val elapsed = reveal.value * revealMs
                     alpha = presence.value * ((elapsed - LIFT_PANEL_DELAY_MS) / Motion.DISCLOSURE).coerceIn(0f, 1f)
-                }.glass(shape = AppShapes.card, fill = palette.glassStrong, border = palette.border)
+                }.shadow(Shadows.menu, menuShape)
                 .then(
+                    if (backdrop != null && backdrop.active) {
+                        Modifier.backdropBlur(
+                            state = backdrop,
+                            shape = menuShape,
+                            radius = 24.dp,
+                            refraction = menuRefraction,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).liquidGlass(
+                    shape = menuShape,
+                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.72f else palette.glassStrong.alpha),
+                    border = palette.border,
+                    over = palette.background,
+                ).then(
                     if (placement.menuScrolls) {
                         Modifier.verticalScroll(rememberScrollState(), enabled = !leaving)
                     } else {

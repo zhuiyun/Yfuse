@@ -2,7 +2,6 @@ package com.yfuse.feature.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalHaptics
@@ -25,8 +24,8 @@ internal fun RotationLockKey(
     CircleControl(
         icon = if (locked) AppIcons.RotationLocked else AppIcons.RotationUnlocked,
         description = if (locked) "屏幕方向已锁定，轻点解锁" else "锁定屏幕方向",
-        size = 28.dp,
-        iconSize = 12.dp,
+        size = PlayerTopControlSize,
+        iconSize = PlayerTopControlIconSize,
         active = locked,
         crossfadeIcon = true,
         onClick = {

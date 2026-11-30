@@ -235,7 +235,13 @@ data class AccessibilityOptions(
      * [reduceMotion].
      */
     val reduceMotionByUser: Boolean = reduceMotion,
-)
+    val increaseContrast: Boolean = false,
+) {
+    val opaqueGlass: Boolean get() = reduceTransparency || increaseContrast
+}
+
+@Composable
+internal expect fun rememberIncreasedContrast(): Boolean
 
 val LocalAccessibilityOptions = staticCompositionLocalOf { AccessibilityOptions() }
 
@@ -316,6 +322,9 @@ fun YfuseTheme(
     // and come back with 经典. A device short of power or memory draws as 静息 whatever was
     // chosen, for as long as it is (see [MotionBudget]).
     val budget = rememberMotionBudget()
+    val systemContrast = rememberIncreasedContrast()
+    val resolvedAccessibility = if (systemContrast) accessibility.copy(increaseContrast = true) else accessibility
+    val resolvedGlassStyle = if (resolvedAccessibility.opaqueGlass) GlassStyle.Frosted else glassStyle
     val theme = effectiveMotionTheme(motionTheme, budget)
     val calm = theme == MotionTheme.Calm
     val targetPalette = if (dark) DarkPalette else LightPalette
@@ -329,8 +338,8 @@ fun YfuseTheme(
             density
         }
     CompositionLocalProvider(
-        LocalAccessibilityOptions provides accessibility,
-        LocalGlassStyle provides glassStyle,
+        LocalAccessibilityOptions provides resolvedAccessibility,
+        LocalGlassStyle provides resolvedGlassStyle,
         LocalGlassMaterials provides glassMaterials,
         LocalGlassAppearance provides dark,
         // Under 静息 柔和浮起 draws as a fade and a short rise, not its own scale: see [dialogMotion].

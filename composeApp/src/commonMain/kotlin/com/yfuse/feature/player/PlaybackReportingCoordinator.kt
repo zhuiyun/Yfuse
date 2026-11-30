@@ -241,7 +241,7 @@ class PlaybackReportingCoordinator(
         sink: PlaybackEventSink,
         event: PlaybackOutboxEvent,
     ): Result<Unit> =
-        runCatching {
+        com.yfuse.core.util.suspendRunCatching {
             when (event.kind) {
                 PlaybackOutboxEventKind.Started ->
                     sink.startedWithMethod(

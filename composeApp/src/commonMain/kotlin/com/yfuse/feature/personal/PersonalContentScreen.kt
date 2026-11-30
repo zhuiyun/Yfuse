@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +33,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.systemNavigationContentInset
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -216,8 +219,10 @@ private fun PersonalContentFilters(
     val palette = LocalPalette.current
     val selection = rememberGlassSelectionStyle()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)
+            .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.card)
+            .selectableGroup().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PersonalContentTabs.forEachIndexed { index, tab ->
             val label = if (tab == PersonalCenterTab.History) "观看历史" else tab.label
@@ -233,7 +238,7 @@ private fun PersonalContentFilters(
                         if (active) {
                             Modifier.glassSelection(AppShapes.control, selection)
                         } else {
-                            Modifier.glass(AppShapes.control, palette.card2, palette.border)
+                            Modifier
                         },
                     ).padding(horizontal = 8.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

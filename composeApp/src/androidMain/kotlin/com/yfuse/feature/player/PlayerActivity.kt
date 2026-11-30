@@ -551,9 +551,9 @@ class PlayerActivity :
             val state by pending.store.states.collectAsState(pending.store.state)
             val dialogAnimation = preferences?.dialogAnimation?.collectAsState()?.value ?: DialogAnimation.Lift
             val loadingAnimation = preferences?.loadingAnimation?.collectAsState()?.value ?: LoadingAnimation.Orbit
-            val glassMaterials = preferences?.glassMaterials?.collectAsState()?.value ?: GlassMaterials()
+            val glassMaterials = GlassMaterials()
             val accessibility = rememberAppAccessibilityOptions(preferences)
-            val glassStyle = preferences?.glassStyle?.collectAsState()?.value ?: GlassStyle.Liquid
+            val glassStyle = GlassStyle.Liquid
             val particleLight = preferences?.particleLight?.collectAsState()?.value ?: ParticleLight.Gentle
             val particleStyle = preferences?.particleStyle?.collectAsState()?.value ?: ParticleStyle.Stardust
             val motionTheme = preferences?.motionTheme?.collectAsState()?.value ?: MotionTheme.Classic
@@ -868,9 +868,9 @@ class PlayerActivity :
             // Always the dark palette: the controls float over the picture.
             val dialogAnimation = preferences?.dialogAnimation?.collectAsState()?.value ?: DialogAnimation.Lift
             val loadingAnimation = preferences?.loadingAnimation?.collectAsState()?.value ?: LoadingAnimation.Orbit
-            val glassMaterials = preferences?.glassMaterials?.collectAsState()?.value ?: GlassMaterials()
+            val glassMaterials = GlassMaterials()
             val accessibility = rememberAppAccessibilityOptions(preferences)
-            val glassStyle = preferences?.glassStyle?.collectAsState()?.value ?: GlassStyle.Liquid
+            val glassStyle = GlassStyle.Liquid
             val particleLight = preferences?.particleLight?.collectAsState()?.value ?: ParticleLight.Gentle
             val particleStyle = preferences?.particleStyle?.collectAsState()?.value ?: ParticleStyle.Stardust
             val motionTheme = preferences?.motionTheme?.collectAsState()?.value ?: MotionTheme.Classic

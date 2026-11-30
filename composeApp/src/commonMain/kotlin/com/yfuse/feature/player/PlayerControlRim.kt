@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -35,16 +36,24 @@ internal val PlayerVideoTextShadow =
         blurRadius = 4f,
     )
 
+/** A video SurfaceView is composited outside Compose. Bound the label contrast locally. */
+internal fun videoControlBody(opaque: Boolean): Color =
+    Color(0xFF121622).copy(alpha = if (opaque) 1f else 0.74f)
+
+@Composable
+internal fun Modifier.videoLabelPlate(shape: Shape): Modifier =
+    background(videoControlBody(LocalAccessibilityOptions.current.opaqueGlass), shape)
+
 /** The touch target includes padding around the visible ring. Light the rim nearest the finger. */
 @Composable
 internal fun Modifier.playerControlRim(source: InteractionSource): Modifier {
     val options = LocalAccessibilityOptions.current
     val backing =
         background(
-            Color.Black.copy(alpha = if (options.reduceTransparency) 0.56f else 0.34f),
+            videoControlBody(options.opaqueGlass),
             CircleShape,
         )
-    if (options.reduceTransparency) return backing.border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+    if (options.opaqueGlass) return backing.border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
     val sheen =
         remember { Brush.linearGradient(listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.36f))) }
     val rim = backing.border(1.dp, sheen, CircleShape)

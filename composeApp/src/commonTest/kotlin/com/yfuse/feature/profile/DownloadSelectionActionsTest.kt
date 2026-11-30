@@ -29,7 +29,7 @@ class DownloadSelectionActionsTest {
                 media("broken", DownloadStatus.Failed),
                 media("done", DownloadStatus.Completed),
             )
-        assertEquals(listOf("暂停", "继续/重试", "删除"), bar.map { it.label })
+        assertEquals(listOf("暂停 2 项", "继续/重试 2 项", "删除 5 项"), bar.map { it.label })
         bar.forEach { it.onClick() }
 
         assertEquals(listOf(listOf("moving", "waiting")), paused)

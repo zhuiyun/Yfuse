@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,7 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -31,14 +34,15 @@ import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.DolbyChip
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.OverlayButton
+import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.RecommendBadge
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
-import com.yfuse.core.designsystem.contentColorForSurface
 import com.yfuse.core.designsystem.overlayActionBeforeExit
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.solidGlass
+import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -84,65 +88,100 @@ internal fun SourceListDialog(
                     ?.serverId
             }
 
-    GlassDialog(liquidButtons = false, onDismiss = onDismiss) {
+    val unavailable = remember(sources, available) { sources.filter { it !in available } }
+    val selectedEntry =
+        remember(available, selectedServerId, selectedItemId) {
+            available.firstOrNull { it.serverId == selectedServerId && it.itemId == selectedItemId }
+        }
+
+    GlassDialog(scrollable = false, liquidButtons = false, onDismiss = onDismiss) {
         val palette = LocalPalette.current
-        OverlayHeader(
-            title = "资源比较",
-            subtitle = "${available.size} 个媒体库有这个片子 · 再点已选项即可播放",
-            onClose = onDismiss,
-        )
-        // No height cap of its own: [GlassDialog] scrolls whatever it cannot fit, and it is
-        // the only one that knows how much screen there actually is.
-        CinemaSelectionGroup(accent) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                available.forEach { entry ->
-                    androidx.compose.runtime.key(entry.serverId, entry.itemId) {
-                        val selected = entry.serverId == selectedServerId && entry.itemId == selectedItemId
-                        val select = {
-                            entry.itemId?.let { onSelect(entry.serverId, it) }
-                            Unit
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
+            // In a very short window let the action scroll with the choices. Otherwise measure
+            // it before the lazy viewport so it keeps its full text height at any font scale.
+            val pinAction = maxHeight >= 96.dp + with(density) { AppTypography.body.strong.fontSize.toDp() } * 3
+            val playButton: @Composable () -> Unit = {
+                selectedEntry?.itemId?.let { itemId ->
+                    val playSelected = overlayActionBeforeExit { onSelect(selectedEntry.serverId, itemId) }
+                    OverlayButton(
+                        label = "播放此版本",
+                        tone = OverlayButtonTone.Primary,
+                        onClick = playSelected,
+                    )
+                }
+            }
+            Column {
+                CinemaSelectionGroup(accent, modifier = Modifier.weight(1f, fill = false)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item(key = "sources-header") {
+                            OverlayHeader(
+                                title = "资源比较",
+                                subtitle = "${available.size} 个媒体库有这个片子 · 选择版本后即可播放",
+                                onClose = onDismiss,
+                            )
                         }
-                        // 再点已选项 plays. The player takes the screen anyway, so it starts now and the
-                        // list leaves alongside rather than holding playback back for its exit.
-                        val animatedSelect = overlayActionBeforeExit(select)
-                        SourceRow(
-                            entry = entry,
-                            selected = selected,
-                            accent = accent,
-                            best =
-                                if (presentation !=
-                                    null
-                                ) {
-                                    entry.serverId == presentation.recommendedServerId &&
-                                        entry.itemId == presentation.recommendedItemId
-                                } else {
-                                    entry.serverId == bestServerId
-                                },
-                            onSelect = if (selected) animatedSelect else select,
-                        )
+                        items(
+                            count = available.size,
+                            key = { index -> "${available[index].serverId}:${available[index].itemId}" },
+                        ) { index ->
+                            val entry = available[index]
+                            val selected = entry.serverId == selectedServerId && entry.itemId == selectedItemId
+                            val select = {
+                                entry.itemId?.let { onSelect(entry.serverId, it) }
+                                Unit
+                            }
+                            val animatedSelect = overlayActionBeforeExit(select)
+                            SourceRow(
+                                entry = entry,
+                                selected = selected,
+                                accent = accent,
+                                best =
+                                    if (presentation != null) {
+                                        entry.serverId == presentation.recommendedServerId &&
+                                            entry.itemId == presentation.recommendedItemId
+                                    } else {
+                                        entry.serverId == bestServerId
+                                    },
+                                onSelect = if (selected) animatedSelect else select,
+                            )
+                        }
+                        if (available.isEmpty()) {
+                            item(key = "source-empty") {
+                                Text(
+                                    "暂未找到可比较的版本，请返回后重试。",
+                                    style = AppTypography.caption.regular,
+                                    color = palette.sub2,
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                )
+                            }
+                        }
+                        items(
+                            count = unavailable.size,
+                            key = { index -> "unavailable:${unavailable[index].serverId}" },
+                        ) { index ->
+                            val entry = unavailable[index]
+                            Text(
+                                entry.serverName + " · " +
+                                    when {
+                                        !entry.reachable -> "暂时无法连接"
+                                        entry.itemId == null -> "未找到对应作品或集数"
+                                        else -> "服务器未提供版本信息"
+                                    },
+                                style = AppTypography.caption.regular,
+                                color = palette.sub2,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                        if (!pinAction && selectedEntry != null) {
+                            item(key = "source-play") { playButton() }
+                        }
                     }
                 }
-                if (available.isEmpty()) {
-                    Text(
-                        "暂未找到可比较的版本，请返回后重试。",
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                }
-                sources.filter { it !in available }.forEach { entry ->
-                    Text(
-                        entry.serverName + " · " +
-                            when {
-                                !entry.reachable -> "暂时无法连接"
-                                entry.itemId == null -> "未找到对应作品或集数"
-                                else -> "服务器未提供版本信息"
-                            },
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
+                if (pinAction) playButton()
             }
         }
     }
@@ -164,7 +203,7 @@ private fun SourceRow(
             .cinemaSelectionTarget(entry.serverId to entry.itemId, selected)
             .pressable(role = Role.RadioButton, onClick = onSelect)
             .semantics { this.selected = selected }
-            .solidGlass(
+            .flatGlass(
                 shape = AppShapes.card,
                 fill =
                     if (palette.isDark) {
@@ -187,40 +226,17 @@ private fun SourceRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(24.dp).clip(CircleShape).background(serverTint(entry.serverId)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    entry.serverName.take(1).uppercase(),
-                    style = AppTypography.caption.strong,
-                    color = contentColorForSurface(serverTint(entry.serverId)),
-                )
-            }
+            Box(Modifier.size(10.dp).background(serverTint(entry.serverId), CircleShape))
             Text(
                 entry.serverName,
                 style = AppTypography.body.strong,
                 color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
             if (cinemaMotion()) {
                 CinemaSelectionCheck(selected, accent)
             } else if (selected) {
                 Icon(AppIcons.Check, "已选择", tint = accent, modifier = Modifier.size(16.dp))
-            }
-            if (best) {
-                RecommendBadge()
-            }
-            Spacer(Modifier.weight(1f))
-            if (!source?.size.isNullOrBlank()) {
-                Text(
-                    source.size.orEmpty(),
-                    style = AppTypography.caption.strong,
-                    color = if (selected) accent else palette.body,
-                    maxLines = 1,
-                )
             }
         }
         FlowRow(
@@ -229,6 +245,17 @@ private fun SourceRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            if (best) {
+                RecommendBadge()
+            }
+            if (!source?.size.isNullOrBlank()) {
+                Text(
+                    source.size.orEmpty(),
+                    style = AppTypography.caption.strong,
+                    color = if (selected) accent else palette.body,
+                    maxLines = 1,
+                )
+            }
             if (source?.dolbyVision == true) {
                 DolbyChip("VISION", if (selected) accent else palette.sub)
             } else if (!source?.rangeLabel.isNullOrBlank()) {

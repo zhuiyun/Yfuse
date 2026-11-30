@@ -32,8 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -121,6 +121,7 @@ private data class ListDetailScene<T : Any>(
             val defaultFraction = geometry.defaultFraction
             var userFraction by remember(defaultFraction) { mutableFloatStateOf(defaultFraction) }
             var draggingDivider by remember { mutableStateOf(false) }
+            var dividerFocused by remember { mutableStateOf(false) }
 
             val hasDetail = entries.size > 1
             val activeFraction = if (geometry.bookLocked) defaultFraction else userFraction
@@ -131,7 +132,8 @@ private data class ListDetailScene<T : Any>(
                 label = "listPaneFraction",
             )
             val hingeGap = geometry.hingeGap
-            val handleHitWidthPx = with(LocalDensity.current) { 24.dp.toPx() }
+            val handleHitWidth = 36.dp
+            val handleHitWidthPx = with(LocalDensity.current) { handleHitWidth.toPx() }
             val adjustFraction: (Float) -> Boolean = { delta ->
                 val next = (userFraction + delta).coerceIn(MIN_PANE_FRACTION, MAX_PANE_FRACTION)
                 val changed = next != userFraction
@@ -194,9 +196,9 @@ private data class ListDetailScene<T : Any>(
                 Box(
                     Modifier
                         .offset { IntOffset(seamOffsetPx, 0) }
-                        .width(24.dp)
+                        .width(handleHitWidth)
                         .fillMaxHeight()
-                        .focusable()
+                        .onFocusChanged { dividerFocused = it.isFocused }
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (event.key) {
@@ -205,7 +207,7 @@ private data class ListDetailScene<T : Any>(
                                 Key.Enter, Key.Spacebar -> resetFraction()
                                 else -> false
                             }
-                        }.semantics {
+                        }.focusable().semantics {
                             contentDescription = "分栏分隔条"
                             stateDescription = "左栏 ${(userFraction * 100).roundToInt()}%"
                             customActions =
@@ -257,13 +259,11 @@ private data class ListDetailScene<T : Any>(
                         Modifier
                             .width(if (draggingDivider) 5.dp else 4.dp)
                             .height(if (draggingDivider) 48.dp else 32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (draggingDivider) {
-                                    accent.copy(alpha = 0.88f)
-                                } else {
-                                    Color.White.copy(alpha = 0.42f)
-                                },
+                            .liquidGlass(
+                                shape = CircleShape,
+                                fill = if (draggingDivider || dividerFocused) accent else palette.sub2,
+                                border = palette.border,
+                                sheen = 0.45f,
                             ),
                     )
                 }

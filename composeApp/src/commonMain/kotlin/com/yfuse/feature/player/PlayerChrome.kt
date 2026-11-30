@@ -1,5 +1,7 @@
 package com.yfuse.feature.player
 
+import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.liquidGlassInteractive
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -428,12 +430,15 @@ internal fun VolumeSlider(
                     progressBarRangeInfo = ProgressBarRangeInfo(spokenPercent / 100f, 0f..1f, 100)
                     setProgress { adjust(it) }
                 }.onKeyEvent { event ->
+                    val delta =
+                        when (event.key) {
+                            Key.DirectionDown, Key.DirectionLeft -> -0.05f
+                            Key.DirectionUp, Key.DirectionRight -> 0.05f
+                            else -> return@onKeyEvent false
+                        }
+                    if (event.type == KeyEventType.KeyUp) return@onKeyEvent true
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionDown, Key.DirectionLeft -> adjust(latestVolume() - 0.05f)
-                        Key.DirectionUp, Key.DirectionRight -> adjust(latestVolume() + 0.05f)
-                        else -> false
-                    }
+                    adjust(latestVolume() + delta)
                 }.onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .onSizeChanged { height = it.height.coerceAtLeast(1) }
@@ -477,10 +482,12 @@ internal fun SkipPill(
         color = Color.White,
         modifier =
             modifier
-                .glass(
+                .liquidGlass(
                     shape = AppShapes.pill,
-                    fill = Color.Black.copy(alpha = 0.64f),
-                    border = Color.White.copy(alpha = 0.28f),
+                    fill = Color(0xFF121622).copy(alpha = 0.56f),
+                    border = Color.White.copy(alpha = 0.30f),
+                    over = Color.Black,
+                    sheen = 0.85f,
                 ).noRippleClickable(onClick = onClick)
                 .padding(horizontal = 18.dp, vertical = 10.dp),
     )
@@ -504,10 +511,12 @@ internal fun CastSessionPill(
     announce: Boolean = false,
 ) {
     Row(
-        modifier.glass(
+        modifier.liquidGlass(
             shape = AppShapes.pill,
-            fill = Color.Black.copy(alpha = 0.56f),
-            border = Color.White.copy(alpha = 0.24f),
+            fill = Color(0xFF121622).copy(alpha = 0.54f),
+            border = Color.White.copy(alpha = 0.28f),
+            over = Color.Black,
+            sheen = 0.82f,
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -594,9 +603,11 @@ internal fun TrickplayPreview(
     chapterLine: Boolean = chapter != null,
     /** Said after the time, for the scrub's current precision: "¼ 速". */
     timeSuffix: String? = null,
+    /** A step may reset the engine's timestamp ranges while its playback bytes are still cached. */
+    probeCachedFrame: Boolean = false,
 ) {
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs) ?: return
+    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame) ?: return
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(
@@ -728,7 +739,7 @@ internal fun playbackProgressMarkers(
         .distinctBy(PlaybackProgressMarker::positionMs)
 }
 
-/** `rgba(255,255,255,.16)` circle over a `rgba(255,255,255,.28)` hairline. */
+/** A compact glass key with an independent, accessible hit target over video. */
 @Composable
 internal fun CircleControl(
     icon: ImageVector,
@@ -806,7 +817,16 @@ internal fun CircleControl(
                     when {
                         !bodyVisible -> it
                         filled -> it.background(PlayerTokens.playFill, CircleShape)
-                        else -> it.playerControlRim(interactions)
+                        else ->
+                            it
+                                .liquidGlassInteractive(CircleShape, interactions, enabled = enabled && interactive)
+                                .liquidGlass(
+                                    shape = CircleShape,
+                                    fill = videoControlBody(LocalAccessibilityOptions.current.opaqueGlass),
+                                    border = Color.White.copy(alpha = 0.26f),
+                                    over = Color.Black,
+                                    sheen = 0.78f,
+                                )
                     }
                 }.softSelectionSurface(
                     interactionSource = interactions,

@@ -753,6 +753,24 @@ object Motion {
     // than the first. A spring carries the current velocity into the new animation instead,
     // which is why every direct-manipulation surface on iOS is one.
 
+    /**
+     * M3 Expressive spatial spring (`compose-graphics/m3-expressive-deep.md`): subtle organic
+     * overshoot for hero reveals, 3D card flips, and elastic glass controls.
+     */
+    fun <T> expressiveSpatial(reduceMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 380f)
+
+    /** Fast spatial spring for crisp direct-manipulation snaps and small controls. */
+    fun <T> fastSpatial(reduceMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(dampingRatio = 0.85f, stiffness = 900f)
+
+    /**
+     * Critically damped (`dampingRatio = 1.0f`) effects spring for opacity & color transitions:
+     * zero overshoot so alpha and color never bounce past bounds.
+     */
+    fun <T> effectsSpring(reduceMotion: Boolean = false): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1600f)
+
     /** 按下 — 90ms，无回弹. The finger is already there; anything slower reads as lag. */
     const val PRESS_IN = 90
 

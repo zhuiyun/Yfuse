@@ -361,12 +361,13 @@ internal fun DetailTopBar(
     // less and the poster underneath read straight through the title. Now that §8.1's blur
     // is actually under the plate, the fill can go back to being a fill — this bar was the
     // last chrome in the app still compensating for a missing material with alpha.
+    val opaqueChrome = LocalAccessibilityOptions.current.opaqueGlass
     val plateBrush =
-        remember(surfaceColor) {
+        remember(surfaceColor, opaqueChrome) {
             Brush.verticalGradient(
-                0f to surfaceColor.copy(alpha = 0.84f),
-                0.78f to surfaceColor.copy(alpha = 0.72f),
-                1f to surfaceColor.copy(alpha = 0.52f),
+                0f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.82f),
+                0.72f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.62f),
+                1f to surfaceColor.copy(alpha = 0.0f),
             )
         }
     Box(modifier.fillMaxWidth()) {
@@ -376,16 +377,8 @@ internal fun DetailTopBar(
                 .graphicsLayer { alpha = progress.value }
                 // The layer above carries the fade; this only says "not on screen yet", so the
                 // page is not blurred under a bar that is still fully transparent.
-                .backdropBlur(backdrop, RectangleShape, alpha = { if (progress.value > 0f) 1f else 0f })
+                .backdropBlur(backdrop, RectangleShape, radius = 20.dp, alpha = { if (progress.value > 0f) 1f else 0f })
                 .background(plateBrush),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .align(Alignment.BottomStart)
-                .graphicsLayer { alpha = progress.value }
-                .background(palette.border),
         )
         Row(
             Modifier
@@ -399,6 +392,7 @@ internal fun DetailTopBar(
             DetailTopBarIcon(
                 icon = AppIcons.ChevronLeft,
                 description = "返回",
+                backdrop = backdrop,
                 progress = progress,
                 surfaceColor = surfaceColor,
                 onClick = onBack,
@@ -469,6 +463,7 @@ internal fun DetailTopBar(
                     DetailTopBarIcon(
                         icon = AppIcons.Cast,
                         description = "投屏",
+                        backdrop = backdrop,
                         progress = progress,
                         surfaceColor = surfaceColor,
                         onClick = cast::open,
@@ -485,6 +480,7 @@ internal fun DetailTopBar(
                 DetailTopBarIcon(
                     icon = AppIcons.More,
                     description = "更多操作",
+                    backdrop = backdrop,
                     progress = progress,
                     surfaceColor = surfaceColor,
                     onClick = onMore,
@@ -503,6 +499,7 @@ internal fun DetailTopBar(
 private fun DetailTopBarIcon(
     icon: ImageVector,
     description: String,
+    backdrop: BackdropState,
     progress: State<Float>,
     surfaceColor: Color,
     onClick: () -> Unit,
@@ -523,18 +520,27 @@ private fun DetailTopBarIcon(
     val litInk = lit?.let(::primaryActionContentColor)
     val heroFill = Color(0xFF11151F).copy(alpha = 0.28f)
     val heroEdge = Color.White.copy(alpha = 0.34f)
+    val keyRefraction = remember { com.yfuse.core.designsystem.BackdropRefraction(edgeX = 0.24f, edgeY = 0.24f, strength = 12.dp) }
     Canvas(
         Modifier
             .liftable(menu = liftMenu, onOpen = onClick)
             .pressable(focusShape = TopBarKeyFocusShape, onClick = onClick)
             .touchTarget()
             .size(TopBarKeySize)
-            .liquidGlass(
+            // Refract the hero poster while floating over artwork, then hand off cleanly to the
+            // collapsed top bar without double-glass stacking.
+            .backdropBlur(
+                state = backdrop,
                 shape = CircleShape,
-                fill = { litBody ?: lerp(heroFill, palette.card2, progress.value) },
-                border = { if (litBody == null) lerp(heroEdge, palette.border, progress.value) else null },
+                radius = 14.dp,
+                refraction = keyRefraction,
+                alpha = { (1f - progress.value * 2.5f).coerceIn(0f, 1f) },
+            ).liquidGlass(
+                shape = CircleShape,
+                fill = { litBody ?: lerp(heroFill, Color.Transparent, progress.value) },
+                border = { if (litBody == null) lerp(heroEdge, Color.Transparent, progress.value) else null },
                 over = { lerp(HeroInk, surfaceColor, progress.value) },
-                sheen = 0.7f,
+                sheen = 0.72f,
             ).waitingPulse(active = busy, shape = CircleShape, color = litInk ?: Color.White)
             .padding(11.dp)
             .semantics {

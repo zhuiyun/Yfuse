@@ -58,22 +58,24 @@ internal fun WidgetFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (com.yfuse.feature.profile.LocalSettingsShowBackButton.current) {
+                WidgetIconButton(com.yfuse.core.designsystem.AppIcons.ChevronLeft, "返回", onBack)
+            }
             Text(
                 title,
-                Modifier.fillMaxWidth().padding(horizontal = 88.dp),
+                Modifier.weight(1f),
                 color = LocalPalette.current.text,
                 style = AppTypography.body.strong.copy(fontSize = 17.sp),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
+                textAlign = TextAlign.Start,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (com.yfuse.feature.profile.LocalSettingsShowBackButton.current) {
-                Box(Modifier.align(Alignment.CenterStart)) {
-                    WidgetIconButton(com.yfuse.core.designsystem.AppIcons.ChevronLeft, "返回", onBack)
-                }
-            }
-            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = action)
+            Row(verticalAlignment = Alignment.CenterVertically, content = action)
         }
         content()
     }

@@ -337,58 +337,12 @@ private fun HistoryViewModeSwitch(
     onSelectGrid: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val trackFill = palette.text.copy(alpha = if (palette.isDark) 0.10f else 0.06f)
-    val trackBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
-    val selectedFill = palette.card3.compositeOver(palette.background)
-    val selectedBorder = palette.text.copy(alpha = if (palette.isDark) 0.18f else 0.10f)
-    val options = listOf("沉浸列表" to false, "宫格视图" to true)
-
-    Row(
-        modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .clip(AppShapes.pill)
-            .background(trackFill)
-            .border(0.75.dp, trackBorder, AppShapes.pill)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (label, isGridOption) ->
-            val active = gridView == isGridOption
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(AppShapes.pill)
-                    .then(
-                        if (active) {
-                            Modifier
-                                .background(selectedFill)
-                                .border(0.75.dp, selectedBorder, AppShapes.pill)
-                        } else {
-                            Modifier
-                        },
-                    ).pressable(
-                        haptic = HapticSignal.Select,
-                        role = Role.RadioButton,
-                        focusShape = AppShapes.pill,
-                        onClick = { onSelectGrid(isGridOption) },
-                    ).semantics { selected = active }
-                    .touchTarget()
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
-                    color = if (active) accent.accent else palette.sub,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    com.yfuse.core.designsystem.GlassSegmentedPill(
+        options = listOf("沉浸列表", "宫格视图"),
+        selectedIndex = if (gridView) 1 else 0,
+        onSelect = { onSelectGrid(it == 1) },
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -408,7 +362,9 @@ private fun PlaybackHistoryCard(
         Modifier
             .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
-            .glass(AppShapes.card, palette.card2, palette.border)
+            .clip(AppShapes.card)
+            .background(palette.card2)
+            .border(Dimens.hairline, palette.border, AppShapes.card)
             .pressable(
                 onClickLabel = "查看${row.title}的详情",
                 focusShape = AppShapes.card,

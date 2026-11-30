@@ -154,8 +154,14 @@ fun SelectionActionBar(
                     end = Dimens.pageHorizontal,
                     top = Dimens.space.sm,
                     bottom = navigationBar + Dimens.space.md,
-                ).glass(AppShapes.card, palette.card2, palette.border)
-                .padding(10.dp)
+                ).shadow(GlassLift.control, AppShapes.card)
+                .liquidGlass(
+                    shape = AppShapes.card,
+                    fill = palette.glassStrong,
+                    border = palette.border,
+                    over = palette.background,
+                    sheen = 0.82f,
+                ).padding(8.dp)
         // Under 大号文字 three labels no longer fit side by side, so each takes the full width.
         if (LocalDensity.current.fontScale >= 1.3f) {
             Column(surface, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +198,6 @@ private fun SelectionActionButton(
                     enabled = action.enabled,
                     onClickLabel = action.onClickLabel,
                     onClick = action.onClick,
-                ).glass(AppShapes.chip, palette.card3, palette.border)
-                .padding(horizontal = 11.dp, vertical = 7.dp),
+                ).padding(horizontal = 11.dp, vertical = 8.dp),
     )
 }

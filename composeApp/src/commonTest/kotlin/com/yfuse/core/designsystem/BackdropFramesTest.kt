@@ -9,6 +9,24 @@ import kotlin.test.assertTrue
 
 class BackdropFramesTest {
     @Test
+    fun closing_the_last_modal_discards_the_previous_pages_pixels() {
+        val frames = BackdropFrames()
+        frames.openModal()
+        frames.openModal()
+        frames.recorded()
+        frames.closeModal()
+        assertTrue(frames.hasModalReaders)
+        assertTrue(frames.available)
+        frames.closeModal()
+        assertFalse(frames.hasModalReaders)
+        assertFalse(frames.available)
+        frames.openModal()
+        assertFalse(frames.available)
+        frames.recorded()
+        assertTrue(frames.available)
+    }
+
+    @Test
     fun empty_surface_redraws_when_the_first_frame_arrives() =
         observing { observer ->
             val frames = BackdropFrames()

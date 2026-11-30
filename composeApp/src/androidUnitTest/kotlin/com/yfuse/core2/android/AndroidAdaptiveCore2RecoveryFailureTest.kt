@@ -294,4 +294,35 @@ class AndroidAdaptiveCore2RecoveryFailureTest {
         assertSame(planned, planned.forExecutedRoute(YPlaybackRoute.Unknown))
         assertSame(planned, planned.forExecutedRoute(YPlaybackRoute.SoftwareFallback))
     }
+
+    @Test
+    fun `transport recovery projection preserves active queue index and item count`() {
+        val childState =
+            YPlayerState(
+                currentIndex = 0,
+                itemCount = 1,
+                phase = YPlaybackPhase.Ended,
+                playing = true,
+                positionMs = 682_048L,
+                durationMs = 2_764_032L,
+                diagnostics = YPlayerDiagnostics(route = YPlaybackRoute.NativeEnhanced, codecResetCount = 1),
+            )
+
+        val projected =
+            childState.projectForTransportRecovery(
+                currentIndex = 20,
+                itemCount = 24,
+                requestedPlay = true,
+                chapters = emptyList(),
+                priorCodecResetCount = 2,
+            )
+
+        assertEquals(20, projected.currentIndex)
+        assertEquals(24, projected.itemCount)
+        assertEquals(YPlaybackPhase.Preparing, projected.phase)
+        assertFalse(projected.playing)
+        assertTrue(projected.playbackRequested)
+        assertTrue(projected.buffering)
+        assertEquals(3, projected.diagnostics.codecResetCount)
+    }
 }

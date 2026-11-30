@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.account.ACCOUNT_BASE_URL
 import com.yfuse.core.account.AccountAccessTokenSource
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -400,7 +402,7 @@ private fun RemoteButton(
     Column(
         modifier
             .pressableTarget(AppShapes.control, enabled = enabled, onClick = onClick)
-            .glass(shape = AppShapes.control, fill = palette.card, border = palette.border)
+            .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.control)
             .padding(vertical = Dimens.space.md),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

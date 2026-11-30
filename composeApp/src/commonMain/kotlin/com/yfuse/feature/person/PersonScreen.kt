@@ -9,7 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.statusBars
+import com.yfuse.core.designsystem.LocalRouteVisible
+import com.yfuse.core.designsystem.backdropSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -117,46 +124,68 @@ fun PersonScreen(component: PersonComponent) {
     var biographyExpanded by rememberSaveable(component.request.personId) { mutableStateOf(false) }
     // The age beside the birth date is a label, not a clock: once per page is enough.
     val today = remember { currentIsoDate() }
+    val routeVisible = LocalRouteVisible.current
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(64.dp) }
+    val personBackdrop = com.yfuse.core.designsystem.rememberBackdropState()
+    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     ArtworkPageTheme(background = pageSurface, artworkAccent = personAccentState.target) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .drawBehind { drawRect(pageSurfaceState.value) }
-                .statusBarsPadding(),
-        ) {
-            PersonTopBar(title = state.displayName, onBack = component.onBack)
-            if (state.serverMissing) {
-                PageHint("这台服务器已经不在列表里了", modifier = Modifier.fillMaxWidth().padding(top = 48.dp))
-                return@Column
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(PosterMinWidth),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding =
-                    PaddingValues(
-                        start = Dimens.pageHorizontal,
-                        end = Dimens.pageHorizontal,
-                        bottom = Dimens.contentBottom,
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(GridSpacing),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind { drawRect(pageSurfaceState.value) }
+                    .backdropSource(personBackdrop, record = { routeVisible }),
             ) {
-                motionItem(key = "person-header", span = FullLine) {
-                    PersonHeader(state = state, personId = component.request.personId, today = today)
-                }
-                state.overview?.let { text ->
-                    motionItem(key = "person-biography", span = FullLine) {
-                        PersonBiography(
-                            text = text,
-                            fromTmdb = state.overviewFromTmdb,
-                            expanded = biographyExpanded,
-                            onToggle = { biographyExpanded = !biographyExpanded },
-                        )
+                if (state.serverMissing) {
+                    PageHint("这台服务器已经不在列表里了", modifier = Modifier.fillMaxWidth().padding(top = statusTop + headerHeight + 40.dp))
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(PosterMinWidth),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding =
+                            PaddingValues(
+                                start = Dimens.pageHorizontal,
+                                end = Dimens.pageHorizontal,
+                                top = statusTop + headerHeight + 4.dp,
+                                bottom = Dimens.contentBottom,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(GridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        motionItem(key = "person-header", span = FullLine) {
+                            PersonHeader(state = state, personId = component.request.personId, today = today)
+                        }
+                        state.overview?.let { text ->
+                            motionItem(key = "person-biography", span = FullLine) {
+                                PersonBiography(
+                                    text = text,
+                                    fromTmdb = state.overviewFromTmdb,
+                                    expanded = biographyExpanded,
+                                    onToggle = { biographyExpanded = !biographyExpanded },
+                                )
+                            }
+                        }
+                        libraryWorks(state, component)
+                        tmdbWorks(state, component)
                     }
                 }
-                libraryWorks(state, component)
-                tmdbWorks(state, component)
             }
+            com.yfuse.core.designsystem.GlassProgressiveBlur(
+                edge = com.yfuse.core.designsystem.GlassEdge.Top,
+                backdrop = personBackdrop,
+                modifier = Modifier.align(Alignment.TopCenter),
+                size = statusTop + headerHeight + 8.dp,
+                blur = 16.dp,
+                scrimColor = pageSurfaceState.value,
+            )
+            PersonTopBar(
+                title = state.displayName,
+                backdrop = personBackdrop,
+                onBack = component.onBack,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+            )
         }
     }
 }
@@ -164,31 +193,33 @@ fun PersonScreen(component: PersonComponent) {
 @Composable
 private fun PersonTopBar(
     title: String,
+    backdrop: com.yfuse.core.designsystem.BackdropState,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal)
-            .padding(top = 12.dp, bottom = 12.dp),
+            .padding(top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .pressableTarget(AppShapes.chip, onClickLabel = "返回上一页", onClick = onBack)
-                .size(34.dp)
-                .glass(AppShapes.chip),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.ChevronLeft, contentDescription = "返回", tint = palette.text, modifier = Modifier.size(15.dp))
+        com.yfuse.core.designsystem.GlassToolbarCluster(backdrop = backdrop) {
+            com.yfuse.core.designsystem.GlassToolbarIconButton(
+                icon = AppIcons.ChevronLeft,
+                contentDescription = "返回上一页",
+                onClick = onBack,
+                tint = palette.text,
+                iconSize = 16.dp,
+            )
         }
         Text(
             title,
             style = AppTypography.display.strong,
             color = palette.text,
-            maxLines = 1,
+            maxLines = if (LocalAccessibilityOptions.current.largeText) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )

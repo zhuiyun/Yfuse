@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.data.FollowedSeries
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -101,6 +103,7 @@ fun CalendarScreen(component: CalendarComponent) {
     // own there and vanished.
     var dialogRefresh by remember { mutableStateOf<Job?>(null) }
     var filtersExpanded by remember { mutableStateOf(false) }
+    var weekBoardEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(dialogEntry?.episode?.titleKey) {
         dialogRefresh?.cancel()
@@ -127,27 +130,16 @@ fun CalendarScreen(component: CalendarComponent) {
     // for the hero remain white on this light full-screen page.
     StatusBarIconStyle(darkIcons = !palette.isDark)
 
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val canUseWeekBoard = maxWidth >= com.yfuse.core.designsystem.WindowWidthBreakpoints.expanded
+        val showWeekBoard = canUseWeekBoard && weekBoardEnabled
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
+            GlassToolbarCluster(
+                modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = Dimens.pageHorizontal)
                     .padding(top = 2.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    AppIcons.ChevronLeft,
-                    contentDescription = "返回",
-                    tint = palette.text,
-                    modifier =
-                        Modifier
-                            .pressableTarget(CircleShape, onClickLabel = "返回", onClick = component.onBack)
-                            .size(34.dp)
-                            .solidGlass(CircleShape, palette.card2, palette.border)
-                            .padding(9.dp),
-                )
+                GlassToolbarIconButton(AppIcons.ChevronLeft, "返回", component.onBack)
                 Text(
                     "追剧日历",
                     style = AppTypography.section.strong,
@@ -155,6 +147,29 @@ fun CalendarScreen(component: CalendarComponent) {
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Start,
                 )
+                if (state.section == CalendarSection.Schedule && canUseWeekBoard) {
+                    Text(
+                        if (weekBoardEnabled) "周看板" else "单日",
+                        style = AppTypography.caption.strong,
+                        color = if (weekBoardEnabled) accent.accent else palette.text,
+                        modifier =
+                            Modifier
+                                .pressableTarget(
+                                    shape = AppShapes.pill,
+                                    role = Role.Button,
+                                    onClickLabel = if (weekBoardEnabled) "切换单日视图" else "切换周看板视图",
+                                    onClick = { weekBoardEnabled = !weekBoardEnabled },
+                                ).clip(AppShapes.pill)
+                                .background(
+                                    if (weekBoardEnabled) {
+                                        accent.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
+                                    } else {
+                                        palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
+                                    },
+                                ).heightIn(min = 34.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
                 if (state.section == CalendarSection.Schedule) {
                     Row(
                         Modifier
@@ -195,8 +210,7 @@ fun CalendarScreen(component: CalendarComponent) {
                             enabled = !state.loading,
                             onClickLabel = "刷新追剧日历",
                         ) { component.store.accept(CalendarIntent.Refresh) }
-                        .size(34.dp)
-                        .solidGlass(CircleShape, palette.card2, palette.border),
+                        .size(34.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     InlineLoadingContent(loading = state.loading, slotSize = 15.dp, color = accent.accent) {
@@ -351,6 +365,14 @@ fun CalendarScreen(component: CalendarComponent) {
                                     onAction = { component.store.accept(CalendarIntent.Refresh) },
                                 )
 
+                            showWeekBoard ->
+                                CalendarWeekBoard(
+                                    days = days,
+                                    today = state.today,
+                                    bottomContentInset = bottomContentInset,
+                                    onOpen = { entry -> dialogEntry = entry },
+                                )
+
                             else ->
                                 AdaptiveCalendarResults(
                                     days = days,
@@ -452,60 +474,112 @@ fun CalendarScreen(component: CalendarComponent) {
 }
 
 @Composable
+private fun CalendarWeekBoard(
+    days: List<CalendarDay>,
+    today: String,
+    bottomContentInset: androidx.compose.ui.unit.Dp,
+    onOpen: (CalendarEntry) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val accent = LocalAccentColors.current.accent
+    LazyRow(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding =
+            PaddingValues(
+                start = Dimens.pageHorizontal,
+                end = Dimens.pageHorizontal,
+                top = 4.dp,
+                bottom = bottomContentInset + 16.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(days, key = { it.date }) { day ->
+            val isToday = day.date == today
+            Column(
+                Modifier
+                    .size(width = 236.dp, height = 520.dp)
+                    .clip(AppShapes.card)
+                    .solidGlass(
+                        shape = AppShapes.card,
+                        fill = palette.card,
+                        border = if (isToday) accent.copy(alpha = 0.6f) else palette.border,
+                    ).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (isToday) "今天 · ${day.date.takeLast(5)}" else day.date.takeLast(5),
+                        style = AppTypography.body.strong,
+                        color = if (isToday) accent else palette.text,
+                    )
+                    Text(
+                        "${day.entries.size} 部",
+                        style = AppTypography.caption.medium,
+                        color = palette.sub2,
+                    )
+                }
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    day.entries.forEach { entry ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(AppShapes.thumb)
+                                .background(palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.04f))
+                                .border(
+                                    1.dp,
+                                    if (entry.followed) accent.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.4f),
+                                    AppShapes.thumb,
+                                ).pressable(
+                                    haptic = HapticSignal.Select,
+                                    focusShape = AppShapes.thumb,
+                                    onClick = { onOpen(entry) },
+                                ).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                entry.episode.showTitle.ifBlank { entry.episode.episodeTitle.orEmpty() },
+                                style = AppTypography.caption.strong,
+                                color = palette.text,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                listOfNotNull(
+                                    entry.episode.episodeNumber.takeIf { it > 0 }?.let { "第 $it 集" },
+                                    if (entry.followed) "已追" else null,
+                                ).joinToString(" · ").ifBlank { entry.episode.episodeTitle.orEmpty() },
+                                style = AppTypography.caption.regular,
+                                color = if (entry.followed) accent else palette.sub,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalendarSectionBar(
     selected: CalendarSection,
     onSelect: (CalendarSection) -> Unit,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val trackFill = palette.text.copy(alpha = if (palette.isDark) 0.10f else 0.06f)
-    val trackBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
-    val activeFill = palette.card3.compositeOver(palette.background)
-    val activeBorder = palette.text.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimens.pageHorizontal)
-            .clip(AppShapes.pill)
-            .background(trackFill)
-            .border(0.75.dp, trackBorder, AppShapes.pill)
-            .padding(3.dp)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        CalendarSection.entries.forEach { section ->
-            val active = selected == section
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 34.dp)
-                    .clip(AppShapes.pill)
-                    .then(
-                        if (active) {
-                            Modifier
-                                .background(activeFill)
-                                .border(0.75.dp, activeBorder, AppShapes.pill)
-                        } else {
-                            Modifier
-                        },
-                    ).pressable(
-                        haptic = HapticSignal.Select,
-                        role = Role.RadioButton,
-                        focusShape = AppShapes.pill,
-                        onClick = { onSelect(section) },
-                    ).touchTarget()
-                    .semantics { this.selected = active },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    section.label,
-                    style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
-                    color = if (active) accent.accent else palette.sub,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    val entries = CalendarSection.entries
+    com.yfuse.core.designsystem.GlassSegmentedPill(
+        options = entries.map { it.label },
+        selectedIndex = entries.indexOf(selected).coerceAtLeast(0),
+        onSelect = { index -> onSelect(entries[index]) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+    )
 }
 
 @Composable

@@ -12,7 +12,7 @@ import com.yfuse.core.data.PlayerGestureSettings
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ThemeText as Text
 
-/** 画面长按's two answers, in the order the panel lists them. */
+/** Temporary speed boost options, in the order the panel lists them. */
 internal val CENTER_HOLD_CHOICES = listOf("临时倍速", "关闭")
 
 /** 双击's two readings of the picture: thirds, or one big play/pause key. */
@@ -50,7 +50,7 @@ internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
             preferences.setGestureSettings(gestures.copy(doubleTapPausesAnywhere = index == 1))
         },
     )
-    GestureSettingCaption("画面长按")
+    GestureSettingCaption("中间 / 右侧长按")
     CompactChoiceGrid(
         options = CENTER_HOLD_CHOICES,
         selectedIndex = if (gestures.centerHoldSpeedBoost) 0 else 1,

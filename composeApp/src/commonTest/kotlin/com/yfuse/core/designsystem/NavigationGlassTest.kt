@@ -56,16 +56,16 @@ class NavigationGlassTest {
         listOf(NavigationGlassInk.Light, NavigationGlassInk.Dark).forEach { ink ->
             assertTrue(ink.tintTop.alpha < 0.50f)
             assertTrue(ink.tintBottom.alpha < 0.50f)
-            assertTrue(ink.sheenAlpha <= 0.10f)
+            assertTrue(ink.sheenAlpha <= 0.16f)
             assertTrue(ink.rimSide < ink.rimNear)
         }
     }
 
     @Test
-    fun fine_rim_and_shallow_refraction_do_not_recreate_the_wide_inner_bevel() {
+    fun fine_rim_and_convex_refraction_match_liquid_glass_optics() {
         assertTrue(NavigationGlassRim <= 1.dp)
-        assertTrue(NavigationGlassRefraction.strength <= 8.dp)
-        assertTrue(NavigationGlassRefraction.edgeY <= 0.25f)
+        assertTrue(NavigationGlassRefraction.strength in 12.dp..24.dp)
+        assertTrue(NavigationGlassRefraction.edgeY in 0.25f..0.42f)
         assertEquals(18.dp, NavigationGlassBlurRadius)
     }
 

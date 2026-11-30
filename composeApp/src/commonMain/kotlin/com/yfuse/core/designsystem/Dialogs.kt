@@ -110,7 +110,7 @@ private object CloseKeyFocusShape : Shape {
 
 @Stable
 class OverlayVisibility {
-    /** Every open overlay. The dialog backdrop records the page while [any] is true. */
+    /** Every open overlay, across app and dialog windows. */
     var count by mutableStateOf(0)
         private set
 
@@ -298,7 +298,7 @@ fun GlassDialog(
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
         // from here, so the 48 call sites keep writing `palette.body` and get the right ink.
         val opaqueGlass =
-            opaqueSurface || LocalAccessibilityOptions.current.reduceTransparency || !backdropBlurAvailable()
+            opaqueSurface || !backdropBlurAvailable()
         val dialogPalette =
             remember(palette, material, opaqueGlass) {
                 material.contentPalette(recipePalette.copy(background = palette.background), opaqueGlass)
@@ -370,7 +370,6 @@ fun GlassDialog(
                 chosenAnimation == DialogAnimation.Slide ||
                 chosenAnimation == DialogAnimation.Touch
         val phaseLights = rememberPhaseLightCount(lightMoving && simpleLightStyle)
-        val shownTitle = paneTitle.value
         CompositionLocalProvider(
             LocalGlassAppearance provides materialDark,
             LocalOverlayDismiss provides requestDismiss,
@@ -428,10 +427,11 @@ fun GlassDialog(
                             // never summon an empty keyboard.
                             .imePadding()
                             .padding(effectiveWindowPadding)
+                            .then(modifier)
                             .widthIn(max = effectiveMaxWidth)
                             .fillMaxWidth()
                             // TalkBack announces the pane by the title its [OverlayHeader] publishes.
-                            .semantics { shownTitle?.let { this.paneTitle = it } }
+                            .semantics { paneTitle.value?.let { this.paneTitle = it } }
                             .dialogMotion(
                                 chosenAnimation,
                                 controlBounds = liquidOrigin,
@@ -441,7 +441,6 @@ fun GlassDialog(
                             .dialogInteriorMotion(chosenAnimation, progress)
                             .phaseLightEdge(progress, phaseLights)
                             .pointerInput(Unit) { detectTapGestures { } }
-                            .then(modifier)
                             .padding(effectiveContentPadding)
                             .then(
                                 if (scrollable) {

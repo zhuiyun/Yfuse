@@ -38,7 +38,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                         "自定义首页 Tab" -> AppIcons.Home to SettingTint.components
                         "首页与组件管理" -> AppIcons.Grid to SettingTint.components
                         "滚动时收起导航栏" -> AppIcons.Collapse to SettingTint.general
-                        "玻璃材质", "减少透明效果" -> AppIcons.AspectFill to SettingTint.components
+                        "减少透明效果" -> AppIcons.AspectFill to SettingTint.components
                         "Logo 与开屏动画" -> AppIcons.StarFilled to SettingTint.appearance
                         "背景图" -> AppIcons.AspectFit to SettingTint.library
                         "启动进入" -> AppIcons.Home to SettingTint.general
@@ -114,8 +114,8 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
             "音频直通",
         )
         controls(ProfilePage.Danmaku, "弹幕", 1, "弹幕来源", "屏蔽词")
-        controls(ProfilePage.Appearance, "外观与交互", 1, "主题", "视觉效果")
-        controls(ProfilePage.Appearance, "外观与交互", 2, "背景图", "玻璃材质", "Logo 与开屏动画")
+        controls(ProfilePage.Appearance, "外观与交互", 1, "主题")
+        controls(ProfilePage.Appearance, "外观与交互", 2, "背景图", "Logo 与开屏动画")
         controls(ProfilePage.Appearance, "外观与交互", 3, "显示海报名", "首页与导航", "动画与动效", "辅助功能")
         controls(ProfilePage.AppearanceLayout, "首页与导航", 1, "启动进入", "自定义首页 Tab", "首页与组件管理")
         controls(ProfilePage.AppearanceLayout, "首页与导航", 2, "库页轮播图", "滚动时收起导航栏")

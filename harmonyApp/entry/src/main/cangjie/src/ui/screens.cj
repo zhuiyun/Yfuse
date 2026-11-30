@@ -139,8 +139,8 @@ class ProfileScreen {
             Text("快捷入口").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
             Row {
                 AccentAction("账户", onOpenAccount)
-                AccentAction("会话", onOpenSessions)
-                AccentAction("下载", onOpenDownloads)
+                GlassAction("会话", onOpenSessions)
+                GlassAction("下载", onOpenDownloads)
             }.width(100.percent)
             Blank().height(122)
         }.padding(18).width(100.percent) }.layoutWeight(1)
@@ -168,6 +168,11 @@ func AccentAction(label: String, onAction: () -> Unit) {
 }
 
 @Builder
+func GlassAction(label: String, onAction: () -> Unit) {
+    Button(label).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { onAction() })
+}
+
+@Builder
 func SettingsEntry(label: String) {
     Text(label).fontColor(Color(DesignTokens.darkSecondary)).fontSize(DesignTokens.typeBody).padding(6).width(100.percent)
 }
@@ -180,5 +185,5 @@ func SettingsGroup(title: String, first: String, second: String, third: String, 
         SettingsEntry(second)
         SettingsEntry(third)
         if (!fourth.isEmpty()) { SettingsEntry(fourth) }
-    }.padding(12).width(100.percent)
+    }.padding(12).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusMedium)
 }

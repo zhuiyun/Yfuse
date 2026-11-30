@@ -37,9 +37,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +65,14 @@ import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.designsystem.ActionToast
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.MinTouchTarget
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.motionAwareScrollToItem
+import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -274,6 +284,23 @@ private fun SearchHomeScreen(
         }
     }
 
+    val stickySearchBarVisible by remember(component.listState) {
+        derivedStateOf { component.listState.firstVisibleItemIndex > 0 }
+    }
+    val stickyScope = rememberCoroutineScope()
+    val searchBackdrop = rememberBackdropState()
+    val showStickySearch = stickySearchBarVisible && state.query.isNotBlank()
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val stickySourceLabel =
+        when {
+            sourceFilter == "servers" -> "媒体服务器"
+            sourceFilter == "files" -> "文件来源"
+            sourceFilter.startsWith("source:") ->
+                fileSources.firstOrNull { "source:${it.id}" == sourceFilter }?.name ?: "文件来源"
+            else -> "全部来源"
+        }
+    val stickyFilterCount = state.filterCount - if (state.type != SearchType.All) 1 else 0
+
     // Page-level light, in order: the skeleton sweep while the first results load, then the
     // handoff's own pulse and arrival sweep. Each draws only while its clock is running.
     Box(
@@ -286,7 +313,8 @@ private fun SearchHomeScreen(
     ) {
         LazyColumn(
             state = component.listState,
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            modifier = Modifier.fillMaxSize().statusBarsPadding()
+                .backdropSource(searchBackdrop, record = { showStickySearch && routeVisible }),
             contentPadding = PaddingValues(top = Dimens.contentTop, bottom = bottomContentInset),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -539,6 +567,80 @@ private fun SearchHomeScreen(
                         onForget = { store.accept(SearchIntent.ForgetRecent(it)) },
                         onClearAll = { store.accept(SearchIntent.ClearRecent) },
                     )
+                }
+            }
+        }
+
+        if (showStickySearch) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = Dimens.pageHorizontal, vertical = 6.dp)
+                    .shadow(GlassLift.control, AppShapes.pill)
+                    .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill, searchBackdrop)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = MinTouchTarget)
+                        .pressable(
+                            pressedScale = 0.98f,
+                            focusShape = AppShapes.pill,
+                            onClickLabel = "返回修改搜索词",
+                            onClick = {
+                                stickyScope.launch {
+                                    component.listState.motionAwareScrollToItem(0, reduceMotion = reduceMotion)
+                                    fieldFocusRequester.requestFocus()
+                                    keyboard?.show()
+                                }
+                            },
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.Search, contentDescription = null, tint = palette.sub, modifier = Modifier.size(16.dp))
+                    Text(
+                        text =
+                            if (access.canManageServers && fileSources.isNotEmpty()) {
+                                "${state.query.trim()} · $stickySourceLabel"
+                            } else {
+                                state.query.trim()
+                            },
+                        style = AppTypography.body.medium,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (includeServers) {
+                    val filterLabel = if (stickyFilterCount > 0) "筛选 $stickyFilterCount" else "筛选"
+                    Box(
+                        Modifier
+                            .heightIn(min = MinTouchTarget)
+                            .pressable(
+                                pressedScale = 0.97f,
+                                focusShape = AppShapes.pill,
+                                onClickLabel = "打开筛选",
+                                onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboard?.hide()
+                                    filtersOpen = true
+                                },
+                            ).padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            filterLabel,
+                            style = AppTypography.caption.strong,
+                            color = if (stickyFilterCount > 0) LocalAccentColors.current.accent else palette.sub,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -814,7 +916,7 @@ internal fun SearchField(
             // Keep the shadow stable while loading feedback animates inside the intact field.
             .shadow(Shadows.searchBarFocused, shape)
             .then(motion)
-            .liquidGlass(shape, palette.card3, glassControlHighlight(accent, palette.isDark), sheen = 0.72f)
+            .glassControlSurface(GlassSurfaceRole.Regular, shape)
             // The conditional clear action already owns a 48dp touch target. Vertical padding
             // here would add to that real layout height and make the field jump when text appears.
             .padding(horizontal = 16.dp),
@@ -1273,7 +1375,9 @@ private fun SearchCoverageNotice(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .glass(AppShapes.card, palette.card2, palette.border)
+                    .clip(AppShapes.card)
+                    .background(palette.card2)
+                    .border(Dimens.hairline, palette.border, AppShapes.card)
                     .padding(coverageInset),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1296,7 +1400,9 @@ private fun SearchCoverageNotice(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .glass(groupShape, palette.card3, palette.border)
+                            .clip(groupShape)
+                            .background(palette.card3)
+                            .border(Dimens.hairline, palette.border, groupShape)
                             .padding(horizontal = 11.dp, vertical = 9.dp),
                     ) {
                         SettingRow(
@@ -1441,9 +1547,12 @@ private fun SkeletonResultRow(
     phaseMs: Int,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalPalette.current
     Row(
         modifier
-            .glass(AppShapes.card)
+            .clip(AppShapes.card)
+            .background(palette.card)
+            .border(Dimens.hairline, palette.border, AppShapes.card)
             .padding(resultCardInset),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
@@ -1514,7 +1623,9 @@ private fun ResultRow(
                 anchor = artwork,
                 onOpen = open,
             ).pressable(onClick = open)
-            .glass(AppShapes.card)
+            .clip(AppShapes.card)
+            .background(palette.card)
+            .border(Dimens.hairline, palette.border, AppShapes.card)
             .padding(resultCardInset),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {

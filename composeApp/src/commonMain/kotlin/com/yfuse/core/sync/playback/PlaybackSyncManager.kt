@@ -964,18 +964,17 @@ internal enum class PlaybackServerApplyFailurePolicy {
 
 internal fun playbackServerApplyFailurePolicy(error: Throwable?): PlaybackServerApplyFailurePolicy =
     when ((error as? EmbyErrorException)?.error) {
-        is EmbyError.AccessDenied,
-        EmbyError.Unauthorized,
-        -> PlaybackServerApplyFailurePolicy.CooldownServer
-        // The item is gone from this server. Retrying cannot make it reappear, and the task stays
-        // queued forever while every sync re-sends it and logs another deferral.
+        is EmbyError.AccessDenied -> PlaybackServerApplyFailurePolicy.CooldownServer
+        EmbyError.Unauthorized -> PlaybackServerApplyFailurePolicy.CooldownServer
+        // The item is gone from this server, or the endpoint is not a media server: retrying cannot help.
         EmbyError.NotFound -> PlaybackServerApplyFailurePolicy.DropTarget
+        EmbyError.NotMediaServer -> PlaybackServerApplyFailurePolicy.DropTarget
         // A timeout, a dropped connection or a 5xx says nothing about this item: the next task
         // for the same server would fail the same way.
-        is EmbyError.Unreachable,
-        is EmbyError.Server,
-        -> PlaybackServerApplyFailurePolicy.BackOffServer
-        else -> PlaybackServerApplyFailurePolicy.Retry
+        is EmbyError.Unreachable -> PlaybackServerApplyFailurePolicy.BackOffServer
+        is EmbyError.Server -> PlaybackServerApplyFailurePolicy.BackOffServer
+        is EmbyError.Unknown -> PlaybackServerApplyFailurePolicy.Retry
+        null -> PlaybackServerApplyFailurePolicy.Retry
     }
 
 internal const val PLAYBACK_SERVER_ACCESS_DENIED_COOLDOWN_MS = 30 * 60_000L

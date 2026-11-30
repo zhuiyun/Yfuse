@@ -10,6 +10,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.glassControlSurface
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.HeroInk
+import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.shadow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -466,18 +475,20 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             // carry a backdrop id whose image the server no longer has,
                                             // and the hero used to go blank rather than fall back.
                                             val animatedUrls =
-                                                listOf(
-                                                    EmbyImages.backdrop(
-                                                        baseUrl,
-                                                        animatedItem,
-                                                        accessToken = accessToken,
-                                                    ),
-                                                    EmbyImages.poster(
-                                                        baseUrl,
-                                                        animatedItem,
-                                                        accessToken = accessToken,
-                                                    ),
-                                                )
+                                                remember(animatedItem, baseUrl, accessToken) {
+                                                    listOf(
+                                                        EmbyImages.backdrop(
+                                                            baseUrl,
+                                                            animatedItem,
+                                                            accessToken = accessToken,
+                                                        ),
+                                                        EmbyImages.poster(
+                                                            baseUrl,
+                                                            animatedItem,
+                                                            accessToken = accessToken,
+                                                        ),
+                                                    )
+                                                }
                                             // The settled slide is the reel's copy of its title. The
                                             // pages beside it are copies of their own — of the same
                                             // title, even, when the reel holds only two.
@@ -673,11 +684,12 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             // continuing underneath the clock and status icons. A page-coloured guard keeps
             // the full-bleed artwork at launch, then becomes the clipped top edge for shelves.
             if (!artworkVisible || lightPageReached) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .drawBehind { drawRect(pageColor.value) },
+                com.yfuse.core.designsystem.GlassProgressiveBlur(
+                    edge = com.yfuse.core.designsystem.GlassEdge.Top,
+                    backdrop = null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    size = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 22.dp,
+                    scrimColor = pageColor.value,
                 )
             }
 
@@ -734,11 +746,10 @@ private fun LibraryFreshnessBanner(
     Column(
         Modifier
             .padding(horizontal = Dimens.pageHorizontal)
-            .glass(
-                shape = AppShapes.card,
-                fill = palette.card2,
-                border = palette.border,
-            ).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+            .clip(AppShapes.card)
+            .background(palette.card2)
+            .border(Dimens.hairline, palette.border, AppShapes.card)
+            .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
     ) {
         MotionSwap((error == null) to detail, Modifier.fillMaxWidth()) { (cached, message) ->
             Column(Modifier.fillMaxWidth()) {
@@ -822,6 +833,7 @@ private fun HeroCarousel(
     onToggleServerMenu: () -> Unit,
 ) {
     val artworkShape = if (framed) AppShapes.sheet else androidx.compose.ui.graphics.RectangleShape
+    val artworkBackdrop = if (current) rememberBackdropState() else null
     val openDetail = sharedMediaOnClick(detailKey, sourceShape = artworkShape, onClick = onClick)
     val captionProgress = rememberCarouselCaptionProgress(settled)
     var resolvedArtworkUrl by remember(item.id, urls) { mutableStateOf<String?>(null) }
@@ -831,24 +843,26 @@ private fun HeroCarousel(
             .fillMaxSize()
             .pressable(onClick = openDetail),
     ) {
-        LivingPosterArtworkPlane(artwork, framed, pageColor) {
-            FallbackImage(
-                urls = urls,
-                contentDescription = item.title,
-                onResolvedUrl = {
-                    resolvedArtworkUrl = it
-                    onResolvedUrl(it)
-                },
-                // The hash belongs to whichever picture leads the list.
-                blurHash = if (urls.firstOrNull() != null) item.backdropBlurHash else item.posterBlurHash,
-                modifier =
-                    Modifier
-                        .sharedMediaArtwork(sharedKey, sourceShape = artworkShape, sourceUrls = urls)
-                        .playerArtworkSource(sharedKey, urls)
-                        .fillMaxSize()
-                        .carouselArtworkMotion(pageOffset, LocalAccessibilityOptions.current.reduceMotion)
-                        .launchWaveImage(hero = true),
-            )
+        Box(Modifier.matchParentSize().then(artworkBackdrop?.let { Modifier.backdropSource(it) } ?: Modifier)) {
+            LivingPosterArtworkPlane(artwork, framed, pageColor) {
+                FallbackImage(
+                    urls = urls,
+                    contentDescription = item.title,
+                    onResolvedUrl = {
+                        resolvedArtworkUrl = it
+                        onResolvedUrl(it)
+                    },
+                    // The hash belongs to whichever picture leads the list.
+                    blurHash = if (urls.firstOrNull() != null) item.backdropBlurHash else item.posterBlurHash,
+                    modifier =
+                        Modifier
+                            .sharedMediaArtwork(sharedKey, sourceShape = artworkShape, sourceUrls = urls)
+                            .playerArtworkSource(sharedKey, urls)
+                            .fillMaxSize()
+                            .carouselArtworkMotion(pageOffset, LocalAccessibilityOptions.current.reduceMotion)
+                            .launchWaveImage(hero = true),
+                )
+            }
         }
         Row(
             Modifier
@@ -864,21 +878,21 @@ private fun HeroCarousel(
                 color = Color.White,
                 modifier =
                     Modifier
-                        .glass(
+                        .shadow(GlassLift.control, AppShapes.pill)
+                        .liquidGlass(
                             shape = AppShapes.pill,
-                            fill = Color(0xFF141826).copy(alpha = 0.44f),
-                            border = Color.White.copy(alpha = 0.24f),
+                            fill = Color(0xFF141826).copy(alpha = 0.38f),
+                            border = Color.White.copy(alpha = 0.28f),
+                            over = HeroInk,
+                            sheen = 0.78f,
                         ).padding(horizontal = 12.dp, vertical = 6.dp),
             )
 
             Row(
                 Modifier
                     .pressableTarget(AppShapes.pill, onClickLabel = "切换媒体服务器", onClick = onToggleServerMenu)
-                    .glass(
-                        shape = AppShapes.pill,
-                        fill = Color(0xFF141826).copy(alpha = 0.44f),
-                        border = Color.White.copy(alpha = 0.24f),
-                    ).padding(horizontal = 12.dp, vertical = 6.dp),
+                    .shadow(GlassLift.control, AppShapes.pill)
+                    .glassControlSurface(GlassSurfaceRole.Clear, AppShapes.pill, artworkBackdrop, darkSurface = true).padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -974,6 +988,7 @@ private fun HeroCarousel(
                 modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 2),
                 favorite = item.isFavorite,
                 playActionLabel = if ((item.playedPercentage ?: 0.0) > 0.0) "继续播放" else "播放",
+                backdrop = artworkBackdrop,
                 onPlay = playerArtworkOnClick(sharedKey, onPlay),
                 onFavorite = onToggleFavorite,
             )

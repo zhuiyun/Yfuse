@@ -37,7 +37,7 @@ internal data class GlassSelectionStyle(
 @Composable
 internal fun rememberGlassSelectionStyle(accent: Color = LocalAccentColors.current.accent): GlassSelectionStyle {
     val palette = LocalPalette.current
-    val reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency
+    val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
     return remember(palette, accent, reduceTransparency) {
         resolveGlassSelectionStyle(palette, accent, reduceTransparency)
     }
@@ -115,10 +115,10 @@ internal fun DrawScope.drawGlassSelection(
         Brush.verticalGradient(0f to style.top, 0.46f to style.middle, 1f to style.bottom, endY = bounds.height),
     )
     clipPath(path) {
-        // The centred stroke is clipped inward: one thin luminous rim, never two nested frames.
+        // The centred stroke is clipped inward: one clean uniform border, never a gradient frame.
         drawOutline(
             outline,
-            Brush.verticalGradient(listOf(style.rimTop, style.rimBottom), endY = bounds.height),
+            color = lerp(style.rimTop, style.rimBottom, 0.5f),
             style = Stroke(1.dp.toPx() * 2f),
         )
         val start = Offset(bounds.width * 0.20f, 1.5.dp.toPx())

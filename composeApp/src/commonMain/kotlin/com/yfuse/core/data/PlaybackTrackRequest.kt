@@ -49,6 +49,7 @@ class PlaybackTrackRequest {
         val languageOrdinal: Int? = null,
     )
 
+    @kotlin.jvm.Synchronized
     fun set(
         itemId: String,
         audioLanguage: String? = null,
@@ -77,6 +78,7 @@ class PlaybackTrackRequest {
      * Clearing on read is what keeps a choice from leaking into the next episode: the queue
      * moves on by itself, and a preference stated for 第4集 was not stated for 第5集.
      */
+    @kotlin.jvm.Synchronized
     fun consume(itemId: String?): Tracks? {
         val current = pending ?: return null
         if (itemId == null || current.itemId != itemId) return null
@@ -84,12 +86,14 @@ class PlaybackTrackRequest {
         return current.tracks()
     }
 
+    @kotlin.jvm.Synchronized
     fun peek(itemId: String?): Tracks? =
         pending
             ?.takeIf { itemId != null && it.itemId == itemId }
             ?.tracks()
 
     /** A missing/incomplete engine track list must not consume an unapplied language choice. */
+    @kotlin.jvm.Synchronized
     fun acknowledge(
         itemId: String?,
         expected: Tracks,

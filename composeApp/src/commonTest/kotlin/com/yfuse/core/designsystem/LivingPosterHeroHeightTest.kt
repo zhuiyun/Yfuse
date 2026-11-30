@@ -8,20 +8,20 @@ import kotlin.test.assertTrue
 class LivingPosterHeroHeightTest {
     @Test
     fun upright_phones_and_tablets_leave_room_for_the_first_shelf() {
-        assertEquals(432f, livingPosterHeroHeight(640.dp, wideLayout = false).value, 0.01f)
-        assertEquals(432f, livingPosterHeroHeight(560.dp, wideLayout = false).value, 0.01f)
-        assertEquals(560f, livingPosterHeroHeight(915.dp, wideLayout = false).value, 0.01f)
-        assertEquals(488f, livingPosterHeroHeight(800.dp, wideLayout = true).value, 0.01f)
-        assertEquals(682f, livingPosterHeroHeight(1_500.dp, wideLayout = true).value, 0.01f)
+        assertEquals(384f, livingPosterHeroHeight(640.dp, wideLayout = false).value, 0.01f)
+        assertEquals(384f, livingPosterHeroHeight(560.dp, wideLayout = false).value, 0.01f)
+        assertEquals(488f, livingPosterHeroHeight(915.dp, wideLayout = false).value, 0.01f)
+        assertEquals(464f, livingPosterHeroHeight(800.dp, wideLayout = true).value, 0.01f)
+        assertEquals(640f, livingPosterHeroHeight(1_500.dp, wideLayout = true).value, 0.01f)
     }
 
     @Test
     fun a_phone_on_its_side_gets_a_reel_shorter_than_its_screen() {
         // 915 × 412 and 780 × 360 are common phones held sideways; the floor used to make both 480dp.
-        assertEquals(329.6f, livingPosterHeroHeight(412.dp, wideLayout = true).value, 0.01f)
-        assertEquals(288f, livingPosterHeroHeight(360.dp, wideLayout = true).value, 0.01f)
+        assertEquals(313.12f, livingPosterHeroHeight(412.dp, wideLayout = true).value, 0.01f)
+        assertEquals(273.6f, livingPosterHeroHeight(360.dp, wideLayout = true).value, 0.01f)
         // A short window in portrait, such as split screen, follows the same rule.
-        assertEquals(360f, livingPosterHeroHeight(450.dp, wideLayout = false).value, 0.01f)
+        assertEquals(342f, livingPosterHeroHeight(450.dp, wideLayout = false).value, 0.01f)
     }
 
     @Test
@@ -30,8 +30,10 @@ class LivingPosterHeroHeightTest {
         val single = livingPosterHeroHeight(720.dp, wideLayout = false, hasIndicator = false)
         val manyPadding = LivingPosterDefaults.captionBottom(hasIndicator = true)
         val singlePadding = LivingPosterDefaults.captionBottom(hasIndicator = false)
-        assertEquals(8.dp, singlePadding)
-        assertEquals(MinTouchTarget + singlePadding, manyPadding)
+        assertEquals(14.dp, singlePadding)
+        assertEquals(HeroPageIndicatorDefaults.compactHeight + 6.dp, manyPadding)
+        assertEquals(MinTouchTarget + 6.dp, LivingPosterDefaults.captionBottom(true, expandedTouch = true))
+        assertEquals(singlePadding, LivingPosterDefaults.captionBottom(false, expandedTouch = true))
         assertEquals(many - manyPadding, single - singlePadding)
     }
 

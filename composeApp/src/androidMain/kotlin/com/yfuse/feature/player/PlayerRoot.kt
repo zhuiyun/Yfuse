@@ -168,14 +168,12 @@ internal fun PlayerRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engineScope = remember(scope) { scope.playbackEngineScope() }
-    val personalLibrary =
-        remember { GlobalContext.get().getOrNull<com.yfuse.core.personal.PersonalLibraryRepository>() }
-    val personalPlaybackOwner = remember(personalLibrary) { personalLibrary?.scopeToken }
-    val themePreferences = remember { GlobalContext.get().get<ThemePreferences>() }
+    val services = rememberPlayerRootServices()
+    val personalPlaybackOwner = services.personalPlaybackOwner
     // 自动播放下一集 as it stands now, not as it stood when the player opened: the player's own switch
     // changes it mid-episode. The engine is opened able to advance and held at each end while it is
     // off ([autoNext] only seeds the setting the launch read).
-    val autoNextSetting by themePreferences.autoNext.collectAsState(autoNext)
+    val autoNextSetting by services.themePreferences.autoNext.collectAsState(autoNext)
     val playbackNetworkFlow = remember { playbackNetworkClasses() }
     val playbackNetworkClass by
         playbackNetworkFlow.collectAsState(initial = currentPlaybackNetworkClass())
@@ -188,12 +186,7 @@ internal fun PlayerRoot(
     val choices = remember { PlayerViewerChoices(configuredEngineSelection) }
 
     // Plan from discovered source and output capabilities; native routes verify their own output.
-    val capabilityProvider =
-        remember {
-            runCatching {
-                GlobalContext.get().get<PlaybackDeviceCapabilitiesProvider>()
-            }.getOrNull()
-        }
+    val capabilityProvider = services.capabilityProvider
     val capabilityRevisionFlow = remember(capabilityProvider) { capabilityProvider?.revisions() }
     val capabilityRevisionState =
         capabilityRevisionFlow?.collectAsState(initial = 0L)
@@ -373,13 +366,14 @@ internal fun PlayerRoot(
                     item.versions.any { it.playSessionId == sessionId }
             }?.let(::cachedPlaybackSink)
 
-    val trackRequest = remember { GlobalContext.get().get<PlaybackTrackRequest>() }
-    val handoffBridge = remember { GlobalContext.get().getOrNull<com.yfuse.core.handoff.HandoffPlaybackRegistry>() }
-
     fun initialTracks(item: PlayerMediaItem) =
         item
-            .initialPlaybackTracks(playbackPreferences, trackRequest.peek(item.id))
-            .withInitialHandoff(item, handoffBridge?.pendingPreferences?.value, personalLibrary?.activeProfileId)
+            .initialPlaybackTracks(playbackPreferences, services.trackRequest.peek(item.id))
+            .withInitialHandoff(
+                item,
+                services.handoffBridge?.pendingPreferences?.value,
+                services.personalLibrary?.activeProfileId,
+            )
 
     fun initialTrackSelections(items: List<PlayerMediaItem>) =
         items
@@ -447,7 +441,7 @@ internal fun PlayerRoot(
                 },
             )
         }
-    SideEffect { engineSlot.request(engineRequest) }
+    LaunchedEffect(engineSlot, engineRequest) { engineSlot.request(engineRequest) }
     DisposableEffect(engineSlot) { onDispose { engineSlot.close() } }
     val engineBinding by engineSlot.binding.collectAsState()
     val engine = engineBinding.engine
@@ -597,7 +591,7 @@ internal fun PlayerRoot(
             performanceMemory = performanceMemory,
             dolbyVisionRuntime = dolbyVisionRuntime,
         )
-        val castManager = remember { GlobalContext.get().get<CastManager>() }
+        val castManager = services.castManager
         val liveCastState = castManager.state.collectAsState()
         val latestActiveItemsSource = rememberUpdatedState(activeItems)
         val latestActiveItems by latestActiveItemsSource
@@ -1007,9 +1001,7 @@ internal fun PlayerRoot(
             }
         }
 
-        val remoteSubtitleRepository = remember { GlobalContext.get().get<EmbyRepository>() }
         ObservePlaybackProcessMemory(livePlayback)
-        val remoteSubtitleRegistry = remember { GlobalContext.get().get<ServerRegistry>() }
         val currentTrickplay =
             rememberCurrentTrickplay(
                 currentItem = currentItem.takeUnless { castAuthoritative },
@@ -1030,14 +1022,7 @@ internal fun PlayerRoot(
         }
         // id to name, for the readout's leading segment. Read from the registry rather than
         // carried on the queue: the name is a property of the server, not of the file.
-        val serverNames =
-            remember {
-                GlobalContext
-                    .get()
-                    .get<ServerRegistry>()
-                    .data.value.servers
-                    .associate { it.id to it.serverName }
-            }
+        val serverNames = remember(services) { services.serverNames() }
         val sourceOptions =
             remember(items, serverFallbackPlans, state.currentIndex, serverNames) {
                 buildList {
@@ -1056,8 +1041,8 @@ internal fun PlayerRoot(
                 items.getOrNull(state.currentIndex + 1),
                 state.durationMs,
                 skipDependencies,
-                remoteSubtitleRegistry,
-                remoteSubtitleRepository,
+                services.serverRegistry,
+                services.remoteSubtitleRepository,
             )
         val skip =
             rememberPlayerSkipController(
@@ -1106,9 +1091,9 @@ internal fun PlayerRoot(
             currentItem = currentItem,
             stateSource = runtimeState,
             choices = choices,
-            trackRequest = trackRequest,
-            handoffBridge = handoffBridge,
-            personalLibrary = personalLibrary,
+            trackRequest = services.trackRequest,
+            handoffBridge = services.handoffBridge,
+            personalLibrary = services.personalLibrary,
         )
 
         PlayerWatchSyncEffects(
@@ -1206,9 +1191,9 @@ internal fun PlayerRoot(
         val (remoteSubtitles, remoteSubtitleActions) =
             rememberPlayerSubtitleLibrary(
                 item = currentItem,
-                server = currentItem?.serverId?.let(remoteSubtitleRegistry::serverById),
+                server = currentItem?.serverId?.let(services.serverRegistry::serverById),
                 casting = castState.hasActiveSession,
-                repository = remoteSubtitleRepository,
+                repository = services.remoteSubtitleRepository,
                 onImportsChanged = { owner, subtitles ->
                     if (currentItem?.subtitleItemKey() == owner) {
                         val existing = sources.importedSubtitles[owner].orEmpty()
@@ -1230,7 +1215,7 @@ internal fun PlayerRoot(
             playback = presentationState,
             casting = castState.hasActiveSession,
             handoffAllowed = !watchState.connected,
-            personal = personalLibrary,
+            personal = services.personalLibrary,
             ownerToken = personalPlaybackOwner,
             subtitleOffsetMs = choices.subtitleControls.offsetMs,
             secondarySubtitleOffsetMs = choices.subtitleControls.secondaryOffsetMs,
@@ -1610,6 +1595,25 @@ internal fun PlayerRoot(
                         }
                     },
                     subtitleLabel = tabletopSubtitleLabel,
+                    trickplay = currentTrickplay,
+                    episodeTitles = activeItems.map { it.title },
+                    currentEpisodeIndex = state.currentIndex,
+                    onSelectEpisode = { index ->
+                        if (index in activeItems.indices && index != state.currentIndex) {
+                            gestures.invalidate()
+                            sourceSwitchCoordinator.invalidate()
+                            sleepTimer.follow(
+                                index,
+                                castState.sessionRevision.takeIf { castState.hasActiveSession },
+                            )
+                            val deviceId = castState.activeDeviceId
+                            if (castState.hasActiveSession && deviceId != null) {
+                                scope.launch { loadCastItem(deviceId, index, 0L) }
+                            } else {
+                                playbackGate.selectItem(index)
+                            }
+                        }
+                    },
                     onCycleSubtitle =
                         state.subtitleTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
                             {
@@ -1713,7 +1717,7 @@ internal fun PlayerRoot(
                 initialResumeNoticeMs = initialResumeNoticeMs,
                 core2NativeOnlyActive = core2NativeOnlyActive,
                 autoNext = autoNextSetting,
-                onToggleAutoNext = { themePreferences.setAutoNext(!autoNextSetting) },
+                onToggleAutoNext = { services.themePreferences.setAutoNext(!autoNextSetting) },
                 shortDramaMode =
                     shortDramaMode.takeIf {
                         entryOrientationHost != null && shortDramaKey != null

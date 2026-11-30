@@ -116,4 +116,5 @@ internal actual fun TrickplayImage(
 internal actual fun bufferedScrubBitmap(
     frame: TrickplayFrame,
     positionMs: Long,
-): ImageBitmap? = rememberScrubBitmap(frame, positionMs)
+    probeCachedFrame: Boolean,
+): ImageBitmap? = rememberScrubBitmap(frame, positionMs, probeCachedFrame)

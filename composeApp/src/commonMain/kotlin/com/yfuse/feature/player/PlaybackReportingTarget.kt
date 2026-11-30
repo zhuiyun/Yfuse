@@ -29,9 +29,7 @@ internal fun playbackReportingTarget(item: PlayerMediaItem?): PlaybackReportingT
         return PlaybackReportingTarget.SavedServer(serverId)
     }
     if (item.isExternalPlayback && item.id.startsWith("external-widget-")) return PlaybackReportingTarget.LocalOnly
-    if (item.isFileSourcePlayback ||
-        (item.isExternalPlayback && item.id.startsWith("external-stremio-"))
-    ) {
+    if (item.isFileSourcePlayback) {
         return PlaybackReportingTarget.Disabled
     }
     return if (item.url.hasLocalPlaybackScheme()) {

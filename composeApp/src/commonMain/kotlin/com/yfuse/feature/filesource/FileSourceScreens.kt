@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,20 +31,19 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.DecorativeTints
 import com.yfuse.core.designsystem.GlassDialog
-import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.contentHandoff
+import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.filesource.FileSource
 import com.yfuse.core.filesource.FileSourceKind
@@ -188,8 +186,7 @@ private fun FileSourceCard(
                 onLongClick = onMore,
                 onLongClickLabel = "打开${source.name}操作",
                 onClick = onOpen,
-            ).shadow(GlassLift.control, AppShapes.card)
-            .liquidGlass(shape = AppShapes.card, fill = palette.card, border = palette.border, sheen = 0.52f)
+            ).flatGlass(AppShapes.card, palette.card, palette.border)
             .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -259,17 +256,13 @@ private fun FileSourceCard(
                 )
             }
         }
-        // The same corner key the server cards carry, for the same reason: a place to press that
-        // is always in the same spot, apart from the row's own tap.
-        Box(
-            Modifier
-                .pressableTarget(CircleShape, label = "打开${source.name}操作", onClick = onMore)
-                .size(28.dp)
-                .liquidGlass(shape = CircleShape, fill = palette.card2, border = palette.border, sheen = 0.9f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.More, contentDescription = null, tint = palette.sub2, modifier = Modifier.size(13.dp))
-        }
+        GlassToolbarIconButton(
+            icon = AppIcons.More,
+            contentDescription = "打开${source.name}操作",
+            onClick = onMore,
+            tint = palette.sub2,
+            iconSize = 18.dp,
+        )
     }
 }
 

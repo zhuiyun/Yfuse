@@ -1,5 +1,7 @@
 <resources>
     <color name="widget_surface">#182235</color>
+    <color name="widget_glass_highlight">#303F55</color>
+    <color name="widget_glass_shade">#101825</color>
     <color name="widget_border">#7D8FA8</color>
     <color name="widget_text">#EEF0F3</color>
     <color name="widget_secondary">#BAC7DC</color>

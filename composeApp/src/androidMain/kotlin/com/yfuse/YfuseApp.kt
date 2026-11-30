@@ -78,11 +78,14 @@ open class YfuseApp :
                     state: Bundle?,
                 ) = Unit
 
-                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityStarted(activity: Activity) {
+                    com.yfuse.app.AndroidAppForegroundState.onActivityStarted(activity)
+                }
 
                 override fun onActivityPaused(activity: Activity) = Unit
 
                 override fun onActivityStopped(activity: Activity) {
+                    com.yfuse.app.AndroidAppForegroundState.onActivityStopped(activity)
                     com.yfuse.widget.scheduleWidgetUpdate(this@YfuseApp)
                     com.yfuse.shortcuts.scheduleShortcutUpdate(this@YfuseApp)
                 }
@@ -92,7 +95,9 @@ open class YfuseApp :
                     state: Bundle,
                 ) = Unit
 
-                override fun onActivityDestroyed(activity: Activity) = Unit
+                override fun onActivityDestroyed(activity: Activity) {
+                    com.yfuse.app.AndroidAppForegroundState.onActivityDestroyed(activity)
+                }
             },
         )
         installStrictModeForDebugBuilds()
@@ -146,6 +151,10 @@ open class YfuseApp :
                 )
             }
         startupTrace.mark("dependency_graph")
+        com.yfuse.app.AndroidAppForegroundState.bind(
+            session = koinApplication.koin.get(),
+            sync = koinApplication.koin.get(),
+        )
         DeferredAppStartup(this) {
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
                 ServerSessionRecovery.awaitReady()

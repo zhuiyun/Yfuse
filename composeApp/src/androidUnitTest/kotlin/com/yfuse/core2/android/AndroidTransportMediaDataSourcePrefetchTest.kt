@@ -8,6 +8,7 @@ import com.yfuse.core2.network.YSourceProtocol
 import com.yfuse.core2.network.YTransportCredentials
 import com.yfuse.core2.network.YTransportFeature
 import java.io.IOException
+import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
@@ -730,6 +731,77 @@ class AndroidTransportMediaDataSourcePrefetchTest {
             releaseForegroundRead.countDown()
             source.close()
             sampler.shutdownNow()
+            worker.shutdownNow()
+        }
+    }
+    @Test
+    fun `speculative prefetch backs off after fast host-unreachable failures instead of storming`() {
+        val media = ByteArray(TEST_BLOCK_BYTES * 16) { it.toByte() }
+        val clockNs = java.util.concurrent.atomic.AtomicLong(1_000_000_000L)
+        val failPrefetch = java.util.concurrent.atomic.AtomicBoolean(true)
+        val prefetchAttempts = AtomicInteger(0)
+        val source =
+            AndroidTransportMediaDataSource(
+                uri = "https://example.invalid/video.mkv",
+                protocol = YSourceProtocol.Https,
+                headers = emptyMap(),
+                blockSizeOverride = TEST_BLOCK_BYTES,
+                rangeReadClock = clockNs::get,
+                createTransport = {
+                    object : YMediaTransport {
+                        override val supportedProtocols = setOf(YSourceProtocol.Http, YSourceProtocol.Https)
+                        override val features = setOf(YTransportFeature.ByteRange)
+                        private var delegate: MemoryRangeTransport? = null
+
+                        override suspend fun open(request: YMediaTransportRequest): YMediaTransportResponse {
+                            val start = requireNotNull(request.range).startInclusive
+                            if (start > 0L && failPrefetch.get()) {
+                                prefetchAttempts.incrementAndGet()
+                                throw UnknownHostException("dns offline")
+                            }
+                            val transport = MemoryRangeTransport(media) { _, _ -> }
+                            delegate = transport
+                            return transport.open(request)
+                        }
+
+                        override suspend fun read(
+                            destination: ByteArray,
+                            offset: Int,
+                            length: Int,
+                        ): Int = requireNotNull(delegate).read(destination, offset, length)
+
+                        override suspend fun close() {
+                            delegate?.close()
+                        }
+                    }
+                },
+            )
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            worker.submit<Int> { source.readAt(0L, ByteArray(1), 0, 1) }.get(2, TimeUnit.SECONDS)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+            while (prefetchAttempts.get() == 0 && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            // Wait briefly for any already-queued prefetch tasks to bail out under backoff.
+            Thread.sleep(150L)
+            val attemptsDuringOutage = prefetchAttempts.get()
+            // Without fast-failure backoff, retries + forward blocks fired dozens of requests.
+            assertTrue(
+                attemptsDuringOutage in 1..4,
+                "Expected bounded prefetch attempts during DNS outage, got $attemptsDuringOutage",
+            )
+            // A subsequent foreground read while DNS is back clears backoff and allows prefetch again.
+            failPrefetch.set(false)
+            clockNs.addAndGet(TimeUnit.SECONDS.toNanos(10))
+            assertEquals(
+                1,
+                worker
+                    .submit<Int> { source.readAt(TEST_BLOCK_BYTES.toLong(), ByteArray(1), 0, 1) }
+                    .get(2, TimeUnit.SECONDS),
+            )
+        } finally {
+            source.close()
             worker.shutdownNow()
         }
     }

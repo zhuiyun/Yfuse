@@ -390,7 +390,13 @@ private fun ActionToastEntry(
             }.pressable(enabled = entry.visible, focusShape = bodyFocus, onClickLabel = "关闭提示", onClick = onClose)
             .touchTarget(focus = bodyFocus)
             .shadow(Shadows.tabBar, AppShapes.chip)
-            .solidGlass(AppShapes.chip, colors.container, colors.border)
+            .liquidGlass(
+                shape = AppShapes.chip,
+                fill = colors.container,
+                border = colors.border,
+                over = palette.background,
+                sheen = 0.85f,
+            )
     AnimatedVisibility(
         visibleState = visibility,
         enter = fadeIn(Motion.tween(duration)) + slideInVertically(Motion.tween(duration)) { it / 2 },

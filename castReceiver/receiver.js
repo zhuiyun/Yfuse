@@ -217,7 +217,10 @@
     if (!overlay) return;
     if (detail) {
       const text = document.getElementById('yfuse-error-detail');
-      if (text) text.textContent = detail;
+      if (text) {
+        text.style.whiteSpace = 'pre-line';
+        text.textContent = detail;
+      }
       overlay.hidden = false;
     } else {
       overlay.hidden = true;
@@ -228,7 +231,7 @@
     (event) => {
       const code = event && event.detailedErrorCode;
       const label = 'Receiver 报告播放错误' + (code ? '（' + code + '）' : '');
-      showError('播放失败' + (code ? '（错误码 ' + code + '）' : '') + '，请在手机上重试或更换版本');
+      showError('请在手机上重试或更换版本' + (code ? '\n播放失败 · 错误码 ' + code : '\n播放失败'));
       sendOutputReceipt(false, label);
     },
   );

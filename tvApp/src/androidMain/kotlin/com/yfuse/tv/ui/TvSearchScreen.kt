@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -92,7 +93,9 @@ internal fun TvSearchHomeScreen(
     }
     // Nothing left to manage once the list is empty; leaving the mode on would strand the remote
     // on a row that no longer exists.
-    if (state.recent.isEmpty() && managingRecent) managingRecent = false
+    androidx.compose.runtime.LaunchedEffect(state.recent.isEmpty()) {
+        if (state.recent.isEmpty() && managingRecent) managingRecent = false
+    }
     val results =
         state.visibleGroups
             .flatMap { group ->
@@ -395,13 +398,13 @@ private fun TvSearchField(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .heightIn(min = 62.dp)
             .onFocusChanged {
                 focused = it.hasFocus
                 if (it.hasFocus) onFocused()
             }.border(3.dp, border, searchFieldShape)
             .background(if (focused) Color.White else TvSurface, searchFieldShape)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

@@ -406,17 +406,23 @@ private val UPLOAD_PAGE =
     <button id="send">上传视频</button><p id="status" role="status"></p>
     <script>
     const button=document.getElementById('send');
-    button.onclick=async()=>{
+    const fmt=(b)=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(1)+' MB';
+    button.onclick=()=>{
       const file=document.getElementById('file').files[0];if(!file)return;
       button.disabled=true;const status=document.getElementById('status');
-      status.textContent='正在上传，请勿关闭此页…';
-      try{
-        const response=await fetch('/upload?name='+encodeURIComponent(file.name),{
-          method:'PUT',headers:{'X-Yfuse-Pair-Code':document.getElementById('code').value},body:file
-        });
-        status.textContent=await response.text();
-      }catch(e){status.textContent='连接中断，请确认 Yfuse 接收页面仍在前台'}
-      finally{button.disabled=false}
+      status.textContent='正在上传 0%（0.0 MB / '+fmt(file.size)+'），请勿关闭此页…';
+      const xhr=new XMLHttpRequest();
+      xhr.open('PUT','/upload?name='+encodeURIComponent(file.name));
+      xhr.setRequestHeader('X-Yfuse-Pair-Code',document.getElementById('code').value);
+      xhr.upload.onprogress=(ev)=>{
+        const total=ev.lengthComputable&&ev.total>0?ev.total:file.size;
+        const pct=total>0?Math.min(100,Math.floor(ev.loaded*100/total)):0;
+        status.textContent='正在上传 '+pct+'%（'+fmt(ev.loaded)+' / '+fmt(total)+'），请勿关闭此页…';
+      };
+      xhr.onload=()=>{status.textContent=xhr.responseText||'上传完成';button.disabled=false};
+      xhr.onerror=()=>{status.textContent='连接中断，请确认 Yfuse 接收页面仍在前台';button.disabled=false};
+      xhr.onabort=()=>{status.textContent='上传已取消';button.disabled=false};
+      xhr.send(file);
     };
     </script></html>
     """.trimIndent()

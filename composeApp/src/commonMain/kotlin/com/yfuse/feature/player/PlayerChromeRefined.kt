@@ -1,5 +1,6 @@
 package com.yfuse.feature.player
 
+import com.yfuse.core.designsystem.liquidGlass
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -186,8 +187,8 @@ internal fun RefinedTopBar(
             CircleControl(
                 AppIcons.Close,
                 "关闭播放器",
-                28.dp,
-                12.dp,
+                PlayerTopControlSize,
+                PlayerTopControlIconSize,
                 onClick = onBack,
             )
             Column(Modifier.weight(1f)) {
@@ -201,7 +202,10 @@ internal fun RefinedTopBar(
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier =
+                            Modifier.weight(1f, fill = false)
+                                .videoLabelPlate(AppShapes.thumb)
+                                .padding(horizontal = 6.dp),
                     )
                     // Both badges are discovered from the stream, not from the library entry, so
                     // they land a beat after the title they sit beside. They expand out of it
@@ -238,7 +242,10 @@ internal fun RefinedTopBar(
                         color = Color.White.copy(alpha = 0.90f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier =
+                            Modifier.padding(top = 2.dp)
+                                .videoLabelPlate(AppShapes.thumb)
+                                .padding(horizontal = 6.dp),
                     )
                 }
             }
@@ -275,8 +282,8 @@ internal fun RefinedTopBar(
                     CircleControl(
                         AppIcons.Chat,
                         if (unread) "房间聊天，有新消息" else "房间聊天",
-                        28.dp,
-                        12.dp,
+                        PlayerTopControlSize,
+                        PlayerTopControlIconSize,
                         filled = unread,
                         onClick = onOpenChat,
                         modifier = Modifier.semantics { customActions = stickerKeyActions(extras, haptics) },
@@ -288,8 +295,8 @@ internal fun RefinedTopBar(
                     CircleControl(
                         AppIcons.PictureInPicture,
                         "小窗播放",
-                        28.dp,
-                        12.dp,
+                        PlayerTopControlSize,
+                        PlayerTopControlIconSize,
                         onClick = enter,
                     )
                 }
@@ -299,8 +306,8 @@ internal fun RefinedTopBar(
                 CircleControl(
                     icon = if (scaleMode == VideoScaleMode.Fit) AppIcons.AspectFit else AppIcons.AspectFill,
                     description = "画面比例：${scaleMode.label}",
-                    size = 28.dp,
-                    iconSize = 12.dp,
+                    size = PlayerTopControlSize,
+                    iconSize = PlayerTopControlIconSize,
                     crossfadeIcon = true,
                     onClick = { onToggleFill(false) },
                     onLongClick = { onToggleFill(true) },
@@ -316,8 +323,8 @@ internal fun RefinedTopBar(
                 icon = AppIcons.Cast,
                 // Also while connecting, so not 已连接.
                 description = if (castActive) "投屏中" else "投屏",
-                size = 28.dp,
-                iconSize = 12.dp,
+                size = PlayerTopControlSize,
+                iconSize = PlayerTopControlIconSize,
                 active = castActive,
                 onClick = onOpenCast,
                 modifier =
@@ -328,13 +335,16 @@ internal fun RefinedTopBar(
             CircleControl(
                 AppIcons.More,
                 "更多",
-                28.dp,
-                12.dp,
+                PlayerTopControlSize,
+                PlayerTopControlIconSize,
                 onClick = onOpenMore,
             )
         }
     }
 }
+
+internal val PlayerTopControlSize = 28.dp
+internal val PlayerTopControlIconSize = 20.dp
 
 /**
  * Bottom playback chrome with a stable progress row. Auto-skip is deliberately not a child of
@@ -348,6 +358,7 @@ internal fun RefinedBottomBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onStepSeek: (Long) -> Unit = onSeek,
     onScrub: () -> Unit,
     /** The finger has left the rail, whether the drag was committed or cancelled. */
     onScrubEnd: () -> Unit = {},
@@ -401,6 +412,7 @@ internal fun RefinedBottomBar(
         onPrevious = onPrevious,
         onNext = onNext,
         onSeek = onSeek,
+        onStepSeek = onStepSeek,
         onScrub = onScrub,
         onScrubEnd = onScrubEnd,
         trickplay = trickplay,
@@ -441,6 +453,7 @@ private fun RefinedBottomBarContent(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
+    onStepSeek: (Long) -> Unit,
     onScrub: () -> Unit,
     onScrubEnd: () -> Unit,
     trickplay: TrickplayStoryboard?,
@@ -575,9 +588,13 @@ private fun RefinedBottomBarContent(
                             ?.takeIf { it.count > 1 }
                     }
                 val retainedPreview = remember { mutableStateOf<TrickplayStoryboard?>(null) }
-                if (preview != null) retainedPreview.value = preview
+                var hoverFraction by remember { mutableStateOf<Float?>(null) }
+                LaunchedEffect(preview) {
+                    if (preview != null) retainedPreview.value = preview
+                }
+                val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
                 AnimatedVisibility(
-                    visible = scrubbing.value && preview != null,
+                    visible = (scrubbing.value || activeHoverFraction != null) && preview != null,
                     enter =
                         if (reduceMotion) {
                             EnterTransition.None
@@ -612,30 +629,41 @@ private fun RefinedBottomBarContent(
                             // laid out again on every sample of it: sideways with the thumb, and up
                             // with the finger, which would otherwise cover it in the finer tiers.
                             val trackWidthPx = constraints.maxWidth
-                            val previewPositionMs = shownPositionMs()
                             val tier = scrubUi.tier
                             val scrubFadeMs = if (reduceMotion) 0 else Motion.QUICK
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = tier != SeekScrubTier.Filmstrip,
+                                visible = tier != SeekScrubTier.Filmstrip || activeHoverFraction != null,
                                 enter = fadeIn(Motion.tween(scrubFadeMs)),
                                 exit = fadeOut(Motion.tween(scrubFadeMs)),
+                                label = "seek-preview-card",
                             ) {
+                                // Read 60fps scrub position (or desktop/tablet mouse hover fraction)
+                                // only inside the preview slot.
+                                val previewPositionMs =
+                                    activeHoverFraction?.let { (it * durationMs).toLong().coerceIn(0L, durationMs) }
+                                        ?: shownPositionMs()
+                                val previewFraction = activeHoverFraction ?: shownFraction.value
                                 TrickplayPreview(
                                     storyboard = activePreview,
                                     positionMs = previewPositionMs,
                                     chapter = chapterNameAt(chapters, previewPositionMs),
                                     chapterLine = chapters.isNotEmpty(),
-                                    timeSuffix = SEEK_FINE_LABEL.takeIf { tier == SeekScrubTier.Fine },
+                                    timeSuffix = SEEK_FINE_LABEL.takeIf { activeHoverFraction == null && tier == SeekScrubTier.Fine },
                                     modifier =
                                         Modifier
                                             .offset {
                                                 val cardPx = RefinedTrickplayPreviewWidth.roundToPx()
                                                 IntOffset(
                                                     x =
-                                                        (trackWidthPx * shownFraction.value - cardPx / 2f)
+                                                        (trackWidthPx * previewFraction - cardPx / 2f)
                                                             .toInt()
                                                             .coerceIn(0, (trackWidthPx - cardPx).coerceAtLeast(0)),
-                                                    y = -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx()),
+                                                    y =
+                                                        if (activeHoverFraction != null) {
+                                                            0
+                                                        } else {
+                                                            -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx())
+                                                        },
                                                 )
                                             }.lightOnAppear(enabled = !reduceMotion),
                                 )
@@ -695,6 +723,7 @@ private fun RefinedBottomBarContent(
                     showTimeBubble = trickplay == null,
                     trickplay = trickplay,
                     scrub = scrubUi,
+                    onHoverFractionChanged = { hoverFraction = it },
                     heat = danmakuHeat,
                     onScrubTo = {
                         scrubbed.value = it
@@ -749,12 +778,12 @@ private fun RefinedBottomBarContent(
                 onPrevious = onPrevious,
                 onNext = onNext,
                 onSeekBackward = {
-                    onSeek((timeline.value.positionMs - REFINED_SEEK_STEP_MS).coerceAtLeast(0L))
+                    onStepSeek((timeline.value.positionMs - REFINED_SEEK_STEP_MS).coerceAtLeast(0L))
                 },
                 onSeekForward = {
                     val latest = timeline.value
                     val target = latest.positionMs + REFINED_SEEK_STEP_MS
-                    onSeek(if (latest.durationMs > 0L) target.coerceAtMost(latest.durationMs) else target)
+                    onStepSeek(if (latest.durationMs > 0L) target.coerceAtMost(latest.durationMs) else target)
                 },
                 onSeekBackwardLongPress = onSeekBackwardLongPress,
                 playKeyModifier = playKeyModifier,
@@ -1127,10 +1156,9 @@ private fun RefinedSpeedControl(
                 .playerControlRim(interactions),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
+            androidx.compose.animation.Crossfade(
                 targetState = label,
-                contentKey = { it },
-                transitionSpec = { barSwapTransform(reduceMotion) },
+                animationSpec = Motion.tween(if (reduceMotion) 0 else Motion.QUICK),
                 label = "player-speed-readout",
             ) { current ->
                 Text(
@@ -1178,7 +1206,10 @@ private fun RefinedTimeText(
                 }
             with(density) { (pixels + 1).toDp() }.coerceAtLeast(44.dp)
         }
-    Box(Modifier.width(reservedWidth), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.videoLabelPlate(AppShapes.pill).padding(horizontal = 4.dp, vertical = 2.dp).width(reservedWidth),
+        contentAlignment = Alignment.Center,
+    ) {
         RollingNumber(
             text = shownLabel,
             style = style.copy(shadow = PlayerVideoTextShadow),
@@ -1225,6 +1256,7 @@ internal fun StandardSeekBar(
     /** 弹幕热度, read while drawing; null draws no curve. */
     heat: () -> DanmakuHeat? = { null },
     bufferedRanges: () -> List<com.yfuse.core2.api.YBufferedRange> = { emptyList() },
+    onHoverFractionChanged: (Float?) -> Unit = {},
 ) {
     val haptics = LocalHaptics.current
     val tips = LocalTips.current
@@ -1293,6 +1325,7 @@ internal fun StandardSeekBar(
     val latestPositionMs by rememberUpdatedState(positionMs)
     val latestBufferedFraction by rememberUpdatedState(bufferedFraction)
     val latestBufferedRanges by rememberUpdatedState(bufferedRanges)
+    val latestOnHoverFractionChanged by rememberUpdatedState(onHoverFractionChanged)
     // Disabled mid-drag — the seek locked, the duration lost — the gesture goes with the modifier
     // that ran it and reports neither end. Say it here, or the bar stays "scrubbing" and the
     // chrome never hides again until the next tap.
@@ -1399,13 +1432,15 @@ internal fun StandardSeekBar(
                 progressBarRangeInfo = ProgressBarRangeInfo(shownFraction.value, 0f..1f)
                 if (enabled) setProgress { commit(it) } else disabled()
             }.onKeyEvent { event ->
-                if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (!enabled) return@onKeyEvent false
                 val direction =
                     when (event.key) {
                         Key.DirectionLeft -> -1
                         Key.DirectionRight -> 1
                         else -> return@onKeyEvent false
                     }
+                if (event.type == KeyEventType.KeyUp) return@onKeyEvent true
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val frames = filmstripFrames
                 // Shift walks the storyboard a frame at a time, as the filmstrip does under a finger.
                 if (event.isShiftPressed && frames != null) {
@@ -1420,6 +1455,31 @@ internal fun StandardSeekBar(
                 if (!enabled) return@let base
                 base
                     .pointerInput(enabled) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: continue
+                                val pointer = change.type
+                                if (pointer != androidx.compose.ui.input.pointer.PointerType.Mouse &&
+                                    pointer != androidx.compose.ui.input.pointer.PointerType.Stylus
+                                ) {
+                                    continue
+                                }
+                                when (event.type) {
+                                    androidx.compose.ui.input.pointer.PointerEventType.Enter,
+                                    androidx.compose.ui.input.pointer.PointerEventType.Move,
+                                    -> {
+                                        val width = size.width.toFloat().coerceAtLeast(1f)
+                                        latestOnHoverFractionChanged((change.position.x / width).coerceIn(0f, 1f))
+                                    }
+                                    androidx.compose.ui.input.pointer.PointerEventType.Exit -> {
+                                        latestOnHoverFractionChanged(null)
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    }.pointerInput(enabled) {
                         detectSeekScrubGestures(
                             onPress = { latestOnPress() },
                             onTap = { offset ->
@@ -1588,16 +1648,29 @@ internal fun StandardSeekBar(
                     )
                 }.graphicsLayer {
                     alpha = if (enabled) 1f else 0.45f
-                    val scale =
-                        (SeekThumbRestingDiameter + SeekThumbGrowth * interaction.value) / SeekThumbPressedDiameter
-                    scaleX = scale
-                    scaleY = scale
-                }.background(Color.White, CircleShape)
-                .drawWithCache {
-                    val stroke = Stroke(2.dp.toPx())
+                    val lift = interaction.value
+                    val baseScale =
+                        (SeekThumbRestingDiameter + SeekThumbGrowth * lift) / SeekThumbPressedDiameter
+                    scaleX = baseScale * (1f + 0.36f * lift)
+                    scaleY = baseScale
+                }.drawWithCache {
+                    val stroke = Stroke(1.6.dp.toPx())
                     onDrawBehind {
+                        val lift = interaction.value
+                        val bodyAlpha = if (accessibility.reduceTransparency) 1f else (1f - 0.52f * lift)
+                        drawCircle(Color.White.copy(alpha = bodyAlpha))
+                        if (lift > 0.05f && !accessibility.reduceTransparency) {
+                            drawCircle(
+                                brush =
+                                    Brush.verticalGradient(
+                                        0f to Color.White.copy(alpha = 0.78f * lift),
+                                        0.45f to Color.Transparent,
+                                        1f to Color.White.copy(alpha = 0.36f * lift),
+                                    ),
+                            )
+                        }
                         drawCircle(
-                            lerp(accent(), Color.White, 0.24f),
+                            lerp(accent(), Color.White, 0.35f + 0.45f * lift),
                             radius = (size.minDimension - stroke.width) / 2f,
                             style = stroke,
                         )
@@ -1609,9 +1682,10 @@ internal fun StandardSeekBar(
         // preview replaces. Cutting it out with an `if` took the readout away mid-gesture; the
         // two hand over to each other instead.
         AnimatedVisibility(
-            visible = showTimeBubble,
+            visible = showTimeBubble && dragging,
             enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.QUICK, easing = Motion.Curve)),
             exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.QUICK, easing = Motion.Curve)),
+            label = "seek-time-bubble",
         ) {
             // Grows out of the thumb on the same spring as the track, and settles back into
             // it on release — the preview bubble's smaller sibling.
@@ -1635,15 +1709,12 @@ internal fun StandardSeekBar(
                         scaleX = scale
                         scaleY = scale
                         translationY = 6.dp.toPx() * (1f - interaction.value)
-                    }.background(
-                        Color(0xFF191E27).copy(alpha = if (accessibility.reduceTransparency) 1f else 0.92f),
-                        AppShapes.pill,
-                    ).border(
-                        0.75.dp,
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)),
-                        ),
-                        AppShapes.pill,
+                    }.liquidGlass(
+                        shape = AppShapes.pill,
+                        fill = Color(0xFF141824).copy(alpha = 0.78f),
+                        border = Color.White.copy(alpha = 0.30f),
+                        over = Color.Black,
+                        sheen = 0.82f,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1673,8 +1744,13 @@ internal fun StandardSeekBar(
                                     -(SeekTimeBubbleRise + SeekTimeBubbleHeight + SeekTierPillGap).roundToPx() -
                                         scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx()),
                             )
-                        }.background(Color.Black.copy(alpha = 0.58f), AppShapes.pill)
-                        .border(1.dp, Color.White.copy(alpha = 0.20f), AppShapes.pill),
+                        }.liquidGlass(
+                            shape = AppShapes.pill,
+                            fill = Color(0xFF121622).copy(alpha = 0.62f),
+                            border = Color.White.copy(alpha = 0.28f),
+                            over = Color.Black,
+                            sheen = 0.80f,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("精细 · $SEEK_FINE_LABEL", style = AppTypography.caption.medium, color = Color.White)

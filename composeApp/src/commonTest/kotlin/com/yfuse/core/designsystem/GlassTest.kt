@@ -1,6 +1,7 @@
 package com.yfuse.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -8,6 +9,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GlassTest {
+    @Test
+    fun floating_controls_keep_their_ink_readable_over_extreme_artwork() {
+        for (dark in listOf(false, true)) {
+            val backdrop = if (dark) Color.White else Color.Black
+            val ink = if (dark) DarkPalette.text else LightPalette.text
+            val clear = glassControlFill(GlassSurfaceRole.Clear, dark, live = true, opaque = false)
+            val regular = glassControlFill(GlassSurfaceRole.Regular, dark, live = true, opaque = false)
+            assertTrue(clear.alpha < regular.alpha)
+            for (role in GlassSurfaceRole.entries) {
+                for (live in listOf(false, true)) {
+                    val fill = glassControlFill(role, dark, live, opaque = false)
+                    assertTrue(artworkPageContrastRatio(ink, fill.compositeOver(backdrop)) >= 4.5f)
+                    assertEquals(1f, glassControlFill(role, dark, live, opaque = true).alpha)
+                }
+            }
+        }
+    }
+
     @Test
     fun opaque_composite_removes_transparency_without_discarding_semantic_colour() {
         val background = Color(0xFFF3F5F8)

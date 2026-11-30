@@ -192,7 +192,11 @@ internal fun planAutoDownload(
             when (item.status) {
                 DownloadStatus.Completed -> byId[item.itemId]?.played != false
                 DownloadStatus.Failed -> true
-                else -> false
+                DownloadStatus.Queued,
+                DownloadStatus.WaitingForWifi,
+                DownloadStatus.Downloading,
+                DownloadStatus.Paused,
+                -> false
             }
         }
     val download =

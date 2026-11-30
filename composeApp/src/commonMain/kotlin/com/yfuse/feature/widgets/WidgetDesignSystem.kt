@@ -16,25 +16,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yfuse.core.designsystem.GlassSegmentedPill
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -42,15 +40,10 @@ import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.ThemeIcon
-import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberGlassSelectionStyle
-import com.yfuse.core.designsystem.rememberSegmentIndicator
-import com.yfuse.core.designsystem.selectionColor
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Shared surface and rhythm for the custom-home workspace and plugin flows. */
@@ -193,43 +186,7 @@ internal fun WidgetSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPalette.current
-    val selection = rememberGlassSelectionStyle()
-    val indicator = rememberSegmentIndicator(selectedIndex, Color.Transparent, CircleShape, selectionStyle = selection)
-    Row(
-        modifier
-            .selectableGroup()
-            .glass(CircleShape, palette.controlSurface, palette.border)
-            .padding(4.dp)
-            .then(indicator.container),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, label ->
-            val active = selectedIndex == index
-            Box(
-                Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = MinTouchTarget)
-                    .then(indicator.item(index))
-                    .semantics {
-                        selected = active
-                    }.pressable(role = Role.Tab, focusShape = CircleShape, onClick = { onSelect(index) })
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style =
-                        AppTypography.body.regular.copy(
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                    color = selectionColor(if (active) selection.contentColor else palette.sub2),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    GlassSegmentedPill(options = options, selectedIndex = selectedIndex, onSelect = onSelect, modifier = modifier)
 }
 
 @Composable

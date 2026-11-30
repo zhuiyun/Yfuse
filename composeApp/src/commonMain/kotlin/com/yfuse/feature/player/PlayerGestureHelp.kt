@@ -41,8 +41,9 @@ internal fun pictureGestureHelpRows(gestures: PlayerGestureSettings): List<Pair<
             )
             add("双击中间" to "播放或暂停；也可使用底部播放按钮")
         }
+        add("长按画面左侧" to "持续快退，松手跳到预览位置")
         if (gestures.centerHoldSpeedBoost) {
-            add("长按画面" to "画面任意位置临时 2 倍速，左右滑动切换 1.5× / 2× / 3×，松手恢复；也可使用播放速度按钮")
+            add("长按画面中间 / 右侧" to "临时 2 倍速，左右滑动切换 1.5× / 2× / 3×，松手恢复")
         }
         add(
             "左侧锁键" to

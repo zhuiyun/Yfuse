@@ -44,4 +44,5 @@ internal fun trickplayRegion(
 internal expect fun bufferedScrubBitmap(
     frame: TrickplayFrame,
     positionMs: Long,
+    probeCachedFrame: Boolean = false,
 ): androidx.compose.ui.graphics.ImageBitmap?

@@ -45,11 +45,7 @@ internal fun LibraryGridOptionsButton(
     Row(
         Modifier
             .pressableTarget(AppShapes.pill, onClickLabel = action, onClick = onOpen)
-            .glass(
-                AppShapes.pill,
-                if (filtered) accent.container else palette.glassStrong,
-                if (filtered) glassControlHighlight(accent, palette.isDark) else palette.tabbarBorder,
-            ).waitingPulse(active = pending, shape = AppShapes.pill)
+            .waitingPulse(active = pending, shape = AppShapes.pill)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

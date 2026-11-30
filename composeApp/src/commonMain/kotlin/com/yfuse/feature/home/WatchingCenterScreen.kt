@@ -14,8 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ErrorState
+import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PageLoadingSkeleton
 import com.yfuse.core.designsystem.Section
@@ -23,7 +27,12 @@ import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItem
+import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.ThemeIcon
+import com.yfuse.core.designsystem.ThemeText
+import androidx.compose.foundation.layout.heightIn
 import com.yfuse.feature.profile.SettingsPage
 
 /** A secondary page for the content formerly merged above the library's categories. */
@@ -56,37 +65,82 @@ fun WatchingCenterScreen(
                 onBack = onBack,
                 state = component.listState,
             ) {
-                motionItem(key = "watching-actions") {
-                    Section(title = "观看与探索") {
-                        SettingsCard {
-                            SettingRow(
-                                "播放记录",
-                                "海报 · 简介 · 季集 · 进度",
-                                embedded = true,
+                val resumableShelves =
+                    hub.visibleShelves.filter {
+                        (it == MergedLibraryShelf.Resume || it == MergedLibraryShelf.NextUp) && hub.hasContent(it)
+                    }
+                val otherShelves =
+                    hub.visibleShelves.filter {
+                        it != MergedLibraryShelf.Resume && it != MergedLibraryShelf.NextUp && hub.hasContent(it)
+                    }
+                if (resumableShelves.isNotEmpty()) {
+                    resumableShelves.forEach { shelf ->
+                        motionItem(key = "watching:$shelf") {
+                            CompositionLocalProvider(
+                                LocalShelfPosterCopy provides component.openedShelfPoster,
+                            ) { MergedLibraryRail(hub, shelf) }
+                        }
+                    }
+                    motionItem(key = "watching-actions-compact") {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = com.yfuse.core.designsystem.Dimens.pageHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WatchingQuickEntry(
+                                label = "播放记录",
                                 icon = AppIcons.Bookmark,
                                 onClick = onOpenHistory,
+                                modifier = Modifier.weight(1f),
                             )
-                            SettingsDivider()
-                            SettingRow(
-                                "追剧日历",
-                                "查看追更与播出安排",
-                                embedded = true,
+                            WatchingQuickEntry(
+                                label = "追剧日历",
                                 icon = AppIcons.WatchCalendar,
                                 onClick = component.onOpenCalendar,
+                                modifier = Modifier.weight(1f),
                             )
-                            SettingsDivider()
-                            SettingRow(
-                                "发现",
-                                "推荐与热门内容",
-                                embedded = true,
+                            WatchingQuickEntry(
+                                label = "发现",
                                 icon = AppIcons.Search,
                                 onClick = onOpenDiscovery,
+                                modifier = Modifier.weight(1f),
                             )
+                        }
+                    }
+                } else {
+                    motionItem(key = "watching-actions") {
+                        Section(title = "观看与探索") {
+                            SettingsCard {
+                                SettingRow(
+                                    "播放记录",
+                                    "海报 · 简介 · 季集 · 进度",
+                                    embedded = true,
+                                    icon = AppIcons.Bookmark,
+                                    onClick = onOpenHistory,
+                                )
+                                SettingsDivider()
+                                SettingRow(
+                                    "追剧日历",
+                                    "查看追更与播出安排",
+                                    embedded = true,
+                                    icon = AppIcons.WatchCalendar,
+                                    onClick = component.onOpenCalendar,
+                                )
+                                SettingsDivider()
+                                SettingRow(
+                                    "发现",
+                                    "推荐与热门内容",
+                                    embedded = true,
+                                    icon = AppIcons.Search,
+                                    onClick = onOpenDiscovery,
+                                )
+                            }
                         }
                     }
                 }
                 motionItem(key = "watching-layout") { MergedLibraryEditAction(hub) }
-                hub.visibleShelves.filter(hub::hasContent).forEach { shelf ->
+                otherShelves.forEach { shelf ->
                     motionItem(key = "watching:$shelf") {
                         CompositionLocalProvider(
                             LocalShelfPosterCopy provides component.openedShelfPoster,
@@ -127,5 +181,44 @@ fun WatchingCenterScreen(
             }
         }
         MergedLibraryOverlays(hub)
+    }
+}
+
+@Composable
+private fun WatchingQuickEntry(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .heightIn(min = MinTouchTarget)
+            .pressable(
+                pressedScale = 0.97f,
+                focusShape = AppShapes.card,
+                onClickLabel = label,
+                onClick = onClick,
+            ).glass(
+                shape = AppShapes.card,
+                fill = palette.card,
+                border = palette.border,
+            ).padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemeIcon(
+            icon,
+            contentDescription = null,
+            tint = LocalAccentColors.current.accent,
+            modifier = Modifier.padding(end = 2.dp),
+        )
+        ThemeText(
+            label,
+            style = AppTypography.caption.strong,
+            color = palette.text,
+            maxLines = 1,
+        )
     }
 }

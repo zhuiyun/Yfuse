@@ -200,11 +200,10 @@ internal fun BoxScope.PlayerPictureStatus(
         modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
     )
 
-    // 全程缩略图: the frame a swipe across the picture has got to — or, on a television, a
-    // held fast-forward or rewind on the remote.
     PictureScrubPreview(
-        storyboard = transport.trickplay,
+        storyboard = transport.trickplay.takeUnless { overlayOpen },
         positionMs = { remoteChromeState?.holdPreviewMs ?: gestureState.previewMs },
+        stepSeekMs = gestureState.stepSeekPreview?.positionMs,
         chapters = transport.chapters,
         modifier = Modifier.align(Alignment.Center),
     )

@@ -156,6 +156,11 @@ internal fun BoxScope.PlayerBottomChrome(
                         chrome.poke()
                         transportActions.onSeek(it)
                     },
+                    onStepSeek = {
+                        chrome.poke()
+                        gestureState.previewStepSeek(it)
+                        transportActions.onSeek(it)
+                    },
                     onScrub = {
                         // Every touch sample lands here. `interactions` is read by this
                         // whole control tree and keys two effects, so bumping it per sample

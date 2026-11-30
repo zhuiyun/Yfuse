@@ -37,7 +37,7 @@ import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayDismiss
-import com.yfuse.core.designsystem.solidGlass
+import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
@@ -125,7 +125,7 @@ fun WatchInviteSheet(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .solidGlass(
+                                    .flatGlass(
                                         shape = AppShapes.chip,
                                         fill = accent.container,
                                         border = glassControlHighlight(accent, palette.isDark),
@@ -310,7 +310,7 @@ fun WatchInviteShareSheet(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .solidGlass(
+                                .flatGlass(
                                     shape = AppShapes.chip,
                                     fill = accent.container,
                                     border = glassControlHighlight(accent, palette.isDark),

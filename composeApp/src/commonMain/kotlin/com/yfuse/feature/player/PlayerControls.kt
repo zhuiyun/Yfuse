@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -61,6 +61,7 @@ import kotlin.time.Duration.Companion.minutes
 private const val AUTO_HIDE_MS = 5_000L
 private const val CHAT_PREVIEW_MS = 4_000L
 private const val GESTURE_HUD_MS = 1_600L
+private const val STEP_PREVIEW_MS = 1_600L
 
 /** How long the lock and its key stay on the picture after locking or after a touch on it. */
 private const val LOCKED_CONTROLS_MS = 3_000L
@@ -253,7 +254,7 @@ internal fun PlayerControls(
             { present: Boolean -> ambientChromeCount += if (present) 1 else -1 }
         }
     val ambientChromeVisible = ambientChromeCount > 0
-    SideEffect { latestAmbientVisibility(ambientChromeVisible) }
+    LaunchedEffect(ambientChromeVisible) { latestAmbientVisibility(ambientChromeVisible) }
     DisposableEffect(Unit) {
         onDispose { latestAmbientVisibility(false) }
     }
@@ -427,6 +428,34 @@ internal fun PlayerControls(
         if (gestureState.endBoost()) latestOnSpeedBoost(null)
     }
 
+    fun canRewind(): Boolean =
+        !chrome.locked && !latestWatchLocked && !picturePanelOpen() &&
+            playback.value.let { it.error == null && it.durationMs > 0L }
+
+    fun startRewind(): Boolean {
+        if (latestWatchLocked) {
+            gestureState.say("房主控制播放")
+            haptics.play(HapticSignal.Reject)
+            return false
+        }
+        if (!canRewind() || !gestureState.startRewind(latestPosition, latestDuration)) return false
+        chrome.touchActivity()
+        haptics.play(HapticSignal.Confirm)
+        return true
+    }
+
+    val pictureRewinding by remember { derivedStateOf { gestureState.rewinding } }
+    LaunchedEffect(pictureRewinding, chrome.locked, watchLocked, state.error != null) {
+        while (gestureState.rewinding) {
+            if (!canRewind()) {
+                gestureState.endRewind(commit = false)
+                break
+            }
+            delay(PICTURE_REWIND_INTERVAL_MS)
+            if (!gestureState.advanceRewind(latestDuration)) break
+        }
+    }
+
     // 没听清: the subtitle a held ⟲10 brought up for the replay, until the line has been heard.
     var subtitlePeek by remember { mutableStateOf<SubtitlePeek?>(null) }
     val latestOnEndSubtitlePeek by rememberUpdatedState(trackActions.onEndSubtitlePeek)
@@ -480,6 +509,8 @@ internal fun PlayerControls(
         )
     }
 
+    var keyboardHelpShown by remember { mutableStateOf(false) }
+
     /** 键盘快捷键, done: the same callbacks the gestures use, and the same HUD to say so. */
     fun performKeyAction(action: PlayerKeyAction) {
         when (action) {
@@ -501,6 +532,17 @@ internal fun PlayerControls(
                 keyboard.mutedFrom = mute.restoreTo
                 latestOnVolume(mute.volume)
                 gestureState.say(mute.message, if (mute.volume > 0f) GestureHudKind.Volume else GestureHudKind.Message)
+            }
+            is PlayerKeyAction.AdjustSpeed -> {
+                val steps = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
+                val current = playback.value.speed
+                val nearest = steps.indices.minByOrNull { kotlin.math.abs(steps[it] - current) } ?: 2
+                val next = steps[(nearest + action.step).coerceIn(0, steps.lastIndex)]
+                transportActions.onSpeed(next)
+                gestureState.say("倍速 ${speedLabel(next)}")
+            }
+            PlayerKeyAction.ToggleHelp -> {
+                keyboardHelpShown = !keyboardHelpShown
             }
             is PlayerKeyAction.Say -> gestureState.say(action.message)
             PlayerKeyAction.Pass -> Unit
@@ -742,6 +784,14 @@ internal fun PlayerControls(
             gestureState.say(null)
         }
     }
+    LaunchedEffect(gestureState) {
+        snapshotFlow { gestureState.stepSeekPreview }.collectLatest { preview ->
+            if (preview != null) {
+                delay(STEP_PREVIEW_MS)
+                gestureState.clearStepSeekPreview()
+            }
+        }
+    }
     // The preview answers someone else's line, as 有新消息 does: your own, sent from the chat
     // you have just closed, is nothing new to you.
     LaunchedEffect(
@@ -812,6 +862,7 @@ internal fun PlayerControls(
     // A replacement item or output route never inherits the finger's previous hold.
     LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId) {
         endSpeedBoost()
+        gestureState.endRewind(commit = false)
         gestureState.resetBurst()
         gestureState.cancelDrag()
         gestureState.endScrub()
@@ -1019,6 +1070,50 @@ internal fun PlayerControls(
         if (keyboardShortcuts) {
             PlayerKeyboardAnchor(keyboardAnchor) { keyboardAnchorFocused = it }
         }
+        if (keyboardHelpShown) {
+            com.yfuse.core.designsystem.GlassDialog(onDismiss = { keyboardHelpShown = false }) {
+                val dialogPalette = com.yfuse.core.designsystem.LocalPalette.current
+                com.yfuse.core.designsystem.OverlayHeader(
+                    title = "键盘快捷键",
+                    subtitle = "平板外接键盘与桌面模式快捷操作",
+                    onClose = { keyboardHelpShown = false },
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+                val rows =
+                    listOf(
+                        "Space / K" to "播放 / 暂停",
+                        "J / L" to "快退 / 快进（双击步长）",
+                        "← / →" to "快退 / 快进 5 秒",
+                        "[ / ]" to "降低 / 提高播放倍速",
+                        ", / ." to "暂停时逐格回看 / 前进",
+                        "F" to "画面适应 / 裁剪填满",
+                        "M" to "静音 / 恢复音量",
+                        "Ctrl+/ 或 ?" to "显示 / 隐藏此快捷键面板",
+                    )
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    rows.forEach { (keys, desc) ->
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            com.yfuse.core.designsystem.ThemeText(
+                                desc,
+                                style = com.yfuse.core.designsystem.AppTypography.caption.regular,
+                                color = dialogPalette.sub,
+                            )
+                            com.yfuse.core.designsystem.ThemeText(
+                                keys,
+                                style = com.yfuse.core.designsystem.AppTypography.caption.strong,
+                                color = dialogPalette.text,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (watch.connected) {
             WatchChatDanmakuOverlay(
                 roomCode = watch.roomCode,
@@ -1064,7 +1159,7 @@ internal fun PlayerControls(
                 // Every picture gesture stands down while playback has failed. The failure
                 // surface takes no touches of its own, and a double tap or a swipe used to reach
                 // the failed engine through it, moving the position a 重试 then resumed from.
-                .pointerInput(transport.interactionKey) {
+                .pointerInput(transport.interactionKey, state.currentIndex) {
                     fun burstSeek(
                         direction: Int,
                         at: Offset,
@@ -1082,14 +1177,17 @@ internal fun PlayerControls(
                                 durationMs = latestDuration,
                             ) ?: return
                         tips?.markUsed(Tips.PLAYER_DOUBLE_TAP)
+                        gestureState.previewStepSeek(target)
                         latestOnSeek(target)
                         haptics.play(HapticSignal.Confirm)
                     }
                     detectTapGestures(
                         onPress = {
+                            var released = false
                             try {
-                                tryAwaitRelease()
+                                released = tryAwaitRelease()
                             } finally {
+                                gestureState.endRewind(commit = released && canRewind())?.let { latestOnSeek(it) }
                                 endSpeedBoost()
                             }
                         },
@@ -1162,6 +1260,7 @@ internal fun PlayerControls(
                             if (!allowsPlayerDrag(offset.y, currentSystemGestureTop)) return@detectTapGestures
                             val started =
                                 when (pictureHoldAction(offset.x, size.width)) {
+                                    PictureHoldAction.Rewind -> startRewind()
                                     PictureHoldAction.SpeedBoost ->
                                         latestGestures.centerHoldSpeedBoost &&
                                             startSpeedBoost(offset.x)
@@ -1203,7 +1302,7 @@ internal fun PlayerControls(
                                 )
                             val landing = gestureState.endDrag(latestDuration, latestWatchLocked)
                             // 长按画面 ends in its own release, with the chrome left hidden.
-                            if (!gestureState.boosting) {
+                            if (!gestureState.boosting && !gestureState.rewinding) {
                                 landing?.takeIf { state.error == null }?.let { target ->
                                     latestOnSeek(target)
                                     tips?.markUsed(Tips.PLAYER_SWIPE_SEEK)

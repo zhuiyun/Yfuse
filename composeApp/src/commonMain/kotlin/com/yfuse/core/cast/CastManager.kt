@@ -224,7 +224,11 @@ internal fun CastState.remoteUpdate(
                 CastPlaybackStatus.Playing -> true
                 CastPlaybackStatus.Buffering -> resumeConfirmed || lastRemoteWasPlaying
                 CastPlaybackStatus.Paused, CastPlaybackStatus.Ended -> false
-                else -> lastRemoteWasPlaying
+                CastPlaybackStatus.Idle,
+                CastPlaybackStatus.Connecting,
+                CastPlaybackStatus.Disconnected,
+                CastPlaybackStatus.Error,
+                -> lastRemoteWasPlaying
             },
         termination = null,
         error = null,

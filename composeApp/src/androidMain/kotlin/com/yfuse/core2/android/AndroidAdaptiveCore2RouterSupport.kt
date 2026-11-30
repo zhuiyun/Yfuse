@@ -3,6 +3,7 @@ package com.yfuse.core2.android
 import android.content.Context
 import com.yfuse.core.logging.diagnosticRootCause
 import com.yfuse.core.logging.diagnosticTypeName
+import com.yfuse.core2.api.YChapter
 import com.yfuse.core2.api.YMediaItem
 import com.yfuse.core2.api.YPlaybackException
 import com.yfuse.core2.api.YPlaybackFailureCategory
@@ -281,6 +282,35 @@ internal fun canRetryCore2RouteInPlace(
 internal const val MIN_LEARNING_PLAYBACK_MS = 30_000L
 internal const val MAX_CONSECUTIVE_NETWORK_RECOVERY_ATTEMPTS = 2
 internal const val MICROSECONDS_PER_MILLISECOND = 1_000L
+
+/**
+ * Projects a single-item child's state onto the full queue before queuing a same-route transport
+ * reopen. Without setting [currentIndex] and [itemCount], the child's local index `0` briefly
+ * replaces the active queue item in the published state and diagnostic timeline.
+ */
+internal fun YPlayerState.projectForTransportRecovery(
+    currentIndex: Int,
+    itemCount: Int,
+    requestedPlay: Boolean,
+    chapters: List<YChapter>,
+    priorCodecResetCount: Int,
+): YPlayerState =
+    copy(
+        currentIndex = currentIndex,
+        itemCount = itemCount,
+        phase = YPlaybackPhase.Preparing,
+        playing = false,
+        playbackRequested = requestedPlay,
+        buffering = requestedPlay,
+        chapters = chapters.ifEmpty { this.chapters },
+        diagnostics =
+            diagnostics.copy(
+                codecResetCount = diagnostics.codecResetCount + priorCodecResetCount,
+                reason =
+                    "Remote source read failed; " +
+                        "reopening from verified output position",
+            ),
+    )
 
 internal fun YCore2FailureKey.toLearningKey(): YPlaybackLearningKey =
     YPlaybackLearningKey(

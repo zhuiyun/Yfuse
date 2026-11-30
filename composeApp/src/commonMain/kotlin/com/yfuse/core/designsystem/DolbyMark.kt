@@ -76,7 +76,26 @@ fun DolbyBadge(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    // One-shot cinema metallic foil sweep on reveal (compose-graphics AGSL recipe, zero idle loop).
+    val sheenPhase = androidx.compose.runtime.remember(caption) { androidx.compose.animation.core.Animatable(-0.25f) }
+    androidx.compose.runtime.LaunchedEffect(caption, reduceMotion) {
+        if (!reduceMotion) {
+            sheenPhase.snapTo(-0.25f)
+            sheenPhase.animateTo(1.45f, Motion.tween(900))
+        }
+    }
+    Column(
+        modifier.holographicFoil(
+            phase = { sheenPhase.value },
+            intensity = {
+                val p = sheenPhase.value
+                if (p in -0.2f..1.4f) 0.42f else 0f
+            },
+            enabled = !reduceMotion,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),

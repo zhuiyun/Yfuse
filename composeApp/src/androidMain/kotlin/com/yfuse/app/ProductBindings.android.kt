@@ -17,9 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -71,31 +68,11 @@ actual fun BindProductServices(root: RootComponent) {
             previousPolicy = policy
         }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, receiver) {
+    DisposableEffect(receiver) {
         bridge.receiver = receiver
         if (BackendAccess.Default.enabled) controller.start()
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> {
-                        session.foreground.value = true
-                        sync.setAppForeground(true)
-                    }
-                    Lifecycle.Event.ON_STOP -> {
-                        session.foreground.value = false
-                        sync.setAppForeground(false)
-                    }
-                    else -> Unit
-                }
-            }
-        lifecycle.addObserver(observer)
-        session.foreground.value = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        sync.setAppForeground(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        AndroidAppForegroundState.bind(session, sync)
         onDispose {
-            lifecycle.removeObserver(observer)
-            session.foreground.value = false
-            sync.setAppForeground(false)
             if (bridge.receiver === receiver) {
                 controller.close()
                 bridge.receiver = null

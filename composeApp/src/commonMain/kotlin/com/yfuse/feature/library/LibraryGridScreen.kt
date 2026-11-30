@@ -43,6 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.systemNavigationContentInset
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.GlassToolbarIconButton
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -169,6 +174,9 @@ fun LibraryGridScreen(
     val pixels = LocalDensity.current
     val still = reduceMotion || calmMotion()
     val screenReader = rememberScreenReaderActive()
+    val gridBackdrop = rememberBackdropState()
+    val routeVisible = LocalRouteVisible.current
+    var toolbarHeight by remember { mutableStateOf(58.dp) }
     val liftMenu = LocalLiftMenu.current
     val tips = LocalTips.current
 
@@ -287,72 +295,11 @@ fun LibraryGridScreen(
                 onDismiss = { randomPickOpen = false },
             )
         }
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.pageHorizontal)
-                    .padding(top = 4.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .pressableTarget(AppShapes.chip, onClickLabel = "返回上一页", onClick = component.onBack)
-                        .size(34.dp)
-                        .glass(AppShapes.chip),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.ChevronLeft,
-                        contentDescription = "返回",
-                        tint = palette.text,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-                Text(
-                    component.title,
-                    style = AppTypography.section.strong,
-                    color = palette.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // The server's total, not the loaded count: paging means those differ, and
-                // a number that climbed as the user scrolled was reporting the wrong thing.
-                MotionSwap(
-                    state.totalCount.coerceAtLeast(state.loadedCount) to state.directoryKind,
-                ) { (count, directory) ->
-                    Text(
-                        "$count ${if (directory != null) "个" else "部"}",
-                        style = AppTypography.caption.medium,
-                        color = palette.sub2,
-                    )
-                }
-                if (state.items.size >= 2 && state.directoryKind == null) {
-                    Text(
-                        "抽片",
-                        style = AppTypography.caption.strong,
-                        color = LocalAccentColors.current.accent,
-                        modifier =
-                            Modifier
-                                .pressableTarget(
-                                    AppShapes.chip,
-                                    onClickLabel = "片荒抽卡，随机推荐一部",
-                                    onClick = { randomPickOpen = true },
-                                ).glass(AppShapes.chip)
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                    )
-                }
-                if (hasOptions) {
-                    LibraryGridOptionsButton(filterCount, refilterShown) { optionsOpen = true }
-                }
-            }
-
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
             SkeletonHandoff(
                 loading = state.loading && state.loadedCount == 0,
-                modifier = Modifier.fillMaxSize(),
-                skeleton = { SkeletonGrid(bottomContentInset, effectiveColumns, titles) },
+                modifier = Modifier.fillMaxSize().backdropSource(gridBackdrop, record = { routeVisible }),
+                skeleton = { SkeletonGrid(toolbarHeight, bottomContentInset, effectiveColumns, titles) },
             ) {
                 when {
                     state.error != null && state.loadedCount == 0 ->
@@ -392,6 +339,7 @@ fun LibraryGridScreen(
                                 contentPadding =
                                     PaddingValues(
                                         start = Dimens.pageHorizontal,
+                                        top = toolbarHeight,
                                         end = Dimens.pageHorizontal,
                                         bottom = bottomContentInset,
                                     ),
@@ -557,11 +505,62 @@ fun LibraryGridScreen(
                                 GridIndexStrip(
                                     sections = indexSections,
                                     onJump = { gridState.requestScrollToItem(it) },
-                                    modifier = Modifier.padding(top = 8.dp, bottom = bottomContentInset),
+                                    modifier = Modifier.padding(top = toolbarHeight + 8.dp, bottom = bottomContentInset),
                                 )
                             }
                         }
                     }
+                }
+            }
+            GlassToolbarCluster(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { toolbarHeight = with(pixels) { it.height.toDp() } }
+                    .padding(horizontal = Dimens.pageHorizontal)
+                    .padding(top = 4.dp, bottom = 6.dp),
+                backdrop = gridBackdrop,
+            ) {
+                GlassToolbarIconButton(
+                    icon = AppIcons.ChevronLeft,
+                    contentDescription = "返回上一页",
+                    onClick = component.onBack,
+                )
+                Text(
+                    component.title,
+                    style = AppTypography.section.strong,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // The server's total, not the loaded count: paging means those differ, and
+                // a number that climbed as the user scrolled was reporting the wrong thing.
+                MotionSwap(
+                    state.totalCount.coerceAtLeast(state.loadedCount) to state.directoryKind,
+                ) { (count, directory) ->
+                    Text(
+                        "$count ${if (directory != null) "个" else "部"}",
+                        style = AppTypography.caption.medium,
+                        color = palette.sub2,
+                    )
+                }
+                if (state.items.size >= 2 && state.directoryKind == null) {
+                    Text(
+                        "抽片",
+                        style = AppTypography.caption.strong,
+                        color = LocalAccentColors.current.accent,
+                        modifier =
+                            Modifier
+                                .pressableTarget(
+                                    AppShapes.chip,
+                                    onClickLabel = "片荒抽卡，随机推荐一部",
+                                    onClick = { randomPickOpen = true },
+                                ).padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+                if (hasOptions) {
+                    LibraryGridOptionsButton(filterCount, refilterShown) { optionsOpen = true }
                 }
             }
         }
@@ -627,6 +626,7 @@ fun LibraryGridScreen(
  */
 @Composable
 private fun SkeletonGrid(
+    toolbarHeight: androidx.compose.ui.unit.Dp,
     bottomContentInset: androidx.compose.ui.unit.Dp,
     columns: Int?,
     titles: Boolean,
@@ -639,6 +639,7 @@ private fun SkeletonGrid(
             PaddingValues(
                 start = Dimens.pageHorizontal,
                 end = Dimens.pageHorizontal,
+                top = toolbarHeight,
                 bottom = bottomContentInset,
             ),
         horizontalArrangement = Arrangement.spacedBy(GridSpacing),

@@ -7,10 +7,17 @@ import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.yfuse.core.designsystem.GlassEdge
+import com.yfuse.core.designsystem.GlassProgressiveBlur
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.rememberBackdropState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
@@ -184,15 +192,31 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             }
         }
 
+    val serversBackdrop = rememberBackdropState()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val hasServers = state.servers.isNotEmpty()
+    val defaultHeaderReserve = if (hasServers) 114.dp else 64.dp
+    var measuredHeaderHeightPx by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val headerReserve =
+        if (measuredHeaderHeightPx > 0) {
+            with(density) { measuredHeaderHeightPx.toDp() } + Dimens.contentTop
+        } else {
+            defaultHeaderReserve
+        }
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = refreshing && refreshByPull,
             onRefresh = { requestRefresh(true) },
             state = pullState,
             indicator = {
-                RefreshIndicator(pullState, refreshing && refreshByPull, Modifier.align(Alignment.TopCenter))
+                RefreshIndicator(
+                    pullState,
+                    refreshing && refreshByPull,
+                    Modifier.align(Alignment.TopCenter).padding(top = statusTop + 8.dp),
+                )
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().backdropSource(serversBackdrop),
         ) {
             SkeletonHandoff(
                 loading = !state.initialized,
@@ -215,12 +239,12 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         // No handoff over the whole grid: it faded 添加, 刷新 and the layout key in
                         // with every filter that emptied the list. The results hand over on their
                         // own — cards and the empty line fade in and out as items.
-                        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding =
                             PaddingValues(
                                 start = Dimens.pageHorizontal,
                                 end = Dimens.pageHorizontal,
-                                top = Dimens.contentTop,
+                                top = statusTop + headerReserve + Dimens.contentTop,
                                 // Clears the dock however tall it is: three-key navigation and
                                 // large text both push it up past a fixed inset.
                                 bottom = floatingNavigationContentInset(),
@@ -230,19 +254,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        motionItem(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-                            ServersHeader(
-                                hasServers = state.servers.isNotEmpty(),
-                                onAdd = { component.store.accept(ServersIntent.OpenAddDialog) }.takeIf { canManage },
-                                refreshing = refreshing,
-                                refreshingFromKey = refreshing && !refreshByPull,
-                                onRefreshAll = { requestRefresh(false) },
-                                layout = layout,
-                                onLayout = component::setLayout,
-                                filter = listFilter,
-                                onFilter = { filterVisible = true },
-                            )
-                        }
 
                         if (!canManage) {
                             motionItem(key = "child-profile", span = { GridItemSpan(maxLineSpan) }) {
@@ -354,6 +365,33 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 }
             }
         }
+        GlassProgressiveBlur(
+            edge = GlassEdge.Top,
+            backdrop = serversBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            size = statusTop + headerReserve + 14.dp,
+            blur = 16.dp,
+        )
+        ServersHeader(
+            hasServers = hasServers,
+            onAdd = { component.store.accept(ServersIntent.OpenAddDialog) }.takeIf { canManage },
+            refreshing = refreshing,
+            refreshingFromKey = refreshing && !refreshByPull,
+            onRefreshAll = { requestRefresh(false) },
+            layout = layout,
+            onLayout = component::setLayout,
+            filter = listFilter,
+            onFilter = { filterVisible = true },
+            backdrop = serversBackdrop,
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = Dimens.pageHorizontal, vertical = Dimens.contentTop)
+                    .let { base ->
+                        base.onSizeChanged { measuredHeaderHeightPx = it.height }
+                    },
+        )
         // A new request cancels the previous toast's timer; it cannot dismiss this generation.
         key(if (routeVisible) refreshState.generation else null) {
             val feedbackGeneration = refreshState.generation

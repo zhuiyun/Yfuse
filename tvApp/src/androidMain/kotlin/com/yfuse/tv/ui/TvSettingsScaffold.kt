@@ -48,7 +48,6 @@ internal enum class TvSettingsPage(
     Handoff("设备接力", "把当前观看转到另一台在线设备"),
     PhoneRemote("手机遥控", "用同一账号的手机遥控这台电视"),
     Trakt("Trakt", "播放记录、收藏与待看一键同步"),
-    Stremio("Stremio 插件", "插件管理、目录、搜索、选集与播放"),
     Account("账号与同步", "登录、加密同步与云端数据"),
     AccountSessions("设备会话", "在其他设备上的登录状态"),
     Playback("播放", "播放行为、进度与片头片尾"),

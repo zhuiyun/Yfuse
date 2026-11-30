@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -13,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
@@ -22,22 +24,19 @@ internal val LocalMutedGlass = staticCompositionLocalOf { false }
 /**
  * Dialogs occupy another window, so only the page (never the dialog itself) is captured.
  *
- * The capture is the whole page, every frame — so it only runs while a dialog is actually
- * up. [OverlayVisibility] is the theme's; with nothing open the page draws straight to the
- * window and the layer keeps whatever it last held, which the next dialog overwrites on its
- * first frame.
+ * Only panels that really sample the page hold a capture request. Multiple dialogs share
+ * that recording, and the final dismissal drops the old frame before another route opens.
  */
 @Composable
 internal fun DialogBackdropHost(content: @Composable () -> Unit) {
     val backdrop = rememberBackdropState()
     val motionHost = remember { DialogMotionHost() }
-    val overlays = LocalOverlayVisibility.current
     CompositionLocalProvider(LocalDialogBackdrop provides backdrop, LocalDialogMotionHost provides motionHost) {
         Box(
             Modifier
                 .fillMaxSize()
                 .trackDialogOrigin(motionHost)
-                .backdropSource(backdrop, record = { overlays == null || overlays.any }),
+                .backdropSource(backdrop, record = { backdrop.frames.hasModalReaders }),
         ) { content() }
     }
 }
@@ -56,8 +55,14 @@ fun Modifier.mutedGlassPanel(
     // Video already sits under the UI in the compositor. A dark tint can let it through
     // without capturing the root layer (which would include the popup itself).
     val opaque =
-        LocalAccessibilityOptions.current.reduceTransparency ||
+        LocalAccessibilityOptions.current.opaqueGlass ||
             (backdrop?.active != true && !(translucentOverVideo && !samplePage))
+    if (!opaque && backdrop != null) {
+        DisposableEffect(backdrop) {
+            backdrop.frames.openModal()
+            onDispose { backdrop.frames.closeModal() }
+        }
+    }
     val material = (materialOverride ?: LocalGlassMaterials.current.forTheme(dark)).normalized(dark)
     // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
     // the text colour is always chosen against the surface that is actually painted.
@@ -75,16 +80,18 @@ fun Modifier.mutedGlassPanel(
         }
     val lowHazeWashColor =
         (if (dark) DarkPalette.background else LightPalette.background).copy(alpha = lowHazeWashAlpha)
-    val rimStart = material.rim * if (dark) 0.73f else 1f
-    val rimSide = material.rim * (0.13f + material.prism * 0.87f)
-    val rimEnd = material.rim * (0.53f + material.prism * 0.47f)
+    val rimStart = (material.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
+    val rimSide = (material.rim * (0.14f + material.prism * 0.40f)).coerceIn(0f, 0.45f)
+    val rimEnd = (material.rim * (0.56f + material.prism * 0.34f)).coerceIn(0f, 0.72f)
+    // Directional top/bottom specular rim with softened lateral flanks (`optics.md` §4).
     val rim =
-        Brush.linearGradient(
+        Brush.verticalGradient(
             0f to lerp(Color.White, Color(0xFFBCF9EB), material.prism).copy(alpha = rimStart),
-            0.38f to Color.White.copy(alpha = material.rim * 0.20f),
-            0.70f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
+            0.22f to Color.White.copy(alpha = rimSide),
+            0.78f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
             1f to lerp(Color.White, Color(0xFFFFD9BC), material.prism).copy(alpha = rimEnd),
         )
+    val modalRefractionStrength = if (material.refraction > 0f) maxOf(material.refraction, 16f) else 16f
     return this
         .then(
             if (!opaque && backdrop != null) {
@@ -94,17 +101,13 @@ fun Modifier.mutedGlassPanel(
                     radius = material.blur.dp,
                     saturation = material.saturation,
                     refraction =
-                        if (material.refraction > 0f || material.fluted > 0f) {
-                            BackdropRefraction(
-                                edgeX = 0.08f,
-                                edgeY = 0.10f,
-                                strength = material.refraction.dp,
-                                fluted = material.fluted,
-                                fluteWidth = material.fluteWidth.dp,
-                            )
-                        } else {
-                            null
-                        },
+                        BackdropRefraction(
+                            edgeX = 0.14f,
+                            edgeY = 0.18f,
+                            strength = modalRefractionStrength.dp,
+                            fluted = material.fluted,
+                            fluteWidth = material.fluteWidth.dp,
+                        ),
                 )
             } else {
                 Modifier
@@ -112,7 +115,9 @@ fun Modifier.mutedGlassPanel(
         ).clip(shape)
         .background(
             Brush.verticalGradient(
-                listOf(body, body.copy(alpha = (body.alpha + 0.04f).coerceAtMost(1f))),
+                0f to body,
+                0.55f to body.copy(alpha = (body.alpha + 0.02f).coerceAtMost(1f)),
+                1f to body.copy(alpha = (body.alpha + 0.05f).coerceAtMost(1f)),
             ),
         ).then(
             if (lowHazeWashAlpha > 0f) {
@@ -121,13 +126,21 @@ fun Modifier.mutedGlassPanel(
                 Modifier
             },
         ).background(
+            // Upper-bevel inner diffuse glow + delicate lower bounce (`optics.md` §3–§4).
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (opaque) 0f else 0.035f),
-                0.30f to Color.Transparent,
-                1f to Color.Black.copy(alpha = if (opaque) 0f else 0.025f),
+                0f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.12f else 0.24f),
+                0.24f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.03f else 0.06f),
+                0.76f to Color.Transparent,
+                1f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.05f else 0.09f),
             ),
         ).glassMaterialFinish(material, dark, opaque)
-        .border(material.rimWidth.dp, rim, shape)
+        .then(
+            if (LocalAccessibilityOptions.current.increaseContrast) {
+                Modifier.border(1.dp, contentColorForSurface(body), shape)
+            } else {
+                Modifier.border(maxOf(material.rimWidth, 0.9f).dp, rim, shape)
+            },
+        )
 }
 
 /** Nested controls inherit the modal's quiet material, including callers with white fills. */
@@ -138,13 +151,18 @@ internal fun Modifier.mutedGlassControl(
     border: Color?,
 ): Modifier {
     val palette = LocalPalette.current
-    val body = modalControlFill(fill, palette, LocalAccessibilityOptions.current.reduceTransparency)
-    val edge = modalControlBorder(border, palette)
+    val options = LocalAccessibilityOptions.current
+    val body = modalControlFill(fill, palette, options.opaqueGlass)
+    val edge = if (options.increaseContrast) {
+        border?.let { readableSurfaceInk(it, body.compositeOver(palette.background), minimum = 3f) }
+    } else {
+        modalControlBorder(border, palette)
+    }
     return clip(shape)
         .background(body)
         .then(
             if (edge != null) {
-                Modifier.border(0.5.dp, edge, shape)
+                Modifier.border(if (options.increaseContrast) 1.dp else 0.5.dp, edge, shape)
             } else {
                 Modifier
             },

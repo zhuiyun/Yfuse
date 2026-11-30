@@ -151,7 +151,7 @@ class AccountRepository(
     ): Result<T> =
         detached {
             try {
-                runCatching {
+                com.yfuse.core.util.suspendRunCatching {
                     backendAccess.requireEnabled(BackendFeature.Account)
                     mutex.withLock { block() }
                 }.onFailure(onFailure)
@@ -876,7 +876,7 @@ class AccountRepository(
                 }
                 throw error
             } finally {
-                if (!committed) runCatching { authorized { api.discardPlaybackRekey(it, migrationId) } }
+                if (!committed) com.yfuse.core.util.suspendRunCatching { authorized { api.discardPlaybackRekey(it, migrationId) } }
                 document?.fill(0)
                 source?.second?.fill(0)
                 localKey.fill(0)
@@ -1132,7 +1132,7 @@ class AccountRepository(
         guarded(onFailure = {}) {
             personal?.requireServerManagement()
             val access = (_state.value as? AccountState.SignedIn)?.session?.accessToken
-            if (access != null) runCatching { api.logout(access) }
+            if (access != null) com.yfuse.core.util.suspendRunCatching { api.logout(access) }
             clearAccountSecrets()
             setSignedOut()
         }

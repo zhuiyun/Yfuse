@@ -36,7 +36,6 @@ internal fun PersonalSettingsSection(
     onOpenFamily: () -> Unit,
     onOpenHandoff: () -> Unit,
     onOpenTrakt: () -> Unit,
-    onOpenStremio: () -> Unit,
 ) {
     val state by personal.state.collectAsState()
     val policy by personal.policy.collectAsState()
@@ -78,16 +77,6 @@ internal fun PersonalSettingsSection(
                     WatchStatMetric(value = "${statsSummary.second}", label = "已看完", accent = accent, sub = palette.sub)
                     WatchStatMetric(value = hoursText, label = "累计时长", accent = accent, sub = palette.sub)
                 }
-                SettingsDivider()
-            }
-            if (!policy.child) {
-                SettingRow(
-                    "Stremio 插件",
-                    embedded = true,
-                    onClick = onOpenStremio,
-                    icon = AppIcons.SettingsPlugin,
-                    iconTint = SettingTint.servers,
-                )
                 SettingsDivider()
             }
             SettingRow(

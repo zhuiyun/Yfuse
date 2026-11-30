@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.yfuse.core.designsystem.GlassStyle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -84,6 +85,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import com.yfuse.core.designsystem.ThemeText as Text
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yfuse.app.RootComponent.Tab
 import com.yfuse.backend.BackendAccess
@@ -374,7 +377,7 @@ fun App(root: RootComponent) {
                 AppBackdrop(
                     // A wallpaper is decoration, and 减弱透明度 is the switch for people who
                     // need the page to be a flat readable surface. It wins.
-                    imageUri = backgroundImage.takeUnless { accessibility.reduceTransparency },
+                    imageUri = backgroundImage.takeUnless { accessibility.opaqueGlass },
                     dim = backgroundDim,
                 ) {
                     // The page's half of the player transitions draws over, and transforms, this whole
@@ -581,6 +584,7 @@ fun App(root: RootComponent) {
                                     onOpenHistory = { if (dockWanted) onSelectTab(Tab.Watching) },
                                     onOpenSearch = { if (dockWanted) onSelectTab(Tab.Search) },
                                     onDismiss = { quickDockAction = null },
+                                    backdrop = backdrop,
                                 )
                                 CompositionLocalProvider(LocalNavigationTabs provides navigationTabs(customHomeVisible)) {
                                     BottomNavigationDock(
@@ -649,6 +653,7 @@ fun App(root: RootComponent) {
                             visible = dockShown && !miniPlaybackActive,
                             enter = dockEnterTransition,
                             exit = dockExitTransition,
+                            backdrop = backdrop,
                             onHeightChanged = { activityCapsuleHeight.value = it },
                         )
 
@@ -776,19 +781,17 @@ internal fun AppTheme(
     val accessibility = rememberAppAccessibilityOptions(preferences)
     val particleLight by preferences.particleLight.collectAsState()
     val dialogAnimation by preferences.dialogAnimation.collectAsState()
-    val glassStyle by preferences.glassStyle.collectAsState()
     val loadingAnimation by preferences.loadingAnimation.collectAsState()
-    val glassMaterials by preferences.glassMaterials.collectAsState()
     val motionTheme by preferences.motionTheme.collectAsState()
     val dark = mode.resolveDark(isSystemInDarkTheme())
 
     YfuseTheme(
         dark = dark,
         accessibility = accessibility,
-        glassStyle = effectiveGlassStyle(glassStyle, accessibility.reduceTransparency),
+        glassStyle = effectiveGlassStyle(GlassStyle.Liquid, accessibility.reduceTransparency),
         dialogAnimation = dialogAnimation,
         loadingAnimation = loadingAnimation,
-        glassMaterials = glassMaterials,
+        glassMaterials = com.yfuse.core.designsystem.GlassMaterials(),
         particleLight = particleLight,
         motionTheme = motionTheme,
     ) {
@@ -862,7 +865,12 @@ private val CalmDockTravel = 8.dp
  * height clipped the label. The density read here is the theme's, so both scales are in it.
  */
 @Composable
+private fun isDockLargeText(): Boolean =
+    LocalAccessibilityOptions.current.largeText || LocalDensity.current.fontScale >= 1.3f
+
+@Composable
 internal fun dockHeight(): Dp {
+    if (!isDockLargeText()) return maxOf(Dimens.tabBarHeight, MinTouchTarget)
     val captionLine =
         with(LocalDensity.current) {
             AppTypography.caption.regular.lineHeight
@@ -1016,7 +1024,8 @@ private fun BottomNavigationDock(
     val calm = calmMotion()
     val lowMotionBudget = LocalMotionBudget.current.reduced
     val liquidMotion = liquidMotionEnabled()
-    val tiltEnabled = !reduceMotion && !calm && !lowMotionBudget && !collapsed && LocalRouteVisible.current
+    val tiltEnabled = !LocalAccessibilityOptions.current.opaqueGlass &&
+        !reduceMotion && !calm && !lowMotionBudget && !collapsed && LocalRouteVisible.current
     val tiltX = rememberDockTiltX(enabled = tiltEnabled)
     var reselectTick by remember { mutableStateOf(0) }
     val reselectDip = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1485,7 +1494,7 @@ internal fun GlassTabBar(
     val selectedIndex = tabs.indexOfFirst { it.tab == active }
     val hasSelection = selectedIndex >= 0
     val enhanced = LocalPulseSweepEnabled.current && !reduceMotion
-    val highlights = !LocalAccessibilityOptions.current.reduceTransparency && !reduceMotion
+    val highlights = !LocalAccessibilityOptions.current.opaqueGlass && !reduceMotion
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val liquidMotion =
         if (enhanced) {
@@ -1494,18 +1503,19 @@ internal fun GlassTabBar(
             null
         }
     val haptics = LocalHaptics.current
-    val lensCenterIndex by remember(liquidMotion) {
-        derivedStateOf {
-            if (liquidMotion == null) {
-                selectedIndex.toFloat()
-            } else {
-                (liquidMotion.left.value + liquidMotion.right.value) / 2f - 0.5f
+    val lensCenterIndex =
+        remember(liquidMotion) {
+            derivedStateOf {
+                if (liquidMotion == null) {
+                    selectedIndex.toFloat()
+                } else {
+                    (liquidMotion.left.value + liquidMotion.right.value) / 2f - 0.5f
+                }
             }
         }
-    }
     val hoveredDragCell by remember(liquidMotion) {
         derivedStateOf {
-            if (liquidMotion?.dragging == true) lensCenterIndex.roundToInt().coerceIn(0, (tabs.size - 1).coerceAtLeast(0)) else -1
+            if (liquidMotion?.dragging == true) lensCenterIndex.value.roundToInt().coerceIn(0, (tabs.size - 1).coerceAtLeast(0)) else -1
         }
     }
     LaunchedEffect(hoveredDragCell) {
@@ -1611,16 +1621,17 @@ internal fun GlassTabBar(
     ) {
         tabs.forEachIndexed { index, item ->
             val isSelected = active == item.tab
-            val hoverScale =
+            val hoverScaleProvider: () -> Float = {
                 if (reduceMotion) {
                     1f
                 } else {
                     dockLensHoverScale(
                         tabIndex = index,
-                        lensCenterIndex = lensCenterIndex,
+                        lensCenterIndex = lensCenterIndex.value,
                         dragging = liquidMotion?.dragging == true,
                     )
                 }
+            }
             TabButton(
                 item = item,
                 selected = isSelected,
@@ -1630,7 +1641,7 @@ internal fun GlassTabBar(
                         ?.takeIf { item.tab == Tab.Servers || item.tab == Tab.Watching }
                         ?.let { cb -> { cb(item.tab) } },
                 reselectTick = if (isSelected) reselectTick else 0,
-                hoverScale = hoverScale,
+                hoverScale = hoverScaleProvider,
                 // Where the liquid capsule has this tab's cell this frame: from a quarter of the
                 // whole row, closing up behind the capsule's retreating edge.
                 modifier =
@@ -1657,7 +1668,7 @@ private fun RowScope.TabButton(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     reselectTick: Int = 0,
-    hoverScale: Float = 1f,
+    hoverScale: () -> Float = { 1f },
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -1705,6 +1716,15 @@ private fun RowScope.TabButton(
             reselectTick = reselectTick,
             hoverScale = hoverScale,
         )
+        if (isDockLargeText() && selected) {
+            Text(
+                item.label,
+                style = AppTypography.caption.strong,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1724,7 +1744,7 @@ private fun LiquidGlassTabIcon(
     /** Only where no caption names the glyph — the collapsed key. */
     description: String? = null,
     reselectTick: Int = 0,
-    hoverScale: Float = 1f,
+    hoverScale: () -> Float = { 1f },
 ) {
     // No lift-and-settle on the selected glyph under 静息 either.
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
@@ -1787,7 +1807,7 @@ private fun LiquidGlassTabIcon(
         Modifier.size(DockIconBox).graphicsLayer {
             val emphasis = emphasisState.value
             val bounceScale = if (item.tab == Tab.Servers) 0.14f * microBounce.value else 0.08f * microBounce.value
-            val totalScale = (1f + 0.10f * emphasis + bounceScale) * hoverScale
+            val totalScale = (1f + 0.10f * emphasis + bounceScale) * hoverScale()
             scaleX = totalScale
             scaleY = totalScale
             rotationZ = microRotation.value

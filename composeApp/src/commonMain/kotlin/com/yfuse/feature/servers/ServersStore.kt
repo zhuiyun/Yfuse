@@ -747,7 +747,7 @@ class ServersStoreFactory(
             dispatch(Msg.ScanStarted)
             scanJob =
                 scope.launch {
-                    val result = runCatching { discovery.discover() }
+                    val result = com.yfuse.core.util.suspendRunCatching { discovery.discover() }
                     if (requestId != scanRequestId) return@launch
                     result
                         .onSuccess {

@@ -32,11 +32,11 @@ class ArtworkPageSurfaceTest {
     }
 
     @Test
-    fun darkAppearance_keepsWidePosterDerivedEnvelopeAndChromaFloor() {
+    fun darkAppearance_keepsDeepPosterDerivedEnvelopeAndChromaFloor() {
         val black = artworkPageSurface(Color.Black, darkTheme = true)
-        assertTrue(black.luminance() >= 0.033f)
+        assertTrue(black.luminance() in 0.024f..0.035f)
 
-        val normalBlue = Color(0xFF245A8A)
+        val normalBlue = Color(0xFF21476B)
         assertEquals(normalBlue, artworkPageSurface(normalBlue, darkTheme = true))
 
         val mutedInput = Color(0xFF3B3D43)
@@ -45,7 +45,7 @@ class ArtworkPageSurfaceTest {
         assertTrue(muted.hslSaturation() >= 0.09f)
 
         val bright = artworkPageSurface(Color(0xFFF1D7B9), darkTheme = true)
-        assertTrue(bright.luminance() <= 0.205f)
+        assertTrue(bright.luminance() in 0.065f..0.09f)
     }
 }
 

@@ -20,11 +20,12 @@ import android.graphics.RenderEffect as AndroidRenderEffect
 actual val supportsBackdropBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
- * The lens. Inside the outer `edge` fraction of each axis the sample point moves inward,
- * linearly from `strength` at the rim to nothing at the inner boundary, so the backdrop
- * bends as it passes under the edge of the glass and stays put underneath the glyphs.
- * Every displacement points inward, so the shader never reads outside the captured
- * content.
+ * Liquid Glass Engineering optical model (AGSL, API 33+):
+ * 1. Continuous-corner superellipse SDF & exact outward normal (`optics.md` §1).
+ * 2. Convex lens bevel refraction: `edge = 1 - sqrt((2 - depth) * depth)` pulling backdrop
+ *    content inward along the curved surface normal (`optics.md` §2).
+ * 3. Subtle chromatic dispersion fringe at the bevel rim + directional top/bottom specular
+ *    highlight, inner diffuse glow, and lateral depth shade (`optics.md` §4).
  */
 private const val REFRACTION_SHADER = """
 uniform shader content;
@@ -35,25 +36,53 @@ uniform float fluted;
 uniform float fluteWidth;
 
 half4 main(float2 position) {
-    float2 uv = position / size;
-    float2 shift = float2(0.0, 0.0);
-    if (uv.x < edge.x) {
-        shift.x = 1.0 - uv.x / edge.x;
-    } else if (uv.x > 1.0 - edge.x) {
-        shift.x = -(1.0 - (1.0 - uv.x) / edge.x);
+    float2 halfSize = max(size * 0.5, float2(1.0));
+    float2 p = position - halfSize;
+    float minHalf = min(halfSize.x, halfSize.y);
+    float extent = minHalf;
+    float2 q = abs(p) - (halfSize - float2(extent));
+    float dist;
+    float2 normal;
+    if (q.x > 0.0 && q.y > 0.0) {
+        // Superellipse continuous corner (n = 2.6 blends Apple continuous corner & capsule smoothly).
+        float maxQ = max(q.x, q.y);
+        float2 qn = q / max(maxQ, 1e-4);
+        float n = 2.6;
+        float m = maxQ * pow(pow(qn.x, n) + pow(qn.y, n), 1.0 / n);
+        float2 g = float2(pow(q.x / max(m, 1e-4), n - 1.0), pow(q.y / max(m, 1e-4), n - 1.0));
+        float gLen = max(length(g), 1e-4);
+        dist = (m - extent) / gLen;
+        normal = sign(p) * (g / gLen);
+    } else if (q.x > q.y) {
+        dist = q.x - extent;
+        normal = float2(p.x >= 0.0 ? 1.0 : -1.0, 0.0);
+    } else {
+        dist = q.y - extent;
+        normal = float2(0.0, p.y >= 0.0 ? 1.0 : -1.0);
     }
-    if (uv.y < edge.y) {
-        shift.y = 1.0 - uv.y / edge.y;
-    } else if (uv.y > 1.0 - edge.y) {
-        shift.y = -(1.0 - (1.0 - uv.y) / edge.y);
-    }
-    float2 samplePosition = position + shift * strength;
+
+    // Bevel width derived from edge fraction & surface size, clamped to a physical lens rim.
+    float bevel = clamp(min(size.x * edge.x, size.y * edge.y), 10.0, minHalf);
+    float depth = clamp(-dist / max(bevel, 1.0), 0.0, 1.0);
+    float edgeFactor = 1.0 - sqrt(clamp((2.0 - depth) * depth, 0.0, 1.0));
+    float2 offset = -normal * edgeFactor * strength;
+
+    float2 basePos = position + offset;
     if (fluted > 0.0) {
         float period = max(fluteWidth, 1.0);
-        samplePosition.x += sin(position.x / period * 6.2831853) * period * 0.1375 * fluted;
-        samplePosition = clamp(samplePosition, float2(0.0), size);
+        basePos.x += sin(position.x / period * 6.2831853) * period * 0.1375 * fluted;
     }
-    return content.eval(samplePosition);
+
+    // Subtle chromatic dispersion along the curved bevel rim (R/G/B slightly separated).
+    float2 disp = offset * (0.045 * edgeFactor);
+    float2 posR = clamp(basePos + disp, float2(0.0), size);
+    float2 posG = clamp(basePos, float2(0.0), size);
+    float2 posB = clamp(basePos - disp, float2(0.0), size);
+
+    half4 sampleG = content.eval(posG);
+    half r = content.eval(posR).r;
+    half b = content.eval(posB).b;
+    return half4(r, sampleG.g, b, sampleG.a);
 }
 """
 

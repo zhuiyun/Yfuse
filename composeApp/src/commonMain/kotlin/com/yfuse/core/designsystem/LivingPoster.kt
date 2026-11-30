@@ -32,8 +32,12 @@ object LivingPosterDefaults {
     val LEADING_INSET = 18.dp
     val TRAILING_PEEK = 58.dp
     val PAGE_SPACING = 12.dp
-    fun captionBottom(hasIndicator: Boolean): Dp =
-        if (hasIndicator) 38.dp else 14.dp
+    fun captionBottom(hasIndicator: Boolean, expandedTouch: Boolean = false): Dp =
+        when {
+            !hasIndicator -> 14.dp
+            expandedTouch -> MinTouchTarget + 6.dp
+            else -> HeroPageIndicatorDefaults.compactHeight + 6.dp
+        }
 }
 
 private val CaptionFeather = 44.dp
@@ -44,8 +48,11 @@ internal fun Modifier.livingPosterPageBlend(pageColor: State<Color>): Modifier =
         drawRect(heroPanelBrush(pageColor.value, this, height = size.height.toDp()))
     }
 
-internal fun Modifier.livingPosterCaptionPadding(hasIndicator: Boolean): Modifier =
-    padding(bottom = LivingPosterDefaults.captionBottom(hasIndicator))
+@Composable
+internal fun Modifier.livingPosterCaptionPadding(hasIndicator: Boolean): Modifier {
+    val expandedTouch = hasIndicator && (LocalAccessibilityOptions.current.largeText || rememberScreenReaderActive())
+    return padding(bottom = LivingPosterDefaults.captionBottom(hasIndicator, expandedTouch))
+}
 
 /** Compact carousel metadata shared by TMDB and Emby-backed titles. */
 fun heroDurationLabel(minutes: Int?): String? =
@@ -91,7 +98,8 @@ fun livingPosterHeroHeight(
         } else {
             (viewportHeight * 0.56f).coerceIn(floor, 488.dp)
         }
-    return if (hasIndicator) height else (height - 28.dp).coerceAtLeast(0.dp)
+    val indicatorAllowance = LivingPosterDefaults.captionBottom(true) - LivingPosterDefaults.captionBottom(false)
+    return if (hasIndicator) height else (height - indicatorAllowance).coerceAtLeast(0.dp)
 }
 
 /**

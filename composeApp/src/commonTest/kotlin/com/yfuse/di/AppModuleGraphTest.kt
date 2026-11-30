@@ -176,8 +176,6 @@ class AppModuleGraphTest {
             single(named("danmaku-http")) { unreachableClient() } onClose { it?.close() }
             single(named("theotherdb-http")) { unreachableClient() } onClose { it?.close() }
             single(named("tmdb-http")) { unreachableClient() } onClose { it?.close() }
-            single(named("stremio-http")) { unreachableClient() } onClose { it?.close() }
-            single<SecureStore>(named("stremio-secrets")) { TestSecureStore() }
             single<SecureStore>(named("calendar-secrets")) { TestSecureStore() }
             single<SecureStore> { TestSecureStore() }
             single {
@@ -217,14 +215,7 @@ class AppModuleGraphTest {
     }
 
     private companion object {
-        val STREMIO_BINDINGS =
-            listOf(
-                "Factory com.yfuse.core.stremio.StremioRepository",
-                "Singleton com.yfuse.core.stremio.StremioClient",
-                "Singleton com.yfuse.core.security.SecureStore named(stremio-secrets)",
-                "Singleton io.ktor.client.HttpClient named(stremio-http) onClose",
-            )
-        val EXPECTED_BINDINGS get() = CORE_BINDINGS + STREMIO_BINDINGS
+        val EXPECTED_BINDINGS get() = CORE_BINDINGS
 
         val BeanDefinition<*>.id: String
             get() = primaryType.qualifiedName + (qualifier?.let { "@${it.value}" } ?: "")
@@ -338,7 +329,7 @@ class AppModuleGraphTest {
                 "Singleton com.yfuse.core.data.OfficialAiringScheduleCatalog",
                 "Singleton com.yfuse.core.data.AiringCalendarRepository",
                 "Singleton io.ktor.client.HttpClient named(danmaku-http) onClose",
-                "Singleton com.yfuse.core.data.ServerIconCatalog",
+                "Singleton com.yfuse.core.data.ServerIconCatalog onClose",
                 "Singleton com.yfuse.core.data.DanmakuRepository",
                 "Singleton com.yfuse.core.sync.ServerSyncManager",
                 "Singleton com.yfuse.core.account.AccountAccessTokenSource",

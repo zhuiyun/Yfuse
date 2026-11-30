@@ -81,7 +81,7 @@ private fun FileSourceFormDialog(
     GlassDialog(
         onDismiss = controller::dismissForm,
         scrollable = false,
-        opaqueSurface = true,
+        opaqueSurface = false,
         liquidButtons = false,
         confirmDismiss = {
             if (holdsInput) confirmDiscard = true

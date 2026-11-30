@@ -8,6 +8,9 @@ public class DesignTokens {
     public static let darkBackground: UInt32 = 0xFF080D17
     public static let darkText: UInt32 = 0xFFEEF0F3
     public static let darkSurface: UInt32 = 0xFF182235
+    // Opaque plates preserve text contrast over system Video and on unsampled pages.
+    public static let glassControl: UInt32 = 0xFF2C3B50
+    public static let glassPanel: UInt32 = 0xFF202C40
     public static let darkSecondary: UInt32 = 0xFFBAC7DC
     public static let darkAccent: UInt32 = 0xFF90B4FF
     public static let darkOnAccent: UInt32 = 0xFF080D17

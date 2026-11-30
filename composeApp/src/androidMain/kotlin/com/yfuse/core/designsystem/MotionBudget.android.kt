@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import com.yfuse.core.logging.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 @Composable
 internal actual fun rememberMotionBudget(): MotionBudget {
+    // Layoutlib has no thermal service. Previews can supply a budget for either rendering path.
+    if (LocalInspectionMode.current) return LocalMotionBudget.current
     val context = LocalContext.current.applicationContext
     val budget = remember(context) { AndroidMotionBudget.observe(context) }
     return budget.collectAsState().value

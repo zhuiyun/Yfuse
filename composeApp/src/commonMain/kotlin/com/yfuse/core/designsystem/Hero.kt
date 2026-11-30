@@ -70,7 +70,6 @@ val HeroTextShadow: Shadow =
         blurRadius = 12f,
     )
 
-private val HeroDockFill = HeroInk.copy(alpha = 0.46f)
 private val HeroToolSelectedFill = HeroInk.copy(alpha = 0.78f)
 
 /**
@@ -91,6 +90,7 @@ fun HeroActionDock(
      */
     playActionLabel: String = "播放",
     favoriteActionLabel: String = if (favorite == true) "取消收藏" else "加入收藏",
+    backdrop: BackdropState? = null,
 ) {
     val artworkAccent = LocalArtworkAccent.current
     Row(
@@ -103,7 +103,9 @@ fun HeroActionDock(
             val playFill = remember(artworkAccent, palette.background, palette.isDark) {
                 artworkPlayButtonColor(artworkAccent ?: Brand.Primary, palette.background, palette.isDark) // design-system: brand-identity
             }
-            val playInk = contentColorForSurface(playFill)
+            val renderedPlayFill =
+                if (LocalAccessibilityOptions.current.opaqueGlass) playFill else playFill.copy(alpha = 0.86f)
+            val playInk = contentColorForSurface(renderedPlayFill.compositeOver(HeroInk))
             Row(
                 Modifier
                     .heightIn(min = 48.dp)
@@ -116,8 +118,9 @@ fun HeroActionDock(
                     ).shadow(GlassLift.control, AppShapes.pill)
                     .liquidGlass(
                         shape = AppShapes.pill,
-                        fill = playFill.copy(alpha = 0.72f),
+                        fill = renderedPlayFill,
                         border = Color.White.copy(alpha = 0.36f),
+                        over = HeroInk,
                         sheen = 0.92f,
                     ).padding(horizontal = 18.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,6 +141,7 @@ fun HeroActionDock(
             onClick = onFavorite,
             active = favorite,
             artworkAccent = artworkAccent,
+            backdrop = backdrop,
         )
     }
 }
@@ -149,11 +153,9 @@ private fun HeroFavoriteButton(
     onClick: () -> Unit,
     active: Boolean? = null,
     artworkAccent: Color? = null,
+    backdrop: BackdropState? = null,
 ) {
     val shape = AppShapes.pill
-    val restingFill =
-        artworkAccent?.let { lerp(HeroInk, it, 0.26f).copy(alpha = 0.50f) }
-            ?: HeroDockFill
     val selectedFill =
         artworkAccent?.let { lerp(HeroInk, it, 0.42f).copy(alpha = 0.80f) }
             ?: HeroToolSelectedFill
@@ -175,10 +177,14 @@ private fun HeroFavoriteButton(
                 } else {
                     Modifier.semantics { toggleableState = ToggleableState(active) }
                 },
-            ).clip(shape)
-            .background(if (active == true) selectedFill else restingFill)
-            .border(0.75.dp, borderColor, shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            ).shadow(GlassLift.control, shape)
+            .then(
+                if (active == true) {
+                    Modifier.liquidGlass(shape, selectedFill, borderColor, over = HeroInk, sheen = 0.85f)
+                } else {
+                    Modifier.glassControlSurface(GlassSurfaceRole.Clear, shape, backdrop, darkSurface = true)
+                },
+            ).padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

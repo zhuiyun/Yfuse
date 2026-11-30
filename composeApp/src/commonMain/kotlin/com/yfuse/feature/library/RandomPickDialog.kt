@@ -1,5 +1,6 @@
 package com.yfuse.feature.library
 
+import com.yfuse.core.designsystem.holographicFoil
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -118,8 +119,8 @@ internal fun RandomPickDialog(
                 if (!reduceMotion) {
                     flip.snapTo(-90f)
                     sweep.snapTo(0f)
-                    flip.animateTo(0f, Motion.tween(Motion.STANDARD))
-                    sweep.animateTo(1f, Motion.tween(Motion.EMPHASIZED))
+                    flip.animateTo(0f, Motion.expressiveSpatial(reduceMotion))
+                    sweep.animateTo(1f, Motion.tween(540))
                 }
                 haptics.play(HapticSignal.Confirm)
             }
@@ -185,52 +186,122 @@ internal fun RandomPickDialog(
                     modifier = Modifier.padding(vertical = 36.dp),
                 )
             } else {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            rotationY = flip.value
-                            cameraDistance = 12f * density
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                val flanking =
+                    remember(candidates, current) {
+                        val others = candidates.filterNot { it.id == current.id }
+                        if (others.size >= 2) others.take(2) else emptyList()
+                    }
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Poster(
-                        url = EmbyImages.poster(baseUrl, current, maxHeight = 450, accessToken = accessToken),
-                        contentDescription = current.title,
-                        shape = AppShapes.card,
-                        modifier =
-                            Modifier
-                                .width(156.dp)
-                                .aspectRatio(2f / 3f)
-                                .border(1.dp, palette.border, AppShapes.card)
-                                .drawWithContent {
-                                    drawContent()
-                                    val p = sweep.value
-                                    if (p in 0.001f..0.999f) {
-                                        val band = size.width * 0.45f
-                                        val startX = -band + (size.width + band * 2f) * p
-                                        drawRect(
-                                            brush =
-                                                Brush.linearGradient(
-                                                    colors =
-                                                        listOf(
-                                                            Color.Transparent,
-                                                            Color.White.copy(alpha = 0.28f * (1f - p)),
-                                                            accent.copy(alpha = 0.22f * (1f - p)),
-                                                            Color.Transparent,
+                    val showFanDeck = maxWidth >= 380.dp && flanking.size == 2
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (showFanDeck) {
+                                val leftItem = flanking[0]
+                                val rightItem = flanking[1]
+                                Poster(
+                                    url = EmbyImages.poster(baseUrl, leftItem, maxHeight = 360, accessToken = accessToken),
+                                    contentDescription = leftItem.title,
+                                    shape = AppShapes.card,
+                                    modifier =
+                                        Modifier
+                                            .width(124.dp)
+                                            .aspectRatio(2f / 3f)
+                                            .graphicsLayer {
+                                                translationX = -112.dp.toPx()
+                                                translationY = 12.dp.toPx()
+                                                rotationZ = -10f
+                                                alpha = 0.78f
+                                            }.border(1.dp, palette.border.copy(alpha = 0.6f), AppShapes.card)
+                                            .pressable(
+                                                haptic = HapticSignal.Select,
+                                                focusShape = AppShapes.card,
+                                                onClick = { picked = leftItem },
+                                            ),
+                                )
+                                Poster(
+                                    url = EmbyImages.poster(baseUrl, rightItem, maxHeight = 360, accessToken = accessToken),
+                                    contentDescription = rightItem.title,
+                                    shape = AppShapes.card,
+                                    modifier =
+                                        Modifier
+                                            .width(124.dp)
+                                            .aspectRatio(2f / 3f)
+                                            .graphicsLayer {
+                                                translationX = 112.dp.toPx()
+                                                translationY = 12.dp.toPx()
+                                                rotationZ = 10f
+                                                alpha = 0.78f
+                                            }.border(1.dp, palette.border.copy(alpha = 0.6f), AppShapes.card)
+                                            .pressable(
+                                                haptic = HapticSignal.Select,
+                                                focusShape = AppShapes.card,
+                                                onClick = { picked = rightItem },
+                                            ),
+                                )
+                            }
+                            Poster(
+                                url = EmbyImages.poster(baseUrl, current, maxHeight = 450, accessToken = accessToken),
+                                contentDescription = current.title,
+                                shape = AppShapes.card,
+                                modifier =
+                                    Modifier
+                                        .width(156.dp)
+                                        .aspectRatio(2f / 3f)
+                                        .graphicsLayer {
+                                            rotationY = flip.value
+                                            cameraDistance = 12f * density
+                                        }.border(1.dp, palette.border, AppShapes.card)
+                                        .holographicFoil(
+                                            phase = { -0.2f + sweep.value * 1.6f },
+                                            intensity = {
+                                                val p = sweep.value
+                                                if (p in 0.001f..0.999f) 0.55f * (1f - p * 0.55f) else 0f
+                                            },
+                                        ).drawWithContent {
+                                            drawContent()
+                                            val p = sweep.value
+                                            if (p in 0.001f..0.999f) {
+                                                val band = size.width * 0.45f
+                                                val startX = -band + (size.width + band * 2f) * p
+                                                drawRect(
+                                                    brush =
+                                                        Brush.linearGradient(
+                                                            colors =
+                                                                listOf(
+                                                                    Color.Transparent,
+                                                                    Color.White.copy(alpha = 0.24f * (1f - p)),
+                                                                    accent.copy(alpha = 0.18f * (1f - p)),
+                                                                    Color.Transparent,
+                                                                ),
+                                                            start = Offset(startX, 0f),
+                                                            end = Offset(startX + band, size.height),
                                                         ),
-                                                    start = Offset(startX, 0f),
-                                                    end = Offset(startX + band, size.height),
-                                                ),
-                                        )
-                                    }
-                                },
-                    )
-                    Text(
-                        current.title,
-                        style = AppTypography.section.strong,
-                        color = palette.text,
+                                                )
+                                            }
+                                        },
+                            )
+                        }
+                        if (showFanDeck) {
+                            Text(
+                                "点击两侧候选海报可直接切换",
+                                style = AppTypography.caption.regular,
+                                color = palette.sub2,
+                            )
+                        }
+                        Text(
+                            current.title,
+                            style = AppTypography.section.strong,
+                            color = palette.text,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -243,6 +314,7 @@ internal fun RandomPickDialog(
                         ).joinToString(" · ")
                     if (meta.isNotBlank()) {
                         Text(meta, style = AppTypography.caption.medium, color = palette.sub)
+                    }
                     }
                 }
             }

@@ -25,6 +25,13 @@ internal enum class PlayerKey {
     /** , and . while paused. */
     FrameBack,
     FrameForward,
+
+    /** [ and ]: step playback speed down/up. */
+    SpeedDown,
+    SpeedUp,
+
+    /** Ctrl+/ or ?: toggle desktop keyboard shortcuts cheat-sheet. */
+    Help,
 }
 
 /** ← / → move this far, as the web players they are borrowed from do. */
@@ -57,6 +64,12 @@ internal sealed interface PlayerKeyAction {
 
     data object ToggleMute : PlayerKeyAction
 
+    data class AdjustSpeed(
+        val step: Int,
+    ) : PlayerKeyAction
+
+    data object ToggleHelp : PlayerKeyAction
+
     /** Answered with words only: refused, or not possible here. The key is still spent. */
     data class Say(
         val message: String,
@@ -75,7 +88,7 @@ internal fun resolvePlayerKey(
     key: PlayerKey,
     context: PlayerKeyContext,
 ): PlayerKeyAction {
-    val timeline = key != PlayerKey.Fill && key != PlayerKey.Mute
+    val timeline = key != PlayerKey.Fill && key != PlayerKey.Mute && key != PlayerKey.Help
     if (timeline && context.watchGuest) return PlayerKeyAction.Say("房主控制播放")
     return when (key) {
         PlayerKey.PlayPause -> PlayerKeyAction.TogglePlay
@@ -87,6 +100,9 @@ internal fun resolvePlayerKey(
         PlayerKey.Mute -> PlayerKeyAction.ToggleMute
         PlayerKey.FrameBack -> context.frameStep(context.previousFrameMs, "上一格")
         PlayerKey.FrameForward -> context.frameStep(context.nextFrameMs, "下一格")
+        PlayerKey.SpeedDown -> PlayerKeyAction.AdjustSpeed(-1)
+        PlayerKey.SpeedUp -> PlayerKeyAction.AdjustSpeed(1)
+        PlayerKey.Help -> PlayerKeyAction.ToggleHelp
     }
 }
 

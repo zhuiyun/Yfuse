@@ -139,6 +139,28 @@ class PlayerGestureStateTest {
     }
 
     @Test
+    fun aHeldRewindCommitsItsLastPreviewOnceOnRelease() {
+        assertFalse(gestures.startRewind(positionMs = 1_250L, durationMs = 0L))
+        assertTrue(gestures.startRewind(positionMs = 1_250L, durationMs = hour))
+        assertEquals(250L, gestures.previewMs)
+        assertTrue(gestures.advanceRewind(hour))
+        assertEquals(0L, gestures.previewMs)
+        assertFalse(gestures.advanceRewind(hour))
+        assertEquals(0L, gestures.endRewind(commit = true))
+        assertNull(gestures.previewMs)
+        assertNull(gestures.endRewind(commit = true))
+    }
+
+    @Test
+    fun aSecondFingerCancelsRewindWithoutCommittingIt() {
+        assertTrue(gestures.startRewind(positionMs = 25_000L, durationMs = hour))
+        gestures.secondFinger()
+        assertNull(gestures.endRewind(commit = true))
+        assertNull(gestures.previewMs)
+        assertNull(gestures.hud)
+    }
+
+    @Test
     fun theHeldMiddleStartsAtTwiceAndASlideShiftsAGearAtATime() {
         gestures.say("快进 10 秒")
         assertEquals(2f, gestures.startBoost(x = 300f))

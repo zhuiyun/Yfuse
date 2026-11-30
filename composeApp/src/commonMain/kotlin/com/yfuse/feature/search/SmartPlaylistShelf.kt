@@ -30,7 +30,7 @@ import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressableTarget
 import org.koin.core.context.GlobalContext
@@ -101,12 +101,8 @@ fun SmartPlaylistShelf(
                     modifier =
                         Modifier
                             .pressableTarget(AppShapes.chip, onClick = edit)
-                            .liquidGlass(
-                                shape = AppShapes.chip,
-                                fill = palette.card2,
-                                border = palette.border,
-                                over = palette.background,
-                            ).padding(horizontal = 14.dp, vertical = 8.dp),
+                            .flatGlass(AppShapes.chip, palette.card2, palette.border)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
             if (state != null && !embedded) {

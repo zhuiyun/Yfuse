@@ -1,5 +1,6 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -679,7 +680,15 @@ internal fun ZoomBackOverlay(
                         if (!latestVisible || controller.leaving) event.changes.forEach { it.consume() }
                     }
                 }
-            }.then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
+            }.then(
+                if (visible) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .focusProperties { canFocus = false }
+                },
+            )
             .onPlaced {
                 frame.outer = it
                 controller.page = it.size.toSize()

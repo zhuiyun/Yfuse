@@ -63,16 +63,16 @@ class NavigationPearlGlassTest {
             assertTrue(ink.tintTop.alpha < 0.4f)
             assertTrue(ink.tintBottom.alpha < 0.4f)
             assertTrue(ink.rimSide < ink.rimNear)
-            assertTrue(ink.sheenAlpha <= 0.10f)
+            assertTrue(ink.sheenAlpha <= 0.16f)
         }
-        assertTrue(NavigationGlassRim <= 0.8.dp)
+        assertTrue(NavigationGlassRim <= 1.dp)
     }
 
     @Test
-    fun refractionStaysNearTheEdgeInsteadOfMakingADoubleCapsule() {
-        assertTrue(NavigationGlassRefraction.strength <= 4.dp)
-        assertTrue(NavigationGlassRefraction.edgeX <= 0.12f)
-        assertTrue(NavigationGlassRefraction.edgeY <= 0.18f)
+    fun refractionUsesConvexBevelWithinOpticalBounds() {
+        assertTrue(NavigationGlassRefraction.strength in 12.dp..24.dp)
+        assertTrue(NavigationGlassRefraction.edgeX in 0.15f..0.30f)
+        assertTrue(NavigationGlassRefraction.edgeY in 0.25f..0.42f)
         assertTrue(NavigationGlassBlurRadius >= 16.dp)
     }
 }

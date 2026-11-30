@@ -1,5 +1,8 @@
 package com.yfuse.app
 
+import com.yfuse.core.designsystem.backdropBlur
+import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.shadow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -259,6 +262,7 @@ internal fun DockQuickActionPopover(
     onOpenHistory: () -> Unit,
     onOpenSearch: () -> Unit,
     onDismiss: () -> Unit,
+    backdrop: com.yfuse.core.designsystem.BackdropState? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -295,6 +299,8 @@ internal fun DockQuickActionPopover(
         label = "dockQuickActionPopover",
     ) {
         val current = action ?: retainedAction.value ?: return@AnimatedVisibility
+        val popoverShape = remember { com.yfuse.core.designsystem.ContinuousRoundedCornerShape(28.dp) }
+        val popoverRefraction = remember { com.yfuse.core.designsystem.BackdropRefraction(edgeX = 0.18f, edgeY = 0.28f, strength = 16.dp) }
         Column(
             Modifier
                 .widthIn(min = 210.dp, max = 300.dp)
@@ -309,11 +315,25 @@ internal fun DockQuickActionPopover(
                         onDismiss()
                         true
                     }
-                }.glass(
-                    shape = AppShapes.card,
-                    fill = palette.glassStrong,
-                    border = if (palette.isDark) Color.White.copy(alpha = 0.16f) else palette.border,
-                ).padding(horizontal = 12.dp, vertical = 10.dp),
+                }.shadow(com.yfuse.core.designsystem.Shadows.menu, popoverShape)
+                .then(
+                    if (backdrop != null && backdrop.active) {
+                        Modifier.backdropBlur(
+                            state = backdrop,
+                            shape = popoverShape,
+                            radius = 22.dp,
+                            refraction = popoverRefraction,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).liquidGlass(
+                    shape = popoverShape,
+                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.68f else palette.glassStrong.alpha),
+                    border = if (palette.isDark) Color.White.copy(alpha = 0.22f) else palette.border,
+                    over = palette.background,
+                    sheen = 0.88f,
+                ).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (current) {

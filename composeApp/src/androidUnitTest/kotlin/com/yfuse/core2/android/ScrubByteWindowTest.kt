@@ -29,4 +29,31 @@ class ScrubByteWindowTest {
         w.reset()
         assertFailsWith<EOFException> { w.read(16, ByteArray(1), 0, 1) }
     }
+
+    @Test fun multiPageContainerHeaderAndTailStayPinnedDuringLargePlayback() {
+        val pageSize = 64
+        val totalPages = 48
+        val totalLength = pageSize.toLong() * totalPages
+        val w = ScrubByteWindow(maxPages = 32, pageSize = pageSize)
+        // Write first 8 header pages and last 4 tail pages (e.g. MKV Tracks + Cues / MP4 moov).
+        for (page in 0 until 8) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { (page + 1).toByte() }, 0, pageSize, totalLength)
+        }
+        for (page in (totalPages - 4) until totalPages) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { (page + 1).toByte() }, 0, pageSize, totalLength)
+        }
+        // Stream through all middle pages to force LRU eviction past maxPages.
+        for (page in 8 until (totalPages - 4)) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { 99 }, 0, pageSize, totalLength)
+        }
+        val out = ByteArray(1)
+        for (page in 0 until 8) {
+            assertEquals(1, w.read(page.toLong() * pageSize, out, 0, 1))
+            assertEquals((page + 1).toByte(), out[0])
+        }
+        for (page in (totalPages - 4) until totalPages) {
+            assertEquals(1, w.read(page.toLong() * pageSize, out, 0, 1))
+            assertEquals((page + 1).toByte(), out[0])
+        }
+    }
 }

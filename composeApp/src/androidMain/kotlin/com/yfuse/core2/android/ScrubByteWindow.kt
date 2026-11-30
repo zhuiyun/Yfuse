@@ -4,9 +4,11 @@ import java.util.BitSet
 
 /** A small sparse window of the bytes already delivered by playback. There is no loader on a miss. */
 internal class ScrubByteWindow(
-    private val maxPages: Int = 128,
+    private val maxPages: Int = 256,
     private val pageSize: Int = 64 * 1024,
 ) {
+    private val pinnedHeadPages: Long = if (maxPages >= 32) 8L else 1L
+    private val pinnedTailPages: Long = if (maxPages >= 32) 4L else 1L
     private class Page(
         size: Int,
     ) {
@@ -65,10 +67,11 @@ internal class ScrubByteWindow(
             copied += n
         }
         val tail = (length - 1) / pageSize
+        val pinnedTailStart = (tail - pinnedTailPages + 1L).coerceAtLeast(0L)
         val iter = pages.entries.iterator()
         while (pages.size > maxPages && iter.hasNext()) {
             val index = iter.next().key
-            if (index != 0L && index != tail) {
+            if (index >= pinnedHeadPages && index < pinnedTailStart) {
                 iter.remove()
                 epoch++
             }

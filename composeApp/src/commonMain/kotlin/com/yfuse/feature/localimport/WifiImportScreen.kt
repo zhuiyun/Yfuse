@@ -2,6 +2,7 @@ package com.yfuse.feature.localimport
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -60,6 +61,8 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
     var launch by remember { mutableStateOf<PlayerMediaItem?>(null) }
     var removing by remember { mutableStateOf<WifiImportedFile?>(null) }
     val palette = LocalPalette.current
+    val share = com.yfuse.core.util.rememberShareHandler()
+    var copiedMessage by remember { mutableStateOf<String?>(null) }
 
     fun start() {
         scope.launch {
@@ -99,7 +102,7 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
             service.stop()
         }
     }
-    GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = true, liquidButtons = false) {
+    GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = false, liquidButtons = false) {
         OverlayHeader(title = "Wi-Fi 导入视频", subtitle = "开启后，在同一局域网的浏览器访问地址并输入配对码。离开页面或进入后台会关闭接收。", onClose = onDismiss)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 600.dp),
@@ -115,6 +118,31 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
                         )
                         Text(state.address.orEmpty(), style = AppTypography.body.medium, color = palette.sub)
                         Text("配对码：${state.pairingCode}", style = AppTypography.section.strong, color = palette.text)
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.address?.takeIf { it.isNotBlank() }?.let { address ->
+                                OverlayButton(
+                                    label = "复制地址",
+                                    onClick = {
+                                        share.copyText(address)
+                                        copiedMessage = "已复制接收地址"
+                                    },
+                                )
+                            }
+                            state.pairingCode?.takeIf { it.isNotBlank() }?.let { code ->
+                                OverlayButton(
+                                    label = "复制配对码",
+                                    onClick = {
+                                        share.copyText(code)
+                                        copiedMessage = "已复制配对码"
+                                    },
+                                )
+                            }
+                        }
+                        copiedMessage?.let { Text(it, style = AppTypography.caption.medium, color = palette.sub) }
                         OverlayButton(label = "停止接收", onClick = service::stop)
                     }
                 } else {

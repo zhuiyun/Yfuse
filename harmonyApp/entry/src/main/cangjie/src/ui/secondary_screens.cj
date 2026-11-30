@@ -29,13 +29,14 @@ class DetailScreen {
                     Text("服务器续播记录：${value.resumePositionMs / 60000} 分钟").fontColor(Color(DesignTokens.darkSecondary))
                 }
                 Row {
-                    Button("播放 / 继续观看").enabled(!loading).onClick({ => onPlay() })
-                    Button("片源 (${sources.size})").enabled(!loading).onClick({ => sourceOpen = !sourceOpen })
+                    Button("播放 / 继续观看").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusLarge).enabled(!loading).onClick({ => onPlay() })
+                    Button("片源 (${sources.size})").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!loading).onClick({ => sourceOpen = !sourceOpen })
                 }
                 if (sourceOpen) {
                     if (sources.isEmpty()) { Text("服务器未返回可播放片源").fontColor(Color(DesignTokens.darkSecondary)) }
                     ForEach(sources.toArray(), { source: MediaSourceModel =>
                         Button(source.name + " · " + source.container + " · ${source.width}×${source.height}")
+                            .backgroundColor(Color(DesignTokens.glassPanel)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusMedium)
                             .enabled(!loading).onClick({ => onPlaySource(source.id) }).width(100.percent)
                     })
                     Text("重新请求所选片源后播放；需要额外请求头或跨域认证的片源将显示错误。").fontColor(Color(DesignTokens.darkSecondary))
@@ -72,7 +73,7 @@ class DownloadsScreen {
     func build() {
         Column {
             FeatureUnavailable("下载管理", "当前 Harmony 版本尚未连接下载传输和文件存储，不能创建离线任务。")
-            Button("浏览媒体库").onClick({ => onBrowseLibrary() })
+            GlassAction("浏览媒体库", onBrowseLibrary)
         }.padding(18).width(100.percent)
     }
 }
@@ -85,9 +86,9 @@ class AccountSettingsScreen {
         Column {
             Text("账户与同步").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
             Text("播放进度可保存到本机并上报当前媒体服务器；跨设备加密账户同步尚未接入。").fontColor(Color(DesignTokens.darkSecondary))
-            Button("管理已连接的服务器账户").onClick({ => onOpenServers() })
+            AccentAction("管理已连接的服务器账户", onOpenServers)
             Button("云端登录 / 导出 / 删除账户 · 暂不可用").enabled(false)
-            Button("设备会话说明").onClick({ => onOpenSessions() })
+            GlassAction("设备会话说明", onOpenSessions)
         }.padding(18).width(100.percent)
     }
 }
@@ -105,5 +106,5 @@ func FeatureUnavailable(title: String, reason: String) {
         Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
         Text(reason).fontColor(Color(DesignTokens.darkSecondary))
         Button("暂不可用").enabled(false).backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary))
-    }.padding(18).width(100.percent)
+    }.padding(18).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusMedium)
 }

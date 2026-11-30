@@ -2,9 +2,8 @@ package com.yfuse.feature.player
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -75,18 +74,23 @@ internal fun rememberSubtitleTranslationPicker(
     chosen?.let { selection ->
         val settings = configuration
         if (settings != null) {
-            AlertDialog(
-                onDismissRequest = { chosen = null },
-                title = { Text("翻译所选字幕") },
-                text = {
-                    Text(
-                        "字幕文字将发送至已配置的接口，使用 ${settings.model} 翻译为${settings.targetLanguage}，" +
-                            "可能产生服务费用。完成后作为新字幕保存到当前影片，保留原字幕和时间轴。",
-                    )
-                },
-                dismissButton = { TextButton(onClick = { chosen = null }) { Text("取消") } },
-                confirmButton = {
-                    TextButton(onClick = {
+            com.yfuse.core.designsystem.GlassDialog(
+                onDismiss = { chosen = null },
+            ) {
+                val dialogPalette = com.yfuse.core.designsystem.LocalPalette.current
+                com.yfuse.core.designsystem.OverlayHeader("翻译所选字幕", onClose = { chosen = null })
+                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(12.dp))
+                com.yfuse.core.designsystem.ThemeText(
+                    "字幕文字将发送至已配置的接口，使用 ${settings.model} 翻译为${settings.targetLanguage}，" +
+                        "可能产生服务费用。完成后作为新字幕保存到当前影片，保留原字幕和时间轴。",
+                    style = com.yfuse.core.designsystem.AppTypography.body.regular,
+                    color = dialogPalette.sub,
+                )
+                com.yfuse.core.designsystem.OverlayButtonRow(
+                    dismissLabel = "取消",
+                    confirmLabel = "翻译并发送字幕",
+                    onDismiss = { chosen = null },
+                    onConfirm = {
                         chosen = null
                         job?.cancel()
                         job =
@@ -147,9 +151,9 @@ internal fun rememberSubtitleTranslationPicker(
                                     message("翻译未完成，原字幕未改动。请核对接口、模型、余额及字幕格式后重试。")
                                 }
                             }
-                    }) { Text("翻译并发送字幕") }
-                },
-            )
+                    },
+                )
+            }
         }
     }
     return LocalSubtitlePickerActions(

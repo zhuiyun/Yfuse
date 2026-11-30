@@ -78,14 +78,7 @@ fun Modifier.navigationGlass(
                     center = Offset(size.width * 0.28f, 0f),
                     radius = (size.width * 0.65f).coerceAtLeast(1f),
                 )
-            val rim =
-                cssLinearGradient(
-                    135f,
-                    0f to Color.White.copy(alpha = ink.rimNear),
-                    0.38f to Color.White.copy(alpha = ink.rimSide),
-                    0.68f to Color.White.copy(alpha = ink.rimSide),
-                    1f to Color.White.copy(alpha = ink.rimFar),
-                )
+            val rimColor = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.42f)
             // The clip removes the outer half of a centred stroke. Double it so the
             // visible edge is exactly the token, without another inset contour.
             val rimStroke = Stroke(NavigationGlassRim.toPx() * 2f)
@@ -93,7 +86,7 @@ fun Modifier.navigationGlass(
                 drawOutline(outline, brush = tint)
                 drawOutline(outline, brush = pearl)
                 drawOutline(outline, brush = sheen)
-                drawOutline(outline, brush = rim, style = rimStroke)
+                drawOutline(outline, color = rimColor, style = rimStroke)
             }
         }
 }
@@ -134,14 +127,7 @@ internal class LiquidNavigationGlass internal constructor(
     }
 
     private val tintBrush = Brush.verticalGradient(0f to ink.tintTop, 1f to ink.tintBottom)
-    private val rimBrush =
-        cssLinearGradient(
-            135f,
-            0f to Color.White.copy(alpha = ink.rimNear),
-            0.38f to Color.White.copy(alpha = ink.rimSide),
-            0.68f to Color.White.copy(alpha = ink.rimSide),
-            1f to Color.White.copy(alpha = ink.rimFar),
-        )
+    private val rimColor = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.42f)
     private val plateSurfaceBrush = glassPlateSurface(plateFill, palette, reduceTransparency, frosted)
 
     private fun DrawScope.drawLiquidPane(outline: Path) {
@@ -166,7 +152,7 @@ internal class LiquidNavigationGlass internal constructor(
             ),
         )
         // Clipped to the outline, as the pane is, so the doubled stroke leaves exactly the token.
-        clipPath(outline) { drawPath(outline, rimBrush, style = Stroke(NavigationGlassRim.toPx() * 2f)) }
+        clipPath(outline) { drawPath(outline, rimColor, style = Stroke(NavigationGlassRim.toPx() * 2f)) }
     }
 
     private fun DrawScope.drawPlatePane(outline: Path) {
@@ -185,7 +171,7 @@ internal class LiquidNavigationGlass internal constructor(
 internal fun rememberLiquidNavigationGlass(backdrop: BackdropState): LiquidNavigationGlass {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
-    val reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency
+    val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
     val frosted = frostedGlass()
     val liquid = liquidNavigationGlass()
     val blur =
@@ -221,7 +207,7 @@ internal fun useLiquidNavigationMaterial(
 @ReadOnlyComposable
 fun liquidNavigationGlass(): Boolean =
     useLiquidNavigationMaterial(
-        reduceTransparency = LocalAccessibilityOptions.current.reduceTransparency,
+        reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass,
         frosted = frostedGlass(),
         blurSupported = backdropBlurAvailable(),
     )
@@ -247,12 +233,12 @@ fun DrawScope.drawLensIsland(
     val rimRect = navigationLensRimRect(rect, edgePx) ?: return
     val ink = navigationSelectionInk(dark, accent, if (dark) DarkPalette else LightPalette)
     val body =
-        Brush.linearGradient(
+        Brush.verticalGradient(
             0f to ink.top.copy(alpha = ink.top.alpha * a),
             0.52f to ink.middle.copy(alpha = ink.middle.alpha * a),
             1f to ink.bottom.copy(alpha = ink.bottom.alpha * a),
-            start = rect.topLeft,
-            end = rect.bottomRight,
+            startY = rect.top,
+            endY = rect.bottom,
         )
     drawRoundRect(
         brush = body,
@@ -260,30 +246,23 @@ fun DrawScope.drawLensIsland(
         size = rect.size,
         cornerRadius = CornerRadius(minOf(rect.width, rect.height) / 2f),
     )
-    // Subtle top-center lens specular gives the selected pill a liquid-lens depth over scrolled posters.
+    // Top-center optical diffuse glow (optics.md §4) gives the sliding pill real convex lens depth.
     drawRoundRect(
         brush =
             Brush.radialGradient(
-                0f to Color.White.copy(alpha = (if (dark) 0.16f else 0.28f) * a),
+                0f to Color.White.copy(alpha = (if (dark) 0.22f else 0.34f) * a),
+                0.65f to Color.White.copy(alpha = (if (dark) 0.05f else 0.09f) * a),
                 1f to Color.Transparent,
                 center = Offset(rect.center.x, rect.top),
-                radius = (rect.width * 0.62f).coerceAtLeast(1f),
+                radius = (rect.width * 0.65f).coerceAtLeast(1f),
             ),
         topLeft = rect.topLeft,
         size = rect.size,
         cornerRadius = CornerRadius(minOf(rect.width, rect.height) / 2f),
     )
-    val rim =
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = ink.rimNear * a),
-            0.42f to Color.White.copy(alpha = ink.rimSide * a),
-            0.72f to Color.White.copy(alpha = ink.rimSide * a),
-            1f to Color.White.copy(alpha = ink.rimFar * a),
-            start = rect.topLeft,
-            end = rect.bottomRight,
-        )
+    val rimColor = Color.White.copy(alpha = (ink.rimNear + ink.rimFar) * 0.45f * a)
     drawRoundRect(
-        brush = rim,
+        color = rimColor,
         topLeft = rimRect.topLeft,
         size = rimRect.size,
         cornerRadius = CornerRadius(minOf(rimRect.width, rimRect.height) / 2f),
@@ -343,12 +322,12 @@ internal fun navigationSelectionInk(
         rimFar = if (dark) 0.14f else 0.20f,
     )
 
-/** Diffuse poster detail while retaining its colour, without the old over-saturated bands. */
+/** Diffuse poster detail while retaining its colour, matching liquid-glass optics.md §2–§4. */
 val NavigationGlassBlurRadius: Dp = 18.dp
 
-internal val NavigationGlassRim: Dp = 0.75.dp
-internal val NavigationGlassRefraction = BackdropRefraction(edgeX = 0.12f, edgeY = 0.18f, strength = 4.dp)
-private const val NAVIGATION_GLASS_SATURATION = 1.45f
+internal val NavigationGlassRim: Dp = 0.85.dp
+internal val NavigationGlassRefraction = BackdropRefraction(edgeX = 0.22f, edgeY = 0.36f, strength = 18.dp)
+private const val NAVIGATION_GLASS_SATURATION = 1.55f
 
 internal class NavigationGlassInk(
     val tintTop: Color,
@@ -362,23 +341,23 @@ internal class NavigationGlassInk(
     companion object {
         val Light =
             NavigationGlassInk(
-                tintTop = Color.White.copy(alpha = 0.24f),
+                tintTop = Color.White.copy(alpha = 0.26f),
                 tintBottom = Color.White.copy(alpha = 0.14f),
-                sheenAlpha = 0.10f,
-                rimNear = 0.56f,
+                sheenAlpha = 0.14f,
+                rimNear = 0.68f,
                 rimSide = 0.12f,
-                rimFar = 0.28f,
+                rimFar = 0.36f,
                 shadow = CssShadow(0.dp, 8.dp, 24.dp, 0.dp, Color(0xFF161B25).copy(alpha = 0.14f)),
             )
         val Dark =
             NavigationGlassInk(
-                tintTop = Color(0xFF313743).copy(alpha = 0.20f),
-                tintBottom = Color(0xFF171B24).copy(alpha = 0.28f),
-                sheenAlpha = 0.08f,
-                rimNear = 0.38f,
-                rimSide = 0.09f,
-                rimFar = 0.20f,
-                shadow = CssShadow(0.dp, 8.dp, 24.dp, 0.dp, Color.Black.copy(alpha = 0.30f)),
+                tintTop = Color(0xFF343B48).copy(alpha = 0.22f),
+                tintBottom = Color(0xFF161A22).copy(alpha = 0.30f),
+                sheenAlpha = 0.12f,
+                rimNear = 0.52f,
+                rimSide = 0.08f,
+                rimFar = 0.28f,
+                shadow = CssShadow(0.dp, 8.dp, 24.dp, 0.dp, Color.Black.copy(alpha = 0.32f)),
             )
     }
 }
