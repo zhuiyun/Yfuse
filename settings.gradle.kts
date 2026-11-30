@@ -11,6 +11,16 @@ pluginManagement {
         }
     }
     repositories {
+        // Resolve Plugin Portal-only coordinates at their publisher before contacting Central.
+        gradlePluginPortal {
+            name = "GradlePluginPortalPlugins"
+            content {
+                includeGroup("org.gradle.toolchains.foojay-resolver-convention")
+                includeGroup("org.gradle.toolchains")
+                includeGroup("org.jlleitschuh.gradle.ktlint")
+                includeGroup("org.jlleitschuh.gradle")
+            }
+        }
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
