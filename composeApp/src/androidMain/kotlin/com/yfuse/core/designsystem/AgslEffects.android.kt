@@ -1,11 +1,11 @@
 package com.yfuse.core.designsystem
 
-import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import android.graphics.RenderEffect as AndroidRenderEffect
 
 /**
  * Single-pass interleaved gradient noise (IGN) dithering shader.

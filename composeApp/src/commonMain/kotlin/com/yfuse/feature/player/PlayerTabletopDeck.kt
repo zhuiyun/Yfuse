@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,7 +52,9 @@ import kotlin.math.roundToLong
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-internal enum class TabletopDeckTab(val label: String) {
+internal enum class TabletopDeckTab(
+    val label: String,
+) {
     Controls("播控"),
     Trackpad("触控板"),
     Episodes("选集"),
@@ -128,7 +128,12 @@ internal fun PlayerTabletopDeck(
                     .solidGlass(CircleShape, Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AppIcons.ChevronLeft, contentDescription = "返回", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(
+                    AppIcons.ChevronLeft,
+                    contentDescription = "返回",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -185,8 +190,11 @@ internal fun PlayerTabletopDeck(
                             .clip(AppShapes.pill)
                             .background(Color.White.copy(alpha = 0.10f))
                             .border(1.dp, Color.White.copy(alpha = 0.18f), AppShapes.pill)
-                            .pressable(haptic = HapticSignal.Select, focusShape = AppShapes.pill, onClick = onCycleSubtitle)
-                            .touchTarget()
+                            .pressable(
+                                haptic = HapticSignal.Select,
+                                focusShape = AppShapes.pill,
+                                onClick = onCycleSubtitle,
+                            ).touchTarget()
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
@@ -397,7 +405,8 @@ internal fun PlayerTabletopDeck(
 
             TabletopDeckTab.Episodes -> {
                 if (hasEpisodes && onSelectEpisode != null) {
-                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentEpisodeIndex.coerceAtLeast(0))
+                    val listState =
+                        rememberLazyListState(initialFirstVisibleItemIndex = currentEpisodeIndex.coerceAtLeast(0))
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().weight(1f),

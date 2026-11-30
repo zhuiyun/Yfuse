@@ -143,7 +143,11 @@ private fun HeroPageDots(
                         val page = floor(position).toInt()
                         val weight = carouselIndicatorWeight(index, page, position - page, pageCount)
                         val height = HeroPageIndicatorDefaults.dotHeight.toPx()
-                        val width = (height + (HeroPageIndicatorDefaults.activeWidth.toPx() - height) * weight).coerceAtMost(size.width)
+                        val width =
+                            (height + (HeroPageIndicatorDefaults.activeWidth.toPx() - height) * weight)
+                                .coerceAtMost(
+                                    size.width,
+                                )
                         val origin = Offset((size.width - width) / 2f, (size.height - height) / 2f)
                         drawRoundRect(
                             color = lerp(inactiveInk, ink, weight),

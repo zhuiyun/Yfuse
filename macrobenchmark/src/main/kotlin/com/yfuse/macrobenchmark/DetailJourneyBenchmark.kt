@@ -70,9 +70,11 @@ private fun MacrobenchmarkScope.compareSourcesJourney() {
     val grid = libraryGrid() ?: failOnScreen("滚动后媒体库网格消失")
     val gridBounds = grid.visibleBounds
     // Pick a poster in the middle, below the floating toolbar. Caption settings may hide its Text.
-    val poster = grid.children.filter { it.isClickable && it.posterLabel() != null }
-        .minByOrNull { abs(it.visibleBounds.centerY() - gridBounds.centerY()) }
-        ?: failOnScreen("没有带作品名的可点击海报")
+    val poster =
+        grid.children
+            .filter { it.isClickable && it.posterLabel() != null }
+            .minByOrNull { abs(it.visibleBounds.centerY() - gridBounds.centerY()) }
+            ?: failOnScreen("没有带作品名的可点击海报")
     val title = checkNotNull(poster.posterLabel())
     val bounds = poster.visibleBounds
     poster.click()
@@ -107,10 +109,13 @@ private fun MacrobenchmarkScope.compareSourcesJourney() {
     val returnedCount = awaitObject(GRID_COUNT, SERVER_CONTENT_TIMEOUT_MS, "未返回网格").text
     assertOnScreen("返回后媒体库不一致", returnedCount == gridCount)
     device.waitForIdle()
-    val restored = libraryGrid()?.children.orEmpty().any { node ->
-        node.isClickable && node.posterLabel() == title &&
-            abs(node.visibleBounds.top - bounds.top) <= 2 && abs(node.visibleBounds.left - bounds.left) <= 2
-    }
+    val restored =
+        libraryGrid()?.children.orEmpty().any { node ->
+            node.isClickable &&
+                node.posterLabel() == title &&
+                abs(node.visibleBounds.top - bounds.top) <= 2 &&
+                abs(node.visibleBounds.left - bounds.left) <= 2
+        }
     assertOnScreen("返回网格后未恢复原海报及位置", restored)
 }
 
@@ -126,9 +131,11 @@ private fun MacrobenchmarkScope.findSourceSection() {
 
 private fun MacrobenchmarkScope.openComparison() {
     val heading = awaitObject(By.text("资源比较"), SERVER_CONTENT_TIMEOUT_MS, "找不到资源比较区")
-    val count = device.findObjects(availableSourceCount)
-        .minByOrNull { abs(it.visibleBounds.centerY() - heading.visibleBounds.centerY()) }
-        ?: failOnScreen("资源比较没有可用版本入口")
+    val count =
+        device
+            .findObjects(availableSourceCount)
+            .minByOrNull { abs(it.visibleBounds.centerY() - heading.visibleBounds.centerY()) }
+            ?: failOnScreen("资源比较没有可用版本入口")
     val headingBounds = heading.visibleBounds
     assertOnScreen(
         "来源计数不在资源比较标题行内",

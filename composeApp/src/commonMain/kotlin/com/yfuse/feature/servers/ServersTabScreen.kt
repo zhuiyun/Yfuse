@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import com.yfuse.core.designsystem.GlassEdge
-import com.yfuse.core.designsystem.GlassProgressiveBlur
-import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.rememberBackdropState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -50,6 +46,8 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.DialogPresence
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassEdge
+import com.yfuse.core.designsystem.GlassProgressiveBlur
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -61,11 +59,12 @@ import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.VisibleUiEffect
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.motionItem
+import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.ServerLayout
 import com.yfuse.core.util.rememberShareHandler
-import com.yfuse.feature.filesource.FileSourcesSection
 import com.yfuse.feature.profile.AddServerDialog
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -254,7 +253,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-
                         if (!canManage) {
                             motionItem(key = "child-profile", span = { GridItemSpan(maxLineSpan) }) {
                                 Text(

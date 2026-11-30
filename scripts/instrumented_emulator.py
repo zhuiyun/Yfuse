@@ -25,7 +25,7 @@ def tablet_settings(session, apk):
         session.adb("shell", "wm", "size", "1200x1800")
         session.launch()
         session.tap("我的")
-        session.tap("浅色")
+        session.tap("外观与交互")
         frames = []
         for name, size, width, paired in [
             ("settings-1200dp", "1200x1800", 1800, True),
@@ -33,7 +33,7 @@ def tablet_settings(session, apk):
             ("settings-1200dp-restored", "1200x1800", 1800, True),
         ]:
             session.adb("shell", "wm", "size", size)
-            frame = session.settings_layout(name, paired, index_label="搜索设置", detail_label="视觉效果")
+            frame = session.settings_layout(name, paired, index_label="搜索设置", detail_label="背景图")
             if frame["width"] != width:
                 raise RuntimeError(f"{name}: unexpected screenshot width {frame['width']}")
             frames.append(frame)

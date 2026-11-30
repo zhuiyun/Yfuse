@@ -32,23 +32,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.data.FollowedSeries
-import com.yfuse.core.designsystem.GlassToolbarCluster
-import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -60,7 +58,6 @@ import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberDisclosureProgress
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.CalendarDay
@@ -135,9 +132,11 @@ fun CalendarScreen(component: CalendarComponent) {
         val showWeekBoard = canUseWeekBoard && weekBoardEnabled
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             GlassToolbarCluster(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = Dimens.pageHorizontal)
-                    .padding(top = 2.dp, bottom = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.pageHorizontal)
+                        .padding(top = 2.dp, bottom = 6.dp),
             ) {
                 GlassToolbarIconButton(AppIcons.ChevronLeft, "返回", component.onBack)
                 Text(
@@ -193,12 +192,26 @@ fun CalendarScreen(component: CalendarComponent) {
                         Text(
                             state.filter.label,
                             style = AppTypography.caption.strong,
-                            color = if (filtersExpanded || state.filter != CalendarFilter.All) accent.accent else palette.text,
+                            color =
+                                if (filtersExpanded ||
+                                    state.filter != CalendarFilter.All
+                                ) {
+                                    accent.accent
+                                } else {
+                                    palette.text
+                                },
                         )
                         Icon(
                             AppIcons.ChevronDown,
                             contentDescription = null,
-                            tint = if (filtersExpanded || state.filter != CalendarFilter.All) accent.accent else palette.sub,
+                            tint =
+                                if (filtersExpanded ||
+                                    state.filter != CalendarFilter.All
+                                ) {
+                                    accent.accent
+                                } else {
+                                    palette.sub
+                                },
                             modifier = Modifier.size(13.dp),
                         )
                     }
@@ -246,7 +259,8 @@ fun CalendarScreen(component: CalendarComponent) {
                                     .padding(horizontal = Dimens.pageHorizontal, vertical = 4.dp)
                                     .pressable(onClickLabel = "重新加载追剧日历", onClick = {
                                         component.store.accept(CalendarIntent.Refresh)
-                                    }).touchTarget(),
+                                    })
+                                    .touchTarget(),
                         )
                     }
                     if (scheduleChanges.isNotEmpty()) {
@@ -256,7 +270,12 @@ fun CalendarScreen(component: CalendarComponent) {
                                 .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp)
                                 .pressable(
                                     role = Role.Button,
-                                    onClickLabel = if (changesExpanded) "收起排期调整" else "查看 ${scheduleChanges.size} 条排期调整",
+                                    onClickLabel =
+                                        if (changesExpanded) {
+                                            "收起排期调整"
+                                        } else {
+                                            "查看 ${scheduleChanges.size} 条排期调整"
+                                        },
                                     onClick = { changesExpanded = !changesExpanded },
                                 ).touchTarget(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -534,7 +553,13 @@ private fun CalendarWeekBoard(
                                 .background(palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.04f))
                                 .border(
                                     1.dp,
-                                    if (entry.followed) accent.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.4f),
+                                    if (entry.followed) {
+                                        accent.copy(
+                                            alpha = 0.45f,
+                                        )
+                                    } else {
+                                        palette.border.copy(alpha = 0.4f)
+                                    },
                                     AppShapes.thumb,
                                 ).pressable(
                                     haptic = HapticSignal.Select,
@@ -552,7 +577,9 @@ private fun CalendarWeekBoard(
                             )
                             Text(
                                 listOfNotNull(
-                                    entry.episode.episodeNumber.takeIf { it > 0 }?.let { "第 $it 集" },
+                                    entry.episode.episodeNumber
+                                        .takeIf { it > 0 }
+                                        ?.let { "第 $it 集" },
                                     if (entry.followed) "已追" else null,
                                 ).joinToString(" · ").ifBlank { entry.episode.episodeTitle.orEmpty() },
                                 style = AppTypography.caption.regular,

@@ -529,7 +529,11 @@ internal fun TvFocusableSurface(
                                 style = Stroke((edge + 3.dp.toPx()) * 2f),
                             )
                         }
-                        drawOutline(outline, Color.Black.copy(alpha = amount), style = Stroke((edge + 1.dp.toPx()) * 2f))
+                        drawOutline(
+                            outline,
+                            Color.Black.copy(alpha = amount),
+                            style = Stroke((edge + 1.dp.toPx()) * 2f),
+                        )
                     }
                     drawOutline(outline, lerp(restEdge, Color.White, amount), style = Stroke(edge * 2f))
                 }

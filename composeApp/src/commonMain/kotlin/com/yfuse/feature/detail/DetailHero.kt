@@ -423,8 +423,7 @@ internal fun DetailTopBar(
                             scaleX = s
                             scaleY = s
                             if (!still) translationY = (1f - p) * 6.dp.toPx()
-                        }
-                        .pressable(
+                        }.pressable(
                             focusShape = playFocus,
                             enabled = solid && !resolving,
                             pressedScale = PressFeedback.PRIMARY,
@@ -520,7 +519,11 @@ private fun DetailTopBarIcon(
     val litInk = lit?.let(::primaryActionContentColor)
     val heroFill = Color(0xFF11151F).copy(alpha = 0.28f)
     val heroEdge = Color.White.copy(alpha = 0.34f)
-    val keyRefraction = remember { com.yfuse.core.designsystem.BackdropRefraction(edgeX = 0.24f, edgeY = 0.24f, strength = 12.dp) }
+    val keyRefraction =
+        remember {
+            com.yfuse.core.designsystem
+                .BackdropRefraction(edgeX = 0.24f, edgeY = 0.24f, strength = 12.dp)
+        }
     Canvas(
         Modifier
             .liftable(menu = liftMenu, onOpen = onClick)
@@ -627,7 +630,11 @@ internal fun TitleBlock(
             buildList {
                 detail.year?.toString()?.let(::add)
                 detail.runtimeMinutes?.let(::runtimeLabel)?.let(::add)
-                detail.genres.take(2).joinToString(" / ").takeIf { it.isNotBlank() }?.let(::add)
+                detail.genres
+                    .take(2)
+                    .joinToString(" / ")
+                    .takeIf { it.isNotBlank() }
+                    ?.let(::add)
             }
         if (metaParts.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))

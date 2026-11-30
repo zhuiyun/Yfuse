@@ -280,8 +280,7 @@ fun TvRoot(component: RootComponent) {
                     remember {
                         Brush.linearGradient(listOf(TvSurface, TvBackground, TvBackground))
                     },
-                )
-                .recordTvFocusTravel(focusTravel),
+                ).recordTvFocusTravel(focusTravel),
         ) {
             // Each page renders from the target it was handed, never from the live stacks: the page
             // that is leaving has to keep drawing itself, not the one that replaced it.

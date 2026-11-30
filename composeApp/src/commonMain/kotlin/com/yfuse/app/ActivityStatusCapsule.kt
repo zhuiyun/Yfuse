@@ -172,7 +172,17 @@ internal fun ActivityStatusCapsule(
                     },
                 ).liquidGlass(
                     shape = AppShapes.chip,
-                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.56f else palette.glassStrong.alpha),
+                    fill =
+                        palette.glassStrong.copy(
+                            alpha =
+                                if (backdrop?.active ==
+                                    true
+                                ) {
+                                    0.56f
+                                } else {
+                                    palette.glassStrong.alpha
+                                },
+                        ),
                     border = palette.border,
                     over = palette.background,
                 ).motionAwareAnimateContentSize()

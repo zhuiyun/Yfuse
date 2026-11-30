@@ -12,14 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.statusBars
-import com.yfuse.core.designsystem.LocalRouteVisible
-import com.yfuse.core.designsystem.backdropSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -37,9 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -55,6 +53,7 @@ import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PageHint
@@ -64,13 +63,12 @@ import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.SkeletonPosterTile
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.artworkPageSurface
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.cinemaDetailArrival
 import com.yfuse.core.designsystem.contentHandoff
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
 import com.yfuse.core.designsystem.rememberAnimatedColorState
 import com.yfuse.core.designsystem.rememberArtworkPageColor
@@ -127,8 +125,13 @@ fun PersonScreen(component: PersonComponent) {
     val routeVisible = LocalRouteVisible.current
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(64.dp) }
-    val personBackdrop = com.yfuse.core.designsystem.rememberBackdropState()
-    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val personBackdrop =
+        com.yfuse.core.designsystem
+            .rememberBackdropState()
+    val statusTop =
+        androidx.compose.foundation.layout.WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding()
     ArtworkPageTheme(background = pageSurface, artworkAccent = personAccentState.target) {
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -138,7 +141,14 @@ fun PersonScreen(component: PersonComponent) {
                     .backdropSource(personBackdrop, record = { routeVisible }),
             ) {
                 if (state.serverMissing) {
-                    PageHint("这台服务器已经不在列表里了", modifier = Modifier.fillMaxWidth().padding(top = statusTop + headerHeight + 40.dp))
+                    PageHint(
+                        "这台服务器已经不在列表里了",
+                        modifier =
+                            Modifier.fillMaxWidth().padding(
+                                top =
+                                    statusTop + headerHeight + 40.dp,
+                            ),
+                    )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(PosterMinWidth),
@@ -183,8 +193,11 @@ fun PersonScreen(component: PersonComponent) {
                 title = state.displayName,
                 backdrop = personBackdrop,
                 onBack = component.onBack,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
-                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             )
         }
     }

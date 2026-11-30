@@ -17,7 +17,6 @@ import com.yfuse.core.security.AesGcmPayload
 import com.yfuse.core.security.RecoveryKeyEnvelope
 import com.yfuse.core.security.SecureStore
 import com.yfuse.core.security.SecureStoreCorruptedException
-import com.yfuse.core.security.SecureStoreException
 import com.yfuse.core.security.VaultAuthenticationException
 import com.yfuse.core.security.VaultCrypto
 import com.yfuse.core.security.base64UrlToBytes
@@ -32,9 +31,6 @@ import com.yfuse.core.sync.playback.EncryptedPlaybackEntity
 import com.yfuse.core.sync.playback.PlaybackSyncDocument
 import com.yfuse.core.sync.requireWritableByThisBuild
 import com.yfuse.deviceModel
-import io.ktor.client.network.sockets.ConnectTimeoutException
-import io.ktor.client.network.sockets.SocketTimeoutException
-import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -151,10 +147,11 @@ class AccountRepository(
     ): Result<T> =
         detached {
             try {
-                com.yfuse.core.util.suspendRunCatching {
-                    backendAccess.requireEnabled(BackendFeature.Account)
-                    mutex.withLock { block() }
-                }.onFailure(onFailure)
+                com.yfuse.core.util
+                    .suspendRunCatching {
+                        backendAccess.requireEnabled(BackendFeature.Account)
+                        mutex.withLock { block() }
+                    }.onFailure(onFailure)
             } finally {
                 secrets.forEach { it.fill('\u0000') }
             }
@@ -876,7 +873,16 @@ class AccountRepository(
                 }
                 throw error
             } finally {
-                if (!committed) com.yfuse.core.util.suspendRunCatching { authorized { api.discardPlaybackRekey(it, migrationId) } }
+                if (!committed) {
+                    com.yfuse.core.util.suspendRunCatching {
+                        authorized {
+                            api.discardPlaybackRekey(
+                                it,
+                                migrationId,
+                            )
+                        }
+                    }
+                }
                 document?.fill(0)
                 source?.second?.fill(0)
                 localKey.fill(0)
@@ -1132,7 +1138,10 @@ class AccountRepository(
         guarded(onFailure = {}) {
             personal?.requireServerManagement()
             val access = (_state.value as? AccountState.SignedIn)?.session?.accessToken
-            if (access != null) com.yfuse.core.util.suspendRunCatching { api.logout(access) }
+            if (access != null) {
+                com.yfuse.core.util
+                    .suspendRunCatching { api.logout(access) }
+            }
             clearAccountSecrets()
             setSignedOut()
         }
@@ -1900,39 +1909,3 @@ class AccountRepository(
         val USERNAME_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{2,39}")
     }
 }
-
-/**
- * Wording for a restore that failed without invalidating the stored session.
- *
- * Every non-Keystore failure used to read "网络暂不可用". When the account service itself is down,
- * or a Cloudflare edge in front of it answers 530, or the request times out, that copy sends
- * the user off to toggle Wi-Fi while nothing on the phone is wrong. Name the layer that failed.
- */
-internal fun restoreFailureMessage(error: Throwable): String =
-    when {
-        error is SecureStoreException -> "本机登录信息暂时无法读取或保存，请重试。"
-        error is AccountApiException ->
-            if (error.status.value >= 500) {
-                "账号服务暂时不可用（HTTP ${error.status.value}），本机登录信息仍已安全保留。"
-            } else {
-                "账号服务返回异常（HTTP ${error.status.value}），本机登录信息仍已安全保留。"
-            }
-        error.isRestoreTimeout() -> "账号服务响应超时，本机登录信息仍已安全保留。"
-        else -> "网络暂不可用，本机登录信息仍已安全保留。"
-    }
-
-/** Compact, token-free classification for the diagnostic log. */
-internal fun restoreFailureReason(error: Throwable): String =
-    when {
-        error is SecureStoreCorruptedException -> "secure_store_corrupted"
-        error is SecureStoreException -> "secure_store"
-        error is AccountApiException -> "http_${error.status.value}:${error.code}"
-        error.isRestoreTimeout() -> "timeout"
-        else -> "network:${error::class.simpleName ?: "unknown"}"
-    }
-
-private fun Throwable.isRestoreTimeout(): Boolean =
-    this is TimeoutCancellationException ||
-        this is HttpRequestTimeoutException ||
-        this is ConnectTimeoutException ||
-        this is SocketTimeoutException

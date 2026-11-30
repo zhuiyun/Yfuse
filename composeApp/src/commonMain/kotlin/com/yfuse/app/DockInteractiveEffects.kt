@@ -1,8 +1,5 @@
 package com.yfuse.app
 
-import com.yfuse.core.designsystem.backdropBlur
-import com.yfuse.core.designsystem.liquidGlass
-import com.yfuse.core.designsystem.shadow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -72,10 +69,12 @@ import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.Semantic
+import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.model.SavedServer
 import kotlin.math.abs
 import kotlin.math.exp
@@ -244,7 +243,9 @@ internal fun Modifier.dockReselectRipple(
 
 internal sealed interface DockQuickAction {
     data object Servers : DockQuickAction
+
     data object History : DockQuickAction
+
     data object Search : DockQuickAction
 }
 
@@ -299,8 +300,16 @@ internal fun DockQuickActionPopover(
         label = "dockQuickActionPopover",
     ) {
         val current = action ?: retainedAction.value ?: return@AnimatedVisibility
-        val popoverShape = remember { com.yfuse.core.designsystem.ContinuousRoundedCornerShape(28.dp) }
-        val popoverRefraction = remember { com.yfuse.core.designsystem.BackdropRefraction(edgeX = 0.18f, edgeY = 0.28f, strength = 16.dp) }
+        val popoverShape =
+            remember {
+                com.yfuse.core.designsystem
+                    .ContinuousRoundedCornerShape(28.dp)
+            }
+        val popoverRefraction =
+            remember {
+                com.yfuse.core.designsystem
+                    .BackdropRefraction(edgeX = 0.18f, edgeY = 0.28f, strength = 16.dp)
+            }
         Column(
             Modifier
                 .widthIn(min = 210.dp, max = 300.dp)
@@ -329,7 +338,17 @@ internal fun DockQuickActionPopover(
                     },
                 ).liquidGlass(
                     shape = popoverShape,
-                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.68f else palette.glassStrong.alpha),
+                    fill =
+                        palette.glassStrong.copy(
+                            alpha =
+                                if (backdrop?.active ==
+                                    true
+                                ) {
+                                    0.68f
+                                } else {
+                                    palette.glassStrong.alpha
+                                },
+                        ),
                     border = if (palette.isDark) Color.White.copy(alpha = 0.22f) else palette.border,
                     over = palette.background,
                     sheen = 0.88f,
@@ -409,7 +428,12 @@ internal fun DockQuickActionPopover(
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (isCurrent) {
-                                        Icon(AppIcons.Check, null, tint = accent.accent, modifier = Modifier.size(14.dp))
+                                        Icon(
+                                            AppIcons.Check,
+                                            null,
+                                            tint = accent.accent,
+                                            modifier = Modifier.size(14.dp),
+                                        )
                                     }
                                 }
                             }

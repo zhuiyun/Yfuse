@@ -205,13 +205,23 @@ class DetailStoreTest {
                 )
             try {
                 runCurrent()
-                assertEquals(setOf("one", "two"), store.state.sources.map { it.serverId }.toSet())
+                assertEquals(
+                    setOf("one", "two"),
+                    store.state.sources
+                        .map { it.serverId }
+                        .toSet(),
+                )
                 releasePlayTarget.complete(Unit)
                 secondEnrichmentStarted.await()
                 assertTrue(store.state.sources.any { it.serverId == "two" && it.reachable && it.itemId == "s2" })
                 releaseSecondEnrichment.complete(Unit)
                 advanceUntilIdle()
-                assertEquals(setOf("one", "two"), store.state.sources.map { it.serverId }.toSet())
+                assertEquals(
+                    setOf("one", "two"),
+                    store.state.sources
+                        .map { it.serverId }
+                        .toSet(),
+                )
                 assertEquals(false, store.state.sourcesLoading)
             } finally {
                 releasePlayTarget.complete(Unit)

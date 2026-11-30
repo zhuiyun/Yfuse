@@ -2,7 +2,6 @@ package com.yfuse.core.designsystem
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColor
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -281,7 +279,9 @@ internal fun PillSwitch(
     val accent = LocalAccentColors.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
-    val transition = androidx.compose.animation.core.updateTransition(targetState = checked, label = "pillSwitch")
+    val transition =
+        androidx.compose.animation.core
+            .updateTransition(targetState = checked, label = "pillSwitch")
     val progress =
         transition.animateFloat(
             transitionSpec = { Motion.settle(reduceMotion) },
@@ -303,7 +303,9 @@ internal fun PillSwitch(
             .drawBehind {
                 // Draw track + stretched optical lens knob entirely in draw phase (zero per-frame recomposition).
                 val p = progress.value.coerceIn(0f, 1f)
-                val corner = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                val corner =
+                    androidx.compose.ui.geometry
+                        .CornerRadius(size.height / 2f)
                 drawRoundRect(color = track.value, cornerRadius = corner)
                 drawRoundRect(
                     brush =
@@ -318,7 +320,9 @@ internal fun PillSwitch(
                             listOf(Color.White.copy(alpha = 0.48f), Color.Black.copy(alpha = 0.10f)),
                         ),
                     cornerRadius = corner,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(0.75.dp.toPx()),
+                    style =
+                        androidx.compose.ui.graphics.drawscope
+                            .Stroke(0.75.dp.toPx()),
                 )
                 val inFlight = kotlin.math.sin(kotlin.math.PI * p).toFloat()
                 val insetPx = 3.dp.toPx()
@@ -327,12 +331,16 @@ internal fun PillSwitch(
                 val travelPx = (size.width - insetPx * 2f - knobWidthPx).coerceAtLeast(0f)
                 val left = insetPx + travelPx * p
                 val top = (size.height - knobHeightPx) / 2f
-                val knobCorner = androidx.compose.ui.geometry.CornerRadius(knobHeightPx / 2f)
+                val knobCorner =
+                    androidx.compose.ui.geometry
+                        .CornerRadius(knobHeightPx / 2f)
                 val glassAlpha = if (reduceTransparency) 1f else (1f - 0.42f * inFlight)
                 // Soft lifted contact shadow under knob
                 drawRoundRect(
                     color = Color(0xFF17263B).copy(alpha = 0.20f),
-                    topLeft = androidx.compose.ui.geometry.Offset(left, top + 1.5.dp.toPx()),
+                    topLeft =
+                        androidx.compose.ui.geometry
+                            .Offset(left, top + 1.5.dp.toPx()),
                     size = Size(knobWidthPx, knobHeightPx),
                     cornerRadius = knobCorner,
                 )
@@ -346,7 +354,9 @@ internal fun PillSwitch(
                             startY = top,
                             endY = top + knobHeightPx,
                         ),
-                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    topLeft =
+                        androidx.compose.ui.geometry
+                            .Offset(left, top),
                     size = Size(knobWidthPx, knobHeightPx),
                     cornerRadius = knobCorner,
                 )
@@ -361,10 +371,14 @@ internal fun PillSwitch(
                             startY = top,
                             endY = top + knobHeightPx,
                         ),
-                    topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                    topLeft =
+                        androidx.compose.ui.geometry
+                            .Offset(left, top),
                     size = Size(knobWidthPx, knobHeightPx),
                     cornerRadius = knobCorner,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(0.85.dp.toPx()),
+                    style =
+                        androidx.compose.ui.graphics.drawscope
+                            .Stroke(0.85.dp.toPx()),
                 )
             },
     )
@@ -528,11 +542,15 @@ internal fun GlassSlider(
                     val h = SliderThumb.toPx() + 2.dp.toPx() * lift
                     val left = (size.width - w) / 2f
                     val top = (size.height - h) / 2f
-                    val corner = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+                    val corner =
+                        androidx.compose.ui.geometry
+                            .CornerRadius(h / 2f)
                     val thumbAlpha = if (reduceTransparency) 1f else (1f - 0.56f * lift)
                     drawRoundRect(
                         color = Color.Black.copy(alpha = (if (palette.isDark) 0.34f else 0.16f)),
-                        topLeft = androidx.compose.ui.geometry.Offset(left, top + (2.dp + 2.dp * lift).toPx()),
+                        topLeft =
+                            androidx.compose.ui.geometry
+                                .Offset(left, top + (2.dp + 2.dp * lift).toPx()),
                         size = Size(w, h),
                         cornerRadius = corner,
                     )
@@ -545,7 +563,9 @@ internal fun GlassSlider(
                                 startY = top,
                                 endY = top + h,
                             ),
-                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        topLeft =
+                            androidx.compose.ui.geometry
+                                .Offset(left, top),
                         size = Size(w, h),
                         cornerRadius = corner,
                     )
@@ -564,10 +584,14 @@ internal fun GlassSlider(
                         }
                     drawRoundRect(
                         brush = rimBrush,
-                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        topLeft =
+                            androidx.compose.ui.geometry
+                                .Offset(left, top),
                         size = Size(w, h),
                         cornerRadius = corner,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(rimWidth),
+                        style =
+                            androidx.compose.ui.graphics.drawscope
+                                .Stroke(rimWidth),
                     )
                 },
         )

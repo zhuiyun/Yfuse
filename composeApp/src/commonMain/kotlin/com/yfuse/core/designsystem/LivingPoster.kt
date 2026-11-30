@@ -32,7 +32,11 @@ object LivingPosterDefaults {
     val LEADING_INSET = 18.dp
     val TRAILING_PEEK = 58.dp
     val PAGE_SPACING = 12.dp
-    fun captionBottom(hasIndicator: Boolean, expandedTouch: Boolean = false): Dp =
+
+    fun captionBottom(
+        hasIndicator: Boolean,
+        expandedTouch: Boolean = false,
+    ): Dp =
         when {
             !hasIndicator -> 14.dp
             expandedTouch -> MinTouchTarget + 6.dp
@@ -153,8 +157,8 @@ internal fun LivingPosterArtworkPlane(
         } else {
             Modifier.clipToBounds()
         }
-    Box(Modifier.fillMaxSize().then(frame)) {
-        Box(Modifier.matchParentSize().fadeIntoPage(artwork.fadeHeight)) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().fadeIntoPage(artwork.fadeHeight).then(frame)) {
             content()
             Box(Modifier.matchParentSize().background(heroTopScrim()))
         }

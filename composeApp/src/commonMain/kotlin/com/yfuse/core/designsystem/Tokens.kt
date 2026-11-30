@@ -722,6 +722,12 @@ object Motion {
     const val OLED_PROTECTION = 450
     const val PLAYER_CHROME_STAGGER = 40
     const val WATCH_REACTION = 2_600
+    const val SEARCH_WIGGLE_OUT = 90
+    const val SEARCH_WIGGLE_BACK = 110
+    const val TAB_BOUNCE_SELECT = 100
+    const val TAB_BOUNCE_RESELECT = 95
+    const val DOLBY_SHEEN = 900
+    const val RANDOM_PICK_SWEEP = 540
     const val TAB_SWEEP = 220
     const val COMPLETION_EDGE = 240
 

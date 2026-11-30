@@ -734,11 +734,16 @@ class AndroidTransportMediaDataSourcePrefetchTest {
             worker.shutdownNow()
         }
     }
+
     @Test
     fun `speculative prefetch backs off after fast host-unreachable failures instead of storming`() {
         val media = ByteArray(TEST_BLOCK_BYTES * 16) { it.toByte() }
-        val clockNs = java.util.concurrent.atomic.AtomicLong(1_000_000_000L)
-        val failPrefetch = java.util.concurrent.atomic.AtomicBoolean(true)
+        val clockNs =
+            java.util.concurrent.atomic
+                .AtomicLong(1_000_000_000L)
+        val failPrefetch =
+            java.util.concurrent.atomic
+                .AtomicBoolean(true)
         val prefetchAttempts = AtomicInteger(0)
         val source =
             AndroidTransportMediaDataSource(

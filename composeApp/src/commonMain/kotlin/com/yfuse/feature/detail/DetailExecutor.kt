@@ -93,8 +93,7 @@ internal class DetailExecutor(
     }
 
     private val peopleLoad = LatestWins(scope)
-    private val watchLaterLoad = LatestWins(scope)
-    private val organizationLoad = LatestWins(scope)
+    private val collections = DetailCollectionActions(repo, scope, ::state, ::dispatch, ::isVisibleSource)
     private val sourceCoordinator = SourceSelectionCoordinator(repo)
     private val playbackResolver = DetailPlaybackResolver(repo)
     private val progressBatch = DetailProgressBatch()
@@ -179,10 +178,10 @@ internal class DetailExecutor(
             is DetailIntent.SelectProgressEpisodes -> selectProgressEpisodes(intent.preset)
             is DetailIntent.ApplyEpisodeProgress -> applyEpisodeProgress(intent.action)
             is DetailIntent.MarkEpisodes -> markEpisodes(intent.episodeIds, intent.played)
-            DetailIntent.ToggleWatchLater -> toggleWatchLater()
-            DetailIntent.LoadOrganizationContainers -> loadOrganizationContainers()
+            DetailIntent.ToggleWatchLater -> collections.toggleWatchLater()
+            DetailIntent.LoadOrganizationContainers -> collections.loadOrganizationContainers()
             is DetailIntent.AddToOrganizationContainer ->
-                addToOrganizationContainer(intent.containerId)
+                collections.addToOrganizationContainer(intent.containerId)
             is DetailIntent.SelectSource -> {
                 val current = state()
                 val hasSelectedEpisode =
@@ -327,7 +326,7 @@ internal class DetailExecutor(
         cancelInitialCatalogLoad()
         peopleLoad.cancel()
         relatedLoad.cancel()
-        watchLaterLoad.cancel()
+        collections.cancelWatchLaterLoad()
         val server = if (serverId == null) registry.defaultServer else registry.serverById(serverId)
         dispatch(DetailMsg.Loading)
         detailStage("started")
@@ -400,7 +399,7 @@ internal class DetailExecutor(
             // requests out of its queue until the target is resolved or its visible deadline ends.
             withTimeoutOrNull(playbackResolutionTimeoutMs) { playbackSelectionLoad.join() }
             if (!page.isCurrent) return@launch
-            loadWatchLater(server, detail.id)
+            collections.loadWatchLater(server, detail.id)
             loadRelated(server, detail)
             loadPeople(server, detail)
         }
@@ -811,7 +810,7 @@ internal class DetailExecutor(
             }
         }
         if (sourceChanged) {
-            loadWatchLater(selection.server, selection.sourceDetail.id)
+            collections.loadWatchLater(selection.server, selection.sourceDetail.id)
             loadPeople(selection.server, selection.sourceDetail)
         }
         playQueuedSelectionIfReady()
@@ -1562,164 +1561,4 @@ internal class DetailExecutor(
         serverId: String,
         itemId: String,
     ): Boolean = state().server?.id == serverId && state().detail?.id == itemId
-
-    private fun loadWatchLater(
-        server: SavedServer,
-        itemId: String,
-    ) {
-        val request = watchLaterLoad.next()
-        dispatch(DetailMsg.WatchLaterLoading(server.id, itemId, true))
-        watchLaterLoad.launch(request) {
-            repo
-                .isInWatchLater(server, itemId)
-                .onSuccess { value ->
-                    if (request.isCurrent && isVisibleSource(server.id, itemId)) {
-                        dispatch(DetailMsg.WatchLaterChanged(server.id, itemId, value))
-                        dispatch(DetailMsg.WatchLaterLoading(server.id, itemId, false))
-                    }
-                }.onFailure {
-                    if (!request.isCurrent || !isVisibleSource(server.id, itemId)) {
-                        return@onFailure
-                    }
-                    dispatch(DetailMsg.WatchLaterLoading(server.id, itemId, false))
-                    AppLog.warning(
-                        category = "feature.detail",
-                        event = "watch_later_status_failed",
-                        message = "Failed to load watch-later membership",
-                        throwable = it,
-                        attributes = mapOf("serverId" to server.id),
-                    )
-                }
-        }
-    }
-
-    private fun toggleWatchLater() {
-        val current = state()
-        val detail = current.detail ?: return
-        val server = current.server ?: return
-        if (current.watchLaterMutating) return
-        val target = !current.watchLater
-
-        watchLaterLoad.outdate()
-        dispatch(DetailMsg.WatchLaterLoading(server.id, detail.id, false))
-        dispatch(DetailMsg.WatchLaterChanged(server.id, detail.id, target))
-        dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, true))
-        scope.launch {
-            val result =
-                if (target) {
-                    repo.addToWatchLater(server, detail.id)
-                } else {
-                    repo.removeFromWatchLater(server, detail.id)
-                }
-            result
-                .onSuccess {
-                    if (isVisibleSource(server.id, detail.id)) {
-                        dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, false))
-                    }
-                }.onFailure {
-                    if (!isVisibleSource(server.id, detail.id)) return@onFailure
-                    dispatch(DetailMsg.WatchLaterChanged(server.id, detail.id, !target))
-                    dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, false))
-                    AppLog.warning(
-                        category = "feature.detail",
-                        event = "watch_later_failed",
-                        message = "Failed to update watch-later membership",
-                        throwable = it,
-                        attributes = mapOf("serverId" to server.id),
-                    )
-                    dispatch(
-                        DetailMsg.ActionMessage(
-                            it.toUserMessage(if (target) "加入稍后观看失败" else "移出稍后观看失败"),
-                        ),
-                    )
-                }
-        }
-    }
-
-    private fun loadOrganizationContainers() {
-        val current = state()
-        val detail = current.detail ?: return
-        val server = current.server ?: return
-        val request = organizationLoad.outdate()
-        dispatch(DetailMsg.OrganizationLoading)
-        organizationLoad.launch(request) {
-            repo
-                .mediaContainers(server)
-                .onSuccess { containers ->
-                    if (
-                        request.isCurrent &&
-                        isVisibleSource(server.id, detail.id)
-                    ) {
-                        dispatch(DetailMsg.OrganizationLoaded(containers))
-                    }
-                }.onFailure {
-                    if (
-                        request.isCurrent &&
-                        isVisibleSource(server.id, detail.id)
-                    ) {
-                        AppLog.warning(
-                            category = "feature.detail",
-                            event = "organization_containers_failed",
-                            message = "Existing media containers could not be listed",
-                            throwable = it,
-                            attributes = mapOf("serverId" to server.id),
-                        )
-                        dispatch(
-                            DetailMsg.OrganizationLoadFailed(
-                                it.toOrganizationMessage("无法加载合集和播放列表"),
-                            ),
-                        )
-                    }
-                }
-        }
-    }
-
-    private fun addToOrganizationContainer(containerId: String) {
-        val current = state()
-        val detail = current.detail ?: return
-        val server = current.server ?: return
-        if (containerId in current.addingContainerIds || containerId in current.addedContainerIds) {
-            return
-        }
-        val container =
-            current.organizationContainers.firstOrNull { it.id == containerId }
-                ?: return
-        // A container response from another account must never be reused after a source switch.
-        if (container.serverId != server.id) {
-            dispatch(DetailMsg.ActionMessage("容器所属服务器已切换，请重新加载"))
-            return
-        }
-        dispatch(DetailMsg.OrganizationAdding(container.id))
-        scope.launch {
-            repo
-                .addItemToMediaContainer(
-                    server = server,
-                    containerId = container.id,
-                    kind = container.kind,
-                    itemId = detail.id,
-                ).onSuccess {
-                    if (isVisibleSource(server.id, detail.id)) {
-                        dispatch(DetailMsg.OrganizationAdded(container.id))
-                        dispatch(DetailMsg.ActionMessage("已加入${container.title}"))
-                    }
-                }.onFailure {
-                    if (isVisibleSource(server.id, detail.id)) {
-                        AppLog.warning(
-                            category = "feature.detail",
-                            event = "organization_add_failed",
-                            message = "Adding media to an existing container failed",
-                            throwable = it,
-                            attributes =
-                                mapOf(
-                                    "serverId" to server.id,
-                                    "containerId" to container.id,
-                                ),
-                        )
-                        val message = it.toOrganizationMessage("加入合集或播放列表失败")
-                        dispatch(DetailMsg.OrganizationAddFailed(container.id, message))
-                        dispatch(DetailMsg.ActionMessage(message))
-                    }
-                }
-        }
-    }
 }

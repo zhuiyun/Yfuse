@@ -564,8 +564,11 @@ class LibraryStoreTest {
             val server = SavedServer("id1", "http://offline:8096", "服务器", "u1", "user", "token")
             val registry = testRegistry().apply { addOrUpdate(server) }
             val settings = MapSettings()
-            fun item(id: String, art: String? = "backdrop") =
-                content(id, movieCount = 1).featured.single().copy(backdropTag = art)
+
+            fun item(
+                id: String,
+                art: String? = "backdrop",
+            ) = content(id, movieCount = 1).featured.single().copy(backdropTag = art)
             val a = listOf(item("missing", art = null)) + (1..16).map { item("a$it") }
             val b = listOf(item("a1")) + (1..16).map { item("b$it") }
             LibraryCache(settings).write(
@@ -578,6 +581,7 @@ class LibraryStoreTest {
                 userId = server.userId,
             )
             var date = "2026-11-26"
+
             fun createStore() =
                 LibraryStoreFactory(
                     DefaultStoreFactory(),

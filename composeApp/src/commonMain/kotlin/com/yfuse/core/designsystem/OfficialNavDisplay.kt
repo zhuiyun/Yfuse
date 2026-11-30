@@ -214,7 +214,16 @@ fun <T : Any> OfficialNavDisplay(
                                     ) {
                                         drawRect(pageBackground)
                                     }
-                                }.then(if (currentInsetEntry(entryKey)) Modifier.horizontalSafeDrawingPadding() else Modifier),
+                                }.then(
+                                    if (currentInsetEntry(
+                                            entryKey,
+                                        )
+                                    ) {
+                                        Modifier.horizontalSafeDrawingPadding()
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             CompositionLocalProvider(
                                 LocalRouteTransitionRunning provides (

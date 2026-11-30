@@ -1,8 +1,5 @@
 package com.yfuse.feature.home
 
-import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.HeroInk
-import com.yfuse.core.designsystem.liquidGlass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -56,6 +53,8 @@ import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -66,7 +65,6 @@ import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.Shadows
-import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.artworkPlayButtonColor
 import com.yfuse.core.designsystem.contentColorForSurface
@@ -75,6 +73,7 @@ import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.heroScrollCollapse
 import com.yfuse.core.designsystem.heroTopScrim
 import com.yfuse.core.designsystem.liftOverHero
+import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.motionItemsIndexed
@@ -314,9 +313,14 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                         }
 
                         if (item.canLookupLibrarySources()) {
-                            val playColor = remember(accent, palette) {
-                                artworkPlayButtonColor(accent, palette.card2.compositeOver(palette.background), palette.isDark)
-                            }
+                            val playColor =
+                                remember(accent, palette) {
+                                    artworkPlayButtonColor(
+                                        accent,
+                                        palette.card2.compositeOver(palette.background),
+                                        palette.isDark,
+                                    )
+                                }
                             AnimatedColorContent(rememberAnimatedColorState(playColor)) { fill ->
                                 TmdbPlayDock(
                                     playable = state.playable,
@@ -442,7 +446,12 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("演职人员", style = AppTypography.section.strong, color = palette.text)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    motionItemsIndexed(detail.cast, key = { index, person -> "cast-${person.id}-$index" }) { _, person ->
+                                    motionItemsIndexed(detail.cast, key = {
+                                            index,
+                                            person,
+                                        ->
+                                        "cast-${person.id}-$index"
+                                    }) { _, person ->
                                         Column(
                                             Modifier.width(70.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,

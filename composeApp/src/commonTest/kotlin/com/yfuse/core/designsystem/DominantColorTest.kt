@@ -27,7 +27,8 @@ class DominantColorTest {
 
     @Test
     fun playButtonsStayColouredAndReadableOnNeutralAndTintedArtwork() {
-        val swatches = listOf(Color.White, Color.Black, Color.LightGray, Color(0xFFFFF7E8), Brand.Primary, Color(0xFF87381D))
+        val swatches =
+            listOf(Color.White, Color.Black, Color.LightGray, Color(0xFFFFF7E8), Brand.Primary, Color(0xFF87381D))
         for (level in 0..255 step 8) {
             val background = Color(level, level, level)
             for (swatch in swatches) {

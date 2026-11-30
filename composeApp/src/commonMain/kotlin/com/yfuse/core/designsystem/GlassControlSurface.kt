@@ -22,12 +22,13 @@ internal fun glassControlFill(
     opaque: Boolean,
 ): Color {
     val base = if (dark) HeroInk else LightPalette.background
-    val alpha = when {
-        opaque -> 1f
-        !live -> if (dark) 0.76f else 0.88f
-        role == GlassSurfaceRole.Regular -> if (dark) 0.74f else 0.82f
-        else -> 0.64f
-    }
+    val alpha =
+        when {
+            opaque -> 1f
+            !live -> if (dark) 0.76f else 0.88f
+            role == GlassSurfaceRole.Regular -> if (dark) 0.74f else 0.82f
+            else -> 0.64f
+        }
     return base.copy(alpha = alpha)
 }
 
@@ -52,16 +53,17 @@ fun Modifier.glassControlSurface(
             shape,
         )
     }
-    val surface = if (live && backdrop != null) {
-        backdropBlur(
-            state = backdrop,
-            shape = shape,
-            radius = if (role == GlassSurfaceRole.Clear) 6.dp else 20.dp,
-            refraction = if (role == GlassSurfaceRole.Clear) ClearEdge else RegularEdge,
-        )
-    } else {
-        this
-    }
+    val surface =
+        if (live && backdrop != null) {
+            backdropBlur(
+                state = backdrop,
+                shape = shape,
+                radius = if (role == GlassSurfaceRole.Clear) 6.dp else 20.dp,
+                refraction = if (role == GlassSurfaceRole.Clear) ClearEdge else RegularEdge,
+            )
+        } else {
+            this
+        }
     return surface.liquidGlass(
         shape = shape,
         fill = fill,

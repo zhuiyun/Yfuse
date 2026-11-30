@@ -19,8 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +62,13 @@ class HomeFixtureActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         check(BuildConfig.APPLICATION_ID.endsWith(".benchmark"))
         enableEdgeToEdge()
-        val sample = intent.getStringExtra("glassSample")?.let { id -> GlassFixtureSample.entries.firstOrNull { it.id == id } }
+        val sample =
+            intent.getStringExtra("glassSample")?.let { id ->
+                GlassFixtureSample.entries.firstOrNull {
+                    it.id ==
+                        id
+                }
+            }
         val decoded = MutableStateFlow(0)
         val imagePattern = Regex("/fixture-(\\d+)\\.png")
         val originalLoader = productionLoader ?: SingletonImageLoader.get(this).also { productionLoader = it }
@@ -110,14 +116,22 @@ class HomeFixtureActivity : ComponentActivity() {
         )
         val titles =
             (0 until 96).map { index ->
-                val path = if (sample == GlassFixtureSample.NoImage) null else "/fixture-${(sample?.offset ?: 0) + index}.png"
+                val path =
+                    if (sample ==
+                        GlassFixtureSample.NoImage
+                    ) {
+                        null
+                    } else {
+                        "/fixture-${(sample?.offset ?: 0) + index}.png"
+                    }
                 TmdbItem(
                     id = index + 1,
-                    title = if (sample == GlassFixtureSample.LongTitle) {
-                        "第 ${index + 1} 集 · 穿越群星的漫长旅程：从地球尽头到无名星云 / The Very Long Journey Beyond the Stars"
-                    } else {
-                        "本地影片 ${index.toString().padStart(2, '0')}"
-                    },
+                    title =
+                        if (sample == GlassFixtureSample.LongTitle) {
+                            "第 ${index + 1} 集 · 穿越群星的漫长旅程：从地球尽头到无名星云 / The Very Long Journey Beyond the Stars"
+                        } else {
+                            "本地影片 ${index.toString().padStart(2, '0')}"
+                        },
                     overview = "固定本地片库，用于复现生产首页图片解码、排版和列表滚动。",
                     posterPath = path,
                     backdropPath = path,
@@ -159,7 +173,14 @@ class HomeFixtureActivity : ComponentActivity() {
                         Modifier.fillMaxSize().semantics {
                             testTagsAsResourceId = true
                             if (drawn && (imageCount > 0 || sample == GlassFixtureSample.NoImage)) {
-                                contentDescription = if (sample == null) "home-fixture-v1-ready" else "glass-fixture-v1-${sample.id}-ready"
+                                contentDescription =
+                                    if (sample ==
+                                        null
+                                    ) {
+                                        "home-fixture-v1-ready"
+                                    } else {
+                                        "glass-fixture-v1-${sample.id}-ready"
+                                    }
                             }
                         },
                     ) {
@@ -186,10 +207,16 @@ class HomeFixtureActivity : ComponentActivity() {
                                 GlassFixtureControls(
                                     sample = sample,
                                     backdrop = toolbarBackdrop,
-                                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+                                    modifier =
+                                        Modifier
+                                            .align(
+                                                Alignment.BottomCenter,
+                                            ).navigationBarsPadding()
+                                            .padding(12.dp),
                                     onSample = { next ->
-                                        val launch = Intent(this@HomeFixtureActivity, HomeFixtureActivity::class.java)
-                                            .putExtra("glassSample", next.id)
+                                        val launch =
+                                            Intent(this@HomeFixtureActivity, HomeFixtureActivity::class.java)
+                                                .putExtra("glassSample", next.id)
                                         startActivity(launch)
                                         finish()
                                     },

@@ -116,24 +116,25 @@ class WatchTogetherClient internal constructor(
             capacity = WATCH_OUTGOING_QUEUE_CAPACITY,
             isCurrentOwner = { sessionOwnership.current() === it },
             sender = { session, message ->
-                com.yfuse.core.util.suspendRunCatching {
-                    session.send(
-                        json.encodeToString(
-                            WatchWireMessage.serializer(),
-                            message,
-                        ),
-                    )
-                }.onFailure {
-                    if (message.type != "sync") {
-                        AppLog.warning(
-                            category = "watch_together",
-                            event = "send_failed",
-                            message = "Failed to send watch-together message",
-                            throwable = it,
-                            attributes = mapOf("messageType" to message.type),
+                com.yfuse.core.util
+                    .suspendRunCatching {
+                        session.send(
+                            json.encodeToString(
+                                WatchWireMessage.serializer(),
+                                message,
+                            ),
                         )
-                    }
-                }.isSuccess
+                    }.onFailure {
+                        if (message.type != "sync") {
+                            AppLog.warning(
+                                category = "watch_together",
+                                event = "send_failed",
+                                message = "Failed to send watch-together message",
+                                throwable = it,
+                                attributes = mapOf("messageType" to message.type),
+                            )
+                        }
+                    }.isSuccess
             },
         )
     private val chatAckTimeouts =
@@ -522,16 +523,17 @@ class WatchTogetherClient internal constructor(
         job?.cancel()
         if (session != null) {
             scope.launch {
-                com.yfuse.core.util.suspendRunCatching {
-                    session.close("leave")
-                }.onFailure {
-                    AppLog.warning(
-                        category = "watch_together",
-                        event = "socket_close_failed",
-                        message = "Failed to close watch-together socket cleanly",
-                        throwable = it,
-                    )
-                }
+                com.yfuse.core.util
+                    .suspendRunCatching {
+                        session.close("leave")
+                    }.onFailure {
+                        AppLog.warning(
+                            category = "watch_together",
+                            event = "socket_close_failed",
+                            message = "Failed to close watch-together socket cleanly",
+                            throwable = it,
+                        )
+                    }
             }
         }
     }
@@ -605,7 +607,9 @@ class WatchTogetherClient internal constructor(
 
     private suspend fun connectionLoop(generation: Long) {
         while (currentCoroutineContext().isActive && isCurrentGeneration(generation)) {
-            val outcome = com.yfuse.core.util.suspendRunCatching { runSession(generation) }
+            val outcome =
+                com.yfuse.core.util
+                    .suspendRunCatching { runSession(generation) }
             if (!currentCoroutineContext().isActive) return
 
             val failure = outcome.exceptionOrNull()
@@ -614,7 +618,12 @@ class WatchTogetherClient internal constructor(
                 val refreshed =
                     if (!authenticationRetryUsed && endpoint != null) {
                         authenticationRetryUsed = true
-                        com.yfuse.core.util.suspendRunCatching { accountTokens.refreshAccessTokenFor(endpoint) }.getOrNull()
+                        com.yfuse.core.util
+                            .suspendRunCatching {
+                                accountTokens.refreshAccessTokenFor(
+                                    endpoint,
+                                )
+                            }.getOrNull()
                     } else {
                         null
                     }

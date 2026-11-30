@@ -5,10 +5,7 @@ import android.app.Application
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.StatFs
 import android.os.storage.StorageManager
@@ -846,170 +843,172 @@ class AppUpdateManager(
                             "currentVersionCode" to BuildConfig.VERSION_CODE.toString(),
                         ),
                 )
-                com.yfuse.core.util.suspendRunCatching {
-                    withContext(Dispatchers.IO) {
-                        com.yfuse.core.util.suspendRunCatching { PlaybackRemotePolicyRegistry.refreshFromNetwork() }
-                            .onFailure { error ->
-                                if (error is PlaybackRemotePolicyUnpublishedException) {
-                                    AppLog.info(
-                                        category = "player.remote_policy",
-                                        event = "policy_unpublished",
-                                        message = "No remote playback policy is published; packaged behavior applies",
-                                        attributes = mapOf("status" to error.statusCode.toString()),
-                                    )
+                com.yfuse.core.util
+                    .suspendRunCatching {
+                        withContext(Dispatchers.IO) {
+                            com.yfuse.core.util
+                                .suspendRunCatching { PlaybackRemotePolicyRegistry.refreshFromNetwork() }
+                                .onFailure { error ->
+                                    if (error is PlaybackRemotePolicyUnpublishedException) {
+                                        AppLog.info(
+                                            category = "player.remote_policy",
+                                            event = "policy_unpublished",
+                                            message = "No remote policy published; using packaged policy",
+                                            attributes = mapOf("status" to error.statusCode.toString()),
+                                        )
+                                    } else {
+                                        AppLog.warning(
+                                            category = "player.remote_policy",
+                                            event = "refresh_failed",
+                                            message = "Policy refresh failed; using packaged policy",
+                                            throwable = error,
+                                        )
+                                    }
+                                }
+                            val document =
+                                transport.fetchDocument(
+                                    url = UPDATE_MANIFEST,
+                                    feature = BackendFeature.Updates,
+                                    maxBytes = UPDATE_MANIFEST_MAX_BYTES,
+                                    connectTimeoutMillis = 8_000,
+                                    readTimeoutMillis = 8_000,
+                                    tooLargeMessage = "升级信息过大",
+                                )
+                            check(document.statusCode in 200..299) { "HTTP ${document.statusCode}" }
+                            json
+                                .decodeFromString<UpdateManifest>(document.bytes.toString(Charsets.UTF_8))
+                                .validateForUpdateSource(UPDATE_MANIFEST)
+                                .requireTrusted()
+                        }
+                    }.onSuccess { manifest ->
+                        if (!isUpdateCheckSnapshotCurrent(checkSnapshot)) return@onSuccess
+                        if (!isPublishedUpdateAvailable(manifest.versionCode, BuildConfig.VERSION_CODE)) {
+                            val attributes =
+                                mapOf(
+                                    "publishedVersionName" to manifest.versionName,
+                                    "publishedVersionCode" to manifest.versionCode.toString(),
+                                    "currentVersionCode" to BuildConfig.VERSION_CODE.toString(),
+                                )
+                            if (manifest.versionCode < BuildConfig.VERSION_CODE) {
+                                // A locally installed release can precede its publication. The check
+                                // succeeded; retain the version difference in diagnostics without
+                                // presenting a connection or validation failure to the user.
+                                AppLog.info(
+                                    category = "update",
+                                    event = "manifest_behind_installed",
+                                    message = "Update manifest advertises an older build than the installed one",
+                                    attributes = attributes,
+                                )
+                                publishStaleFeedIfCheckCurrent(checkSnapshot, previous)
+                            } else {
+                                AppLog.info(
+                                    category = "update",
+                                    event = "already_current",
+                                    message = "Application is already current",
+                                    attributes = attributes,
+                                )
+                            }
+                            if (manifest.versionCode == BuildConfig.VERSION_CODE) {
+                                if (activeDownload == null) {
+                                    if (!publishCurrentIfCheckCurrent(checkSnapshot)) return@onSuccess
                                 } else {
-                                    AppLog.warning(
-                                        category = "player.remote_policy",
-                                        event = "refresh_failed",
-                                        message = "Playback policy refresh failed; packaged behavior remains active",
-                                        throwable = error,
-                                    )
+                                    if (!invalidateActiveDownloadAndPublishCurrent(activeDownload)) {
+                                        return@onSuccess
+                                    }
                                 }
                             }
-                        val document =
-                            transport.fetchDocument(
-                                url = UPDATE_MANIFEST,
-                                feature = BackendFeature.Updates,
-                                maxBytes = UPDATE_MANIFEST_MAX_BYTES,
-                                connectTimeoutMillis = 8_000,
-                                readTimeoutMillis = 8_000,
-                                tooLargeMessage = "升级信息过大",
-                            )
-                        check(document.statusCode in 200..299) { "HTTP ${document.statusCode}" }
-                        json
-                            .decodeFromString<UpdateManifest>(document.bytes.toString(Charsets.UTF_8))
-                            .validateForUpdateSource(UPDATE_MANIFEST)
-                            .requireTrusted()
-                    }
-                }.onSuccess { manifest ->
-                    if (!isUpdateCheckSnapshotCurrent(checkSnapshot)) return@onSuccess
-                    if (!isPublishedUpdateAvailable(manifest.versionCode, BuildConfig.VERSION_CODE)) {
-                        val attributes =
-                            mapOf(
-                                "publishedVersionName" to manifest.versionName,
-                                "publishedVersionCode" to manifest.versionCode.toString(),
-                                "currentVersionCode" to BuildConfig.VERSION_CODE.toString(),
-                            )
-                        if (manifest.versionCode < BuildConfig.VERSION_CODE) {
-                            // A locally installed release can precede its publication. The check
-                            // succeeded; retain the version difference in diagnostics without
-                            // presenting a connection or validation failure to the user.
-                            AppLog.info(
-                                category = "update",
-                                event = "manifest_behind_installed",
-                                message = "Update manifest advertises an older build than the installed one",
-                                attributes = attributes,
-                            )
-                            publishStaleFeedIfCheckCurrent(checkSnapshot, previous)
+                            return@onSuccess
+                        }
+                        AppLog.info(
+                            category = "update",
+                            event = "update_available",
+                            message = "Application update is available",
+                            attributes =
+                                mapOf(
+                                    "targetVersionName" to manifest.versionName,
+                                    "targetVersionCode" to manifest.versionCode.toString(),
+                                ),
+                        )
+                        if (activeDownload == null) {
+                            val available = withContext(Dispatchers.IO) { availableState(manifest) }
+                            if (!publishAvailableIfCheckCurrent(checkSnapshot, available)) {
+                                return@onSuccess
+                            }
+                        } else {
+                            when (
+                                activeDownloadManifestAction(
+                                    active = activeDownload.manifest,
+                                    published = manifest,
+                                    installedVersionCode = BuildConfig.VERSION_CODE,
+                                )
+                            ) {
+                                ActiveDownloadManifestAction.Keep -> {
+                                    if (!refreshActiveDownloadManifest(activeDownload, manifest)) {
+                                        return@onSuccess
+                                    }
+                                }
+                                ActiveDownloadManifestAction.Replace -> {
+                                    if (!invalidateActiveDownload(
+                                            activeDownload,
+                                            nextState = UpdateState.Checking,
+                                        )
+                                    ) {
+                                        return@onSuccess
+                                    }
+                                    val replacementGeneration = requestGeneration
+                                    val available =
+                                        withContext(Dispatchers.IO) {
+                                            availableState(manifest)
+                                        }
+                                    if (!publishAvailableIfGenerationCurrent(
+                                            replacementGeneration,
+                                            available,
+                                        )
+                                    ) {
+                                        return@onSuccess
+                                    }
+                                }
+                                ActiveDownloadManifestAction.Invalidate ->
+                                    error(
+                                        "Current-version manifests are handled before available updates",
+                                    )
+                            }
+                        }
+                        if (!automatic) {
+                            _promptVisible.value = true
+                        } else if (promptGate.tryAcquire(manifest.versionCode)) {
+                            _promptVisible.value = true
                         } else {
                             AppLog.info(
                                 category = "update",
-                                event = "already_current",
-                                message = "Application is already current",
-                                attributes = attributes,
+                                event = "prompt_suppressed",
+                                message = "Update dialog already shown for this version today",
+                                attributes = mapOf("targetVersionCode" to manifest.versionCode.toString()),
                             )
                         }
-                        if (manifest.versionCode == BuildConfig.VERSION_CODE) {
-                            if (activeDownload == null) {
-                                if (!publishCurrentIfCheckCurrent(checkSnapshot)) return@onSuccess
-                            } else {
-                                if (!invalidateActiveDownloadAndPublishCurrent(activeDownload)) {
-                                    return@onSuccess
-                                }
-                            }
-                        }
-                        return@onSuccess
-                    }
-                    AppLog.info(
-                        category = "update",
-                        event = "update_available",
-                        message = "Application update is available",
-                        attributes =
-                            mapOf(
-                                "targetVersionName" to manifest.versionName,
-                                "targetVersionCode" to manifest.versionCode.toString(),
-                            ),
-                    )
-                    if (activeDownload == null) {
-                        val available = withContext(Dispatchers.IO) { availableState(manifest) }
-                        if (!publishAvailableIfCheckCurrent(checkSnapshot, available)) {
-                            return@onSuccess
-                        }
-                    } else {
-                        when (
-                            activeDownloadManifestAction(
-                                active = activeDownload.manifest,
-                                published = manifest,
-                                installedVersionCode = BuildConfig.VERSION_CODE,
-                            )
-                        ) {
-                            ActiveDownloadManifestAction.Keep -> {
-                                if (!refreshActiveDownloadManifest(activeDownload, manifest)) {
-                                    return@onSuccess
-                                }
-                            }
-                            ActiveDownloadManifestAction.Replace -> {
-                                if (!invalidateActiveDownload(
-                                        activeDownload,
-                                        nextState = UpdateState.Checking,
-                                    )
-                                ) {
-                                    return@onSuccess
-                                }
-                                val replacementGeneration = requestGeneration
-                                val available =
-                                    withContext(Dispatchers.IO) {
-                                        availableState(manifest)
-                                    }
-                                if (!publishAvailableIfGenerationCurrent(
-                                        replacementGeneration,
-                                        available,
-                                    )
-                                ) {
-                                    return@onSuccess
-                                }
-                            }
-                            ActiveDownloadManifestAction.Invalidate ->
-                                error(
-                                    "Current-version manifests are handled before available updates",
-                                )
-                        }
-                    }
-                    if (!automatic) {
-                        _promptVisible.value = true
-                    } else if (promptGate.tryAcquire(manifest.versionCode)) {
-                        _promptVisible.value = true
-                    } else {
-                        AppLog.info(
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        // Startup remains usable when the private update host is offline.
+                        AppLog.warning(
                             category = "update",
-                            event = "prompt_suppressed",
-                            message = "Update dialog already shown for this version today",
-                            attributes = mapOf("targetVersionCode" to manifest.versionCode.toString()),
+                            event = "check_failed",
+                            message = "Update check failed",
+                            throwable = error,
                         )
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    // Startup remains usable when the private update host is offline.
-                    AppLog.warning(
-                        category = "update",
-                        event = "check_failed",
-                        message = "Update check failed",
-                        throwable = error,
-                    )
-                    if (automatic) automaticCheckGate.releaseForRetry()
-                    // An unreachable or invalid manifest says nothing about bytes already being
-                    // downloaded, so keep their live progress rather than replacing it with Error.
-                    if (activeDownload != null) {
-                        if (isActiveDownloadCurrent(activeDownload) && !automatic) {
-                            _promptVisible.value = true
+                        if (automatic) automaticCheckGate.releaseForRetry()
+                        // An unreachable or invalid manifest says nothing about bytes already being
+                        // downloaded, so keep their live progress rather than replacing it with Error.
+                        if (activeDownload != null) {
+                            if (isActiveDownloadCurrent(activeDownload) && !automatic) {
+                                _promptVisible.value = true
+                            }
+                            // A resume/replacement may have advanced the generation while the manifest
+                            // request was in flight. That newer operation owns the state even when this
+                            // stale check fails, so never replace it with Error here.
+                            return@onFailure
                         }
-                        // A resume/replacement may have advanced the generation while the manifest
-                        // request was in flight. That newer operation owns the state even when this
-                        // stale check fails, so never replace it with Error here.
-                        return@onFailure
+                        publishCheckFailureIfCurrent(checkSnapshot, previous, updateCheckFailureMessage(error))
                     }
-                    publishCheckFailureIfCurrent(checkSnapshot, previous, updateCheckFailureMessage(error))
-                }
             }
     }
 
@@ -1280,7 +1279,8 @@ class AppUpdateManager(
             if (!isCurrentRequest(generation)) break
             // A completed or paused transfer is done either way; only a throw is retried.
             val error =
-                com.yfuse.core.util.suspendRunCatching { downloadOnce(manifest, generation) }
+                com.yfuse.core.util
+                    .suspendRunCatching { downloadOnce(manifest, generation) }
                     .exceptionOrNull() ?: break
             attempt += 1
             val downloaded = partialFile(manifest).takeIf(File::isFile)?.length() ?: 0L
@@ -2078,78 +2078,6 @@ private fun allocatableUpdateBytes(
     }
 
 private fun URL.portOrDefault(): Int = port.takeIf { it >= 0 } ?: defaultPort
-
-/**
- * Checks the archive's package, actual version and signing certificates before launching the
- * installer. A manifest cannot relabel another app or an older APK as the expected update.
- */
-internal fun apkMatchesInstalledUpdate(
-    context: Context,
-    apk: File,
-    expectedVersionCode: Int,
-): Boolean =
-    runCatching {
-        val packageManager = context.packageManager
-        val installed = packageManager.getPackageInfo(context.packageName, SIGNING_FLAGS)
-        val archive = packageManager.getPackageArchiveInfo(apk.absolutePath, SIGNING_FLAGS)
-        isExpectedUpdatePackage(
-            installed =
-                UpdatePackageIdentity(
-                    packageName = context.packageName,
-                    versionCode = installed.updateVersionCode,
-                    signerDigests = packageManager.signerDigests(installed),
-                ),
-            candidate =
-                archive?.let {
-                    UpdatePackageIdentity(
-                        packageName = it.packageName.orEmpty(),
-                        versionCode = it.updateVersionCode,
-                        signerDigests = packageManager.signerDigests(it),
-                    )
-                },
-            expectedVersionCode = expectedVersionCode,
-        )
-    }.getOrDefault(false)
-
-private val SIGNING_FLAGS: Int = updateSigningFlags(Build.VERSION.SDK_INT)
-
-/**
- * Flags that read the signing certificates of both the installed app and a downloaded APK.
- *
- * Android 9 and 10 collect an archive's certificates in getPackageArchiveInfo only when
- * GET_SIGNATURES is set. With GET_SIGNING_CERTIFICATES alone the archive's signingInfo stayed
- * null, so every downloaded update looked unsigned, was deleted, and was downloaded again.
- */
-@Suppress("DEPRECATION")
-internal fun updateSigningFlags(sdkInt: Int): Int =
-    when {
-        sdkInt >= Build.VERSION_CODES.R -> PackageManager.GET_SIGNING_CERTIFICATES
-        sdkInt >= Build.VERSION_CODES.P ->
-            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
-        else -> PackageManager.GET_SIGNATURES
-    }
-
-@Suppress("DEPRECATION")
-private fun PackageManager.signerDigests(info: PackageInfo): Set<String> {
-    val signatures =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // An Android 9/10 archive may carry only the legacy signatures (see updateSigningFlags).
-            info.signingInfo?.let { signingInfo ->
-                if (signingInfo.hasMultipleSigners()) {
-                    signingInfo.apkContentsSigners
-                } else {
-                    signingInfo.signingCertificateHistory
-                }
-            } ?: info.signatures
-        } else {
-            info.signatures
-        } ?: return emptySet()
-    val digest = MessageDigest.getInstance("SHA-256")
-    return signatures
-        .map { signature ->
-            digest.digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
-        }.toSet()
-}
 
 /** A valid older feed is a successful check and cannot invalidate a newer package already owned. */
 internal fun staleUpdateFeedState(previous: UpdateState): UpdateState =

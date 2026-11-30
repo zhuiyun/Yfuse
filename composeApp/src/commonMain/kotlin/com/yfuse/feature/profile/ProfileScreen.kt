@@ -14,18 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.statusBars
-import com.yfuse.core.designsystem.BackdropState
-import com.yfuse.core.designsystem.GlassEdge
-import com.yfuse.core.designsystem.GlassProgressiveBlur
-import com.yfuse.core.designsystem.GlassToolbarCluster
-import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.glassControlSurface
-import com.yfuse.core.designsystem.GlassToolbarIconButton
-import com.yfuse.core.designsystem.Shadows
-import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.shadow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -57,11 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -89,20 +78,24 @@ import com.yfuse.core.data.SourcePreheatMode
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.data.VideoCacheSize
 import com.yfuse.core.data.YCoreBufferDuration
-import com.yfuse.core.data.activeOr
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIconPreview
 import com.yfuse.core.designsystem.AppIconVariant
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassEdge
+import com.yfuse.core.designsystem.GlassProgressiveBlur
 import com.yfuse.core.designsystem.GlassSlider
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
-import com.yfuse.core.designsystem.LocalGlassStyle
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalSettingsLocator
@@ -124,24 +117,28 @@ import com.yfuse.core.designsystem.SettingTint
 import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.SettingsLocatorRequest
+import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.SplashAnimation
 import com.yfuse.core.designsystem.SplashPreview
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.WindowWidthTier
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.currentAppIconVariant
-import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glassControlHighlight
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.readableSurfaceInk
+import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.setAppIconVariant
 import com.yfuse.core.designsystem.settingsSearchAnchor
+import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.windowWidthTier
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.DecoderMode
@@ -1259,7 +1256,15 @@ private fun SettingsSearchField(
                 .shadow(Shadows.searchBar, AppShapes.pill)
                 .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill)
                 .then(
-                    if (focused) Modifier.border(2.dp, glassControlHighlight(accent, palette.isDark), AppShapes.pill) else Modifier,
+                    if (focused) {
+                        Modifier.border(
+                            2.dp,
+                            glassControlHighlight(accent, palette.isDark),
+                            AppShapes.pill,
+                        )
+                    } else {
+                        Modifier
+                    },
                 ).semantics { contentDescription = "搜索设置" },
         decorationBox = { innerTextField ->
             Row(

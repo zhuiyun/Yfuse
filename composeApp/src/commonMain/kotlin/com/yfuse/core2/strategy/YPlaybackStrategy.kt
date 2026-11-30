@@ -306,6 +306,24 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
             nativeAudio = nativeAudio,
         )?.let { return it }
 
+        return planSoftwareFallback(
+            request,
+            capabilities,
+            selectedDecoder,
+            selectedRequirement,
+            usesHdrFallback,
+            nativeAudio,
+        )
+    }
+
+    private fun planSoftwareFallback(
+        request: YPlaybackRequest,
+        capabilities: YDeviceCapabilities,
+        selectedDecoder: YVideoDecoderCapability?,
+        selectedRequirement: YVideoRequirement?,
+        usesHdrFallback: Boolean,
+        nativeAudio: Boolean,
+    ): YPlaybackPlan {
         val fallbackHdrType = selectedRequirement?.hdrType ?: request.video.hdrType
         val displayCanPresentFallback = capabilities.supportsDisplayHdr(fallbackHdrType)
         val softwareVideo = selectedDecoder == null || !displayCanPresentFallback

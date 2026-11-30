@@ -61,7 +61,9 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
     var launch by remember { mutableStateOf<PlayerMediaItem?>(null) }
     var removing by remember { mutableStateOf<WifiImportedFile?>(null) }
     val palette = LocalPalette.current
-    val share = com.yfuse.core.util.rememberShareHandler()
+    val share =
+        com.yfuse.core.util
+            .rememberShareHandler()
     var copiedMessage by remember { mutableStateOf<String?>(null) }
 
     fun start() {

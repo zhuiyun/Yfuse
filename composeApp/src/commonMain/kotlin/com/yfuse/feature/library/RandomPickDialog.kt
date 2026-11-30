@@ -1,6 +1,5 @@
 package com.yfuse.feature.library
 
-import com.yfuse.core.designsystem.holographicFoil
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -48,9 +47,9 @@ import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OverlayButtonRow
-import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.Poster
+import com.yfuse.core.designsystem.holographicFoil
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyImages
@@ -120,7 +119,7 @@ internal fun RandomPickDialog(
                     flip.snapTo(-90f)
                     sweep.snapTo(0f)
                     flip.animateTo(0f, Motion.expressiveSpatial(reduceMotion))
-                    sweep.animateTo(1f, Motion.tween(540))
+                    sweep.animateTo(1f, Motion.tween(Motion.RANDOM_PICK_SWEEP))
                 }
                 haptics.play(HapticSignal.Confirm)
             }
@@ -209,7 +208,13 @@ internal fun RandomPickDialog(
                                 val leftItem = flanking[0]
                                 val rightItem = flanking[1]
                                 Poster(
-                                    url = EmbyImages.poster(baseUrl, leftItem, maxHeight = 360, accessToken = accessToken),
+                                    url =
+                                        EmbyImages.poster(
+                                            baseUrl,
+                                            leftItem,
+                                            maxHeight = 360,
+                                            accessToken = accessToken,
+                                        ),
                                     contentDescription = leftItem.title,
                                     shape = AppShapes.card,
                                     modifier =
@@ -229,7 +234,13 @@ internal fun RandomPickDialog(
                                             ),
                                 )
                                 Poster(
-                                    url = EmbyImages.poster(baseUrl, rightItem, maxHeight = 360, accessToken = accessToken),
+                                    url =
+                                        EmbyImages.poster(
+                                            baseUrl,
+                                            rightItem,
+                                            maxHeight = 360,
+                                            accessToken = accessToken,
+                                        ),
                                     contentDescription = rightItem.title,
                                     shape = AppShapes.card,
                                     modifier =
@@ -302,19 +313,19 @@ internal fun RandomPickDialog(
                             current.title,
                             style = AppTypography.section.strong,
                             color = palette.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                    val meta =
-                        listOfNotNull(
-                            current.year?.toString(),
-                            current.communityRating?.let { "★ ${"%.1f".format(it)}" },
-                            if (current.type.equals("Series", ignoreCase = true)) "剧集" else "电影",
-                        ).joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(meta, style = AppTypography.caption.medium, color = palette.sub)
-                    }
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                        val meta =
+                            listOfNotNull(
+                                current.year?.toString(),
+                                current.communityRating?.let { "★ ${"%.1f".format(it)}" },
+                                if (current.type.equals("Series", ignoreCase = true)) "剧集" else "电影",
+                            ).joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(meta, style = AppTypography.caption.medium, color = palette.sub)
+                        }
                     }
                 }
             }

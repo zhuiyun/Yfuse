@@ -15,7 +15,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -100,9 +99,14 @@ fun HeroActionDock(
     ) {
         if (onPlay != null) {
             val palette = LocalPalette.current
-            val playFill = remember(artworkAccent, palette.background, palette.isDark) {
-                artworkPlayButtonColor(artworkAccent ?: Brand.Primary, palette.background, palette.isDark) // design-system: brand-identity
-            }
+            val playFill =
+                remember(artworkAccent, palette.background, palette.isDark) {
+                    artworkPlayButtonColor(
+                        artworkAccent ?: Brand.Primary, // design-system: brand-identity
+                        palette.background,
+                        palette.isDark,
+                    )
+                }
             val renderedPlayFill =
                 if (LocalAccessibilityOptions.current.opaqueGlass) playFill else playFill.copy(alpha = 0.86f)
             val playInk = contentColorForSurface(renderedPlayFill.compositeOver(HeroInk))
@@ -376,7 +380,7 @@ fun Modifier.heroCaptionScrim(): Modifier =
         val height = size.height + lead
         val solidStart = (lead + size.height * 0.10f) / height
         val solidEnd = (lead + size.height * 0.72f) / height
-        val peakAlpha = 0.50f
+        val peakAlpha = 0.62f
         val brush =
             Brush.verticalGradient(
                 0f to Color.Transparent,

@@ -174,9 +174,11 @@ class PlayerPanelNavigationInstrumentedTest {
                 click(destination)
                 val heading = "‹  $destination"
                 await("Destination heading and back action: $destination") {
-                    find(heading)?.let { node ->
-                        val box = Rect().also(node::getBoundsInScreen)
-                        node.isClickable && fullyVisible(node, box)
+                    find(heading)?.let { label ->
+                        val action = generateSequence(label) { it.parent }.firstOrNull { it.isClickable }
+                        action != null &&
+                            fullyVisible(label, Rect().also(label::getBoundsInScreen)) &&
+                            fullyVisible(action, Rect().also(action::getBoundsInScreen))
                     } == true
                 }
                 capture(destination)
