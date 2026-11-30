@@ -23,7 +23,11 @@ import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.SourceInfo
 import com.yfuse.feature.detail.SourceListDialog
 
-internal enum class GlassFixtureSample(val id: String, val label: String, val artwork: Int?) {
+internal enum class GlassFixtureSample(
+    val id: String,
+    val label: String,
+    val artwork: Int?,
+) {
     Bright("bright", "亮海报", R.drawable.perf_glass_bright),
     Dark("dark", "暗海报", R.drawable.perf_glass_dark),
     HighDetail("high-detail", "高细节", R.drawable.perf_glass_detail),
@@ -37,8 +41,22 @@ internal enum class GlassFixtureSample(val id: String, val label: String, val ar
 
 private val fixtureSources =
     listOf(
-        ServerSource("archive", "典藏库", true, SourceInfo("4K", "24 GB", "32 Mbps", 2, 3, videoWidth = 3840), true, "4k-film"),
-        ServerSource("travel", "随行库", false, SourceInfo("1080p", "4 GB", "6 Mbps", 1, 1, videoWidth = 1920), true, "hd-film"),
+        ServerSource(
+            "archive",
+            "典藏库",
+            true,
+            SourceInfo("4K", "24 GB", "32 Mbps", 2, 3, videoWidth = 3840),
+            true,
+            "4k-film",
+        ),
+        ServerSource(
+            "travel",
+            "随行库",
+            false,
+            SourceInfo("1080p", "4 GB", "6 Mbps", 1, 1, videoWidth = 1920),
+            true,
+            "hd-film",
+        ),
         ServerSource("offline", "离线库", false, null, false),
     )
 

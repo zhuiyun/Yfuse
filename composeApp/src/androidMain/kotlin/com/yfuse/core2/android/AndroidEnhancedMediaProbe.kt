@@ -327,22 +327,7 @@ internal class AndroidEnhancedMediaProbe(
             if (failure is CancellationException) throw failure
             budget?.ensureActive()
             val typed = proxy?.sourceFailure(item.uri) ?: failure.mediaSourceFailure() ?: failure as? YPlaybackException
-            // The deep probe is the first FFmpeg open of a source. When it fails, the bundle
-            // needs the same typed detail the playback open reports, or the five seconds it
-            // cost stay unexplained between "route_selected" lines.
-            AppLog.warning(
-                category = "player.core2",
-                event = "enhanced_probe_failed",
-                message = "YCore FFmpeg truth probe could not open the source",
-                throwable = failure,
-                attributes =
-                    mapOf(
-                        "failureCategory" to (typed?.category?.name ?: "Unknown"),
-                        "failureStage" to (typed?.stage?.name ?: "Unknown"),
-                        "failureDetail" to typed?.safeDetail.orEmpty(),
-                        "sourceScheme" to item.uri.substringBefore(':').lowercase(),
-                    ),
-            )
+            logEnhancedProbeFailure(item, failure, typed)
             probeThrowableFailure(failure) { typed?.mediaSourceFailure() }
         } finally {
             demuxCancellation?.close()
@@ -447,3 +432,26 @@ private fun YMediaItem.enhancedProbeCacheKey(): String =
 private const val MAX_CACHED_ENHANCED_PROBES = 4
 private val HIGH_DYNAMIC_RANGE_LABEL_MARKERS = listOf("HDR", "HLG", "DOLBY", "PQ")
 private const val FAILED_ENHANCED_PROBE_RETRY_NS = 30_000_000_000L
+
+private fun logEnhancedProbeFailure(
+    item: YMediaItem,
+    failure: Throwable,
+    typed: YPlaybackException?,
+) {
+    // The deep probe is the first FFmpeg open of a source. When it fails, the bundle
+    // needs the same typed detail the playback open reports, or the five seconds it
+    // cost stay unexplained between "route_selected" lines.
+    AppLog.warning(
+        category = "player.core2",
+        event = "enhanced_probe_failed",
+        message = "YCore FFmpeg truth probe could not open the source",
+        throwable = failure,
+        attributes =
+            mapOf(
+                "failureCategory" to (typed?.category?.name ?: "Unknown"),
+                "failureStage" to (typed?.stage?.name ?: "Unknown"),
+                "failureDetail" to typed?.safeDetail.orEmpty(),
+                "sourceScheme" to item.uri.substringBefore(':').lowercase(),
+            ),
+    )
+}

@@ -24,7 +24,10 @@ internal class CarouselBatchCache<T>(
     private val serializer = Entry.serializer(itemSerializer)
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun read(key: String, owner: String? = null): CarouselBatch<T>? =
+    fun read(
+        key: String,
+        owner: String? = null,
+    ): CarouselBatch<T>? =
         access("read") {
             val raw = settings().getStringOrNull(key) ?: return@access null
             check(raw.length <= MAX_CHARS)
@@ -34,7 +37,11 @@ internal class CarouselBatchCache<T>(
             }
         }
 
-    fun write(key: String, batch: CarouselBatch<T>, owner: String? = null) {
+    fun write(
+        key: String,
+        batch: CarouselBatch<T>,
+        owner: String? = null,
+    ) {
         access("write") {
             val encoded = json.encodeToString(serializer, Entry(owner, batch))
             check(encoded.length <= MAX_CHARS)
@@ -42,7 +49,10 @@ internal class CarouselBatchCache<T>(
         }
     }
 
-    private inline fun <R> access(operation: String, block: () -> R): R? =
+    private inline fun <R> access(
+        operation: String,
+        block: () -> R,
+    ): R? =
         try {
             block()
         } catch (cancelled: CancellationException) {

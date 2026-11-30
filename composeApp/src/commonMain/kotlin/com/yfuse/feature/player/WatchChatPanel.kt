@@ -182,8 +182,7 @@ internal fun WatchChatPanel(
                                 role = androidx.compose.ui.semantics.Role.Switch,
                                 onClickLabel = if (danmakuEnabled) "关闭房间弹幕" else "开启房间弹幕",
                                 onClick = onToggleDanmaku,
-                            )
-                            .glass(
+                            ).glass(
                                 AppShapes.thumb,
                                 if (danmakuEnabled) {
                                     accent.container

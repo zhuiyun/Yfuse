@@ -266,9 +266,10 @@ internal fun CalendarWeekNavigator(
             val active = day.date == selectedDate
             val isToday = day.date == today
             val hasEntries = day.entries.isNotEmpty()
-            val weekday = remember(day.date, isToday) {
-                if (isToday) "今" else isoWeekdayLabel(day.date).removePrefix("周")
-            }
+            val weekday =
+                remember(day.date, isToday) {
+                    if (isToday) "今" else isoWeekdayLabel(day.date).removePrefix("周")
+                }
             val dayNumber = remember(day.date) { day.date.takeLast(2).trimStart('0') }
             Column(
                 Modifier
@@ -303,7 +304,14 @@ internal fun CalendarWeekNavigator(
                 Text(
                     weekday,
                     style = AppTypography.caption.medium,
-                    color = if (active) accent.onAccent.copy(alpha = 0.86f) else if (isToday) accent.accent else palette.sub2,
+                    color =
+                        if (active) {
+                            accent.onAccent.copy(alpha = 0.86f)
+                        } else if (isToday) {
+                            accent.accent
+                        } else {
+                            palette.sub2
+                        },
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )

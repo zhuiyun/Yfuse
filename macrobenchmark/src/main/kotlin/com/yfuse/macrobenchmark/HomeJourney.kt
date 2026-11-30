@@ -9,38 +9,16 @@ import androidx.test.uiautomator.Until
 internal const val TARGET_PACKAGE = BuildConfig.TARGET_PACKAGE
 private const val READY_TIMEOUT_MS = 15_000L
 
-/**
- * The caption of a tab in the production dock; tapping it taps the tab around it.
- *
- * What UiAutomator reads of a tab is not one node. Compose hands a merged node's text to the node
- * that draws it, so a tab is a node without text whose one child, a TextView, carries the caption;
- * and a Tab reports itself clickable only while it is not the selected one. Neither the glyph's old
- * content description nor clickable text with the caption finds the dock, which is why every
- * journey on the production app failed at its first step.
- *
- * The caption is known to be the dock's by its row: its tab sits beside the tab captioned 我的 (首页
- * for 我的 itself). A page title or a setting with the same words has no such row around it. The
- * captions are there while the dock is open; a scroll on a root page collapses it into one key,
- * so no journey looks for a tab after scrolling one.
- */
-internal fun dockTab(label: String): BySelector {
-    val row = By.hasChild(By.hasChild(By.text(if (label == "我的") "首页" else "我的")))
-    return By.text(label).hasParent(By.hasParent(row))
-}
+/** The dock exposes each icon by its accessible label, including the selected tab. */
+internal fun dockTab(label: String): BySelector = By.pkg(TARGET_PACKAGE).desc(label)
 
-/**
- * MainActivity of the benchmark package, once its dock is on screen.
- *
- * Nothing of the app can be read before the launch splash has gone. Where no server is saved —
- * CI's emulator — a cold start opens on 服务器 rather than 首页 (see RootComponent.startupTab); with
- * one it opens on 库. The dock is there either way, and any of its captions says so.
- */
+/** Wait for the production dock after either the signed-out or signed-in launch route. */
 internal fun MacrobenchmarkScope.startProductionApp() {
     check(TARGET_PACKAGE.endsWith(".benchmark"))
     startActivityAndWait(Intent().setClassName(TARGET_PACKAGE, "com.yfuse.MainActivity"))
     assertOnScreen(
         "Production navigation never appeared",
-        device.wait(Until.hasObject(dockTab("首页")), READY_TIMEOUT_MS),
+        device.wait(Until.hasObject(dockTab("媒体库")), READY_TIMEOUT_MS),
     )
 }
 

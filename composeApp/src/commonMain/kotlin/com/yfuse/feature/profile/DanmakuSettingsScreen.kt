@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -118,14 +117,15 @@ internal fun DanmakuSettingsScreen(
             try {
                 val results =
                     coroutineScope {
-                        sources.map { source ->
-                            async {
-                                val result = repo.probeLatency(source)
-                                probeResults[source.id] = result
-                                probingIds.remove(source.id)
-                                result
-                            }
-                        }.awaitAll()
+                        sources
+                            .map { source ->
+                                async {
+                                    val result = repo.probeLatency(source)
+                                    probeResults[source.id] = result
+                                    probingIds.remove(source.id)
+                                    result
+                                }
+                            }.awaitAll()
                     }
                 results.forEach { probeResults[it.sourceId] = it }
             } finally {

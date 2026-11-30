@@ -20,13 +20,18 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: baseline-profile-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  native:
+    uses: ./.github/workflows/build-ycore-source.yml
+
   generate:
+    needs: native
     name: Generate on an Android 15 emulator
     runs-on: ubuntu-24.04
     # A cold native dependency cache is bootstrapped here, as in the quality gate.
@@ -58,15 +63,14 @@ jobs:
           test -x "$sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
           "$sdkmanager" "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1"
-      - name: Prepare pinned YCore input
-        env:
-          YCORE_NATIVE_AAR_URL: ${{ secrets.YCORE_NATIVE_AAR_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          chmod +x gradlew scripts/fetch-engines.sh
-          scripts/fetch-engines.sh
-          test -s composeApp/libs/ycore-native.aar
+      - name: Prepare source-built YCore inputs
+        uses: ./.github/actions/prepare-source-playback
+        with:
+          artifact-id: ${{ needs.native.outputs.artifact_id }}
+          run-id: ${{ github.run_id }}
+          aar-sha256: ${{ needs.native.outputs.aar_sha256 }}
+          provenance-sha256: ${{ needs.native.outputs.provenance_sha256 }}
+          source-commit: ${{ needs.native.outputs.source_commit }}
       # `profile` is the benchmark build type without R8, so the recorded rules name the source
       # classes; the release build's R8 rewrites them for the code it ships.
       - name: Build the profile app and the generator
@@ -94,8 +98,13 @@ jobs:
           disk-size: 4096M
           emulator-boot-timeout: 600
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
-          script: ./gradlew :macrobenchmark:connectedProfileAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.yfuse.macrobenchmark.BaselineProfileGenerator -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR --no-daemon
+          # Use the same Android 15 software renderer as the instrumentation lane.
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: >-
+            ./gradlew :macrobenchmark:connectedProfileAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.yfuse.macrobenchmark.BaselineProfileGenerator
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+            "-Dorg.gradle.jvmargs=-Xmx1024m -Dfile.encoding=UTF-8" --max-workers=2 --no-daemon
       # The physical-device lane's own export: no fixture classes, only unobfuscated Yfuse rules,
       # and a startup profile that reached the real MainActivity, or no profile at all.
       - name: Export the rules the app ships

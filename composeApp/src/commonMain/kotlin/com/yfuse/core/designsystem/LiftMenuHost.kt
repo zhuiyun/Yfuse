@@ -328,7 +328,17 @@ private fun LiftLayer(
                     },
                 ).liquidGlass(
                     shape = menuShape,
-                    fill = palette.glassStrong.copy(alpha = if (backdrop?.active == true) 0.72f else palette.glassStrong.alpha),
+                    fill =
+                        palette.glassStrong.copy(
+                            alpha =
+                                if (backdrop?.active ==
+                                    true
+                                ) {
+                                    0.72f
+                                } else {
+                                    palette.glassStrong.alpha
+                                },
+                        ),
                     border = palette.border,
                     over = palette.background,
                 ).then(

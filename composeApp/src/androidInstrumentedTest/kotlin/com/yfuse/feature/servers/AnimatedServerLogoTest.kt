@@ -22,6 +22,7 @@ import com.yfuse.core.model.SavedServer
 import com.yfuse.launchMainActivityForInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -72,15 +73,28 @@ class AnimatedServerLogoTest {
                     val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: continue
                     try {
                         val scale = density.get()
-                        // The list card has a 30 dp badge inside a 12 dp inset.
-                        val x = (bounds.left + 27 * scale).roundToInt()
-                        val top = (bounds.top + 10 * scale).roundToInt()
-                        val bottom = (bounds.top + 60 * scale).roundToInt()
-                        val rows = (top..bottom).filter { bitmap.getPixel(x, it) in FRAME_COLORS }
+                        val top = bounds.top.roundToInt().coerceAtLeast(0)
+                        val bottom = bounds.bottom.roundToInt().coerceAtMost(bitmap.height)
+                        val probeX = (bounds.left + 34 * scale).roundToInt()
+                        val rows = (top until bottom).filter { bitmap.getPixel(probeX, it) in FRAME_COLORS }
                         if (rows.size < 26 * scale) continue
                         val y = (rows.first() + rows.last()) / 2
-                        val color = bitmap.getPixel(x, y)
-                        val offset = (12 * scale).roundToInt()
+                        val color = bitmap.getPixel(probeX, y)
+                        val left =
+                            generateSequence(probeX) { (it - 1).takeIf { next -> next >= 0 } }
+                                .takeWhile { bitmap.getPixel(it, y) == color }
+                                .last()
+                        val right =
+                            generateSequence(probeX) { (it + 1).takeIf { next -> next < bitmap.width } }
+                                .takeWhile { bitmap.getPixel(it, y) == color }
+                                .last()
+                        val x = (left + right) / 2
+                        val diameter = right - left + 1
+                        assertTrue(
+                            "Badge should have a circular aspect",
+                            kotlin.math.abs(diameter - rows.size) <= 2 * scale,
+                        )
+                        val offset = (diameter * 0.4f).roundToInt()
                         for (dx in listOf(-offset, offset)) {
                             assertEquals(color, bitmap.getPixel(x + dx, y))
                             for (dy in listOf(-offset, offset)) assertNotEquals(color, bitmap.getPixel(x + dx, y + dy))

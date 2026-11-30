@@ -241,8 +241,9 @@ internal class GridDensityState(
         // including the space under the floating toolbar.
         val contentPoint = point.copy(y = point.y + layout.viewportStartOffset)
         val items = layout.visibleItemsInfo
-        val item = items.firstOrNull { it.contains(contentPoint) }
-            ?: items.minByOrNull { it.distanceTo(contentPoint) } ?: return null
+        val item =
+            items.firstOrNull { it.contains(contentPoint) }
+                ?: items.minByOrNull { it.distanceTo(contentPoint) } ?: return null
         val height = item.size.height.toFloat()
         if (height <= 0f) return null
         val tile = item.size.width.toFloat()

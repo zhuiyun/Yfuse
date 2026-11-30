@@ -55,7 +55,7 @@ val verifyDesignSystemUsage by tasks.registering {
     val designSources =
         files(
             fileTree("src/commonMain/kotlin/com/yfuse") {
-                include("app/App.kt", "core/designsystem/**/*.kt", "feature/**/*.kt")
+                include("app/App.kt", "app/BottomNavigationDock.kt", "core/designsystem/**/*.kt", "feature/**/*.kt")
                 // These files define the low-level primitives or scale type from runtime geometry.
                 exclude(
                     "core/designsystem/ContinuousCorner.kt",

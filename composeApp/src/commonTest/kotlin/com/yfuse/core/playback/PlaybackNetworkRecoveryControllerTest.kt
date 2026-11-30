@@ -1,12 +1,78 @@
 package com.yfuse.core.playback
 
 import com.yfuse.core.data.PlaybackNetworkClass
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackNetworkRecoveryControllerTest {
+    @Test
+    fun sourceRetriesWithoutAConnectivityChangeAndBacksOffUntilOutputResumes() =
+        runTest {
+            val controller = PlaybackNetworkRecoveryController()
+            val attempts = mutableListOf<Pair<Int, Long>>()
+            repeat(5) {
+                controller.retryOnlineSource(PlaybackNetworkClass.Unmetered) { attempt ->
+                    attempts += attempt to currentTime
+                    true
+                }
+            }
+            assertEquals(listOf(1 to 5_000L, 2 to 20_000L, 3 to 50_000L, 4 to 110_000L), attempts)
+            controller.sourceResumed()
+            controller.retryOnlineSource(PlaybackNetworkClass.Unmetered) { attempt ->
+                attempts += attempt to currentTime
+                true
+            }
+            assertEquals(1 to 115_000L, attempts.last())
+        }
+
+    @Test
+    fun anInterruptedStreamStillRetriesOnTheSameWifiAfterALongDnsOutage() =
+        runTest {
+            val controller = PlaybackNetworkRecoveryController()
+            controller.sourceResumed()
+            val times = mutableListOf<Long>()
+            repeat(6) {
+                controller.retryOnlineSource(PlaybackNetworkClass.Unmetered) {
+                    times += currentTime
+                    true
+                }
+            }
+            assertEquals(listOf(5_000L, 20_000L, 50_000L, 110_000L, 170_000L, 230_000L), times)
+            controller.reset()
+            repeat(5) {
+                controller.retryOnlineSource(PlaybackNetworkClass.Unmetered) { times.add(currentTime) }
+            }
+            assertEquals(10, times.size)
+        }
+
+    @Test
+    fun canceledOrRejectedTimerDoesNotConsumeAnAttemptOrReopenAnOfflineSource() =
+        runTest {
+            val controller = PlaybackNetworkRecoveryController()
+            val wait =
+                launch {
+                    controller.retryOnlineSource(PlaybackNetworkClass.Metered) { error("canceled attempt") }
+                }
+            delay(4_900L)
+            wait.cancel()
+            controller.retryOnlineSource(PlaybackNetworkClass.Offline) { error("offline attempt") }
+            controller.retryOnlineSource(PlaybackNetworkClass.Unknown) { error("unknown network") }
+            controller.retryOnlineSource(PlaybackNetworkClass.Metered) { false }
+            controller.retryOnlineSource(PlaybackNetworkClass.Metered) { attempt ->
+                assertEquals(1, attempt)
+                assertEquals(14_900L, currentTime)
+                true
+            }
+        }
+
     @Test
     fun reconnect_does_not_interrupt_cached_local_paused_or_recovering_playback() {
         for (case in 0..3) {

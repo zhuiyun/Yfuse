@@ -62,7 +62,7 @@ internal fun MacrobenchmarkScope.navigateSearchJourney() {
         putKeyboardAway()
         awaitObject(dockTab("我的"), NAVIGATION_TIMEOUT_MS, "Profile tab missing").click()
         assertOnScreen("Search route stayed visible", device.wait(Until.gone(SEARCH_FIELD), NAVIGATION_TIMEOUT_MS))
-        awaitObject(dockTab("首页"), NAVIGATION_TIMEOUT_MS, "Home tab missing").click()
+        awaitObject(dockTab("自定义首页"), NAVIGATION_TIMEOUT_MS, "Home tab missing").click()
         device.waitForIdle()
     }
 }

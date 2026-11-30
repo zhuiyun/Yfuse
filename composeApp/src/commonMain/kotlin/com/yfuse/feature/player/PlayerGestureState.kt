@@ -9,12 +9,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.yfuse.core.designsystem.DragAxis
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /** Each jump gets its own display interval, even at a timeline boundary. */
 internal class StepSeekPreview(
     val positionMs: Long,
-)
+    input: String = "step",
+    fromMs: Long? = null,
+) {
+    val trace = SeekPreviewTrace(input, positionMs, fromMs)
+    private val firstFrame = CompletableDeferred<Unit>()
+
+    init {
+        trace.start()
+    }
+
+    fun frameShown() {
+        firstFrame.complete(Unit)
+    }
+
+    suspend fun awaitExpiry() {
+        // Bound a cache miss, but give a slow successful decode its full on-screen interval.
+        var reason = "interrupted"
+        try {
+            if (withTimeoutOrNull(4_000L) { firstFrame.await() } == null) {
+                reason = "frame_timeout"
+                return
+            }
+            delay(1_600L)
+            reason = "display_complete"
+        } finally {
+            trace.finish(reason)
+        }
+    }
+}
 
 /**
  * Which way a drag across the picture goes: sideways to seek, up and down for brightness or volume.
@@ -111,11 +142,17 @@ internal class PlayerGestureState(
     var stepSeekPreview: StepSeekPreview? by mutableStateOf(null)
         private set
 
-    fun previewStepSeek(positionMs: Long) {
-        stepSeekPreview = StepSeekPreview(positionMs)
+    fun previewStepSeek(
+        positionMs: Long,
+        input: String,
+        fromMs: Long,
+    ) {
+        stepSeekPreview?.trace?.finish("superseded")
+        stepSeekPreview = StepSeekPreview(positionMs, input, fromMs)
     }
 
     fun clearStepSeekPreview() {
+        stepSeekPreview?.trace?.finish("interrupted")
         stepSeekPreview = null
     }
 

@@ -211,7 +211,10 @@ fun AddServerDialog(
                         ) { sendIntent(ServersIntent.PortChanged(it)) }
                     }
                 }
-                if (form.host.isNotBlank() && !endpointValidation.allowed && !endpointValidation.message.isNullOrBlank()) {
+                if (form.host.isNotBlank() &&
+                    !endpointValidation.allowed &&
+                    !endpointValidation.message.isNullOrBlank()
+                ) {
                     Text(
                         endpointValidation.message,
                         style = AppTypography.caption.medium,

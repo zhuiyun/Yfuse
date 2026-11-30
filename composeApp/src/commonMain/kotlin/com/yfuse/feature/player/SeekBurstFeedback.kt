@@ -105,7 +105,11 @@ internal fun SeekBurstFeedback(
             val chevronSize = 7.dp.toPx()
             repeat(3) { index ->
                 val phase = (t * 1.35f - index * 0.18f).coerceIn(0f, 1f)
-                val chevronAlpha = kotlin.math.sin(phase * kotlin.math.PI).toFloat().coerceIn(0f, 1f) * remaining
+                val chevronAlpha =
+                    kotlin.math
+                        .sin(phase * kotlin.math.PI)
+                        .toFloat()
+                        .coerceIn(0f, 1f) * remaining
                 if (chevronAlpha > 0.01f) {
                     val cx = position.x + dir * (28.dp.toPx() + index * 11.dp.toPx() + 14.dp.toPx() * t)
                     val cy = position.y

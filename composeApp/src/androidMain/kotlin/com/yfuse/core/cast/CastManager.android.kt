@@ -702,7 +702,7 @@ private class AndroidCastManager(
                     if (selectedUrl == mediaUrl) {
                         mediaProfile
                     } else {
-                        CastMediaProfile(contentType = selectedUrl.contentType())
+                        CastMediaProfile(contentType = selectedUrl.castContentType())
                     }
 
                 val info =
@@ -734,7 +734,7 @@ private class AndroidCastManager(
                                                 if (entryUrl == entry.mediaUrl) {
                                                     entry.mediaProfile
                                                 } else {
-                                                    CastMediaProfile(contentType = entryUrl.contentType())
+                                                    CastMediaProfile(contentType = entryUrl.castContentType())
                                                 },
                                             revision = revision,
                                             queueIndex = index,
@@ -1016,9 +1016,10 @@ private class AndroidCastManager(
                 return@withContext false
             }
             val accepted =
-                com.yfuse.core.util.suspendRunCatching {
-                    withTimeoutOrNull(CAST_COMMAND_TIMEOUT_MS) { command(remote).awaitSuccess() } == true
-                }.getOrDefault(false)
+                com.yfuse.core.util
+                    .suspendRunCatching {
+                        withTimeoutOrNull(CAST_COMMAND_TIMEOUT_MS) { command(remote).awaitSuccess() } == true
+                    }.getOrDefault(false)
             if (!accepted) {
                 mutableState.update { it.commandFailed("Chromecast ${label}失败") }
                 return@withContext false
@@ -1864,13 +1865,14 @@ private class AndroidCastManager(
         val transportState = queryDlnaTransportStatus(target)
         val status = dlnaStatus(transportState)
         val positionResponse =
-            com.yfuse.core.util.suspendRunCatching {
-                soap(
-                    target.avTransportUrl,
-                    "GetPositionInfo",
-                    "<InstanceID>0</InstanceID>",
-                )
-            }.getOrNull()
+            com.yfuse.core.util
+                .suspendRunCatching {
+                    soap(
+                        target.avTransportUrl,
+                        "GetPositionInfo",
+                        "<InstanceID>0</InstanceID>",
+                    )
+                }.getOrNull()
         return DlnaSnapshot(
             status = status,
             positionMs = parseDlnaTimeMillis(positionResponse?.xmlTag("RelTime")),
@@ -1942,15 +1944,15 @@ private class AndroidCastManager(
             } finally {
                 connection.disconnect()
             }
-        val name = xml.xmlTag("friendlyName")?.xmlUnescape() ?: return null
+        val name = xml.xmlTag("friendlyName")?.castXmlUnescape() ?: return null
         val avService = xml.serviceControlUrl("AVTransport") ?: return null
         val renderingService = xml.serviceControlUrl("RenderingControl")
         return DlnaTarget(
             public = CastDevice(location, name),
-            avTransportUrl = URI(location).resolve(avService.xmlUnescape()).toString(),
+            avTransportUrl = URI(location).resolve(avService.castXmlUnescape()).toString(),
             renderingControlUrl =
                 renderingService
-                    ?.let(String::xmlUnescape)
+                    ?.let(String::castXmlUnescape)
                     ?.let { URI(location).resolve(it).toString() },
         )
     }
@@ -2075,7 +2077,7 @@ private fun String.xmlTag(name: String): String? =
     Regex(
         """<(?:\w+:)?${Regex.escape(name)}(?:\s[^>]*)?>(.*?)</(?:\w+:)?${Regex.escape(name)}>""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    ).find(this)?.groupValues?.get(1)?.trim()?.xmlUnescape()
+    ).find(this)?.groupValues?.get(1)?.trim()?.castXmlUnescape()
 
 private fun CastMediaProfile.toJson(): JSONObject =
     JSONObject().apply {
@@ -2112,7 +2114,7 @@ private fun castMediaInfo(
     return MediaInfo
         .Builder(mediaUrl)
         .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-        .setContentType(profile.contentType ?: mediaUrl.contentType())
+        .setContentType(profile.contentType ?: mediaUrl.castContentType())
         .setMetadata(metadata)
         .setCustomData(profile.toCastCustomData(revision, queueIndex))
         .build()
@@ -2145,16 +2147,3 @@ private const val MAX_DEVICE_DESCRIPTION_BYTES = 64 * 1024
 private const val MAX_SOAP_RESPONSE_BYTES = 256 * 1024
 private const val AV_TRANSPORT_SERVICE = "urn:schemas-upnp-org:service:AVTransport:1"
 private const val RENDERING_CONTROL_SERVICE = "urn:schemas-upnp-org:service:RenderingControl:1"
-
-private fun String.contentType(): String =
-    when {
-        substringBefore('?').endsWith(".m3u8", true) -> "application/x-mpegURL"
-        substringBefore('?').endsWith(".webm", true) -> "video/webm"
-        else -> "video/mp4"
-    }
-
-private fun String.xmlUnescape() =
-    replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")

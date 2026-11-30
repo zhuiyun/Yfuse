@@ -65,23 +65,16 @@ import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.designsystem.ActionToast
-import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.MinTouchTarget
-import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.glassControlSurface
-import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.motionAwareScrollToItem
-import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
-import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
 import com.yfuse.core.designsystem.LiftMenu
@@ -91,6 +84,7 @@ import com.yfuse.core.designsystem.LocalInListPane
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OfficialNavDisplay
 import com.yfuse.core.designsystem.OrbProgress
@@ -105,23 +99,24 @@ import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.YfChip
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.glassControlHighlight
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.mediaLazyItemKey
+import com.yfuse.core.designsystem.motionAwareScrollToItem
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberDisclosureProgress
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
-import com.yfuse.core.designsystem.rememberTouchTargetFocus
 import com.yfuse.core.designsystem.searchFieldArrival
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaOnClick
@@ -147,6 +142,7 @@ import com.yfuse.feature.player.PlayerScreen
 import com.yfuse.feature.widgets.WidgetPrimaryButton
 import com.yfuse.feature.widgets.WidgetSecondaryButton
 import com.yfuse.feature.widgets.WidgetSheet
+import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -313,8 +309,11 @@ private fun SearchHomeScreen(
     ) {
         LazyColumn(
             state = component.listState,
-            modifier = Modifier.fillMaxSize().statusBarsPadding()
-                .backdropSource(searchBackdrop, record = { showStickySearch && routeVisible }),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .backdropSource(searchBackdrop, record = { showStickySearch && routeVisible }),
             contentPadding = PaddingValues(top = Dimens.contentTop, bottom = bottomContentInset),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -603,7 +602,12 @@ private fun SearchHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(AppIcons.Search, contentDescription = null, tint = palette.sub, modifier = Modifier.size(16.dp))
+                    Icon(
+                        AppIcons.Search,
+                        contentDescription = null,
+                        tint = palette.sub,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
                         text =
                             if (access.canManageServers && fileSources.isNotEmpty()) {
@@ -1750,122 +1754,3 @@ private val SearchCompactPosterHeight = 78.dp
  * sentence. The next card still peeks past the edge, which is what says the row scrolls.
  */
 private val SearchResultCardWidth = 300.dp
-
-/**
- * 搜索记录 chips, plus the suggestions shown before there is any history.
- *
- * Removing one term used to be a long-press with nothing on screen to suggest it. 编辑
- * turns the row into chips that each carry a ×, so the action is visible and still costs
- * the row no space while it is not being used. The long-press is kept for anyone who
- * already knows it.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun RecentSearches(
-    title: String,
-    terms: List<String>,
-    canEdit: Boolean,
-    onSelect: (String) -> Unit,
-    onForget: (String) -> Unit,
-    onClearAll: () -> Unit,
-) {
-    val palette = LocalPalette.current
-    var editing by remember { mutableStateOf(false) }
-    // 清空 sits one chip away from 编辑 and wipes every term at once, with no way back.
-    var confirmClear by remember { mutableStateOf(false) }
-    // History emptied while the row was in edit mode has nothing left to edit.
-    LaunchedEffect(canEdit) { if (!canEdit) editing = false }
-    Column(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = AppTypography.body.strong, color = palette.text)
-            if (canEdit) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HistoryAction(
-                        label = if (editing) "完成" else "编辑",
-                        accent = editing,
-                        onClick = { editing = !editing },
-                    )
-                    HistoryAction(label = "清空", accent = false, onClick = { confirmClear = true })
-                }
-            }
-        }
-        if (confirmClear) {
-            ConfirmDialog(
-                title = "清空搜索记录？",
-                message = "将删除全部 ${terms.size} 条搜索记录，删除后不能恢复。",
-                confirmLabel = "确认清空",
-                destructive = true,
-                onConfirm = {
-                    confirmClear = false
-                    onClearAll()
-                },
-                onDismiss = { confirmClear = false },
-            )
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            terms.forEach { term ->
-                val actionFocus = rememberTouchTargetFocus(AppShapes.chip)
-                Row(
-                    Modifier
-                        .pressable(
-                            focusShape = actionFocus,
-                            onClickLabel = if (editing) "删除搜索记录" else "搜索",
-                            onLongClick = { if (canEdit) onForget(term) },
-                            onLongClickLabel = if (canEdit) "删除搜索记录" else null,
-                            onClick = { if (editing) onForget(term) else onSelect(term) },
-                        ).touchTarget(focus = actionFocus)
-                        .glass(AppShapes.chip, palette.card2)
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        term,
-                        style = AppTypography.caption.medium,
-                        color = palette.body,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (editing) {
-                        Icon(
-                            AppIcons.Close,
-                            contentDescription = "删除「$term」",
-                            tint = palette.sub2,
-                            modifier = Modifier.size(10.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistoryAction(
-    label: String,
-    accent: Boolean,
-    onClick: () -> Unit,
-) {
-    val palette = LocalPalette.current
-    val accentColors = LocalAccentColors.current
-    Text(
-        label,
-        style = AppTypography.caption.strong,
-        color = if (accent) accentColors.accent else palette.sub2,
-        modifier =
-            Modifier
-                .pressableTarget(AppShapes.chip, onClick = onClick)
-                .glass(
-                    shape = AppShapes.chip,
-                    fill = if (accent) accentColors.container else palette.card2,
-                    border = if (accent) glassControlHighlight(accentColors, palette.isDark) else palette.border,
-                ).padding(horizontal = 11.dp, vertical = 6.dp),
-    )
-}

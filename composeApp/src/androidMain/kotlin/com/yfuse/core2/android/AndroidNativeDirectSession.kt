@@ -964,7 +964,7 @@ internal class AndroidNativeDirectSession(
                 bufferedPositionMs = maxOf(targetUs, demux.snapshot().bufferedThroughUs) / MICROS_PER_MILLISECOND,
                 bufferSnapshot =
                     com.yfuse.core2.api
-                        .YBufferSnapshot(),
+                        .YBufferSnapshot(sessionId = bufferSessionId),
                 subtitleCues = activeSubtitleCues(),
                 secondarySubtitleCues = activeSecondarySubtitleCues(),
                 secondarySubtitleTrackId = secondarySubtitleId(),

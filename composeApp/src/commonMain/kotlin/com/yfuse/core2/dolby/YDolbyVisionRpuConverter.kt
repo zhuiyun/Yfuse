@@ -157,141 +157,17 @@ private fun rewriteProfile7RpuPayload(
         val prevRpuId = reader.readUe() ?: return null
         writer.writeUe(prevRpuId)
     } else {
-        val rpuId = reader.readUe() ?: return null
-        val mappingColorSpace = reader.readUe() ?: return null
-        val mappingChromaFormatIdc = reader.readUe() ?: return null
-        writer.writeUe(rpuId)
-        writer.writeUe(mappingColorSpace)
-        writer.writeUe(mappingChromaFormatIdc)
-
-        val blBitDepth = blBitDepthMinus8 + 8
-        val elBitDepth = elBitDepthMinus8 + 8
-        val numPivotsMinus2 = IntArray(3)
-        for (cmp in 0 until 3) {
-            val pivots = reader.readUe() ?: return null
-            if (pivots > 16) return null
-            numPivotsMinus2[cmp] = pivots
-            writer.writeUe(pivots)
-            repeat(pivots + 2) {
-                val predPivot = reader.readBits(blBitDepth) ?: return null
-                writer.writeBits(predPivot, blBitDepth)
-            }
-        }
-
-        // In vdr_rpu_data_header(), NLQ header fields sit right after pred_pivot_value when disable_residual_flag == 0.
-        var nlqMethodIdc = 0
-        var nlqNumPivotsMinus2 = 0
-        if (disableResidualFlag == 0) {
-            nlqMethodIdc = reader.readBits(3) ?: return null
-            nlqNumPivotsMinus2 = reader.readUe() ?: return null
-            if (nlqMethodIdc != 0 || nlqNumPivotsMinus2 > 8) return null
-            repeat(nlqNumPivotsMinus2 + 2) {
-                reader.readBits(blBitDepth) ?: return null // nlq_pred_pivot_value (omitted in Profile 8.1)
-            }
-        }
-
-        val numXPartitionsMinus1 = reader.readUe() ?: return null
-        val numYPartitionsMinus1 = reader.readUe() ?: return null
-        val overshootRangeIdc = reader.readUe() ?: return null
-        val partitionsLong = (numXPartitionsMinus1 + 1L) * (numYPartitionsMinus1 + 1L)
-        if (partitionsLong <= 0L || partitionsLong > 64L) return null
-        writer.writeUe(numXPartitionsMinus1)
-        writer.writeUe(numYPartitionsMinus1)
-        writer.writeUe(overshootRangeIdc)
-        val partitions = partitionsLong.toInt()
-
-        // rpu_data_mapping() per spatial partition.
-        repeat(partitions) {
-            for (cmp in 0 until 3) {
-                for (piece in 0 until numPivotsMinus2[cmp] + 1) {
-                    val mappingIdc = reader.readUe() ?: return null
-                    writer.writeUe(mappingIdc)
-                    when (mappingIdc) {
-                        0 -> { // MAPPING_POLYNOMIAL
-                            val polyOrderMinus1 = reader.readUe() ?: return null
-                            if (polyOrderMinus1 > 1) return null
-                            writer.writeUe(polyOrderMinus1)
-                            val linearInterpFlag =
-                                if (polyOrderMinus1 == 0) {
-                                    val flag = reader.readBit() ?: return null
-                                    writer.writeBit(flag)
-                                    flag
-                                } else {
-                                    0
-                                }
-                            if (polyOrderMinus1 == 0 && linearInterpFlag == 1) {
-                                copySignedOrLinearCoefficient(
-                                    reader,
-                                    writer,
-                                    coefDataType,
-                                    coefLog2Denom,
-                                    signed = false,
-                                )
-                                    ?: return null
-                                copySignedOrLinearCoefficient(
-                                    reader,
-                                    writer,
-                                    coefDataType,
-                                    coefLog2Denom,
-                                    signed = false,
-                                )
-                                    ?: return null
-                            } else {
-                                repeat(polyOrderMinus1 + 2) {
-                                    copySignedOrLinearCoefficient(
-                                        reader,
-                                        writer,
-                                        coefDataType,
-                                        coefLog2Denom,
-                                        signed = true,
-                                    )
-                                        ?: return null
-                                }
-                            }
-                        }
-                        1 -> { // MAPPING_MMR
-                            val mmrOrderMinus1 = reader.readBits(2) ?: return null
-                            if (mmrOrderMinus1 > 2) return null
-                            writer.writeBits(mmrOrderMinus1, 2)
-                            copySignedOrLinearCoefficient(reader, writer, coefDataType, coefLog2Denom, signed = true)
-                                ?: return null
-                            val termCounts = intArrayOf(7, 14, 22)
-                            var totalTerms = 0
-                            for (order in 0..mmrOrderMinus1) totalTerms += termCounts[order]
-                            repeat(totalTerms) {
-                                copySignedOrLinearCoefficient(
-                                    reader,
-                                    writer,
-                                    coefDataType,
-                                    coefLog2Denom,
-                                    signed = true,
-                                )
-                                    ?: return null
-                            }
-                        }
-                        else -> return null
-                    }
-                }
-            }
-        }
-
-        // Skip rpu_data_nlq() when the source Profile 7 FEL stream carried residual NLQ data.
-        if (disableResidualFlag == 0) {
-            repeat(partitions) {
-                repeat(nlqNumPivotsMinus2 + 1) {
-                    for (cmp in 0 until 3) {
-                        reader.readBits(elBitDepth) ?: return null // nlq_offset
-                        skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom) ?: return null // vdr_in_max
-                        if (nlqMethodIdc == 0) {
-                            skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom)
-                                ?: return null // linear_deadzone_slope
-                            skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom)
-                                ?: return null // linear_deadzone_threshold
-                        }
-                    }
-                }
-            }
-        }
+        val mapped =
+            rewriteProfile7Mapping(
+                reader,
+                writer,
+                blBitDepthMinus8,
+                elBitDepthMinus8,
+                disableResidualFlag,
+                coefDataType,
+                coefLog2Denom,
+            )
+        if (!mapped) return null
     }
 
     if (vdrDmMetadataPresentFlag == 1) {
@@ -362,6 +238,153 @@ private fun rewriteProfile7RpuPayload(
     }
     writer.alignWithZeros()
     return writer.toByteArray()
+}
+
+private fun rewriteProfile7Mapping(
+    reader: RpuBitReader,
+    writer: RpuBitWriter,
+    blBitDepthMinus8: Int,
+    elBitDepthMinus8: Int,
+    disableResidualFlag: Int,
+    coefDataType: Int,
+    coefLog2Denom: Int,
+): Boolean {
+    val rpuId = reader.readUe() ?: return false
+    val mappingColorSpace = reader.readUe() ?: return false
+    val mappingChromaFormatIdc = reader.readUe() ?: return false
+    writer.writeUe(rpuId)
+    writer.writeUe(mappingColorSpace)
+    writer.writeUe(mappingChromaFormatIdc)
+
+    val blBitDepth = blBitDepthMinus8 + 8
+    val elBitDepth = elBitDepthMinus8 + 8
+    val numPivotsMinus2 = IntArray(3)
+    for (cmp in 0 until 3) {
+        val pivots = reader.readUe() ?: return false
+        if (pivots > 16) return false
+        numPivotsMinus2[cmp] = pivots
+        writer.writeUe(pivots)
+        repeat(pivots + 2) {
+            val predPivot = reader.readBits(blBitDepth) ?: return false
+            writer.writeBits(predPivot, blBitDepth)
+        }
+    }
+
+    // In vdr_rpu_data_header(), NLQ header fields sit right after pred_pivot_value when disable_residual_flag == 0.
+    var nlqMethodIdc = 0
+    var nlqNumPivotsMinus2 = 0
+    if (disableResidualFlag == 0) {
+        nlqMethodIdc = reader.readBits(3) ?: return false
+        nlqNumPivotsMinus2 = reader.readUe() ?: return false
+        if (nlqMethodIdc != 0 || nlqNumPivotsMinus2 > 8) return false
+        repeat(nlqNumPivotsMinus2 + 2) {
+            reader.readBits(blBitDepth) ?: return false // nlq_pred_pivot_value (omitted in Profile 8.1)
+        }
+    }
+
+    val numXPartitionsMinus1 = reader.readUe() ?: return false
+    val numYPartitionsMinus1 = reader.readUe() ?: return false
+    val overshootRangeIdc = reader.readUe() ?: return false
+    val partitionsLong = (numXPartitionsMinus1 + 1L) * (numYPartitionsMinus1 + 1L)
+    if (partitionsLong <= 0L || partitionsLong > 64L) return false
+    writer.writeUe(numXPartitionsMinus1)
+    writer.writeUe(numYPartitionsMinus1)
+    writer.writeUe(overshootRangeIdc)
+    val partitions = partitionsLong.toInt()
+
+    // rpu_data_mapping() per spatial partition.
+    repeat(partitions) {
+        for (cmp in 0 until 3) {
+            for (piece in 0 until numPivotsMinus2[cmp] + 1) {
+                val mappingIdc = reader.readUe() ?: return false
+                writer.writeUe(mappingIdc)
+                when (mappingIdc) {
+                    0 -> { // MAPPING_POLYNOMIAL
+                        val polyOrderMinus1 = reader.readUe() ?: return false
+                        if (polyOrderMinus1 > 1) return false
+                        writer.writeUe(polyOrderMinus1)
+                        val linearInterpFlag =
+                            if (polyOrderMinus1 == 0) {
+                                val flag = reader.readBit() ?: return false
+                                writer.writeBit(flag)
+                                flag
+                            } else {
+                                0
+                            }
+                        if (polyOrderMinus1 == 0 && linearInterpFlag == 1) {
+                            copySignedOrLinearCoefficient(
+                                reader,
+                                writer,
+                                coefDataType,
+                                coefLog2Denom,
+                                signed = false,
+                            )
+                                ?: return false
+                            copySignedOrLinearCoefficient(
+                                reader,
+                                writer,
+                                coefDataType,
+                                coefLog2Denom,
+                                signed = false,
+                            )
+                                ?: return false
+                        } else {
+                            repeat(polyOrderMinus1 + 2) {
+                                copySignedOrLinearCoefficient(
+                                    reader,
+                                    writer,
+                                    coefDataType,
+                                    coefLog2Denom,
+                                    signed = true,
+                                )
+                                    ?: return false
+                            }
+                        }
+                    }
+                    1 -> { // MAPPING_MMR
+                        val mmrOrderMinus1 = reader.readBits(2) ?: return false
+                        if (mmrOrderMinus1 > 2) return false
+                        writer.writeBits(mmrOrderMinus1, 2)
+                        copySignedOrLinearCoefficient(reader, writer, coefDataType, coefLog2Denom, signed = true)
+                            ?: return false
+                        val termCounts = intArrayOf(7, 14, 22)
+                        var totalTerms = 0
+                        for (order in 0..mmrOrderMinus1) totalTerms += termCounts[order]
+                        repeat(totalTerms) {
+                            copySignedOrLinearCoefficient(
+                                reader,
+                                writer,
+                                coefDataType,
+                                coefLog2Denom,
+                                signed = true,
+                            )
+                                ?: return false
+                        }
+                    }
+                    else -> return false
+                }
+            }
+        }
+    }
+
+    // Skip rpu_data_nlq() when the source Profile 7 FEL stream carried residual NLQ data.
+    if (disableResidualFlag == 0) {
+        repeat(partitions) {
+            repeat(nlqNumPivotsMinus2 + 1) {
+                for (cmp in 0 until 3) {
+                    reader.readBits(elBitDepth) ?: return false // nlq_offset
+                    skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom) ?: return false // vdr_in_max
+                    if (nlqMethodIdc == 0) {
+                        skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom)
+                            ?: return false // linear_deadzone_slope
+                        skipUnsignedCoefficient(reader, coefDataType, coefLog2Denom)
+                            ?: return false // linear_deadzone_threshold
+                    }
+                }
+            }
+        }
+    }
+    return true
 }
 
 private fun copySignedOrLinearCoefficient(

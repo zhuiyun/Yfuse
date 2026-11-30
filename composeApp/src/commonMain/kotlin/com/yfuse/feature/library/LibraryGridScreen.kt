@@ -43,11 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.systemNavigationContentInset
-import com.yfuse.core.designsystem.GlassToolbarCluster
-import com.yfuse.core.designsystem.GlassToolbarIconButton
-import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -57,6 +52,8 @@ import com.yfuse.core.designsystem.DialogPresence
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
 import com.yfuse.core.designsystem.LiftMenu
@@ -65,6 +62,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalLiftMenu
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
@@ -81,6 +79,7 @@ import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.Tips
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
@@ -91,6 +90,7 @@ import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberScreenReaderActive
 import com.yfuse.core.designsystem.sharedMediaOnClick
@@ -505,7 +505,11 @@ fun LibraryGridScreen(
                                 GridIndexStrip(
                                     sections = indexSections,
                                     onJump = { gridState.requestScrollToItem(it) },
-                                    modifier = Modifier.padding(top = toolbarHeight + 8.dp, bottom = bottomContentInset),
+                                    modifier =
+                                        Modifier.padding(
+                                            top = toolbarHeight + 8.dp,
+                                            bottom = bottomContentInset,
+                                        ),
                                 )
                             }
                         }
@@ -513,12 +517,13 @@ fun LibraryGridScreen(
                 }
             }
             GlassToolbarCluster(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { toolbarHeight = with(pixels) { it.height.toDp() } }
-                    .padding(horizontal = Dimens.pageHorizontal)
-                    .padding(top = 4.dp, bottom = 6.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { toolbarHeight = with(pixels) { it.height.toDp() } }
+                        .padding(horizontal = Dimens.pageHorizontal)
+                        .padding(top = 4.dp, bottom = 6.dp),
                 backdrop = gridBackdrop,
             ) {
                 GlassToolbarIconButton(

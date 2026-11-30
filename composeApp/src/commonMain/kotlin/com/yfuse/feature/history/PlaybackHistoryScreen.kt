@@ -32,12 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.floatingNavigationContentInset
@@ -45,7 +43,6 @@ import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
@@ -56,12 +53,11 @@ import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.StatusBarIconStyle
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
@@ -144,14 +140,23 @@ fun PlaybackHistoryScreen(
                     when (activeFilter) {
                         HistoryFilter.All -> true
                         HistoryFilter.InProgress -> !row.entry.completed && row.progress > 0f && row.progress < 0.98f
-                        HistoryFilter.Movie -> row.episodeLabel == null && !row.entry.media.mediaType.equals("tv", ignoreCase = true)
-                        HistoryFilter.Series -> row.episodeLabel != null || row.entry.media.mediaType.equals("tv", ignoreCase = true)
+                        HistoryFilter.Movie ->
+                            row.episodeLabel == null &&
+                                !row.entry.media.mediaType
+                                    .equals("tv", ignoreCase = true)
+                        HistoryFilter.Series ->
+                            row.episodeLabel != null ||
+                                row.entry.media.mediaType
+                                    .equals("tv", ignoreCase = true)
                     }
                 val matchesQuery =
                     needle.isEmpty() ||
                         row.title.lowercase().contains(needle) ||
                         row.episodeLabel?.lowercase()?.contains(needle) == true ||
-                        row.server?.serverName?.lowercase()?.contains(needle) == true
+                        row.server
+                            ?.serverName
+                            ?.lowercase()
+                            ?.contains(needle) == true
                 matchesFilter && matchesQuery
             }
         }
@@ -588,7 +593,9 @@ private fun HistorySearchAndFilterBar(
         }
         LazyRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Dimens.pageHorizontal),
+            contentPadding =
+                androidx.compose.foundation.layout
+                    .PaddingValues(horizontal = Dimens.pageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(HistoryFilter.entries, key = { it.name }) { item ->

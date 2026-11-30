@@ -437,7 +437,7 @@ class PoofCutoutFlowInstrumentedTest {
             ) <= 2 * density,
         )
         assertTrue(
-            "The background frame bottom moved",
+            "Background bottom ${background.second + 1}, expected ${artworkTop + artworkHeight}",
             kotlin.math.abs(
                 background.second + 1 -
                     (artworkTop + artworkHeight),
@@ -450,8 +450,9 @@ class PoofCutoutFlowInstrumentedTest {
         try {
             val density = context.resources.displayMetrics.density
             // Outside the red/blue foreground, the source's green background exposes the real frame.
-            val x = (bounds.center.x - bounds.width * .84f * .35f).toInt()
-            val bottom = (bounds.top + 12 * density + bounds.width * .84f * 1.475f).toInt()
+            val x = (bounds.center.x - bounds.width * BREAKOUT_CARD_WIDTH * .35f).toInt()
+            val bottom =
+                (bounds.top + 18 * density + bounds.width * BREAKOUT_CARD_WIDTH * BREAKOUT_WINDOW_HEIGHT).toInt()
             val rows =
                 (bounds.top.toInt().coerceAtLeast(0) until bottom.coerceAtMost(screenshot.height)).filter { y ->
                     val pixel = screenshot.getPixel(x, y)

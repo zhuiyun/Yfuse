@@ -450,14 +450,14 @@ class Session:
         self.tap(TAB_LABELS["Profile"])
         self.tap("账号与同步")
         captures.append(self.settings_layout("layout-tablet-settings", paired=True))
-        # 700 x 550 dp in landscape, approximating a resized tablet window.
-        self.adb("shell", "wm", "size", "1100x1400")
+        # 660 x 550 dp in landscape, below the 700dp two-pane threshold.
+        self.adb("shell", "wm", "size", "1100x1320")
         captures.append(self.settings_layout("layout-narrow-settings", paired=False))
         self.adb("shell", "wm", "size", "1600x2560")
         captures.append(self.settings_layout("layout-tablet-settings-restored", paired=True))
         return {"captures": captures, "limit": "viewport emulation and sampled frames; not physical tablet or continuous frame timing"}
 
-    def settings_layout(self, name, paired, *, index_label="服务器与账号", detail_label="登录账号"):
+    def settings_layout(self, name, paired, *, index_label="服务器与账号", detail_label="登录账号", expected_width=None):
         # Check distinct controls: the compact account page still has its own “账号与同步” title.
         # “服务器与账号” belongs to the category list; “登录账号” belongs to the selected detail.
         deadline = time.monotonic() + 45
@@ -468,9 +468,15 @@ class Session:
             matches = (any(center(left)[0] < center(right)[0] for left in index for right in detail)
                        if paired else not index)
             if detail and matches:
-                return self.capture(name)
+                frame = self.capture(name)
+                if expected_width is None or frame["width"] == expected_width:
+                    return frame
             time.sleep(1)
-        raise RuntimeError(f"Settings detail or expected pane arrangement missing at {name}")
+        (self.output / f"{name}-failed.xml").write_text(ET.tostring(root, encoding="unicode"))
+        self.diagnostics()
+        raise RuntimeError(f"Unexpected settings layout at {name}: expected_width={expected_width}, "
+                           f"paired={paired}, index={[node.get('bounds') for node in index]}, "
+                           f"detail={[node.get('bounds') for node in detail]}")
 
     def diagnostics(self):
         if not self.serial:

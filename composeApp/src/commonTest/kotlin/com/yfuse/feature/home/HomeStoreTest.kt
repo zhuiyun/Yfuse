@@ -961,6 +961,7 @@ class HomeStoreTest {
             var offline = false
             var calls = 0
             val settings = MapSettings()
+
             fun createStore() =
                 HomeStoreFactory(
                     storeFactory = DefaultStoreFactory(),

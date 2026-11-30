@@ -1,6 +1,5 @@
 package com.yfuse.feature.detail
 
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -42,7 +42,6 @@ import com.yfuse.core.data.CalendarIdentityAmbiguousException
 import com.yfuse.core.data.CalendarReminderMode
 import com.yfuse.core.data.TmdbSeriesIdentityCandidate
 import com.yfuse.core.data.rankServerSources
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AnimatedColorContent
 import com.yfuse.core.designsystem.ArtworkAccent
@@ -54,6 +53,7 @@ import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OverlayPage
@@ -61,7 +61,6 @@ import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.WindowWidthTier
 import com.yfuse.core.designsystem.ZoomBackAnchor
-import com.yfuse.core.designsystem.artworkPageSurface
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.cinemaDetailArrival
 import com.yfuse.core.designsystem.liftOverHero
@@ -569,7 +568,10 @@ fun DetailScreen(component: DetailComponent) {
                 )
             val detailSurface =
                 remember(sampledDetailPageColor) {
-                    sampledDetailPageColor?.let { com.yfuse.core.designsystem.cinemaArtworkPageSurface(it) }
+                    sampledDetailPageColor?.let {
+                        com.yfuse.core.designsystem
+                            .cinemaArtworkPageSurface(it)
+                    }
                         ?: com.yfuse.core.designsystem.DarkPalette.background
                 }
             val detailSurfaceState = rememberAnimatedColorState(detailSurface, Motion.ACCENT)
@@ -645,7 +647,14 @@ fun DetailScreen(component: DetailComponent) {
                     ),
                 ) {
                     if (cinemaArtwork != null) {
-                        CinemaDetailHero(cinemaArtwork, heroUrls, displayTitle, heroHeight, detailSurfaceState, heroScroll) {
+                        CinemaDetailHero(
+                            cinemaArtwork,
+                            heroUrls,
+                            displayTitle,
+                            heroHeight,
+                            detailSurfaceState,
+                            heroScroll,
+                        ) {
                             resolvedHeroUrl = it
                         }
                     }
@@ -1076,7 +1085,16 @@ fun DetailScreen(component: DetailComponent) {
                     onDismiss = { seasonPickerOpen = false },
                 )
 
-                DialogPresence(if (metadataEditorOpen && detail != null && state.server != null) state.server!! to detail.id else null) { (srv, id) ->
+                DialogPresence(
+                    if (metadataEditorOpen &&
+                        detail != null &&
+                        state.server != null
+                    ) {
+                        state.server!! to detail.id
+                    } else {
+                        null
+                    },
+                ) { (srv, id) ->
                     MetadataEditorDialog(
                         server = srv,
                         itemId = id,

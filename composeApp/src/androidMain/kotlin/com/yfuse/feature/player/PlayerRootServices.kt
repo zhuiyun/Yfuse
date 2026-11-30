@@ -31,7 +31,8 @@ internal class PlayerRootServices(
     val personalPlaybackOwner: String? get() = personalLibrary?.scopeToken
 
     fun serverNames(): Map<String, String> =
-        serverRegistry.data.value.servers.associate { it.id to it.serverName }
+        serverRegistry.data.value.servers
+            .associate { it.id to it.serverName }
 }
 
 @Composable

@@ -1,15 +1,5 @@
 package com.yfuse.feature.home
 
-import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.glassControlSurface
-import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.BackdropState
-import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.HeroInk
-import com.yfuse.core.designsystem.liquidGlass
-import com.yfuse.core.designsystem.shadow
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,6 +64,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ArrivalMotion
+import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.CaptionedPoster
 import com.yfuse.core.designsystem.CarouselArtworkPageTheme
@@ -81,8 +73,11 @@ import com.yfuse.core.designsystem.ContextualTip
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
+import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.HeroActionDock
+import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftMenu
@@ -114,15 +109,17 @@ import com.yfuse.core.designsystem.Tips
 import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.ZoomBackAnchor
 import com.yfuse.core.designsystem.arrivalSweep
+import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.carouselArtworkMotion
 import com.yfuse.core.designsystem.carouselCaptionEntry
-import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.heroDurationLabel
 import com.yfuse.core.designsystem.heroMediaTypeLabel
 import com.yfuse.core.designsystem.homeArtworkParallax
 import com.yfuse.core.designsystem.horizontalSafeDrawingPadding
 import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liftedCardOpen
+import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.livingPosterArtwork
 import com.yfuse.core.designsystem.livingPosterCaptionPadding
@@ -136,10 +133,12 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.rememberArtworkAccentTarget
+import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.rememberCarouselCaptionProgress
 import com.yfuse.core.designsystem.rememberRefreshReveal
 import com.yfuse.core.designsystem.rememberRetainedArtworkPageColor
 import com.yfuse.core.designsystem.rememberScrolledPastHero
+import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.skeletonSweep
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.zoomBackAnchor

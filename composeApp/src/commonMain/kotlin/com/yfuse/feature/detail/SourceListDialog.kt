@@ -21,10 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -40,9 +40,9 @@ import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.RecommendBadge
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
+import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.overlayActionBeforeExit
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -100,7 +100,11 @@ internal fun SourceListDialog(
             val density = LocalDensity.current
             // In a very short window let the action scroll with the choices. Otherwise measure
             // it before the lazy viewport so it keeps its full text height at any font scale.
-            val pinAction = maxHeight >= 96.dp + with(density) { AppTypography.body.strong.fontSize.toDp() } * 3
+            val pinAction =
+                maxHeight >= 96.dp + with(density) {
+                    AppTypography.body.strong.fontSize
+                        .toDp()
+                } * 3
             val playButton: @Composable () -> Unit = {
                 selectedEntry?.itemId?.let { itemId ->
                     val playSelected = overlayActionBeforeExit { onSelect(selectedEntry.serverId, itemId) }

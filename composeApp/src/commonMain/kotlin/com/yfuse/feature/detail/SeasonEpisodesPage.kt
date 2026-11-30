@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import com.yfuse.core.designsystem.touchTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -74,6 +73,7 @@ import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.Episode
 import com.yfuse.core.model.episodeRuntimeLabel
 import com.yfuse.core.model.episodeTitle
@@ -519,7 +519,10 @@ private fun RowScope.SeasonTabs(
                             bounds.lefts[index] = it.positionInParent().x
                             bounds.widths[index] = it.size.width.toFloat()
                         }.semantics { this.selected = selected }
-                        .pressable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = "查看${season.second}") { onTab(index) }
+                        .pressable(
+                            role = androidx.compose.ui.semantics.Role.Tab,
+                            onClickLabel = "查看${season.second}",
+                        ) { onTab(index) }
                         .touchTarget()
                         .detailSelectionOutline(selected, accent, AppShapes.pill)
                         .padding(horizontal = 12.dp, vertical = 7.dp),

@@ -128,10 +128,40 @@ fun Modifier.mutedGlassPanel(
         ).background(
             // Upper-bevel inner diffuse glow + delicate lower bounce (`optics.md` §3–§4).
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.12f else 0.24f),
-                0.24f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.03f else 0.06f),
+                0f to
+                    Color.White.copy(
+                        alpha =
+                            if (opaque) {
+                                0f
+                            } else if (dark) {
+                                0.12f
+                            } else {
+                                0.24f
+                            },
+                    ),
+                0.24f to
+                    Color.White.copy(
+                        alpha =
+                            if (opaque) {
+                                0f
+                            } else if (dark) {
+                                0.03f
+                            } else {
+                                0.06f
+                            },
+                    ),
                 0.76f to Color.Transparent,
-                1f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.05f else 0.09f),
+                1f to
+                    Color.White.copy(
+                        alpha =
+                            if (opaque) {
+                                0f
+                            } else if (dark) {
+                                0.05f
+                            } else {
+                                0.09f
+                            },
+                    ),
             ),
         ).glassMaterialFinish(material, dark, opaque)
         .then(
@@ -153,11 +183,12 @@ internal fun Modifier.mutedGlassControl(
     val palette = LocalPalette.current
     val options = LocalAccessibilityOptions.current
     val body = modalControlFill(fill, palette, options.opaqueGlass)
-    val edge = if (options.increaseContrast) {
-        border?.let { readableSurfaceInk(it, body.compositeOver(palette.background), minimum = 3f) }
-    } else {
-        modalControlBorder(border, palette)
-    }
+    val edge =
+        if (options.increaseContrast) {
+            border?.let { readableSurfaceInk(it, body.compositeOver(palette.background), minimum = 3f) }
+        } else {
+            modalControlBorder(border, palette)
+        }
     return clip(shape)
         .background(body)
         .then(

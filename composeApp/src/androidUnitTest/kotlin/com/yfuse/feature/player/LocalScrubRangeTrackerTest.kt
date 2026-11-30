@@ -11,6 +11,28 @@ import kotlin.test.assertNull
 
 class LocalScrubRangeTrackerTest {
     @Test
+    fun transientSeekSnapshotRetainsOnlyTheNamedOwnersRanges() {
+        val tracker = LocalScrubRangeTracker()
+        val range = YBufferedRange(4_000L, 10_000L)
+        val before =
+            YBufferSnapshot(
+                sessionId = "first",
+                generation = 1L,
+                coverage = YBufferRangeCoverage.ForwardOnly,
+                ranges = listOf(range),
+            )
+        tracker.record(before)
+        val seeking = YBufferSnapshot(sessionId = before.sessionId)
+        assertEquals(range, tracker.rangeContaining(seeking, 5_000L))
+        assertNull(tracker.rangeContaining(seeking, 12_000L))
+        val resumed = before.copy(generation = 2L, ranges = listOf(YBufferedRange(15_000L, 20_000L)))
+        assertEquals(range, tracker.rangeContaining(resumed, 5_000L))
+        assertNull(tracker.rangeContaining(YBufferSnapshot(sessionId = "second"), 5_000L))
+        tracker.record(before)
+        assertNull(tracker.rangeContaining(YBufferSnapshot(), 5_000L))
+    }
+
+    @Test
     fun `observed forward ranges remain eligible when rewinding within the same generation`() {
         val tracker = LocalScrubRangeTracker()
         val atTenSeconds =

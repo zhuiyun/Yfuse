@@ -52,12 +52,14 @@ internal actual fun rememberDockTiltX(enabled: Boolean): State<Float> {
                     accuracy: Int,
                 ) = Unit
             }
+
         fun register() {
             if (!registered) {
                 manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
                 registered = true
             }
         }
+
         fun unregister() {
             if (registered) {
                 manager.unregisterListener(listener)

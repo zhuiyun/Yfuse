@@ -63,13 +63,17 @@ internal fun CinemaSpeedReadout(
         contentAlignment = Alignment.Center,
     ) {
         val reduceMotion = com.yfuse.core.designsystem.LocalAccessibilityOptions.current.reduceMotion
-        val calm = com.yfuse.core.designsystem.calmMotion()
+        val calm =
+            com.yfuse.core.designsystem
+                .calmMotion()
         AnimatedContent(
             targetState = gear,
             transitionSpec = {
                 if (reduceMotion) {
-                    (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None)
-                        .using(null)
+                    (
+                        androidx.compose.animation.EnterTransition.None togetherWith
+                            androidx.compose.animation.ExitTransition.None
+                    ).using(null)
                 } else if (calm) {
                     (
                         fadeIn(Motion.tween(Motion.QUICK)) togetherWith fadeOut(Motion.tween(Motion.QUICK))
@@ -78,7 +82,9 @@ internal fun CinemaSpeedReadout(
                     val direction = if (targetState > initialState) 1 else -1
                     (
                         (
-                            slideInHorizontally(tween(CinemaMotion.GEAR, easing = Motion.Curve)) { it * direction / 2 } +
+                            slideInHorizontally(
+                                tween(CinemaMotion.GEAR, easing = Motion.Curve),
+                            ) { it * direction / 2 } +
                                 fadeIn(tween(CinemaMotion.GEAR, easing = Motion.Curve))
                         ) togetherWith
                             (

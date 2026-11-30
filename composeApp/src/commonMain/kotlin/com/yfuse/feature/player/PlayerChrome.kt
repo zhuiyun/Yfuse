@@ -1,7 +1,5 @@
 package com.yfuse.feature.player
 
-import com.yfuse.core.designsystem.liquidGlass
-import com.yfuse.core.designsystem.liquidGlassInteractive
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -35,7 +33,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,7 +65,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import com.yfuse.core.designsystem.MinTouchTarget
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -84,6 +83,7 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalRouteVisible
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.PressFeedback
@@ -91,6 +91,8 @@ import com.yfuse.core.designsystem.VisibleUiEffect
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
+import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.liquidGlassInteractive
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
@@ -235,7 +237,10 @@ internal fun TransportRow(
         // cursor resting on the key does not lose it. The stall is a ring round the key instead.
         // Nor does pressing it: the glyph turns into the other one inside the same key, so focus
         // stays put and a screen reader hears the new state rather than nothing.
-        Box(Modifier.size(maxOf(keySize + ControlTouchPadding * 2, MinTouchTarget)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(maxOf(keySize + ControlTouchPadding * 2, MinTouchTarget)),
+            contentAlignment = Alignment.Center,
+        ) {
             CircleControl(
                 if (showsPause) AppIcons.Pause else AppIcons.Play,
                 if (showsPause) "暂停" else "播放",
@@ -604,10 +609,20 @@ internal fun TrickplayPreview(
     /** Said after the time, for the scrub's current precision: "¼ 速". */
     timeSuffix: String? = null,
     /** A step may reset the engine's timestamp ranges while its playback bytes are still cached. */
-    probeCachedFrame: Boolean = false,
+    stepSeek: StepSeekPreview? = null,
+    input: String = "timeline",
 ) {
+    val trace = stepSeek?.trace ?: remember(storyboard, input) { SeekPreviewTrace(input, positionMs) }
+    DisposableEffect(trace) {
+        trace.start()
+        onDispose { if (stepSeek == null) trace.finish("interaction_ended") }
+    }
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame) ?: return
+    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null, trace = trace) ?: return
+    SideEffect {
+        trace.shown(positionMs)
+        stepSeek?.frameShown()
+    }
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(

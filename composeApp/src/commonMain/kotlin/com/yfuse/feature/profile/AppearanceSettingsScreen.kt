@@ -12,7 +12,6 @@ import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.DialogAnimation
-import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.MotionTheme
 import com.yfuse.core.designsystem.Section
 import com.yfuse.core.designsystem.SettingRow

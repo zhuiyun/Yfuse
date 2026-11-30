@@ -30,21 +30,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.yfuse.core.account.AccountAccessTokenSource
-import com.yfuse.core.cast.CastManager
 import com.yfuse.core.cast.CastPlaybackStatus
 import com.yfuse.core.cast.CastTermination
-import com.yfuse.core.cast.CastTrackKind
 import com.yfuse.core.cast.castRecoveryDecision
 import com.yfuse.core.data.DanmakuPreferences
 import com.yfuse.core.data.DanmakuRepository
-import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.PlaybackAudioPassthrough
 import com.yfuse.core.data.PlaybackPreferences
-import com.yfuse.core.data.PlaybackTrackRequest
 import com.yfuse.core.data.SeriesPlaybackPreference
-import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.data.SourcePreheatMode
-import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.data.WatchTogetherPreferences
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.DecoderMode
@@ -55,7 +49,6 @@ import com.yfuse.core.network.currentPlaybackNetworkClass
 import com.yfuse.core.network.playbackNetworkClasses
 import com.yfuse.core.network.rememberLocalNetworkPermissionRequest
 import com.yfuse.core.playback.PlaybackDeviceCapabilities
-import com.yfuse.core.playback.PlaybackDeviceCapabilitiesProvider
 import com.yfuse.core.playback.PlaybackDolbyVisionRuntimeCapabilities
 import com.yfuse.core.playback.PlaybackFailureKind
 import com.yfuse.core.playback.PlaybackFailureMemory
@@ -74,7 +67,6 @@ import com.yfuse.tv.player.TvPlayerChromeBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.koin.core.context.GlobalContext
 
 private const val RESUME_NOTICE_MIN_MS = 30_000L
 
@@ -1448,320 +1440,152 @@ internal fun PlayerRoot(
             loadCastItem(deviceId, next, 0L)
         }
 
+        val videoSurface: @Composable (@Composable (PlayerAmbientBinding) -> Unit) -> Unit =
+            { controls ->
+                PlayerRootSurface(
+                    engine = engine,
+                    state = state,
+                    livePlayback = livePlayback,
+                    currentItem = currentItem,
+                    startIndex = startIndex,
+                    choices = choices,
+                    presentationSubtitleControls = presentationSubtitleControls,
+                    playbackPreferences = playbackPreferences,
+                    ambientPowerLimited =
+                        runtimeEnvironment.pressure.requiresPowerSaving ||
+                            resolvedOptimization.mode == com.yfuse.core.playback.PlaybackOptimizationMode.PowerSaver,
+                    inPictureInPicture = inPictureInPicture,
+                    rotationLocked = rotationLock?.locked == true,
+                    transition = transition,
+                    creditsTakeover = creditsTakeover,
+                    networkRecovery = networkRecovery,
+                    danmaku = danmaku,
+                    danmakuPicker = danmakuPicker,
+                    chromeExtras = chromeExtras,
+                    oledPauseProtectionActive = oledPauseProtection,
+                    onDismissOledPauseProtection = {
+                        oledPauseProtectionActive = false
+                        controlsWakeRequests++
+                    },
+                    onVideoBounds = onVideoBounds,
+                    onBack = onBack,
+                    controls = controls,
+                )
+            }
         val posture = com.yfuse.core.designsystem.LocalWindowPosture.current
         val tabletopActive = posture.isTabletop && !inPictureInPicture
         if (tabletopActive) {
             val topWeight = (posture.horizontalHingeFraction ?: 0.5f).coerceIn(0.35f, 0.65f)
             Column(Modifier.fillMaxSize().background(Color.Black)) {
                 Box(Modifier.fillMaxWidth().weight(topWeight)) {
-                    PlayerRootSurface(
-                        engine = engine,
-                        state = state,
-                        livePlayback = livePlayback,
-                        currentItem = currentItem,
-                        startIndex = startIndex,
-                        choices = choices,
-                        presentationSubtitleControls = presentationSubtitleControls,
-                        playbackPreferences = playbackPreferences,
-                        ambientPowerLimited =
-                            runtimeEnvironment.pressure.requiresPowerSaving ||
-                                resolvedOptimization.mode == com.yfuse.core.playback.PlaybackOptimizationMode.PowerSaver,
-                        inPictureInPicture = inPictureInPicture,
-                        rotationLocked = rotationLock?.locked == true,
-                        transition = transition,
-                        creditsTakeover = creditsTakeover,
-                        networkRecovery = networkRecovery,
-                        danmaku = danmaku,
-                        danmakuPicker = danmakuPicker,
-                        chromeExtras = chromeExtras,
-                        oledPauseProtectionActive = oledPauseProtection,
-                        onDismissOledPauseProtection = {
-                            oledPauseProtectionActive = false
-                            controlsWakeRequests++
-                        },
-                        onVideoBounds = onVideoBounds,
-                        onBack = onBack,
-                    ) { /* Tabletop upper screen stays completely unobstructed. */ }
+                    videoSurface {}
                 }
                 if (posture.hingeThicknessDp > 0.dp) {
                     Spacer(Modifier.height(posture.hingeThicknessDp))
                 }
-                val controlOwner = gestures.contextKey
-                val tabletopSpeedUnavailable =
-                    playbackSpeedUnavailableReason(
-                        watchLocked = playbackGate.locked,
-                        casting = castState.hasActiveSession || castState.status == CastPlaybackStatus.Connecting,
-                    )
-                val selectedSubtitle = state.subtitleTracks.firstOrNull { it.selected }
-                val tabletopSubtitleLabel =
-                    when {
-                        state.subtitleTracks.isEmpty() -> null
-                        selectedSubtitle == null -> "字幕关"
-                        else -> selectedSubtitle.label.take(6).ifBlank { "字幕" }
-                    }
-                PlayerTabletopDeck(
-                    title = currentItem?.title.orEmpty(),
-                    playback = livePlayback,
+                PlayerRootTabletopControls(
+                    player = player,
+                    livePlayback = livePlayback,
+                    stateSource = runtimeState,
+                    castStateSource = castStateSource,
+                    castManager = castManager,
+                    choices = choices,
+                    gestures = gestures,
+                    sourceSwitchCoordinator = sourceSwitchCoordinator,
+                    playbackGate = playbackGate,
+                    sleepTimer = sleepTimer,
+                    currentItem = currentItem,
+                    activeItems = activeItems,
+                    currentTrickplay = currentTrickplay,
+                    scope = scope,
+                    loadCastItem = ::loadCastItem,
+                    rememberSeriesPlayback = ::rememberSeriesPlayback,
                     onBack = onBack,
-                    onPlayPause = {
-                        if (castState.hasActiveSession) {
-                            scope.launch {
-                                if (
-                                    castState.status == CastPlaybackStatus.Playing ||
-                                    castState.status == CastPlaybackStatus.Buffering ||
-                                    (
-                                        castState.status == CastPlaybackStatus.Error &&
-                                            castState.lastRemoteWasPlaying
-                                    )
-                                ) {
-                                    castManager.pause()
-                                } else {
-                                    castManager.resume()
-                                }
-                            }
-                        } else {
-                            playbackGate.togglePlayPause()
-                        }
-                    },
-                    onSeek = { targetMs -> gestures.seek(targetMs, controlOwner) },
-                    onSpeed = { newSpeed ->
-                        val cast = castManager.state.value
-                        val refusal =
-                            playbackSpeedUnavailableReason(
-                                watchLocked = playbackGate.locked,
-                                casting = cast.hasActiveSession || cast.status == CastPlaybackStatus.Connecting,
-                            )
-                        if (refusal != null) {
-                            PlayerNotices.show(refusal)
-                        }
-                        applyRememberedPlaybackSpeed(
-                            speed = newSpeed,
-                            canChange = { refusal == null },
-                            applySpeed = playbackGate::setSpeed,
-                            rememberSpeed = { accepted ->
-                                choices.requestedPlaybackSpeed = accepted
-                                rememberSeriesPlayback { remembered -> remembered.copy(speed = accepted) }
-                            },
-                        )
-                    },
-                    onPrevious = {
-                        gestures.invalidate()
-                        sourceSwitchCoordinator.invalidate()
-                        val previous = state.currentIndex - 1
-                        if (previous in activeItems.indices) {
-                            sleepTimer.follow(
-                                previous,
-                                castState.sessionRevision.takeIf { castState.hasActiveSession },
-                            )
-                        }
-                        val deviceId = castState.activeDeviceId
-                        if (castState.hasActiveSession && deviceId != null && previous in activeItems.indices) {
-                            scope.launch {
-                                if (!castManager.queuePrevious()) loadCastItem(deviceId, previous, 0L)
-                            }
-                        } else {
-                            playbackGate.selectPrevious()
-                        }
-                    },
-                    onNext = {
-                        gestures.invalidate()
-                        sourceSwitchCoordinator.invalidate()
-                        val next = state.currentIndex + 1
-                        if (next in activeItems.indices) {
-                            sleepTimer.follow(next, castState.sessionRevision.takeIf { castState.hasActiveSession })
-                        }
-                        val deviceId = castState.activeDeviceId
-                        if (castState.hasActiveSession && deviceId != null && next in activeItems.indices) {
-                            scope.launch {
-                                if (!castManager.queueNext()) loadCastItem(deviceId, next, 0L)
-                            }
-                        } else {
-                            playbackGate.selectNext()
-                        }
-                    },
-                    casting = castState.hasActiveSession,
-                    speedUnavailableReason = tabletopSpeedUnavailable,
-                    errorMessage = state.error,
-                    onRetry = {
-                        gestures.invalidate()
-                        sourceSwitchCoordinator.invalidate()
-                        val deviceId = castState.activeDeviceId
-                        if (castState.hasActiveSession && deviceId != null) {
-                            scope.launch {
-                                loadCastItem(deviceId, state.currentIndex, livePlayback.value.positionMs)
-                            }
-                        } else {
-                            playbackGate.retry()
-                        }
-                    },
-                    subtitleLabel = tabletopSubtitleLabel,
-                    trickplay = currentTrickplay,
-                    episodeTitles = activeItems.map { it.title },
-                    currentEpisodeIndex = state.currentIndex,
-                    onSelectEpisode = { index ->
-                        if (index in activeItems.indices && index != state.currentIndex) {
-                            gestures.invalidate()
-                            sourceSwitchCoordinator.invalidate()
-                            sleepTimer.follow(
-                                index,
-                                castState.sessionRevision.takeIf { castState.hasActiveSession },
-                            )
-                            val deviceId = castState.activeDeviceId
-                            if (castState.hasActiveSession && deviceId != null) {
-                                scope.launch { loadCastItem(deviceId, index, 0L) }
-                            } else {
-                                playbackGate.selectItem(index)
-                            }
-                        }
-                    },
-                    onCycleSubtitle =
-                        state.subtitleTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
-                            {
-                                choices.subtitlePeek = null
-                                val currentIdx = tracks.indexOfFirst { it.selected }
-                                val nextTrack =
-                                    when {
-                                        currentIdx < 0 -> tracks.first()
-                                        currentIdx + 1 < tracks.size -> tracks[currentIdx + 1]
-                                        else -> null
-                                    }
-                                val nextId = nextTrack?.id ?: EngineTrack.OFF
-                                choices.handoverItemId = currentItem?.id
-                                choices.subtitleRestore = nextTrack?.let { tracks.restorePreferenceFor(it) }
-                                choices.restoreSubtitlesOff = nextId == EngineTrack.OFF
-                                rememberSeriesPlayback { remembered ->
-                                    remembered.copy(
-                                        primarySubtitlesOff = nextId == EngineTrack.OFF,
-                                        primarySubtitle = nextTrack?.toRememberedPlaybackTrack(),
-                                    )
-                                }
-                                if (castState.hasActiveSession) {
-                                    scope.launch {
-                                        castManager.selectTrack(
-                                            kind = CastTrackKind.Subtitle,
-                                            language = nextTrack?.language,
-                                            label = nextTrack?.label.orEmpty(),
-                                            enabled = nextId != EngineTrack.OFF,
-                                        )
-                                    }
-                                } else {
-                                    player.selectTrack(YTrackType.Subtitle, nextId)
-                                }
-                                PlayerNotices.show(nextTrack?.let { "字幕：${it.label}" } ?: "已关闭字幕")
-                            }
-                        },
                     modifier = Modifier.fillMaxWidth().weight(1f - topWeight),
                 )
             }
         } else {
-            PlayerRootSurface(
-            engine = engine,
-            state = state,
-            livePlayback = livePlayback,
-            currentItem = currentItem,
-            startIndex = startIndex,
-            choices = choices,
-            presentationSubtitleControls = presentationSubtitleControls,
-            playbackPreferences = playbackPreferences,
-            ambientPowerLimited =
-                runtimeEnvironment.pressure.requiresPowerSaving ||
-                    resolvedOptimization.mode == com.yfuse.core.playback.PlaybackOptimizationMode.PowerSaver,
-            inPictureInPicture = inPictureInPicture,
-            rotationLocked = rotationLock?.locked == true,
-            transition = transition,
-            creditsTakeover = creditsTakeover,
-            networkRecovery = networkRecovery,
-            danmaku = danmaku,
-            danmakuPicker = danmakuPicker,
-            chromeExtras = chromeExtras,
-            oledPauseProtectionActive = oledPauseProtection,
-            onDismissOledPauseProtection = {
-                oledPauseProtectionActive = false
-                controlsWakeRequests++
-            },
-            onVideoBounds = onVideoBounds,
-            onBack = onBack,
-        ) { ambient ->
-            PlayerRootControls(
-                ambient = ambient,
-                engine = engine,
-                player = player,
-                backendExtensions = backendExtensions,
-                build = build,
-                choices = choices,
-                sleepTimer = sleepTimer,
-                gestures = gestures,
-                livePlayback = livePlayback,
-                stateSource = runtimeState,
-                liveLocalState = liveLocalState,
-                castStateSource = castStateSource,
-                liveCastState = liveCastState,
-                watchStateSource = watchStateSource,
-                watchAvailable = watchAvailable,
-                watchEndpoint = watchEndpoint,
-                watchChatPreview = watchChatPreview,
-                watchChatDanmaku = watchChatDanmaku,
-                activeItems = activeItems,
-                currentItem = currentItem,
-                currentTrickplay = currentTrickplay,
-                bookmarkBinding = bookmarkBinding,
-                remoteSubtitles = remoteSubtitles,
-                remoteSubtitleActions = remoteSubtitleActions,
-                danmaku = danmaku,
-                danmakuPicker = danmakuPicker,
-                skip = skip,
-                quickCast = quickCast,
-                chromeExtras = chromeExtras,
-                serverNames = serverNames,
-                sourceOptions = sourceOptions,
-                initialResumeNoticeMs = initialResumeNoticeMs,
-                core2NativeOnlyActive = core2NativeOnlyActive,
-                autoNext = autoNextSetting,
-                onToggleAutoNext = { services.themePreferences.setAutoNext(!autoNextSetting) },
-                shortDramaMode =
-                    shortDramaMode.takeIf {
-                        entryOrientationHost != null && shortDramaKey != null
+            videoSurface { ambient ->
+                PlayerRootControls(
+                    ambient = ambient,
+                    engine = engine,
+                    player = player,
+                    backendExtensions = backendExtensions,
+                    build = build,
+                    choices = choices,
+                    sleepTimer = sleepTimer,
+                    gestures = gestures,
+                    livePlayback = livePlayback,
+                    stateSource = runtimeState,
+                    liveLocalState = liveLocalState,
+                    castStateSource = castStateSource,
+                    liveCastState = liveCastState,
+                    watchStateSource = watchStateSource,
+                    watchAvailable = watchAvailable,
+                    watchEndpoint = watchEndpoint,
+                    watchChatPreview = watchChatPreview,
+                    watchChatDanmaku = watchChatDanmaku,
+                    activeItems = activeItems,
+                    currentItem = currentItem,
+                    currentTrickplay = currentTrickplay,
+                    bookmarkBinding = bookmarkBinding,
+                    remoteSubtitles = remoteSubtitles,
+                    remoteSubtitleActions = remoteSubtitleActions,
+                    danmaku = danmaku,
+                    danmakuPicker = danmakuPicker,
+                    skip = skip,
+                    quickCast = quickCast,
+                    chromeExtras = chromeExtras,
+                    serverNames = serverNames,
+                    sourceOptions = sourceOptions,
+                    initialResumeNoticeMs = initialResumeNoticeMs,
+                    core2NativeOnlyActive = core2NativeOnlyActive,
+                    autoNext = autoNextSetting,
+                    onToggleAutoNext = { services.themePreferences.setAutoNext(!autoNextSetting) },
+                    shortDramaMode =
+                        shortDramaMode.takeIf {
+                            entryOrientationHost != null && shortDramaKey != null
+                        },
+                    onSelectShortDramaMode = { mode ->
+                        playbackPreferences.updateSeriesPlayback(currentItem?.serverId, shortDramaKey) {
+                            it.copy(shortDrama = mode.name)
+                        }
+                        shortDramaMode = mode
+                        entryOrientationHost?.reorientForCurrentEntry()
                     },
-                onSelectShortDramaMode = { mode ->
-                    playbackPreferences.updateSeriesPlayback(currentItem?.serverId, shortDramaKey) {
-                        it.copy(shortDrama = mode.name)
-                    }
-                    shortDramaMode = mode
-                    entryOrientationHost?.reorientForCurrentEntry()
-                },
-                customUserAgent = customUserAgent,
-                gestureSettings = gestureSettings,
-                volumeLevel = volumeLevel,
-                setVolume = setVolume,
-                brightnessLevel = brightnessLevel,
-                setBrightness = setBrightness,
-                volumeKeyPresses = volumeKeyPresses,
-                controlsWakeRequests = controlsWakeRequests,
-                creditsTakeover = creditsTakeover,
-                transition = transition,
-                remoteChrome = remoteChrome,
-                playbackPreferences = playbackPreferences,
-                audioOutputDelayPreferences = audioOutputDelayPreferences,
-                failureMemory = failureMemory,
-                performanceMemory = performanceMemory,
-                castManager = castManager,
-                playbackGate = playbackGate,
-                watchTogether = watchTogether,
-                watchTogetherPreferences = watchTogetherPreferences,
-                sourceSwitchCoordinator = sourceSwitchCoordinator,
-                scope = scope,
-                requestCastDiscovery = requestCastDiscovery,
-                loadCastItem = { deviceId, index, positionMs -> loadCastItem(deviceId, index, positionMs) },
-                rememberSeriesPlayback = ::rememberSeriesPlayback,
-                applySubtitlePair = ::applySubtitlePair,
-                switchEngine = switching.switchEngine,
-                selectServer = switching.selectServer,
-                selectVersion = { versionId -> switching.selectVersion(versionId) },
-                onDismissNextUp = { nextUpDismissedItemId = activeItems.getOrNull(state.currentIndex)?.id },
-                onBack = onBack,
-                onEnterPictureInPicture = onEnterPictureInPicture,
-                onRefreshEpisodes = onRefreshEpisodes,
-            )
+                    customUserAgent = customUserAgent,
+                    gestureSettings = gestureSettings,
+                    volumeLevel = volumeLevel,
+                    setVolume = setVolume,
+                    brightnessLevel = brightnessLevel,
+                    setBrightness = setBrightness,
+                    volumeKeyPresses = volumeKeyPresses,
+                    controlsWakeRequests = controlsWakeRequests,
+                    creditsTakeover = creditsTakeover,
+                    transition = transition,
+                    remoteChrome = remoteChrome,
+                    playbackPreferences = playbackPreferences,
+                    audioOutputDelayPreferences = audioOutputDelayPreferences,
+                    failureMemory = failureMemory,
+                    performanceMemory = performanceMemory,
+                    castManager = castManager,
+                    playbackGate = playbackGate,
+                    watchTogether = watchTogether,
+                    watchTogetherPreferences = watchTogetherPreferences,
+                    sourceSwitchCoordinator = sourceSwitchCoordinator,
+                    scope = scope,
+                    requestCastDiscovery = requestCastDiscovery,
+                    loadCastItem = { deviceId, index, positionMs -> loadCastItem(deviceId, index, positionMs) },
+                    rememberSeriesPlayback = ::rememberSeriesPlayback,
+                    applySubtitlePair = ::applySubtitlePair,
+                    switchEngine = switching.switchEngine,
+                    selectServer = switching.selectServer,
+                    selectVersion = { versionId -> switching.selectVersion(versionId) },
+                    onDismissNextUp = { nextUpDismissedItemId = activeItems.getOrNull(state.currentIndex)?.id },
+                    onBack = onBack,
+                    onEnterPictureInPicture = onEnterPictureInPicture,
+                    onRefreshEpisodes = onRefreshEpisodes,
+                )
             }
         }
     }

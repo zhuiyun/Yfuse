@@ -78,11 +78,15 @@ fun DolbyBadge(
 ) {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     // One-shot cinema metallic foil sweep on reveal (compose-graphics AGSL recipe, zero idle loop).
-    val sheenPhase = androidx.compose.runtime.remember(caption) { androidx.compose.animation.core.Animatable(-0.25f) }
+    val sheenPhase =
+        androidx.compose.runtime.remember(caption) {
+            androidx.compose.animation.core
+                .Animatable(-0.25f)
+        }
     androidx.compose.runtime.LaunchedEffect(caption, reduceMotion) {
         if (!reduceMotion) {
             sheenPhase.snapTo(-0.25f)
-            sheenPhase.animateTo(1.45f, Motion.tween(900))
+            sheenPhase.animateTo(1.45f, Motion.tween(Motion.DOLBY_SHEEN))
         }
     }
     Column(

@@ -285,11 +285,12 @@ fun Modifier.glass(
     val accessibility = LocalAccessibilityOptions.current
     if (LocalMutedGlass.current) return mutedGlassControl(shape, fill, border)
     val frosted = frostedGlass()
-    val resolvedBorder = if (accessibility.increaseContrast && border != null) {
-        readableSurfaceInk(border, fill.compositeOver(palette.background), 3f)
-    } else {
-        glassPlateBorder(border, palette, accessibility.opaqueGlass, frosted)
-    }
+    val resolvedBorder =
+        if (accessibility.increaseContrast && border != null) {
+            readableSurfaceInk(border, fill.compositeOver(palette.background), 3f)
+        } else {
+            glassPlateBorder(border, palette, accessibility.opaqueGlass, frosted)
+        }
     val animatedFill = rememberThemeConsumerColor(fill)
     val animatedBorder = rememberThemeConsumerColor(resolvedBorder ?: Color.Transparent)
     return clip(shape).drawWithCache {
@@ -579,8 +580,10 @@ fun AppBackdrop(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (imageUri == null || options.opaqueGlass) 1f else dim.coerceIn(MIN_BACKGROUND_DIM, 1f) }
-                .drawBehind { layers.forEach { drawRect(it) } }
+                .graphicsLayer {
+                    alpha =
+                        if (imageUri == null || options.opaqueGlass) 1f else dim.coerceIn(MIN_BACKGROUND_DIM, 1f)
+                }.drawBehind { layers.forEach { drawRect(it) } }
                 .cinemaDitherGrain(strength = if (LocalPalette.current.isDark) 0.014f else 0.008f)
                 .then(if (etching) Modifier.glassStrata(LocalPalette.current.isDark) else Modifier),
         )
@@ -809,9 +812,11 @@ fun Modifier.liquidGlassInteractive(
         transition.animateFloat(
             transitionSpec = {
                 if (reduceMotion) {
-                    androidx.compose.animation.core.snap()
+                    androidx.compose.animation.core
+                        .snap()
                 } else {
-                    androidx.compose.animation.core.spring(dampingRatio = 0.65f, stiffness = 480f)
+                    androidx.compose.animation.core
+                        .spring(dampingRatio = 0.65f, stiffness = 480f)
                 }
             },
             label = "liquidGlassGlow",
@@ -820,9 +825,11 @@ fun Modifier.liquidGlassInteractive(
         transition.animateFloat(
             transitionSpec = {
                 if (reduceMotion) {
-                    androidx.compose.animation.core.snap()
+                    androidx.compose.animation.core
+                        .snap()
                 } else {
-                    androidx.compose.animation.core.spring(dampingRatio = 0.52f, stiffness = 460f)
+                    androidx.compose.animation.core
+                        .spring(dampingRatio = 0.52f, stiffness = 460f)
                 }
             },
             label = "liquidGlassElasticScale",
@@ -839,7 +846,9 @@ fun Modifier.liquidGlassInteractive(
                     0f to Color.White.copy(alpha = 0.28f),
                     0.65f to Color.White.copy(alpha = 0.08f),
                     1f to Color.Transparent,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.35f),
+                    center =
+                        androidx.compose.ui.geometry
+                            .Offset(size.width * 0.5f, size.height * 0.35f),
                     radius = (maxOf(size.width, size.height) * 0.72f).coerceAtLeast(1f),
                 )
             onDrawBehind {
@@ -873,16 +882,25 @@ fun Modifier.liquidGlass(
         // an unchanged control can redraw the sampled backdrop and reuse these brushes.
         when {
             muted || options.opaqueGlass -> {
-                val paint = if (muted) {
-                    modalControlFill(body, palette, options.opaqueGlass)
-                } else {
-                    reducedTransparencyFill(body, palette, over())
-                }
-                val rim = when {
-                    options.increaseContrast -> edge?.let { readableSurfaceInk(it, paint.compositeOver(over()), 3f) }
-                    muted -> modalControlBorder(edge, palette)
-                    else -> reducedTransparencyBorder(edge, palette)
-                }
+                val paint =
+                    if (muted) {
+                        modalControlFill(body, palette, options.opaqueGlass)
+                    } else {
+                        reducedTransparencyFill(body, palette, over())
+                    }
+                val rim =
+                    when {
+                        options.increaseContrast ->
+                            edge?.let {
+                                readableSurfaceInk(
+                                    it,
+                                    paint.compositeOver(over()),
+                                    3f,
+                                )
+                            }
+                        muted -> modalControlBorder(edge, palette)
+                        else -> reducedTransparencyBorder(edge, palette)
+                    }
                 onDrawBehind {
                     drawOutline(outline, paint)
                     if (rim != null) drawOutline(outline, rim, style = stroke)

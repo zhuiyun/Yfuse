@@ -1,6 +1,7 @@
 package com.yfuse
 
 import android.app.Activity
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -21,9 +22,9 @@ import org.junit.Assert.fail
  * app, and the app's own setContent would land on top of the test's whenever the restore finished.
  * It is returned once its window has focus — see [awaitWindowFocus].
  */
-internal fun launchMainActivityForInput(): ActivityScenario<MainActivity> {
+internal fun launchMainActivityForInput(activityOptions: Bundle? = null): ActivityScenario<MainActivity> {
     runBlocking { withTimeout(SESSION_RESTORE_TIMEOUT_MS) { ServerSessionRecovery.awaitReady() } }
-    val scenario = ActivityScenario.launch(MainActivity::class.java)
+    val scenario = ActivityScenario.launch(MainActivity::class.java, activityOptions)
     try {
         awaitWindowFocus(scenario)
     } catch (failure: Throwable) {

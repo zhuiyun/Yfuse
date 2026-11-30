@@ -43,7 +43,6 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.Poster
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItemsIndexed
@@ -51,6 +50,7 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
+import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.Person
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -81,7 +81,10 @@ internal fun GenreSection(
                         Modifier
                             .let { base ->
                                 if (onGenreClick != null) {
-                                    base.pressable(onClickLabel = "按${genreDisplayLabel(genre)}筛选") { onGenreClick(genre) }
+                                    base
+                                        .pressable(
+                                            onClickLabel = "按${genreDisplayLabel(genre)}筛选",
+                                        ) { onGenreClick(genre) }
                                         .touchTarget()
                                 } else {
                                     base

@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.GlassSlider
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalHaptics
@@ -55,7 +52,9 @@ import kotlin.math.roundToLong
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-internal enum class TabletopDeckTab(val label: String) {
+internal enum class TabletopDeckTab(
+    val label: String,
+) {
     Controls("播控"),
     Trackpad("触控板"),
     Episodes("选集"),
@@ -129,7 +128,12 @@ internal fun PlayerTabletopDeck(
                     .solidGlass(CircleShape, Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AppIcons.ChevronLeft, contentDescription = "返回", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(
+                    AppIcons.ChevronLeft,
+                    contentDescription = "返回",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -186,8 +190,11 @@ internal fun PlayerTabletopDeck(
                             .clip(AppShapes.pill)
                             .background(Color.White.copy(alpha = 0.10f))
                             .border(1.dp, Color.White.copy(alpha = 0.18f), AppShapes.pill)
-                            .pressable(haptic = HapticSignal.Select, focusShape = AppShapes.pill, onClick = onCycleSubtitle)
-                            .touchTarget()
+                            .pressable(
+                                haptic = HapticSignal.Select,
+                                focusShape = AppShapes.pill,
+                                onClick = onCycleSubtitle,
+                            ).touchTarget()
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
@@ -255,86 +262,132 @@ internal fun PlayerTabletopDeck(
 
         when (activeTab) {
             TabletopDeckTab.Controls -> {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val fraction =
-                            if (state.durationMs > 0L) {
-                                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                        GlassSlider(
-                            value = fraction,
-                            onValueChange = { next ->
-                                if (state.durationMs > 0L) onSeek((next * state.durationMs).toLong())
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(state.positionMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.72f))
-                            Text(state.durationMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.52f))
-                        }
-                    }
+                var preview by remember(trickplay, currentEpisodeIndex) { mutableStateOf<StepSeekPreview?>(null) }
+                var heldMs by remember(trickplay, currentEpisodeIndex) { mutableStateOf<Long?>(null) }
 
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                fun stepSeek(targetMs: Long) {
+                    preview?.trace?.finish("superseded")
+                    preview = StepSeekPreview(targetMs, "tabletop_button", state.positionMs)
+                    onSeek(targetMs)
+                }
+                LaunchedEffect(preview) {
+                    val pending = preview ?: return@LaunchedEffect
+                    pending.awaitExpiry()
+                    if (preview === pending) preview = null
+                }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        TabletopTransportKey(
-                            label = "上一集",
-                            icon = AppIcons.Previous,
-                            enabled = state.hasPrevious,
-                            onClick = {
-                                haptics.play(HapticSignal.Tap)
-                                onPrevious()
-                            },
-                        )
-                        TabletopTransportKey(
-                            label = "-15s",
-                            icon = AppIcons.Rewind,
-                            enabled = state.durationMs > 0L,
-                            onClick = {
-                                haptics.play(HapticSignal.Tick)
-                                onSeek((state.positionMs - 15_000L).coerceAtLeast(0L))
-                            },
-                        )
-                        Box(
-                            Modifier
-                                .size(62.dp)
-                                .clip(CircleShape)
-                                .background(accent)
-                                .pressable(haptic = HapticSignal.Confirm, focusShape = CircleShape, onClick = onPlayPause),
-                            contentAlignment = Alignment.Center,
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val shownMs = heldMs ?: state.positionMs
+                            StandardSeekBar(
+                                fraction = rememberUpdatedState(playbackProgressFraction(shownMs, state.durationMs)),
+                                bufferedFraction =
+                                    rememberUpdatedState(
+                                        playbackProgressFraction(state.bufferedPositionMs, state.durationMs),
+                                    ),
+                                bufferedRanges = { playback.value.bufferSnapshot.ranges },
+                                positionMs = { shownMs },
+                                durationMs = state.durationMs,
+                                progressMarkers = emptyList(),
+                                accent = { accent },
+                                enabled = state.durationMs > 0L,
+                                onScrubTo = {
+                                    preview = null
+                                    heldMs = scrubPositionMs(it, state.durationMs)
+                                },
+                                onCommit = {
+                                    heldMs = null
+                                    onSeek(scrubPositionMs(it, state.durationMs))
+                                },
+                                onCancel = { heldMs = null },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    shownMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    state.durationMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.52f),
+                                )
+                            }
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                if (state.playing) AppIcons.Pause else AppIcons.Play,
-                                contentDescription = if (state.playing) "暂停" else "播放",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
+                            TabletopTransportKey(
+                                label = "上一集",
+                                icon = AppIcons.Previous,
+                                enabled = state.hasPrevious,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tap)
+                                    onPrevious()
+                                },
+                            )
+                            TabletopTransportKey(
+                                label = "-15s",
+                                icon = AppIcons.Rewind,
+                                enabled = state.durationMs > 0L,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tick)
+                                    stepSeek((state.positionMs - 15_000L).coerceAtLeast(0L))
+                                },
+                            )
+                            Box(
+                                Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                                    .pressable(
+                                        haptic = HapticSignal.Confirm,
+                                        focusShape = CircleShape,
+                                        onClick = onPlayPause,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (state.playing) AppIcons.Pause else AppIcons.Play,
+                                    contentDescription = if (state.playing) "暂停" else "播放",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            TabletopTransportKey(
+                                label = "+15s",
+                                icon = AppIcons.Forward,
+                                enabled = state.durationMs > 0L,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tick)
+                                    stepSeek((state.positionMs + 15_000L).coerceAtMost(state.durationMs))
+                                },
+                            )
+                            TabletopTransportKey(
+                                label = "下一集",
+                                icon = AppIcons.Next,
+                                enabled = state.hasNext,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tap)
+                                    onNext()
+                                },
                             )
                         }
-                        TabletopTransportKey(
-                            label = "+15s",
-                            icon = AppIcons.Forward,
-                            enabled = state.durationMs > 0L,
-                            onClick = {
-                                haptics.play(HapticSignal.Tick)
-                                onSeek((state.positionMs + 15_000L).coerceAtMost(state.durationMs))
-                            },
-                        )
-                        TabletopTransportKey(
-                            label = "下一集",
-                            icon = AppIcons.Next,
-                            enabled = state.hasNext,
-                            onClick = {
-                                haptics.play(HapticSignal.Tap)
-                                onNext()
-                            },
-                        )
+                    }
+                    val targetMs = heldMs ?: preview?.positionMs
+                    if (targetMs != null) {
+                        if (trickplay != null) {
+                            TrickplayPreview(trickplay, targetMs, stepSeek = preview, input = "tabletop_rail")
+                        } else {
+                            UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
+                        }
                     }
                 }
             }
@@ -352,7 +405,8 @@ internal fun PlayerTabletopDeck(
 
             TabletopDeckTab.Episodes -> {
                 if (hasEpisodes && onSelectEpisode != null) {
-                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentEpisodeIndex.coerceAtLeast(0))
+                    val listState =
+                        rememberLazyListState(initialFirstVisibleItemIndex = currentEpisodeIndex.coerceAtLeast(0))
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -481,7 +535,10 @@ private fun TabletopTrackpadSurface(
                     TrickplayPreview(
                         storyboard = trickplay,
                         positionMs = scrubTargetMs,
+                        input = "tabletop_pad",
                     )
+                } else {
+                    UnavailableSeekPreview(scrubTargetMs, "tabletop_pad")
                 }
                 val deltaSec = (scrubTargetMs - scrubOriginMs) / 1_000L
                 val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"

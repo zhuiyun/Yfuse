@@ -50,11 +50,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import kotlin.math.roundToInt
 
 internal val LocalInListPane = compositionLocalOf { false }
 
@@ -172,14 +172,19 @@ private data class ListDetailScene<T : Any>(
                             targetState = detailEntry,
                             contentKey = { it.contentKey },
                             transitionSpec = {
-                                if (reduceMotion) {
-                                    fadeIn(snap()) togetherWith fadeOut(snap())
-                                } else {
-                                    (
-                                        fadeIn(tween(Motion.STANDARD, easing = Motion.Curve)) +
-                                            slideInVertically(tween(Motion.STANDARD, easing = Motion.Curve)) { it / 28 }
-                                    ) togetherWith fadeOut(tween(Motion.QUICK, easing = Motion.Curve))
-                                }
+                                val transform =
+                                    if (reduceMotion) {
+                                        fadeIn(snap()) togetherWith fadeOut(snap())
+                                    } else {
+                                        (
+                                            fadeIn(Motion.tween(Motion.STANDARD)) +
+                                                slideInVertically(Motion.tween(Motion.STANDARD)) {
+                                                    it /
+                                                        28
+                                                }
+                                        ) togetherWith fadeOut(Motion.tween(Motion.QUICK))
+                                    }
+                                transform using Motion.sizeTransform(reduceMotion)
                             },
                             label = "detailPaneContent",
                         ) { activeDetail ->
@@ -207,7 +212,8 @@ private data class ListDetailScene<T : Any>(
                                 Key.Enter, Key.Spacebar -> resetFraction()
                                 else -> false
                             }
-                        }.focusable().semantics {
+                        }.focusable()
+                        .semantics {
                             contentDescription = "分栏分隔条"
                             stateDescription = "左栏 ${(userFraction * 100).roundToInt()}%"
                             customActions =

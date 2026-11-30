@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -165,15 +164,22 @@ internal fun ServerActionsDialog(
                 modifier = Modifier.motionAwareAnimateContentSize(),
                 transitionSpec = {
                     if (reduceMotion) {
-                        androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                        androidx.compose.animation.EnterTransition.None togetherWith
+                            androidx.compose.animation.ExitTransition.None
                     } else {
                         val dir = if (targetState) 1 else -1
                         (
                             androidx.compose.animation.fadeIn(Motion.tween(Motion.STANDARD)) +
-                                androidx.compose.animation.slideInHorizontally(Motion.tween(Motion.STANDARD)) { it / 12 * dir }
+                                androidx.compose.animation.slideInHorizontally(Motion.tween(Motion.STANDARD)) {
+                                    it / 12 *
+                                        dir
+                                }
                         ) togetherWith (
                             androidx.compose.animation.fadeOut(Motion.tween(Motion.QUICK)) +
-                                androidx.compose.animation.slideOutHorizontally(Motion.tween(Motion.QUICK)) { -it / 16 * dir }
+                                androidx.compose.animation.slideOutHorizontally(Motion.tween(Motion.QUICK)) {
+                                    -it / 16 *
+                                        dir
+                                }
                         )
                     }
                 },

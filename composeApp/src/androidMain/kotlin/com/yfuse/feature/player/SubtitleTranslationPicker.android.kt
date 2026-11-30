@@ -3,7 +3,6 @@ package com.yfuse.feature.player
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.yfuse.core.subtitletranslation.OpenAiSubtitleTranslator
 import com.yfuse.core.subtitletranslation.SubtitleTranslationSettings
 import com.yfuse.core.subtitletranslation.createSubtitleTranslationSettingsStore
@@ -78,8 +78,13 @@ internal fun rememberSubtitleTranslationPicker(
                 onDismiss = { chosen = null },
             ) {
                 val dialogPalette = com.yfuse.core.designsystem.LocalPalette.current
-                com.yfuse.core.designsystem.OverlayHeader("翻译所选字幕", onClose = { chosen = null })
-                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(12.dp))
+                com.yfuse.core.designsystem
+                    .OverlayHeader("翻译所选字幕", onClose = { chosen = null })
+                androidx.compose.foundation.layout
+                    .Spacer(
+                        androidx.compose.ui.Modifier
+                            .height(12.dp),
+                    )
                 com.yfuse.core.designsystem.ThemeText(
                     "字幕文字将发送至已配置的接口，使用 ${settings.model} 翻译为${settings.targetLanguage}，" +
                         "可能产生服务费用。完成后作为新字幕保存到当前影片，保留原字幕和时间轴。",

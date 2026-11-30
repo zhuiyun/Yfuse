@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -27,12 +28,11 @@ import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.ThemeIcon
+import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.ThemeIcon
-import com.yfuse.core.designsystem.ThemeText
-import androidx.compose.foundation.layout.heightIn
 import com.yfuse.feature.profile.SettingsPage
 
 /** A secondary page for the content formerly merged above the library's categories. */

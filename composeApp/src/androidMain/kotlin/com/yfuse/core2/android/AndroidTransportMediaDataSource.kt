@@ -15,8 +15,6 @@ import com.yfuse.core2.network.mediaRangeRetryDelayMs
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.IOException
-import java.net.NoRouteToHostException
-import java.net.UnknownHostException
 import java.util.LinkedHashMap
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
@@ -163,8 +161,7 @@ internal class AndroidTransportMediaDataSource(
 
     @Volatile private var cacheValidated = diskCache == null && representationSession == null
 
-    @Volatile private var prefetchBackoffUntilNs = 0L
-    private val consecutivePrefetchHostFailures = AtomicInteger(0)
+    private val prefetchBackoff = TransportPrefetchBackoff(rangeReadClock)
 
     private fun validatePersistentCache() {
         if (cacheValidated) return
@@ -757,7 +754,7 @@ internal class AndroidTransportMediaDataSource(
                         foreground,
                         completedRetries,
                     )
-                clearPrefetchHostBackoff()
+                prefetchBackoff.clear()
                 return loaded.copy(
                     remoteLoadDurationMs =
                         ((System.nanoTime() - startedNs) / TRANSPORT_NANOS_PER_MILLISECOND).coerceAtLeast(
@@ -784,7 +781,7 @@ internal class AndroidTransportMediaDataSource(
                         }
                     }
                 if (foreground == null && failure.isFastHostUnreachableFailure()) {
-                    recordPrefetchHostFailure()
+                    prefetchBackoff.recordFailure()
                     reportTransportFailure(
                         blockIndex = blockIndex,
                         completedRetries = completedRetries,
@@ -1143,7 +1140,7 @@ internal class AndroidTransportMediaDataSource(
         approachingSequentialBoundary: Boolean = false,
     ) {
         if (prefetchSuppressed) return
-        if (isPrefetchBackedOff()) return
+        if (prefetchBackoff.isActive()) return
         if (!allowsSpeculativeWork()) {
             prefetchDepthBlocks = 0
             cancelPrefetchOutside(emptySet(), "memory_pressure")
@@ -1236,7 +1233,7 @@ internal class AndroidTransportMediaDataSource(
         prefetch.future =
             prefetchExecutor.submit<YLoadedTransportBlock> {
                 if (!prefetch.markStarted()) throw CancellationException("Transport prefetch was promoted")
-                if (isPrefetchBackedOff()) throw CancellationException("Transport prefetch backed off")
+                if (prefetchBackoff.isActive()) throw CancellationException("Transport prefetch backed off")
                 diskCache?.let { cache ->
                     val cacheStartedNs = System.nanoTime()
                     cache.readBlock(blockIndex)?.let { cached ->
@@ -1583,33 +1580,4 @@ internal class AndroidTransportMediaDataSource(
         val rate = effectiveThroughput(System.nanoTime())
         return rate.takeIf { bandwidthMeter.hasEstimate }
     }
-
-    private fun isPrefetchBackedOff(): Boolean {
-        val untilNs = prefetchBackoffUntilNs
-        return untilNs > 0L && rangeReadClock() < untilNs
-    }
-
-    private fun recordPrefetchHostFailure() {
-        val streak = consecutivePrefetchHostFailures.incrementAndGet()
-        val shift = (streak - 1).coerceIn(0, 2)
-        val backoffMs =
-            (PREFETCH_HOST_FAILURE_BASE_BACKOFF_MS shl shift)
-                .coerceAtMost(PREFETCH_HOST_FAILURE_MAX_BACKOFF_MS)
-        prefetchBackoffUntilNs = rangeReadClock() + TimeUnit.MILLISECONDS.toNanos(backoffMs)
-    }
-
-    private fun clearPrefetchHostBackoff() {
-        if (prefetchBackoffUntilNs != 0L || consecutivePrefetchHostFailures.get() != 0) {
-            consecutivePrefetchHostFailures.set(0)
-            prefetchBackoffUntilNs = 0L
-        }
-    }
 }
-
-private const val PREFETCH_HOST_FAILURE_BASE_BACKOFF_MS = 2_000L
-private const val PREFETCH_HOST_FAILURE_MAX_BACKOFF_MS = 8_000L
-
-internal fun Throwable.isFastHostUnreachableFailure(): Boolean =
-    generateSequence(this) { it.cause }
-        .take(8)
-        .any { it is UnknownHostException || it is NoRouteToHostException }

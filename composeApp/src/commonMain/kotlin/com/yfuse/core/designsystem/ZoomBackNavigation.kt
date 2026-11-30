@@ -1,6 +1,5 @@
 package com.yfuse.core.designsystem
 
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -25,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -688,8 +688,7 @@ internal fun ZoomBackOverlay(
                         .clearAndSetSemantics {}
                         .focusProperties { canFocus = false }
                 },
-            )
-            .onPlaced {
+            ).onPlaced {
                 frame.outer = it
                 controller.page = it.size.toSize()
             }.fillMaxSize()

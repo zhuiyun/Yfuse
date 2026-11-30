@@ -9,6 +9,7 @@ internal class ScrubByteWindow(
 ) {
     private val pinnedHeadPages: Long = if (maxPages >= 32) 8L else 1L
     private val pinnedTailPages: Long = if (maxPages >= 32) 4L else 1L
+
     private class Page(
         size: Int,
     ) {

@@ -77,7 +77,10 @@ class LibraryCache(
      * frame, but callers must label it as cached with an unknown update time until a live request
      * succeeds and rewrites the entry in v2.
      */
-    fun readSnapshot(serverId: String, userId: String? = null): LibraryCacheSnapshot? {
+    fun readSnapshot(
+        serverId: String,
+        userId: String? = null,
+    ): LibraryCacheSnapshot? {
         val raw = settings.getStringOrNull(KEY_PREFIX + serverId) ?: return null
         return runCatching {
             val root = json.parseToJsonElement(raw).jsonObject
@@ -116,7 +119,10 @@ class LibraryCache(
     internal fun readCarousel(server: SavedServer): CarouselBatch<MediaItem>? =
         carousel.read(CAROUSEL_KEY_PREFIX + server.id, server.userId)
 
-    internal fun writeCarousel(server: SavedServer, batch: CarouselBatch<MediaItem>) {
+    internal fun writeCarousel(
+        server: SavedServer,
+        batch: CarouselBatch<MediaItem>,
+    ) {
         val items = batch.items.map { it.copy(overview = it.overview?.take(1_500)) }
         carousel.write(CAROUSEL_KEY_PREFIX + server.id, batch.copy(items = items), server.userId)
     }

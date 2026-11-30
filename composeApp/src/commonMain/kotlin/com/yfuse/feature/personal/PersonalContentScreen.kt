@@ -33,8 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.systemNavigationContentInset
-import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -43,6 +41,7 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -55,6 +54,7 @@ import com.yfuse.core.designsystem.YfButtonTone
 import com.yfuse.core.designsystem.YfFormField
 import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -219,9 +219,12 @@ private fun PersonalContentFilters(
     val palette = LocalPalette.current
     val selection = rememberGlassSelectionStyle()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.pageHorizontal)
             .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.card)
-            .selectableGroup().padding(4.dp),
+            .selectableGroup()
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         PersonalContentTabs.forEachIndexed { index, tab ->

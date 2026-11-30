@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,6 +62,7 @@ import com.yfuse.core.model.LibraryStatus
 import com.yfuse.core.network.TmdbImages
 import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
+import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -121,8 +121,18 @@ internal fun CalendarPosterResults(
     }
     val dateSummary =
         remember(selectedDate, today, entries.size) {
-            val month = selectedDate.substring(5, 7).toIntOrNull()?.toString().orEmpty()
-            val day = selectedDate.takeLast(2).toIntOrNull()?.toString().orEmpty()
+            val month =
+                selectedDate
+                    .substring(5, 7)
+                    .toIntOrNull()
+                    ?.toString()
+                    .orEmpty()
+            val day =
+                selectedDate
+                    .takeLast(2)
+                    .toIntOrNull()
+                    ?.toString()
+                    .orEmpty()
             "${month}月${day}日 · ${isoWeekdayLabel(selectedDate)} · ${dayLabel(selectedDate, today)} · ${entries.size}部"
         }
 
@@ -196,9 +206,15 @@ internal fun CalendarPosterResults(
             }
         }
         CalendarWeekNavigator(week, today, selectedDate) { selectDateWithHaptic(it.date) }
-        val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+        val dragOffset =
+            remember {
+                androidx.compose.animation.core
+                    .Animatable(0f)
+            }
         val dragScope = androidx.compose.runtime.rememberCoroutineScope()
-        val calm = com.yfuse.core.designsystem.calmMotion()
+        val calm =
+            com.yfuse.core.designsystem
+                .calmMotion()
         AnimatedContent(
             targetState = selectedDate,
             modifier =
@@ -271,22 +287,25 @@ internal fun CalendarPosterResults(
                         )
                     },
             transitionSpec = {
-                if (reduceMotion) {
-                    androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                } else if (calm) {
-                    fadeIn(Motion.tween(Motion.QUICK)) togetherWith fadeOut(Motion.tween(Motion.QUICK))
-                } else {
-                    val forward = targetState > initialState
-                    val enter =
-                        slideInHorizontally(Motion.tween(Motion.STANDARD)) { full ->
-                            if (forward) full / 4 else -full / 4
-                        } + fadeIn(Motion.tween(Motion.STANDARD))
-                    val exit =
-                        slideOutHorizontally(Motion.tween(Motion.QUICK)) { full ->
-                            if (forward) -full / 5 else full / 5
-                        } + fadeOut(Motion.tween(Motion.QUICK))
-                    enter togetherWith exit
-                }
+                val transform =
+                    if (reduceMotion) {
+                        androidx.compose.animation.EnterTransition.None togetherWith
+                            androidx.compose.animation.ExitTransition.None
+                    } else if (calm) {
+                        fadeIn(Motion.tween(Motion.QUICK)) togetherWith fadeOut(Motion.tween(Motion.QUICK))
+                    } else {
+                        val forward = targetState > initialState
+                        val enter =
+                            slideInHorizontally(Motion.tween(Motion.STANDARD)) { full ->
+                                if (forward) full / 4 else -full / 4
+                            } + fadeIn(Motion.tween(Motion.STANDARD))
+                        val exit =
+                            slideOutHorizontally(Motion.tween(Motion.QUICK)) { full ->
+                                if (forward) -full / 5 else full / 5
+                            } + fadeOut(Motion.tween(Motion.QUICK))
+                        enter togetherWith exit
+                    }
+                transform using Motion.sizeTransform(reduceMotion)
             },
             label = "calendarDaySwipe",
         ) { activeDate ->
@@ -330,7 +349,11 @@ internal fun CalendarPosterResults(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text("当日更多", style = AppTypography.body.strong, color = palette.text)
-                                        Text("${rest.size} 部", style = AppTypography.caption.medium, color = palette.sub)
+                                        Text(
+                                            "${rest.size} 部",
+                                            style = AppTypography.caption.medium,
+                                            color = palette.sub,
+                                        )
                                     }
                                 }
                                 items(
@@ -369,7 +392,10 @@ internal fun CalendarPosterResults(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (featured != null) {
-                            item(key = "featured:${featured.entry.episode.mediaKey}", contentType = "calendar-featured") {
+                            item(
+                                key = "featured:${featured.entry.episode.mediaKey}",
+                                contentType = "calendar-featured",
+                            ) {
                                 CalendarFeaturedPoster(
                                     display = featured,
                                     resolveBackdrop = backdrop,
@@ -502,7 +528,12 @@ private fun CalendarFeaturedPoster(
                     Icon(AppIcons.Play, null, tint = accent.onAccent, modifier = Modifier.size(16.dp))
                 }
             } else {
-                Icon(AppIcons.ChevronRight, "查看排期", tint = Color.White.copy(alpha = 0.86f), modifier = Modifier.size(20.dp))
+                Icon(
+                    AppIcons.ChevronRight,
+                    "查看排期",
+                    tint = Color.White.copy(alpha = 0.86f),
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

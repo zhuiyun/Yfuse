@@ -79,13 +79,15 @@ open class YfuseApp :
                 ) = Unit
 
                 override fun onActivityStarted(activity: Activity) {
-                    com.yfuse.app.AndroidAppForegroundState.onActivityStarted(activity)
+                    com.yfuse.app.AndroidAppForegroundState
+                        .onActivityStarted(activity)
                 }
 
                 override fun onActivityPaused(activity: Activity) = Unit
 
                 override fun onActivityStopped(activity: Activity) {
-                    com.yfuse.app.AndroidAppForegroundState.onActivityStopped(activity)
+                    com.yfuse.app.AndroidAppForegroundState
+                        .onActivityStopped(activity)
                     com.yfuse.widget.scheduleWidgetUpdate(this@YfuseApp)
                     com.yfuse.shortcuts.scheduleShortcutUpdate(this@YfuseApp)
                 }
@@ -96,7 +98,8 @@ open class YfuseApp :
                 ) = Unit
 
                 override fun onActivityDestroyed(activity: Activity) {
-                    com.yfuse.app.AndroidAppForegroundState.onActivityDestroyed(activity)
+                    com.yfuse.app.AndroidAppForegroundState
+                        .onActivityDestroyed(activity)
                 }
             },
         )

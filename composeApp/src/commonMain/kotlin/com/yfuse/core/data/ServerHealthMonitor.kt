@@ -503,8 +503,14 @@ class ServerHealthMonitor(
             is EmbyError.AccessDenied -> ServerHealthStatus.Offline
             is EmbyError.Unreachable -> ServerHealthStatus.Offline
             EmbyError.NotMediaServer -> ServerHealthStatus.Offline
-            is EmbyError.Server if emby.code in 500..599 -> ServerHealthStatus.Degraded
-            is EmbyError.Server -> ServerHealthStatus.Offline
+            is EmbyError.Server ->
+                if (emby.code in
+                    500..599
+                ) {
+                    ServerHealthStatus.Degraded
+                } else {
+                    ServerHealthStatus.Offline
+                }
             EmbyError.NotFound -> ServerHealthStatus.Degraded
             is EmbyError.Unknown -> ServerHealthStatus.Degraded
             null -> ServerHealthStatus.Degraded

@@ -57,7 +57,10 @@ class TodayAiringWidgetWorker(
     override suspend fun doWork(): Result {
         val context = applicationContext
         val koin = GlobalContext.getOrNull() ?: return Result.success()
-        val servers = koin.get<ServerRegistry>().data.value.servers
+        val servers =
+            koin
+                .get<ServerRegistry>()
+                .data.value.servers
         val followed =
             koin
                 .get<CalendarFollowStore>()

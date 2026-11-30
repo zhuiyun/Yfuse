@@ -1,6 +1,7 @@
 package com.yfuse.core.playback
 
 import com.yfuse.core.data.PlaybackNetworkClass
+import kotlinx.coroutines.delay
 
 data class PlaybackNetworkRecoveryDecision(
     val retry: Boolean = false,
@@ -13,6 +14,29 @@ data class PlaybackNetworkRecoveryDecision(
  */
 class PlaybackNetworkRecoveryController {
     private var offline = false
+    private var sourceAttempts = 0
+    private var hadOutput = false
+
+    /** An upstream DNS outage can start and end without Android changing its default network.
+     * The caller cancels the wait whenever the item, play intent or failure state changes.
+     */
+    internal suspend fun retryOnlineSource(
+        networkClass: PlaybackNetworkClass,
+        retry: (attempt: Int) -> Boolean,
+    ) {
+        if (networkClass != PlaybackNetworkClass.Metered && networkClass != PlaybackNetworkClass.Unmetered) return
+        // A title that was already playing may outlast the initial backoff during a DNS outage.
+        // Keep a slow retry for that session; a source that never opened has a finite startup budget.
+        val waitMs =
+            sourceRetryDelaysMs.getOrNull(sourceAttempts) ?: if (hadOutput) sourceRetryDelaysMs.last() else return
+        delay(waitMs)
+        if (retry(sourceAttempts + 1)) sourceAttempts++
+    }
+
+    internal fun sourceResumed() {
+        hadOutput = true
+        sourceAttempts = 0
+    }
 
     fun observe(
         networkClass: PlaybackNetworkClass,
@@ -51,5 +75,9 @@ class PlaybackNetworkRecoveryController {
 
     fun reset() {
         offline = false
+        hadOutput = false
+        sourceAttempts = 0
     }
 }
+
+private val sourceRetryDelaysMs = longArrayOf(5_000L, 15_000L, 30_000L, 60_000L)

@@ -1,6 +1,7 @@
 package com.yfuse.core2.android
 
 import android.content.Context
+import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YMediaItem
 import com.yfuse.core2.api.YOutputEvidenceResetReason
 import com.yfuse.core2.api.YPlaybackException
@@ -143,6 +144,8 @@ internal class AndroidNativeTunnelYPlayer(
         mutableState.updateState {
             it.copy(
                 positionMs = target,
+                bufferedPositionMs = target,
+                bufferSnapshot = YBufferSnapshot(sessionId = it.bufferSnapshot.sessionId),
                 buffering = it.playbackRequested,
                 diagnostics = it.diagnostics.copy(renderedFrameRate = null),
             )
@@ -204,6 +207,8 @@ internal class AndroidNativeTunnelYPlayer(
                 playing = false,
                 buffering = it.playbackRequested,
                 positionMs = 0L,
+                bufferedPositionMs = 0L,
+                bufferSnapshot = YBufferSnapshot(),
                 currentIndex = index,
                 error = null,
                 errorCategory = null,
@@ -399,6 +404,8 @@ internal class AndroidNativeTunnelYPlayer(
                     playing = false,
                     buffering = requestedPlay,
                     durationMs = snapshot.durationUs / MICROS_PER_MILLISECOND,
+                    bufferSnapshot = snapshot.bufferSnapshot,
+                    bufferedPositionMs = snapshot.bufferedPositionMs,
                     currentIndex = currentIndex,
                     itemCount = request.items.size,
                     speed = 1f,
@@ -459,19 +466,14 @@ internal class AndroidNativeTunnelYPlayer(
                     buffering = snapshot.buffering,
                     playbackRequested = requestedPlay,
                     positionMs = snapshot.positionUs / MICROS_PER_MILLISECOND,
+                    bufferSnapshot = snapshot.bufferSnapshot,
+                    bufferedPositionMs = snapshot.bufferedPositionMs,
                     diagnostics =
                         it.diagnostics.copy(
                             decoder =
                                 listOfNotNull(snapshot.videoDecoderName, snapshot.audioDecoderName)
                                     .joinToString(" + "),
-                            videoOutput =
-                                if (snapshot.videoOutputVerified) {
-                                    if (snapshot.tunneledOutput) "Tunnel sideband 已渲染" else "暂停定位帧 · 硬解 Surface"
-                                } else if (snapshot.pausedPreviewSubmittedUnconfirmed) {
-                                    "暂停定位帧已提交 · 系统未回调确认"
-                                } else {
-                                    "等待 Tunnel 首帧"
-                                },
+                            videoOutput = snapshot.videoOutputLabel,
                             audioOutput =
                                 if (snapshot.audioClockReady) {
                                     "HW_AV_SYNC AudioTrack"
