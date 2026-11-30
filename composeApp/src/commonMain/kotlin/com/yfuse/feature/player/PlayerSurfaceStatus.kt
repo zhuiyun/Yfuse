@@ -11,7 +11,7 @@ internal fun playbackContinuityLine(
     startIndex: Int,
 ): PlaybackStatusLine =
     when {
-        networkRecoveryPending -> PlaybackStatusLine("网络已恢复，正在续播")
+        networkRecoveryPending -> PlaybackStatusLine("正在重新连接片源")
         live.currentIndex != startIndex && live.positionMs < 3_000L -> PlaybackStatusLine("正在衔接下一集")
         else ->
             networkShortfallMessage(
@@ -31,7 +31,7 @@ internal fun playbackStatusChipLine(
             diagnostics.sourceBufferedMs,
         ) / 1_000
     return when {
-        networkRecoveryPending -> PlaybackStatusLine("网络已恢复，正在续播")
+        networkRecoveryPending -> PlaybackStatusLine("正在重新连接片源")
         networkCannotCarrySource(diagnostics.networkBitsPerSecond, diagnostics.bitrateBitsPerSecond) ->
             PlaybackStatusLine("网络速度不足", "网络速度不足 · 已缓冲 $bufferedSeconds 秒")
         else -> PlaybackStatusLine("正在重新缓冲", "正在重新缓冲 · 已缓冲 $bufferedSeconds 秒")

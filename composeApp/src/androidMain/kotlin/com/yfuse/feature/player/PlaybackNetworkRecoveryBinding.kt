@@ -11,9 +11,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.yfuse.core.data.PlaybackNetworkClass
 import com.yfuse.core.logging.AppLog
+import com.yfuse.core.playback.PlaybackFailureKind
 import com.yfuse.core.playback.PlaybackMediaProbe
 import com.yfuse.core.playback.PlaybackNetworkRecoveryController
 import com.yfuse.core2.api.YPlayer
+import com.yfuse.core2.legacy.YPlayerVideoEngineAdapter
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -44,7 +49,10 @@ internal class PlaybackNetworkRecoveryState {
     }
 
     fun finish(resumed: Boolean) {
-        if (pending && resumed) successes++
+        if (pending && resumed) {
+            successes++
+            controller.sourceResumed()
+        }
         pending = false
         resumePositionMs = null
         initialError = null
@@ -54,8 +62,9 @@ internal class PlaybackNetworkRecoveryState {
 /** What the recovery controller reads; a change in any of them is one observation. */
 private data class NetworkRecoveryInputs(
     val networkClass: PlaybackNetworkClass,
-    val playbackRequested: Boolean,
-    val positionMs: Long,
+    val itemIndex: Int,
+    val terminalNetworkFailure: Boolean,
+    val playing: Boolean,
     val error: String?,
     val ended: Boolean,
     val remoteSource: Boolean,
@@ -77,48 +86,88 @@ internal fun BindPlaybackNetworkRecovery(
     val currentNetworkClass by rememberUpdatedState(playbackNetworkClass)
     val currentEngineLabel by rememberUpdatedState(attachedEngineLabel)
     val currentProbe by rememberUpdatedState(probe)
-    // Both effects follow the live position, which ticks twice a second. Keyed on it, each effect was
-    // cancelled and relaunched on every tick; these collectors stay put and re-read their inputs, and
-    // this binding no longer recomposes with the position either.
     LaunchedEffect(recovery.controller, engine, player, localPlayback, castAuthoritative) {
         if (castAuthoritative) return@LaunchedEffect
-        snapshotFlow {
+
+        fun inputs(): NetworkRecoveryInputs {
             val live = localPlayback.value
-            NetworkRecoveryInputs(
+            val networkFailure =
+                live.error != null && live.errorKind == PlaybackFailureKind.Network && !live.automaticFallbackBlocked
+            return NetworkRecoveryInputs(
                 networkClass = currentNetworkClass,
-                playbackRequested = player.playbackRequested,
-                positionMs = live.positionMs,
+                itemIndex = live.currentIndex,
+                terminalNetworkFailure = networkFailure && live.fallbacksExhausted,
+                playing = live.playing && !live.buffering && live.error == null,
                 error = live.error,
                 ended = live.ended,
                 remoteSource = !currentProbe.localSource,
-                needsRecovery = live.buffering || live.error != null,
+                needsRecovery = if (live.error != null) networkFailure else live.buffering,
                 recoveryInProgress = recovery.pending,
             )
-        }.collect { inputs ->
-            val decision =
-                recovery.controller.observe(
-                    networkClass = inputs.networkClass,
-                    playbackRequested = inputs.playbackRequested,
-                    positionMs = player.currentPositionMs(),
-                    ended = inputs.ended,
-                    remoteSource = inputs.remoteSource,
-                    needsRecovery = inputs.needsRecovery,
-                    recoveryInProgress = inputs.recoveryInProgress,
-                )
-            if (!decision.retry || !recovery.begin(decision.resumePositionMs, inputs.error)) return@collect
+        }
+
+        fun reopen(
+            observed: NetworkRecoveryInputs,
+            event: String,
+            attempt: Int,
+        ): Boolean {
+            // Recheck at the command boundary. A pause or item handover can overtake the timer.
+            if (!player.playbackRequested ||
+                inputs() != observed ||
+                player.state.value.currentIndex != observed.itemIndex
+            ) {
+                return false
+            }
+            val positionMs = player.currentPositionMs().coerceAtLeast(0L)
+            if (!recovery.begin(positionMs, observed.error)) return false
             AppLog.info(
                 category = "player.network",
-                event = "connectivity_restored",
-                message = "YCore resumed the active backend after connectivity returned",
+                event = event,
+                message = "Reopening the active source at the current playback position",
                 attributes =
                     mapOf(
                         "engine" to currentEngineLabel,
-                        "positionMs" to decision.resumePositionMs.toString(),
-                        "network" to inputs.networkClass.name,
+                        "positionMs" to positionMs.toString(),
+                        "network" to observed.networkClass.name,
+                        "attempt" to attempt.toString(),
                     ),
             )
-            player.seekTo(decision.resumePositionMs)
+            // YCore retry reads its current position atomically on the command queue.
+            if (engine !is YPlayerVideoEngineAdapter) player.seekTo(positionMs)
             player.retry()
+            return true
+        }
+
+        // Keep position ticks out of the timer's keys. Play intent is a StateFlow, not Compose state.
+        combine(
+            snapshotFlow { inputs() },
+            player.state.map { it.playbackRequested }.distinctUntilChanged(),
+        ) { observed, requested -> observed to requested }.collectLatest { (observed, requested) ->
+            if (observed.playing && requested && observed.remoteSource && !observed.recoveryInProgress) {
+                recovery.controller.sourceResumed()
+            }
+            val decision =
+                recovery.controller.observe(
+                    networkClass = observed.networkClass,
+                    playbackRequested = requested,
+                    positionMs = player.currentPositionMs(),
+                    ended = observed.ended,
+                    remoteSource = observed.remoteSource,
+                    needsRecovery = observed.needsRecovery,
+                    recoveryInProgress = observed.recoveryInProgress,
+                )
+            if (decision.retry) {
+                reopen(observed, "connectivity_restored", recovery.attempts + 1)
+            } else if (requested &&
+                observed.remoteSource &&
+                !observed.ended &&
+                observed.terminalNetworkFailure &&
+                !observed.recoveryInProgress
+            ) {
+                recovery.controller.retryOnlineSource(observed.networkClass) { attempt ->
+                    reopen(observed, "source_network_retry", attempt)
+                }
+            }
         }
     }
     LaunchedEffect(recovery, recovery.attempts, localPlayback, player) {
@@ -140,6 +189,20 @@ internal fun BindPlaybackNetworkRecovery(
                     }.filterNotNull()
                     .first()
             }
+        AppLog.info(
+            category = "player.network",
+            event = "source_recovery_result",
+            attributes =
+                mapOf(
+                    "positionMs" to resumePosition.toString(),
+                    "outcome" to
+                        when (resumed) {
+                            true -> "resumed"
+                            false -> "failed"
+                            null -> "timed_out"
+                        },
+                ),
+        )
         recovery.finish(resumed == true)
     }
 }
