@@ -29,8 +29,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -331,6 +333,7 @@ private fun BreakoutLayers(
             Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     drawRect(
@@ -339,6 +342,7 @@ private fun BreakoutLayers(
                             0.84f to Color.Transparent,
                             1f to surface.copy(alpha = 0.36f),
                         ),
+                        blendMode = BlendMode.SrcAtop,
                     )
                 },
         alignment = alignment,

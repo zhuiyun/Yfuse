@@ -141,7 +141,7 @@ class NavigationContractTest(unittest.TestCase):
     def test_dock_selectors_match_the_current_application_destinations(self):
         source = (Path(__file__).resolve().parents[1] /
                   "composeApp/src/commonMain/kotlin/com/yfuse/app/App.kt").read_text()
-        definition = re.search(r'internal fun navigationTabs\(.*?\nprivate val LocalNavigationTabs', source, re.DOTALL)
+        definition = re.search(r'internal fun navigationTabs\(.*?\n(?:private|internal) val LocalNavigationTabs', source, re.DOTALL)
         self.assertIsNotNone(definition, "The application must define the current navigation tabs")
         dock = definition.group(0)
         # The smoke visits the four persistent destinations; CustomHome is the extra, hideable tab.

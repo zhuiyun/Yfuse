@@ -100,8 +100,6 @@ import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-internal val LocalNavigationTabs = androidx.compose.runtime.compositionLocalOf { navigationTabs() }
-
 /** 搜索 as the collapsed key carries it, while the search page is where the user is. */
 private val searchKeyItem = TabItem(Tab.Search, "搜索", AppIcons.SearchTab)
 

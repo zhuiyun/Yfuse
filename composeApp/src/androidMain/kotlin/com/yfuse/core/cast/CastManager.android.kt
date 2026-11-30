@@ -1952,7 +1952,7 @@ private class AndroidCastManager(
             avTransportUrl = URI(location).resolve(avService.castXmlUnescape()).toString(),
             renderingControlUrl =
                 renderingService
-                    ?.let(String::xmlUnescape)
+                    ?.let(String::castXmlUnescape)
                     ?.let { URI(location).resolve(it).toString() },
         )
     }

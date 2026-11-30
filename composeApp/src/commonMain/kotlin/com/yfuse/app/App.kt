@@ -138,6 +138,8 @@ internal fun navigationTabs(customHomeVisible: Boolean = true) =
         TabItem(Tab.Profile, "我的", AppIcons.TabProfile),
     ).filter { customHomeVisible || it.tab != Tab.CustomHome }
 
+internal val LocalNavigationTabs = androidx.compose.runtime.compositionLocalOf { navigationTabs() }
+
 @Composable
 fun App(root: RootComponent) {
     BindBackgroundServices(root)

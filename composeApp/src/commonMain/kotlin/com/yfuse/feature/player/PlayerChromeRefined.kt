@@ -892,7 +892,7 @@ internal fun barLineExit(reduceMotion: Boolean): ExitTransition =
  * Deliberately no size transform: these keys are fixed discs and fixed rings, and 1× handing over
  * to 1.75× must not make the key breathe. The bars' layout stays where it is.
  */
-private fun AnimatedContentTransitionScope<*>.barSwapTransform(reduceMotion: Boolean): ContentTransform {
+internal fun AnimatedContentTransitionScope<*>.barSwapTransform(reduceMotion: Boolean): ContentTransform {
     val duration = if (reduceMotion) 0 else Motion.QUICK
     return (
         fadeIn(tween(duration, easing = Motion.Curve)) togetherWith

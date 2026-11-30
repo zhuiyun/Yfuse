@@ -1,6 +1,15 @@
 rootProject.name = "Yfuse"
 
 pluginManagement {
+    // Both Kotlin plugin markers point to this module. Resolve the pinned implementation directly
+    // so a missing marker on a cold runner cannot stop Android or JVM compilation.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id in setOf("org.jetbrains.kotlin.multiplatform", "org.jetbrains.kotlin.jvm")) {
+                requested.version?.let { version -> useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:$version") }
+            }
+        }
+    }
     repositories {
         google {
             content {

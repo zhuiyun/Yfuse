@@ -450,17 +450,13 @@ class PoofCutoutFlowInstrumentedTest {
         try {
             val density = context.resources.displayMetrics.density
             // Outside the red/blue foreground, the source's green background exposes the real frame.
-            val sampleOffsets = listOf(-.36f, -.30f, .30f, .36f)
-            val columns = sampleOffsets.map { (bounds.center.x + bounds.width * BREAKOUT_CARD_WIDTH * it).toInt() }
+            val x = (bounds.center.x - bounds.width * BREAKOUT_CARD_WIDTH * .35f).toInt()
             val bottom =
-                (bounds.top + 18 * density + bounds.width * BREAKOUT_CARD_WIDTH * BREAKOUT_WINDOW_HEIGHT)
-                    .toInt()
+                (bounds.top + 18 * density + bounds.width * BREAKOUT_CARD_WIDTH * BREAKOUT_WINDOW_HEIGHT).toInt()
             val rows =
                 (bounds.top.toInt().coerceAtLeast(0) until bottom.coerceAtMost(screenshot.height)).filter { y ->
-                    columns.any { x ->
-                        val pixel = screenshot.getPixel(x, y)
-                        Color.green(pixel) > 110 && Color.red(pixel) < 110 && Color.blue(pixel) < 180
-                    }
+                    val pixel = screenshot.getPixel(x, y)
+                    Color.green(pixel) > 110 && Color.red(pixel) < 110 && Color.blue(pixel) < 180
                 }
             return rows.firstOrNull()?.let { it to rows.last() }
         } finally {
