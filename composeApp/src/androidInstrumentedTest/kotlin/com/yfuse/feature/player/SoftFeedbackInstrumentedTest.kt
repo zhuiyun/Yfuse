@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,10 +35,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yfuse.MainActivity
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.logging.DiagnosticLogStore
+import com.yfuse.core2.android.BufferedScrubMedia
+import com.yfuse.core2.android.toCore2MediaItems
+import com.yfuse.core2.api.YBufferRangeCoverage
+import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
 import com.yfuse.feature.detail.DetailActionDock
 import com.yfuse.feature.detail.DetailPlayButtonHeight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,10 +53,115 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 
 @RunWith(AndroidJUnit4::class)
 class SoftFeedbackInstrumentedTest {
     private lateinit var currentActivity: MainActivity
+
+    @Test(timeout = 60_000L)
+    fun buffered_picture_preview_survives_forward_and_backward_seek() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val url = "http://127.0.0.1:1/seek-preview.mp4?api_key=fixture-token&UserId=fixture-user"
+        val item = PlayerMediaItem("preview", url, "", "Preview")
+        val durationMs = 12_000L
+        val snapshot =
+            YBufferSnapshot(
+                sessionId = "preview-session",
+                coverage = YBufferRangeCoverage.ForwardOnly,
+                ranges = listOf(YBufferedRange(0L, 8_000L)),
+            )
+        val playback = mutableStateOf(PlaybackState(durationMs = durationMs, bufferSnapshot = snapshot))
+        var step by mutableStateOf<StepSeekPreview?>(null)
+        var held by mutableStateOf<Long?>(null)
+
+        fun awaitPicture(ms: Long) {
+            val label = "${formatTime(ms)} 预览"
+
+            fun visible(node: AccessibilityNodeInfo?): Boolean =
+                node != null &&
+                    (
+                        (node.isVisibleToUser && node.contentDescription?.toString() == label) ||
+                            (0 until node.childCount).any { visible(node.getChild(it)) }
+                    )
+            val deadline = SystemClock.uptimeMillis() + 8_000L
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (visible(instrumentation.uiAutomation.rootInActiveWindow)) return
+                frame()
+            }
+            throw AssertionError("Missing decoded preview at $ms ms")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                currentActivity = activity
+                activity.setContent {
+                    YfuseTheme(dark = true) {
+                        LaunchedEffect(step) {
+                            val pending = step ?: return@LaunchedEffect
+                            pending.awaitExpiry()
+                            if (step === pending) step = null
+                        }
+                        val board = rememberLocalFrameStoryboard(item, playback, Unit, durationMs)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            PictureScrubPreview(board, { held }, step, emptyList())
+                        }
+                    }
+                }
+            }
+            val bytes =
+                instrumentation.context.assets.open("ycore/scrub-avc.mp4.b64").use {
+                    android.util.Base64.decode(it.readBytes(), android.util.Base64.DEFAULT)
+                }
+            repeat(3) { frame() }
+            val playbackHeaders = listOf(item).toCore2MediaItems("test-player").single().headers
+            assertNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
+            val writer = requireNotNull(BufferedScrubMedia.lookup(url, playbackHeaders, null))
+            val forward = StepSeekPreview(7_000L, "button", 1_000L)
+            scenario.onActivity { step = forward }
+            // Delayed bytes used to miss the final decode even though the overlay was still waiting.
+            SystemClock.sleep(2_000L)
+            writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
+            awaitPicture(7_000L)
+            scenario.onActivity {
+                playback.value = playback.value.copy(bufferSnapshot = YBufferSnapshot(sessionId = snapshot.sessionId))
+                step = StepSeekPreview(1_000L)
+            }
+            awaitPicture(1_000L)
+            scenario.onActivity {
+                step = null
+                held = 7_000L
+            }
+            awaitPicture(7_000L)
+            val export = File.createTempFile("preview-test-", ".zip", instrumentation.targetContext.cacheDir)
+            try {
+                export.outputStream().use(DiagnosticLogStore::export)
+                val events =
+                    ZipFile(export).use { zip ->
+                        zip
+                            .entries()
+                            .asSequence()
+                            .filter { it.name.startsWith("logs/") }
+                            .flatMap { entry ->
+                                zip.getInputStream(entry).bufferedReader().useLines { lines ->
+                                    lines.filter { forward.trace.request in it }.toList()
+                                }
+                            }.map {
+                                org.json.JSONObject(
+                                    it,
+                                )
+                            }.filter { it.optString("category") == "player.seek_preview" }
+                            .toList()
+                    }
+                val shown = events.single { it.getString("event") == "frame_shown" }.getJSONObject("attributes")
+                assertEquals("button", shown.getString("input"))
+                assertEquals("7000", shown.getString("shownms"))
+                assertEquals("reported_range", shown.getString("rangedecision"))
+                assertTrue(events.none { it.toString().contains("fixture-token") })
+            } finally {
+                export.delete()
+            }
+        }
+    }
 
     @Test(timeout = 45_000L)
     fun buffered_rail_is_visible_and_updates_while_the_playhead_is_stationary() {

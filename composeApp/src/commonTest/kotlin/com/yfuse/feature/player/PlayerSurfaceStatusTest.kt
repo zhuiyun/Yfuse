@@ -16,7 +16,7 @@ class PlayerSurfaceStatusTest {
                 networkRecoveryPending = true,
                 startIndex = 0,
             )
-        assertEquals(PlaybackStatusLine("网络已恢复，正在续播"), line)
+        assertEquals(PlaybackStatusLine("正在重新连接片源"), line)
     }
 
     @Test
@@ -60,7 +60,7 @@ class PlayerSurfaceStatusTest {
             playbackStatusChipLine(slowLink.copy(bufferedDurationMs = 2_500L), networkRecoveryPending = false),
         )
         assertEquals(
-            PlaybackStatusLine("网络已恢复，正在续播"),
+            PlaybackStatusLine("正在重新连接片源"),
             playbackStatusChipLine(slowLink, networkRecoveryPending = true),
         )
     }

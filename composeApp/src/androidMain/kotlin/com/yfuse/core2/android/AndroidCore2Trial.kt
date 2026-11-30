@@ -101,8 +101,7 @@ internal object AndroidCore2TrialFactory {
                                             .takeIf(String::isNotEmpty)
                                             ?.let { mapOf(USER_AGENT_HEADER to it) }
                                             .orEmpty() +
-                                            embyPlaybackHeaders(upstreamUrl) { AppBuildConfig.VERSION_NAME } +
-                                            item.core2CustomHeaders(upstreamUrl),
+                                            item.core2MediaHeaders(upstreamUrl),
                                     credentials = item.transportCredentials.takeUnless { usingServerTranscode },
                                     originBoundHeaderNames = item.core2CustomHeaders(upstreamUrl).keys,
                                     cacheable = cacheable,
@@ -192,12 +191,17 @@ internal fun PlayerMediaItem.requiresYCoreAdaptiveProxy(upstreamUrl: String): Bo
 private fun PlayerMediaItem.usesApprovedCore2ServerTranscode(): Boolean =
     startsWithServerTranscode() && allowsServerTranscodeFallback(forcedTranscodeByViewer)
 
-private fun PlayerMediaItem.core2CustomHeaders(upstreamUri: String): Map<String, String> =
+internal fun PlayerMediaItem.core2CustomHeaders(upstreamUri: String): Map<String, String> =
     customHeaders
         ?.values
         .orEmpty()
         .takeIf { mediaCredentialOriginsMatch(url, upstreamUri) }
         .orEmpty()
+
+internal fun PlayerMediaItem.core2MediaHeaders(
+    upstreamUri: String,
+    appVersion: () -> String = { AppBuildConfig.VERSION_NAME },
+): Map<String, String> = embyPlaybackHeaders(upstreamUri, appVersion) + core2CustomHeaders(upstreamUri)
 
 private fun PlayerMediaItem.core2UpstreamUri(): String =
     when {
@@ -398,7 +402,7 @@ private fun PlayerMediaItem.toCore2MediaItem(
     val upstreamUri = core2UpstreamUri()
     val localizedUri = localize(this, upstreamUri)
     val customSourceHeaders = core2CustomHeaders(upstreamUri)
-    val upstreamHeaders = headers + embyPlaybackHeaders(upstreamUri, appVersion) + customSourceHeaders
+    val upstreamHeaders = headers + core2MediaHeaders(upstreamUri, appVersion)
     return YMediaItem(
         id = id,
         uri = localizedUri,

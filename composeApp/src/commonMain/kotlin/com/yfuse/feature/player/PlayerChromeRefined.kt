@@ -593,6 +593,9 @@ private fun RefinedBottomBarContent(
                     if (preview != null) retainedPreview.value = preview
                 }
                 val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
+                if (preview == null && scrubbing.value) {
+                    UnavailableSeekPreview(shownPositionMs(), "timeline")
+                }
                 AnimatedVisibility(
                     visible = (scrubbing.value || activeHoverFraction != null) && preview != null,
                     enter =
