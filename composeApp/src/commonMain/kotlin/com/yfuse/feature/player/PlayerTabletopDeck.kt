@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.GlassSlider
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalHaptics
@@ -255,86 +254,132 @@ internal fun PlayerTabletopDeck(
 
         when (activeTab) {
             TabletopDeckTab.Controls -> {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val fraction =
-                            if (state.durationMs > 0L) {
-                                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                        GlassSlider(
-                            value = fraction,
-                            onValueChange = { next ->
-                                if (state.durationMs > 0L) onSeek((next * state.durationMs).toLong())
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(state.positionMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.72f))
-                            Text(state.durationMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.52f))
-                        }
-                    }
+                var preview by remember(trickplay, currentEpisodeIndex) { mutableStateOf<StepSeekPreview?>(null) }
+                var heldMs by remember(trickplay, currentEpisodeIndex) { mutableStateOf<Long?>(null) }
 
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                fun stepSeek(targetMs: Long) {
+                    preview?.trace?.finish("superseded")
+                    preview = StepSeekPreview(targetMs, "tabletop_button", state.positionMs)
+                    onSeek(targetMs)
+                }
+                LaunchedEffect(preview) {
+                    val pending = preview ?: return@LaunchedEffect
+                    pending.awaitExpiry()
+                    if (preview === pending) preview = null
+                }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        TabletopTransportKey(
-                            label = "上一集",
-                            icon = AppIcons.Previous,
-                            enabled = state.hasPrevious,
-                            onClick = {
-                                haptics.play(HapticSignal.Tap)
-                                onPrevious()
-                            },
-                        )
-                        TabletopTransportKey(
-                            label = "-15s",
-                            icon = AppIcons.Rewind,
-                            enabled = state.durationMs > 0L,
-                            onClick = {
-                                haptics.play(HapticSignal.Tick)
-                                onSeek((state.positionMs - 15_000L).coerceAtLeast(0L))
-                            },
-                        )
-                        Box(
-                            Modifier
-                                .size(62.dp)
-                                .clip(CircleShape)
-                                .background(accent)
-                                .pressable(haptic = HapticSignal.Confirm, focusShape = CircleShape, onClick = onPlayPause),
-                            contentAlignment = Alignment.Center,
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val shownMs = heldMs ?: state.positionMs
+                            StandardSeekBar(
+                                fraction = rememberUpdatedState(playbackProgressFraction(shownMs, state.durationMs)),
+                                bufferedFraction =
+                                    rememberUpdatedState(
+                                        playbackProgressFraction(state.bufferedPositionMs, state.durationMs),
+                                    ),
+                                bufferedRanges = { playback.value.bufferSnapshot.ranges },
+                                positionMs = { shownMs },
+                                durationMs = state.durationMs,
+                                progressMarkers = emptyList(),
+                                accent = { accent },
+                                enabled = state.durationMs > 0L,
+                                onScrubTo = {
+                                    preview = null
+                                    heldMs = scrubPositionMs(it, state.durationMs)
+                                },
+                                onCommit = {
+                                    heldMs = null
+                                    onSeek(scrubPositionMs(it, state.durationMs))
+                                },
+                                onCancel = { heldMs = null },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    shownMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    state.durationMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.52f),
+                                )
+                            }
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                if (state.playing) AppIcons.Pause else AppIcons.Play,
-                                contentDescription = if (state.playing) "暂停" else "播放",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
+                            TabletopTransportKey(
+                                label = "上一集",
+                                icon = AppIcons.Previous,
+                                enabled = state.hasPrevious,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tap)
+                                    onPrevious()
+                                },
+                            )
+                            TabletopTransportKey(
+                                label = "-15s",
+                                icon = AppIcons.Rewind,
+                                enabled = state.durationMs > 0L,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tick)
+                                    stepSeek((state.positionMs - 15_000L).coerceAtLeast(0L))
+                                },
+                            )
+                            Box(
+                                Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                                    .pressable(
+                                        haptic = HapticSignal.Confirm,
+                                        focusShape = CircleShape,
+                                        onClick = onPlayPause,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (state.playing) AppIcons.Pause else AppIcons.Play,
+                                    contentDescription = if (state.playing) "暂停" else "播放",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            TabletopTransportKey(
+                                label = "+15s",
+                                icon = AppIcons.Forward,
+                                enabled = state.durationMs > 0L,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tick)
+                                    stepSeek((state.positionMs + 15_000L).coerceAtMost(state.durationMs))
+                                },
+                            )
+                            TabletopTransportKey(
+                                label = "下一集",
+                                icon = AppIcons.Next,
+                                enabled = state.hasNext,
+                                onClick = {
+                                    haptics.play(HapticSignal.Tap)
+                                    onNext()
+                                },
                             )
                         }
-                        TabletopTransportKey(
-                            label = "+15s",
-                            icon = AppIcons.Forward,
-                            enabled = state.durationMs > 0L,
-                            onClick = {
-                                haptics.play(HapticSignal.Tick)
-                                onSeek((state.positionMs + 15_000L).coerceAtMost(state.durationMs))
-                            },
-                        )
-                        TabletopTransportKey(
-                            label = "下一集",
-                            icon = AppIcons.Next,
-                            enabled = state.hasNext,
-                            onClick = {
-                                haptics.play(HapticSignal.Tap)
-                                onNext()
-                            },
-                        )
+                    }
+                    val targetMs = heldMs ?: preview?.positionMs
+                    if (targetMs != null) {
+                        if (trickplay != null) {
+                            TrickplayPreview(trickplay, targetMs, stepSeek = preview, input = "tabletop_rail")
+                        } else {
+                            UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
+                        }
                     }
                 }
             }
@@ -481,7 +526,10 @@ private fun TabletopTrackpadSurface(
                     TrickplayPreview(
                         storyboard = trickplay,
                         positionMs = scrubTargetMs,
+                        input = "tabletop_pad",
                     )
+                } else {
+                    UnavailableSeekPreview(scrubTargetMs, "tabletop_pad")
                 }
                 val deltaSec = (scrubTargetMs - scrubOriginMs) / 1_000L
                 val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"

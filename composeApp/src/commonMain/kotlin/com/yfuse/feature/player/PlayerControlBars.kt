@@ -158,7 +158,7 @@ internal fun BoxScope.PlayerBottomChrome(
                     },
                     onStepSeek = {
                         chrome.poke()
-                        gestureState.previewStepSeek(it)
+                        gestureState.previewStepSeek(it, "button", playback.value.positionMs)
                         transportActions.onSeek(it)
                     },
                     onScrub = {

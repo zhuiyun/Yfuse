@@ -45,4 +45,5 @@ internal expect fun bufferedScrubBitmap(
     frame: TrickplayFrame,
     positionMs: Long,
     probeCachedFrame: Boolean = false,
+    trace: SeekPreviewTrace? = null,
 ): androidx.compose.ui.graphics.ImageBitmap?

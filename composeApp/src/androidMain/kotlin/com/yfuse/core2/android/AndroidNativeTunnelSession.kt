@@ -7,6 +7,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.SystemClock
 import android.view.Surface
+import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YFrameRateSample
 import com.yfuse.core2.api.YPlaybackException
 import com.yfuse.core2.api.YPlaybackFailureCategory
@@ -23,10 +24,12 @@ import com.yfuse.core2.sync.YMediaClock
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.UUID
 
 internal data class YTunnelPlaybackSnapshot(
     val positionUs: Long,
     val durationUs: Long,
+    val bufferSnapshot: YBufferSnapshot,
     val playing: Boolean,
     val buffering: Boolean,
     val ended: Boolean,
@@ -43,7 +46,18 @@ internal data class YTunnelPlaybackSnapshot(
     val sourceStarvationCount: Long = 0L,
     val pausedPreviewSubmittedUnconfirmed: Boolean = false,
     val renderedFrameRate: YFrameRateSample? = null,
-)
+) {
+    val bufferedPositionMs: Long get() = bufferSnapshot.ranges.lastOrNull()?.endMs ?: (positionUs / 1_000L)
+
+    val videoOutputLabel: String
+        get() =
+            when {
+                videoOutputVerified && tunneledOutput -> "Tunnel sideband 已渲染"
+                videoOutputVerified -> "暂停定位帧 · 硬解 Surface"
+                pausedPreviewSubmittedUnconfirmed -> "暂停定位帧已提交 · 系统未回调确认"
+                else -> "等待 Tunnel 首帧"
+            }
+}
 
 /**
  * Platform-demuxed multimedia tunneling session.
@@ -61,6 +75,7 @@ internal class AndroidNativeTunnelSession(
     frameRateSwitchMode: YFrameRateSwitchMode = YFrameRateSwitchMode.SeamlessOnly,
     private val preferredRemoteBufferTargetUs: Long? = null,
 ) {
+    private var bufferSessionId = ""
     private val fallbackClock = YMediaClock()
     private val frameRateManager = AndroidFrameRateManager(context, frameRateSwitchMode)
     private val runtimeCapabilities = AndroidRuntimeCapabilityRegistry(context)
@@ -124,6 +139,7 @@ internal class AndroidNativeTunnelSession(
         sourceBitRateBitsPerSecond: Long = 0L,
     ) {
         close()
+        bufferSessionId = UUID.randomUUID().toString()
         sourceRemote = source.uri.isCore2RemoteMediaUri()
         plannedDecoderName = decoderName
         plannedDolbyVisionConfig = dolbyVisionConfig
@@ -396,8 +412,15 @@ internal class AndroidNativeTunnelSession(
                 renderedFrameRateSampler.reset()
                 null
             }
+        val positionUs = currentPositionUs()
         return YTunnelPlaybackSnapshot(
-            positionUs = currentPositionUs(),
+            positionUs = positionUs,
+            bufferSnapshot =
+                readAhead.timestampBufferSnapshot(
+                    bufferSessionId,
+                    positionUs / 1_000L,
+                    durationUs / 1_000L,
+                ),
             durationUs = durationUs,
             playing = playing && outputActive && firstVideoFrameRendered && !isEnded,
             buffering = playing && (!outputActive || !firstVideoFrameRendered) && !isEnded,
