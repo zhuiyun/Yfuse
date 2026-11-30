@@ -70,7 +70,9 @@ jobs:
           # Isolate the renderer while exercising the unchanged full release smoke.
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
           # The runner executes each script line on its own, so this stays one folded line.
+          # 720x1280 at 280dpi has exactly the same dp viewport as 1080x1920 at 420dpi.
           script: >-
+            adb shell wm size 720x1280 && adb shell wm density 280 &&
             python3 scripts/android_cloud_ui.py --apk-directory artifacts/cloud-input
             --output artifacts/cloud-ui --source-run "$SOURCE_RUN" --expected-api "$EXPECTED_API"
             --expected-sha256 "$EXPECTED_SHA256" --expected-version-code "$EXPECTED_VERSION_CODE"
