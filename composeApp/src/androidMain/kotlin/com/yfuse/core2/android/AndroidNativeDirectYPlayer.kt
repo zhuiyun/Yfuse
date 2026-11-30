@@ -194,7 +194,7 @@ internal class AndroidNativeDirectYPlayer(
                 bufferedPositionMs = it.bufferedPositionMs.coerceAtLeast(bounded),
                 bufferSnapshot =
                     com.yfuse.core2.api
-                        .YBufferSnapshot(),
+                        .YBufferSnapshot(sessionId = it.bufferSnapshot.sessionId),
                 buffering = it.playbackRequested,
                 diagnostics = it.diagnostics.copy(renderedFrameRate = null),
                 phase = if (it.phase == YPlaybackPhase.Ended) YPlaybackPhase.Ready else it.phase,

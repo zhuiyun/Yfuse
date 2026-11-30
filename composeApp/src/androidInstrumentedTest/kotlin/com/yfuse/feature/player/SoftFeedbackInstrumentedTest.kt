@@ -34,6 +34,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yfuse.MainActivity
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core2.android.BufferedScrubMedia
+import com.yfuse.core2.api.YBufferRangeCoverage
+import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
 import com.yfuse.feature.detail.DetailActionDock
 import com.yfuse.feature.detail.DetailPlayButtonHeight
@@ -50,6 +53,68 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class SoftFeedbackInstrumentedTest {
     private lateinit var currentActivity: MainActivity
+
+    @Test(timeout = 60_000L)
+    fun buffered_picture_preview_survives_forward_and_backward_seek() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val url = "http://127.0.0.1:1/seek-preview.mp4"
+        val item = PlayerMediaItem("preview", url, "", "Preview")
+        val durationMs = 12_000L
+        val snapshot =
+            YBufferSnapshot(
+                sessionId = "preview-session",
+                coverage = YBufferRangeCoverage.ForwardOnly,
+                ranges = listOf(YBufferedRange(0L, 8_000L)),
+            )
+        val playback = mutableStateOf(PlaybackState(durationMs = durationMs, bufferSnapshot = snapshot))
+        var step by mutableStateOf<StepSeekPreview?>(null)
+        var held by mutableStateOf<Long?>(null)
+        fun awaitPicture(ms: Long) {
+            val label = "${formatTime(ms)} 预览"
+            fun visible(node: AccessibilityNodeInfo?): Boolean =
+                node != null && (
+                    (node.isVisibleToUser && node.contentDescription?.toString() == label) ||
+                        (0 until node.childCount).any { visible(node.getChild(it)) }
+                )
+            val deadline = SystemClock.uptimeMillis() + 8_000L
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (visible(instrumentation.uiAutomation.rootInActiveWindow)) return
+                frame()
+            }
+            throw AssertionError("Missing decoded preview at $ms ms")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                currentActivity = activity
+                activity.setContent {
+                    YfuseTheme(dark = true) {
+                        val board = rememberLocalFrameStoryboard(item, playback, Unit, durationMs)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            PictureScrubPreview(board, { held }, step, emptyList())
+                        }
+                    }
+                }
+            }
+            val bytes = instrumentation.context.assets.open("ycore/scrub-avc.mp4.b64").use {
+                android.util.Base64.decode(it.readBytes(), android.util.Base64.DEFAULT)
+            }
+            repeat(3) { frame() }
+            val writer = requireNotNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
+            writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
+            scenario.onActivity { step = StepSeekPreview(7_000L) }
+            awaitPicture(7_000L)
+            scenario.onActivity {
+                playback.value = playback.value.copy(bufferSnapshot = YBufferSnapshot(sessionId = snapshot.sessionId))
+                step = StepSeekPreview(1_000L)
+            }
+            awaitPicture(1_000L)
+            scenario.onActivity {
+                step = null
+                held = 7_000L
+            }
+            awaitPicture(7_000L)
+        }
+    }
 
     @Test(timeout = 45_000L)
     fun buffered_rail_is_visible_and_updates_while_the_playhead_is_stationary() {

@@ -604,10 +604,11 @@ internal fun TrickplayPreview(
     /** Said after the time, for the scrub's current precision: "¼ 速". */
     timeSuffix: String? = null,
     /** A step may reset the engine's timestamp ranges while its playback bytes are still cached. */
-    probeCachedFrame: Boolean = false,
+    stepSeek: StepSeekPreview? = null,
 ) {
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame) ?: return
+    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null) ?: return
+    if (stepSeek != null) androidx.compose.runtime.SideEffect { stepSeek.frameShown() }
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(

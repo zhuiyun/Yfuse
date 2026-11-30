@@ -9,12 +9,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.yfuse.core.designsystem.DragAxis
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /** Each jump gets its own display interval, even at a timeline boundary. */
 internal class StepSeekPreview(
     val positionMs: Long,
-)
+) {
+    private val firstFrame = CompletableDeferred<Unit>()
+
+    fun frameShown() {
+        firstFrame.complete(Unit)
+    }
+
+    suspend fun awaitExpiry() {
+        // Bound a cache miss, but give a slow successful decode its full on-screen interval.
+        withTimeoutOrNull(4_000L) { firstFrame.await() } ?: return
+        delay(1_600L)
+    }
+}
 
 /**
  * Which way a drag across the picture goes: sideways to seek, up and down for brightness or volume.

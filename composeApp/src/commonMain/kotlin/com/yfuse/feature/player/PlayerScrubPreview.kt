@@ -14,13 +14,13 @@ import com.yfuse.core.model.PlaybackChapter
 internal fun PictureScrubPreview(
     storyboard: TrickplayStoryboard?,
     positionMs: () -> Long?,
-    stepSeekMs: Long?,
+    stepSeek: StepSeekPreview?,
     chapters: List<PlaybackChapter>,
     modifier: Modifier = Modifier,
 ) {
     if (storyboard == null) return
     val scrubPosition = positionMs()
-    val position = scrubPosition ?: stepSeekMs ?: return
+    val position = scrubPosition ?: stepSeek?.positionMs ?: return
     TrickplayPreview(
         storyboard,
         position,
@@ -34,7 +34,7 @@ internal fun PictureScrubPreview(
             ),
         chapter = fileChapterNameAt(chapters, position),
         chapterLine = chapters.isNotEmpty(),
-        probeCachedFrame = scrubPosition == null,
+        stepSeek = stepSeek.takeIf { scrubPosition == null },
     )
 }
 

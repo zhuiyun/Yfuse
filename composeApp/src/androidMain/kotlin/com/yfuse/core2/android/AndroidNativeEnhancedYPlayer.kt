@@ -238,7 +238,7 @@ internal class AndroidNativeEnhancedYPlayer(
                 positionMs = target,
                 bufferSnapshot =
                     com.yfuse.core2.api
-                        .YBufferSnapshot(),
+                        .YBufferSnapshot(sessionId = bufferSessionId),
                 subtitleCues = emptyList(),
                 secondarySubtitleCues = emptyList(),
                 buffering = it.playbackRequested,
@@ -783,7 +783,7 @@ internal class AndroidNativeEnhancedYPlayer(
                             snapshot.positionUs / MICROS_PER_MILLISECOND,
                             it.durationMs,
                         ) ?: com.yfuse.core2.api
-                            .YBufferSnapshot(),
+                            .YBufferSnapshot(sessionId = bufferSessionId),
                     bufferedPositionMs =
                         snapshot.sourceBuffer?.timestampBufferEndMs(
                             snapshot.positionUs / MICROS_PER_MILLISECOND,

@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.yfuse.core2.android.BufferedScrubMedia
+import com.yfuse.core2.android.core2CustomHeaders
+import com.yfuse.core2.android.core2MediaHeaders
+import com.yfuse.core2.android.requiresYCoreAdaptiveProxy
 import com.yfuse.core2.api.YBufferRangeCoverage
 import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
@@ -141,8 +144,14 @@ internal class LocalScrubRangeTracker {
         if (lastSnapshot == snapshot) return observedRanges
         lastSnapshot = snapshot
         if (snapshot.coverage == YBufferRangeCoverage.Unknown) {
-            observedRanges = emptyList()
-            return emptyList()
+            // YCore temporarily has no queue timestamps after a seek. Cached bytes and decoded
+            // frames still belong to the named session. Unowned snapshots cannot establish that.
+            if (snapshot.sessionId.isEmpty() || snapshot.sessionId != sessionId) {
+                observedRanges = emptyList()
+            }
+            sessionId = snapshot.sessionId
+            generation = snapshot.generation
+            return observedRanges
         }
         val sessionChanged =
             snapshot.sessionId != sessionId ||
@@ -208,14 +217,17 @@ internal fun rememberScrubBitmap(
                     return@collect
                 }
                 var bitmap = session.decode(targetMs)
-                if (bitmap == null && !session.isLocal) {
-                    // A target may become readable while the finger is still. A newer target skips the retry.
+                // Sparse media can acquire the needed keyframe after more than one playback read.
+                var retryDelayMs = SCRUB_FRAME_RETRY_MS
+                while (bitmap == null && !session.isLocal && retryDelayMs <= SCRUB_FRAME_RETRY_MS * 4) {
                     val targetChanged =
-                        withTimeoutOrNull(SCRUB_FRAME_RETRY_MS) {
+                        withTimeoutOrNull(retryDelayMs) {
                             snapshotFlow { latestFrameMs.value }.first { it != targetMs }
                             true
                         } ?: false
-                    if (!targetChanged) bitmap = session.decode(targetMs)
+                    if (targetChanged) break
+                    bitmap = session.decode(targetMs)
+                    retryDelayMs *= 2
                 }
                 ensureActive()
                 val now = session.bufferEvidence(session.playback.value)
@@ -232,10 +244,7 @@ internal fun rememberScrubBitmap(
             }
     }
 
-    if (cached != null) return cached
-    return lastDecoded
-        ?.takeIf { !probeCachedFrame && session.frameTime(evidence, it.first, probeCachedFrame = false) != null }
-        ?.second
+    return cached ?: lastDecoded?.takeIf { it.first == frameMs }?.second
 }
 
 private class LocalFramePreviewSession(
@@ -265,7 +274,15 @@ private class LocalFramePreviewSession(
                 "webdavs" -> "https:${source.substringAfter(':')}"
                 else -> source
             }
-        buffer = BufferedScrubMedia.attach(transportUri, item.customHeaders?.values.orEmpty(), credentials)
+        // Progressive media shares the player's authenticated range cache. Adaptive segments
+        // retain their separate manifest/child credential rules.
+        val headers =
+            if (item.requiresYCoreAdaptiveProxy(source)) {
+                item.core2CustomHeaders(source)
+            } else {
+                item.core2MediaHeaders(source)
+            }
+        buffer = BufferedScrubMedia.attach(transportUri, headers, credentials)
     }
 
     fun close() {

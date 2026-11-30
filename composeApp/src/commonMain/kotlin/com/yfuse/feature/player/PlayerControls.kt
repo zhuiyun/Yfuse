@@ -61,7 +61,6 @@ import kotlin.time.Duration.Companion.minutes
 private const val AUTO_HIDE_MS = 5_000L
 private const val CHAT_PREVIEW_MS = 4_000L
 private const val GESTURE_HUD_MS = 1_600L
-private const val STEP_PREVIEW_MS = 1_600L
 
 /** How long the lock and its key stay on the picture after locking or after a touch on it. */
 private const val LOCKED_CONTROLS_MS = 3_000L
@@ -787,7 +786,7 @@ internal fun PlayerControls(
     LaunchedEffect(gestureState) {
         snapshotFlow { gestureState.stepSeekPreview }.collectLatest { preview ->
             if (preview != null) {
-                delay(STEP_PREVIEW_MS)
+                preview.awaitExpiry()
                 gestureState.clearStepSeekPreview()
             }
         }
