@@ -19,6 +19,10 @@ pluginManagement {
                 includeGroup("org.chromium.net")
             }
         }
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            // Hosted runners share Maven Central's IP rate limit across unrelated builds.
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -39,6 +43,10 @@ dependencyResolutionManagement {
                 includeGroupByRegex("androidx.*")
                 includeGroup("org.chromium.net")
             }
+        }
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            // Hosted runners share Maven Central's IP rate limit across unrelated builds.
+            maven("https://maven-central.storage-download.googleapis.com/maven2/")
         }
         mavenCentral()
     }

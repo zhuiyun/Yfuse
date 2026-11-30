@@ -29,13 +29,14 @@ def tablet_settings(session, apk):
         frames = []
         for name, size, width, paired in [
             ("settings-1200dp", "1200x1800", 1800, True),
-            ("settings-700dp", "930x1050", 1050, False),
+            ("settings-700dp", "930x1050", 1050, True),
+            ("settings-660dp", "870x990", 990, False),
             ("settings-1200dp-restored", "1200x1800", 1800, True),
         ]:
             session.adb("shell", "wm", "size", size)
-            frame = session.settings_layout(name, paired, index_label="搜索设置", detail_label="背景图")
-            if frame["width"] != width:
-                raise RuntimeError(f"{name}: unexpected screenshot width {frame['width']}")
+            frame = session.settings_layout(
+                name, paired, index_label="搜索设置", detail_label="背景图", expected_width=width,
+            )
             frames.append(frame)
         (session.output / "tablet-settings.json").write_text(json.dumps(frames, ensure_ascii=False, indent=2))
     finally:
