@@ -201,7 +201,8 @@ internal fun BoxScope.PlayerPictureStatus(
     )
 
     PictureScrubPreview(
-        storyboard = transport.trickplay.takeUnless { overlayOpen },
+        storyboard = transport.trickplay,
+        overlayOpen = overlayOpen,
         positionMs = { remoteChromeState?.holdPreviewMs ?: gestureState.previewMs },
         stepSeek = gestureState.stepSeekPreview,
         chapters = transport.chapters,

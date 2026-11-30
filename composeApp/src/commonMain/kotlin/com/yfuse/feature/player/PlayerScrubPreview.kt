@@ -2,6 +2,9 @@ package com.yfuse.feature.player
 
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.model.PlaybackChapter
@@ -17,10 +20,15 @@ internal fun PictureScrubPreview(
     stepSeek: StepSeekPreview?,
     chapters: List<PlaybackChapter>,
     modifier: Modifier = Modifier,
+    overlayOpen: Boolean = false,
 ) {
-    if (storyboard == null) return
     val scrubPosition = positionMs()
     val position = scrubPosition ?: stepSeek?.positionMs ?: return
+    val activeStep = stepSeek.takeIf { scrubPosition == null }
+    if (overlayOpen || storyboard == null) {
+        UnavailableSeekPreview(position, "picture", if (overlayOpen) "overlay_open" else "no_storyboard", activeStep)
+        return
+    }
     TrickplayPreview(
         storyboard,
         position,
@@ -34,8 +42,23 @@ internal fun PictureScrubPreview(
             ),
         chapter = fileChapterNameAt(chapters, position),
         chapterLine = chapters.isNotEmpty(),
-        stepSeek = stepSeek.takeIf { scrubPosition == null },
+        stepSeek = activeStep,
+        input = "picture",
     )
+}
+
+@Composable
+internal fun UnavailableSeekPreview(
+    positionMs: Long,
+    input: String,
+    reason: String = "no_storyboard",
+    step: StepSeekPreview? = null,
+) {
+    val trace = step?.trace ?: remember(input) { SeekPreviewTrace(input, positionMs) }
+    DisposableEffect(trace) {
+        onDispose { if (step == null) trace.finish("interaction_ended") }
+    }
+    SideEffect { trace.blocked(positionMs, reason) }
 }
 
 private val PictureScrubPreviewClearance = 32.dp

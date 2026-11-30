@@ -258,7 +258,8 @@ internal fun PlayerTabletopDeck(
                 var heldMs by remember(trickplay, currentEpisodeIndex) { mutableStateOf<Long?>(null) }
 
                 fun stepSeek(targetMs: Long) {
-                    if (trickplay != null) preview = StepSeekPreview(targetMs)
+                    preview?.trace?.finish("superseded")
+                    preview = StepSeekPreview(targetMs, "tabletop_button", state.positionMs)
                     onSeek(targetMs)
                 }
                 LaunchedEffect(preview) {
@@ -373,8 +374,12 @@ internal fun PlayerTabletopDeck(
                         }
                     }
                     val targetMs = heldMs ?: preview?.positionMs
-                    if (trickplay != null && targetMs != null) {
-                        TrickplayPreview(trickplay, targetMs, stepSeek = preview)
+                    if (targetMs != null) {
+                        if (trickplay != null) {
+                            TrickplayPreview(trickplay, targetMs, stepSeek = preview, input = "tabletop_rail")
+                        } else {
+                            UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
+                        }
                     }
                 }
             }
@@ -521,7 +526,10 @@ private fun TabletopTrackpadSurface(
                     TrickplayPreview(
                         storyboard = trickplay,
                         positionMs = scrubTargetMs,
+                        input = "tabletop_pad",
                     )
+                } else {
+                    UnavailableSeekPreview(scrubTargetMs, "tabletop_pad")
                 }
                 val deltaSec = (scrubTargetMs - scrubOriginMs) / 1_000L
                 val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"

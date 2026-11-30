@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -605,10 +607,19 @@ internal fun TrickplayPreview(
     timeSuffix: String? = null,
     /** A step may reset the engine's timestamp ranges while its playback bytes are still cached. */
     stepSeek: StepSeekPreview? = null,
+    input: String = "timeline",
 ) {
+    val trace = stepSeek?.trace ?: remember(storyboard, input) { SeekPreviewTrace(input, positionMs) }
+    DisposableEffect(trace) {
+        trace.start()
+        onDispose { if (stepSeek == null) trace.finish("interaction_ended") }
+    }
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null) ?: return
-    if (stepSeek != null) androidx.compose.runtime.SideEffect { stepSeek.frameShown() }
+    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null, trace = trace) ?: return
+    SideEffect {
+        trace.shown(positionMs)
+        stepSeek?.frameShown()
+    }
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(

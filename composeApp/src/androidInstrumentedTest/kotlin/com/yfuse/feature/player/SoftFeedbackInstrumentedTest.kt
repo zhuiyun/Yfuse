@@ -34,6 +34,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yfuse.MainActivity
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.logging.DiagnosticLogStore
 import com.yfuse.core2.android.BufferedScrubMedia
 import com.yfuse.core2.android.toCore2MediaItems
 import com.yfuse.core2.api.YBufferRangeCoverage
@@ -51,6 +52,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 
 @RunWith(AndroidJUnit4::class)
 class SoftFeedbackInstrumentedTest {
@@ -109,7 +111,8 @@ class SoftFeedbackInstrumentedTest {
             assertNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
             val writer = requireNotNull(BufferedScrubMedia.lookup(url, playbackHeaders, null))
             writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
-            scenario.onActivity { step = StepSeekPreview(7_000L) }
+            val forward = StepSeekPreview(7_000L, "button", 1_000L)
+            scenario.onActivity { step = forward }
             awaitPicture(7_000L)
             scenario.onActivity {
                 playback.value = playback.value.copy(bufferSnapshot = YBufferSnapshot(sessionId = snapshot.sessionId))
@@ -121,6 +124,34 @@ class SoftFeedbackInstrumentedTest {
                 held = 7_000L
             }
             awaitPicture(7_000L)
+            val export = File.createTempFile("preview-test-", ".zip", instrumentation.targetContext.cacheDir)
+            try {
+                export.outputStream().use(DiagnosticLogStore::export)
+                val events =
+                    ZipFile(export).use { zip ->
+                        zip
+                            .entries()
+                            .asSequence()
+                            .filter { it.name.startsWith("logs/") }
+                            .flatMap { entry ->
+                                zip.getInputStream(entry).bufferedReader().useLines { lines ->
+                                    lines.filter { forward.trace.request in it }.toList()
+                                }
+                            }.map {
+                                org.json.JSONObject(
+                                    it,
+                                )
+                            }.filter { it.optString("category") == "player.seek_preview" }
+                            .toList()
+                    }
+                val shown = events.single { it.getString("event") == "frame_shown" }.getJSONObject("attributes")
+                assertEquals("button", shown.getString("input"))
+                assertEquals("7000", shown.getString("shownms"))
+                assertEquals("reported_range", shown.getString("rangedecision"))
+                assertTrue(events.none { it.toString().contains("fixture-token") })
+            } finally {
+                export.delete()
+            }
         }
     }
 

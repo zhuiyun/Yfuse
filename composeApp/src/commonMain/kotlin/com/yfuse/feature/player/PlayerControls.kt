@@ -1176,7 +1176,7 @@ internal fun PlayerControls(
                                 durationMs = latestDuration,
                             ) ?: return
                         tips?.markUsed(Tips.PLAYER_DOUBLE_TAP)
-                        gestureState.previewStepSeek(target)
+                        gestureState.previewStepSeek(target, "double_tap", latestPosition)
                         latestOnSeek(target)
                         haptics.play(HapticSignal.Confirm)
                     }

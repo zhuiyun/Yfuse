@@ -9,6 +9,7 @@ import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.yfuse.core.logging.AppLog
 import com.yfuse.core2.android.BufferedScrubMedia
 import com.yfuse.core2.android.core2CustomHeaders
 import com.yfuse.core2.android.core2MediaHeaders
@@ -36,6 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.TimeSource
 
 private const val PREVIEW_SCHEME = "yfuse-preview://"
 private const val SCRUB_FRAME_INTERVAL_MS = 1_000L
@@ -55,6 +58,21 @@ internal fun rememberLocalFrameStoryboard(
     durationMs: Long,
 ): TrickplayStoryboard? {
     val context = LocalContext.current.applicationContext
+    val duration = durationMs.takeIf { it > 0 } ?: item?.durationMsHint ?: 0
+    val unavailable =
+        when {
+            item == null -> "no_local_item"
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 -> "android_api"
+            item.drmConfiguration != null || item.activeVersion?.drmConfiguration != null -> "protected_media"
+            item.rawDiscUri != null || item.activeVersion?.discSource == true -> "disc_source"
+            duration <= 0L -> "unknown_duration"
+            else -> null
+        }
+    LaunchedEffect(item?.id, engineKey, unavailable) {
+        if (unavailable != null) {
+            AppLog.info("player.seek_preview", "unavailable", attributes = mapOf("reason" to unavailable))
+        }
+    }
     val session =
         remember(
             context,
@@ -74,13 +92,7 @@ internal fun rememberLocalFrameStoryboard(
             playback,
             engineKey,
         ) {
-            if (item == null ||
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 ||
-                item.drmConfiguration != null ||
-                item.activeVersion?.drmConfiguration != null ||
-                item.rawDiscUri != null ||
-                item.activeVersion?.discSource == true
-            ) {
+            if (item == null || (unavailable != null && unavailable != "unknown_duration")) {
                 null
             } else {
                 LocalFramePreviewSession(context, item, playback)
@@ -104,7 +116,6 @@ internal fun rememberLocalFrameStoryboard(
             snapshotFlow { playback.value.bufferSnapshot }.collect { session.record(it) }
         }
     }
-    val duration = durationMs.takeIf { it > 0 } ?: item?.durationMsHint ?: 0
     return remember(session, duration) {
         session?.takeIf { duration > 0 }?.let {
             TrickplayStoryboard(
@@ -193,30 +204,63 @@ internal fun rememberScrubBitmap(
     frame: TrickplayFrame,
     positionMs: Long,
     probeCachedFrame: Boolean = false,
+    trace: SeekPreviewTrace? = null,
 ): ImageBitmap? {
     val uri = remember(frame.url) { Uri.parse(frame.url) }
-    val session = previewSessions[uri.host] ?: return null
+    val session = previewSessions[uri.host]
+    if (session == null) {
+        if (trace != null) SideEffect { trace.blocked(positionMs, "session_missing") }
+        return null
+    }
     val playback = session.playback.value
     val evidence = session.bufferEvidence(playback)
     val previewPosition = if (positionMs > 0L && positionMs == playback.durationMs) positionMs - 1L else positionMs
-    val frameMs = session.frameTime(evidence, previewPosition, probeCachedFrame) ?: return null
+    val frameMs = session.frameTime(evidence, previewPosition, probeCachedFrame)
+    if (trace != null) {
+        SideEffect {
+            val range = evidence.ranges.firstOrNull { previewPosition >= it.startMs && previewPosition < it.endMs }
+            val decision =
+                when {
+                    session.isLocal -> "local_file"
+                    range != null -> "reported_range"
+                    probeCachedFrame -> "probe_cache"
+                    frameMs != null -> "retained_range"
+                    evidence.coverage == YBufferRangeCoverage.Unknown -> "no_range_evidence"
+                    else -> "outside_range"
+                }
+            trace.check(
+                positionMs,
+                evidence,
+                playback.diagnostics.playMethod,
+                decision,
+                range,
+                frameMs,
+                session.mediaKind,
+            )
+        }
+    }
+    if (frameMs == null) return null
 
     val cached = session.cachedBitmap(evidence.sessionId, frameMs)
+    if (cached != null && trace != null) SideEffect { trace.cacheHit(frameMs) }
     var lastDecoded by remember(session, evidence.sessionId) {
         mutableStateOf<Pair<Long, ImageBitmap>?>(null)
     }
 
     val latestFrameMs = rememberUpdatedState(frameMs)
+    val latestTrace = rememberUpdatedState(trace)
     LaunchedEffect(session, evidence.sessionId, probeCachedFrame) {
         snapshotFlow { latestFrameMs.value }
             .conflate()
             .collect { targetMs ->
+                val request = latestTrace.value
                 val hit = session.cachedBitmap(evidence.sessionId, targetMs)
                 if (hit != null) {
+                    request?.cacheHit(targetMs)
                     lastDecoded = targetMs to hit
                     return@collect
                 }
-                var bitmap = session.decode(targetMs)
+                var bitmap = session.decode(targetMs, request)
                 // Sparse media can acquire the needed keyframe after more than one playback read.
                 var retryDelayMs = SCRUB_FRAME_RETRY_MS
                 while (bitmap == null && !session.isLocal && retryDelayMs <= SCRUB_FRAME_RETRY_MS * 4) {
@@ -226,7 +270,7 @@ internal fun rememberScrubBitmap(
                             true
                         } ?: false
                     if (targetChanged) break
-                    bitmap = session.decode(targetMs)
+                    bitmap = session.decode(targetMs, request)
                     retryDelayMs *= 2
                 }
                 ensureActive()
@@ -238,8 +282,9 @@ internal fun rememberScrubBitmap(
                     val image = bitmap.asImageBitmap()
                     session.cacheBitmap(evidence.sessionId, targetMs, image)
                     lastDecoded = targetMs to image
-                } else {
-                    bitmap?.recycle()
+                } else if (bitmap != null) {
+                    request?.discarded(if (now.sessionId != evidence.sessionId) "session_changed" else "range_changed")
+                    bitmap.recycle()
                 }
             }
     }
@@ -260,6 +305,13 @@ private class LocalFramePreviewSession(
     private val localSource =
         sourceUri.takeIf { it.scheme?.lowercase() in setOf("file", "content", "android.resource") }
     val isLocal: Boolean get() = localSource != null
+    private val adaptive = !isLocal && item.requiresYCoreAdaptiveProxy(source)
+    val mediaKind: String get() =
+        when {
+            isLocal -> "local"
+            adaptive -> "adaptive"
+            else -> "progressive"
+        }
     private val credentials = item.transportCredentials.takeUnless { item.startsWithServerTranscode() }
     private val rangeTracker = LocalScrubRangeTracker()
     private val bitmapCacheLock = Any()
@@ -277,7 +329,7 @@ private class LocalFramePreviewSession(
         // Progressive media shares the player's authenticated range cache. Adaptive segments
         // retain their separate manifest/child credential rules.
         val headers =
-            if (item.requiresYCoreAdaptiveProxy(source)) {
+            if (adaptive) {
                 item.core2CustomHeaders(source)
             } else {
                 item.core2MediaHeaders(source)
@@ -340,18 +392,33 @@ private class LocalFramePreviewSession(
         }
     }
 
-    suspend fun decode(timeMs: Long): Bitmap? =
-        withContext(previewDecoder) {
-            val timeUs = timeMs * 1_000L
-            runInterruptible {
-                if (localSource != null) {
-                    decodeScaledScrubFrame(timeUs) { it.setDataSource(context, localSource) }
-                } else {
-                    buffer?.let { decodeCachedScrubFrame(it, timeUs) }
+    suspend fun decode(
+        timeMs: Long,
+        trace: SeekPreviewTrace?,
+    ): Bitmap? {
+        trace?.decoding(timeMs)
+        val started = TimeSource.Monotonic.markNow()
+        val result =
+            withContext(previewDecoder) {
+                val timeUs = timeMs * 1_000L
+                runInterruptible {
+                    if (localSource != null) {
+                        val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(context, localSource) }
+                        ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
+                    } else {
+                        buffer?.let { cachedScrubResult(it, timeUs) } ?: ScrubDecodeResult(null, "cache_not_attached")
+                    }
                 }
             }
-        }
+        trace?.decoded(timeMs, result.outcome, started.elapsedNow().inWholeMilliseconds)
+        return result.bitmap
+    }
 }
+
+private data class ScrubDecodeResult(
+    val bitmap: Bitmap?,
+    val outcome: String,
+)
 
 private inline fun decodeScaledScrubFrame(
     timeUs: Long,
@@ -377,8 +444,13 @@ private inline fun decodeScaledScrubFrame(
 internal fun decodeCachedScrubFrame(
     session: BufferedScrubMedia.Session,
     positionUs: Long,
-): Bitmap? {
-    val (input, timeUs) = session.input(positionUs) ?: return null
+): Bitmap? = cachedScrubResult(session, positionUs).bitmap
+
+private fun cachedScrubResult(
+    session: BufferedScrubMedia.Session,
+    positionUs: Long,
+): ScrubDecodeResult {
+    val (input, timeUs) = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_missing")
     val platform =
         input.use { data ->
             val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(data) }
@@ -389,16 +461,28 @@ internal fun decodeCachedScrubFrame(
                 null
             }
         }
-    if (platform != null) return platform
+    if (platform != null) return ScrubDecodeResult(platform, "platform_frame")
     // Open a fresh reader: the platform probe may have hit a different sparse extent.
-    val (retry, at) = session.input(positionUs) ?: return null
+    val (retry, at) = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_lost")
     return retry.use {
         val pixels =
             com.yfuse.core2.android.FfmpegNativeBridge
-                .cachedPreview(it, at) ?: return null
-        if (!it.valid() || pixels.size != SCRUB_FRAME_WIDTH * SCRUB_FRAME_HEIGHT * 4) return null
-        Bitmap.createBitmap(SCRUB_FRAME_WIDTH, SCRUB_FRAME_HEIGHT, Bitmap.Config.ARGB_8888).apply {
-            copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
+                .cachedPreview(it, at)
+        if (!session.current()) return ScrubDecodeResult(null, "session_closed")
+        if (!it.valid()) return ScrubDecodeResult(null, "cache_read_miss")
+        if (pixels == null) {
+            val available = com.yfuse.core2.android.FfmpegNativeBridge.available
+            return ScrubDecodeResult(null, if (available) "ffmpeg_no_frame" else "ffmpeg_unavailable")
         }
+        if (pixels.size !=
+            SCRUB_FRAME_WIDTH * SCRUB_FRAME_HEIGHT * 4
+        ) {
+            return ScrubDecodeResult(null, "invalid_frame_size")
+        }
+        val bitmap =
+            Bitmap.createBitmap(SCRUB_FRAME_WIDTH, SCRUB_FRAME_HEIGHT, Bitmap.Config.ARGB_8888).apply {
+                copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
+            }
+        ScrubDecodeResult(bitmap, "ffmpeg_frame")
     }
 }
