@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,6 +96,11 @@ class SoftFeedbackInstrumentedTest {
                 currentActivity = activity
                 activity.setContent {
                     YfuseTheme(dark = true) {
+                        LaunchedEffect(step) {
+                            val pending = step ?: return@LaunchedEffect
+                            pending.awaitExpiry()
+                            if (step === pending) step = null
+                        }
                         val board = rememberLocalFrameStoryboard(item, playback, Unit, durationMs)
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             PictureScrubPreview(board, { held }, step, emptyList())
@@ -110,9 +116,11 @@ class SoftFeedbackInstrumentedTest {
             val playbackHeaders = listOf(item).toCore2MediaItems("test-player").single().headers
             assertNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
             val writer = requireNotNull(BufferedScrubMedia.lookup(url, playbackHeaders, null))
-            writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
             val forward = StepSeekPreview(7_000L, "button", 1_000L)
             scenario.onActivity { step = forward }
+            // Delayed bytes used to miss the final decode even though the overlay was still waiting.
+            SystemClock.sleep(2_000L)
+            writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
             awaitPicture(7_000L)
             scenario.onActivity {
                 playback.value = playback.value.copy(bufferSnapshot = YBufferSnapshot(sessionId = snapshot.sessionId))

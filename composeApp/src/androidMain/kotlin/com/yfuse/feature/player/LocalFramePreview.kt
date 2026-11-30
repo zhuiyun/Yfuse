@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,17 +38,15 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.TimeSource
 
 private const val PREVIEW_SCHEME = "yfuse-preview://"
 private const val SCRUB_FRAME_INTERVAL_MS = 1_000L
-private const val SCRUB_FRAME_RETRY_MS = 180L
 private const val SCRUB_FRAME_WIDTH = 320
 private const val SCRUB_FRAME_HEIGHT = 180
 private const val SCRUB_BITMAP_CACHE_MAX_FRAMES = 24
 private val localFileBufferSnapshot = YBufferSnapshot()
-private val previewSessions = ConcurrentHashMap<String, LocalFramePreviewSession>()
+private val previewSessions = mutableStateMapOf<String, LocalFramePreviewSession>()
 private val previewDecoder = Dispatchers.IO.limitedParallelism(1)
 
 @Composable
@@ -207,7 +206,7 @@ internal fun rememberScrubBitmap(
     trace: SeekPreviewTrace? = null,
 ): ImageBitmap? {
     val uri = remember(frame.url) { Uri.parse(frame.url) }
-    val session = previewSessions[uri.host]
+    val session = uri.host?.let(previewSessions::get)
     if (session == null) {
         if (trace != null) SideEffect { trace.blocked(positionMs, "session_missing") }
         return null
@@ -249,7 +248,7 @@ internal fun rememberScrubBitmap(
 
     val latestFrameMs = rememberUpdatedState(frameMs)
     val latestTrace = rememberUpdatedState(trace)
-    LaunchedEffect(session, evidence.sessionId, probeCachedFrame) {
+    LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace.takeIf { probeCachedFrame }) {
         snapshotFlow { latestFrameMs.value }
             .conflate()
             .collect { targetMs ->
@@ -260,19 +259,17 @@ internal fun rememberScrubBitmap(
                     lastDecoded = targetMs to hit
                     return@collect
                 }
-                var bitmap = session.decode(targetMs, request)
-                // Sparse media can acquire the needed keyframe after more than one playback read.
-                var retryDelayMs = SCRUB_FRAME_RETRY_MS
-                while (bitmap == null && !session.isLocal && retryDelayMs <= SCRUB_FRAME_RETRY_MS * 4) {
-                    val targetChanged =
-                        withTimeoutOrNull(retryDelayMs) {
-                            snapshotFlow { latestFrameMs.value }.first { it != targetMs }
-                            true
-                        } ?: false
-                    if (targetChanged) break
-                    bitmap = session.decode(targetMs, request)
-                    retryDelayMs *= 2
-                }
+                val bitmap =
+                    readScrubFrame(
+                        localFile = session.isLocal,
+                        stepPreview = probeCachedFrame,
+                        targetChanged = { waitMs ->
+                            withTimeoutOrNull(waitMs) {
+                                snapshotFlow { latestFrameMs.value }.first { it != targetMs }
+                                true
+                            } ?: false
+                        },
+                    ) { session.decode(targetMs, request) }
                 ensureActive()
                 val now = session.bufferEvidence(session.playback.value)
                 if (bitmap != null &&
