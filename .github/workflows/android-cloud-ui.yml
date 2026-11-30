@@ -136,11 +136,14 @@ jobs:
           disk-size: 4096M
           emulator-boot-timeout: 600
           disable-animations: false
-          # Android 15 can lose the emulator process under the legacy SwiftShader renderer.
-          # Exercise the same UI and motion on Mesa software rendering on that image.
-          emulator-options: -no-window -gpu ${{ matrix.api == 35 && 'lavapipe' || 'swiftshader_indirect' }} -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
-          # The runner executes each script line on its own, so this stays one folded line.
+          # The API 35 and 36 emulator processes can disappear with the legacy SwiftShader renderer.
+          emulator-options: -no-window -gpu ${{ matrix.api <= 36 && 'lavapipe' || 'swiftshader_indirect' }} -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          # On API 36 use the same dp viewport as the 1080x1920, 420dpi Pixel 2 with fewer
+          # software-rendered pixels. This preserves rotation, font scale and all smoke cases.
           script: >-
+            if [ "$EXPECTED_API" = "36" ]; then
+            adb shell wm size 720x1280 && adb shell wm density 280 || exit 1;
+            fi;
             python3 scripts/android_cloud_ui.py --apk-directory artifacts/cloud-input
             --output artifacts/cloud-ui --source-run "$SOURCE_RUN" --expected-api "$EXPECTED_API"
             --expected-sha256 "$EXPECTED_SHA256" --expected-version-code "$EXPECTED_VERSION_CODE"
