@@ -35,12 +35,14 @@ import com.yfuse.MainActivity
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core2.android.BufferedScrubMedia
+import com.yfuse.core2.android.toCore2MediaItems
 import com.yfuse.core2.api.YBufferRangeCoverage
 import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
 import com.yfuse.feature.detail.DetailActionDock
 import com.yfuse.feature.detail.DetailPlayButtonHeight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +59,7 @@ class SoftFeedbackInstrumentedTest {
     @Test(timeout = 60_000L)
     fun buffered_picture_preview_survives_forward_and_backward_seek() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val url = "http://127.0.0.1:1/seek-preview.mp4"
+        val url = "http://127.0.0.1:1/seek-preview.mp4?api_key=fixture-token&UserId=fixture-user"
         val item = PlayerMediaItem("preview", url, "", "Preview")
         val durationMs = 12_000L
         val snapshot =
@@ -69,13 +71,16 @@ class SoftFeedbackInstrumentedTest {
         val playback = mutableStateOf(PlaybackState(durationMs = durationMs, bufferSnapshot = snapshot))
         var step by mutableStateOf<StepSeekPreview?>(null)
         var held by mutableStateOf<Long?>(null)
+
         fun awaitPicture(ms: Long) {
             val label = "${formatTime(ms)} 预览"
+
             fun visible(node: AccessibilityNodeInfo?): Boolean =
-                node != null && (
-                    (node.isVisibleToUser && node.contentDescription?.toString() == label) ||
-                        (0 until node.childCount).any { visible(node.getChild(it)) }
-                )
+                node != null &&
+                    (
+                        (node.isVisibleToUser && node.contentDescription?.toString() == label) ||
+                            (0 until node.childCount).any { visible(node.getChild(it)) }
+                    )
             val deadline = SystemClock.uptimeMillis() + 8_000L
             while (SystemClock.uptimeMillis() < deadline) {
                 if (visible(instrumentation.uiAutomation.rootInActiveWindow)) return
@@ -95,11 +100,14 @@ class SoftFeedbackInstrumentedTest {
                     }
                 }
             }
-            val bytes = instrumentation.context.assets.open("ycore/scrub-avc.mp4.b64").use {
-                android.util.Base64.decode(it.readBytes(), android.util.Base64.DEFAULT)
-            }
+            val bytes =
+                instrumentation.context.assets.open("ycore/scrub-avc.mp4.b64").use {
+                    android.util.Base64.decode(it.readBytes(), android.util.Base64.DEFAULT)
+                }
             repeat(3) { frame() }
-            val writer = requireNotNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
+            val playbackHeaders = listOf(item).toCore2MediaItems("test-player").single().headers
+            assertNull(BufferedScrubMedia.lookup(url, emptyMap(), null))
+            val writer = requireNotNull(BufferedScrubMedia.lookup(url, playbackHeaders, null))
             writer.put(0L, bytes, 0, bytes.size, bytes.size.toLong())
             scenario.onActivity { step = StepSeekPreview(7_000L) }
             awaitPicture(7_000L)

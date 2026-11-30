@@ -256,6 +256,7 @@ internal fun PlayerTabletopDeck(
             TabletopDeckTab.Controls -> {
                 var preview by remember(trickplay, currentEpisodeIndex) { mutableStateOf<StepSeekPreview?>(null) }
                 var heldMs by remember(trickplay, currentEpisodeIndex) { mutableStateOf<Long?>(null) }
+
                 fun stepSeek(targetMs: Long) {
                     if (trickplay != null) preview = StepSeekPreview(targetMs)
                     onSeek(targetMs)
@@ -274,7 +275,10 @@ internal fun PlayerTabletopDeck(
                             val shownMs = heldMs ?: state.positionMs
                             StandardSeekBar(
                                 fraction = rememberUpdatedState(playbackProgressFraction(shownMs, state.durationMs)),
-                                bufferedFraction = rememberUpdatedState(playbackProgressFraction(state.bufferedPositionMs, state.durationMs)),
+                                bufferedFraction =
+                                    rememberUpdatedState(
+                                        playbackProgressFraction(state.bufferedPositionMs, state.durationMs),
+                                    ),
                                 bufferedRanges = { playback.value.bufferSnapshot.ranges },
                                 positionMs = { shownMs },
                                 durationMs = state.durationMs,
@@ -293,8 +297,16 @@ internal fun PlayerTabletopDeck(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(shownMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.72f))
-                                Text(state.durationMs.asClock(), style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.52f))
+                                Text(
+                                    shownMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    state.durationMs.asClock(),
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White.copy(alpha = 0.52f),
+                                )
                             }
                         }
 
@@ -326,7 +338,11 @@ internal fun PlayerTabletopDeck(
                                     .size(62.dp)
                                     .clip(CircleShape)
                                     .background(accent)
-                                    .pressable(haptic = HapticSignal.Confirm, focusShape = CircleShape, onClick = onPlayPause),
+                                    .pressable(
+                                        haptic = HapticSignal.Confirm,
+                                        focusShape = CircleShape,
+                                        onClick = onPlayPause,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
