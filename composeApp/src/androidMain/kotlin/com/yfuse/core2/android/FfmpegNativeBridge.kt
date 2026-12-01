@@ -435,16 +435,29 @@ internal object FfmpegNativeBridge {
     fun cachedPreview(
         input: android.media.MediaDataSource,
         timeUs: Long,
+        details: LongArray,
     ): ByteArray? =
         if (available) {
             try {
-                nativeCachedPreview(input, input.size, timeUs)
+                nativeCachedPreviewReport(input, input.size, timeUs, details)
             } catch (_: UnsatisfiedLinkError) {
-                null
+                // Older pinned runtimes still support the original cache-only thumbnail API.
+                try {
+                    nativeCachedPreview(input, input.size, timeUs)
+                } catch (_: UnsatisfiedLinkError) {
+                    null
+                }
             }
         } else {
             null
         }
+
+    private external fun nativeCachedPreviewReport(
+        input: android.media.MediaDataSource,
+        length: Long,
+        timeUs: Long,
+        details: LongArray,
+    ): ByteArray?
 
     private external fun nativeCachedPreview(
         input: android.media.MediaDataSource,

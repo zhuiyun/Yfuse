@@ -74,7 +74,12 @@ inline jbyteArray scale(JNIEnv* env, AVFrame* frame) {
     return bytes;
 }
 
-inline jbyteArray decode(JNIEnv* env, jclass, jobject source, jlong length, jlong time_us) {
+// Numeric fields are copied once, at return, so per-packet diagnostics never cross JNI.
+enum Stage { Setup, Open, Stream, Codec, Seek, Read, Send, Receive, Timestamp, Scale, Done };
+struct Report {
+    jlong values[7] = {Setup, 0, 0, 0, -1, 0, 0}; // stage, fferr, bytes, packets, frame us, timeout, byte limit
+};
+inline jbyteArray decode_frame(JNIEnv* env, jobject source, jlong length, jlong time_us, Report& report) {
     if (!source || length <= 0 || time_us < 0) return nullptr;
     auto cls = env->GetObjectClass(source);
     if (!cls) return nullptr;
@@ -83,6 +88,15 @@ inline jbyteArray decode(JNIEnv* env, jclass, jobject source, jlong length, jlon
     auto bytes = env->NewByteArray(kChunk);
     if (!bytes) return nullptr;
     Reader reader{env, source, bytes, method, length};
+    struct Finish {
+        Reader& reader;
+        Report& report;
+        ~Finish() {
+            report.values[2] = 8 * 1024 * 1024 - reader.bytes_left;
+            report.values[5] = expired(&reader);
+            report.values[6] = reader.bytes_left <= 0;
+        }
+    } finish{reader, report};
     Resources r;
     auto* buffer = static_cast<uint8_t*>(av_malloc(kChunk));
     if (!buffer) return nullptr;
@@ -96,45 +110,80 @@ inline jbyteArray decode(JNIEnv* env, jclass, jobject source, jlong length, jlon
     r.format->io_open = [](AVFormatContext*, AVIOContext**, const char*, int, AVDictionary**) { return AVERROR(EACCES); };
     AVDictionary* options = nullptr;
     av_dict_set(&options, "format_whitelist", "mov,matroska,webm,mpegts", 0);
+    report.values[0] = Open;
     const int opened = avformat_open_input(&r.format, nullptr, nullptr, &options);
     av_dict_free(&options);
-    if (opened < 0) return nullptr;
+    if (opened < 0) { report.values[1] = opened; return nullptr; }
+    report.values[0] = Stream;
     const AVCodec* codec = nullptr;
     int index = av_find_best_stream(r.format, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
-    if (index < 0 || !codec) return nullptr;
+    if (index < 0 || !codec) { report.values[1] = index; return nullptr; }
     auto* stream = r.format->streams[index];
+    report.values[0] = Codec;
     r.decoder = avcodec_alloc_context3(codec);
     if (!r.decoder || avcodec_parameters_to_context(r.decoder, stream->codecpar) < 0) return nullptr;
-    r.decoder->thread_count = 1;
+    r.decoder->thread_count = 2;
+    r.decoder->skip_frame = AVDISCARD_NONREF;
     r.decoder->max_pixels = 4096LL * 2304;
-    if (avcodec_open2(r.decoder, codec, nullptr) < 0) return nullptr;
+    int status = avcodec_open2(r.decoder, codec, nullptr);
+    if (status < 0) { report.values[1] = status; return nullptr; }
     const int64_t start = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
     const int64_t delta = av_rescale_q(time_us, AVRational{1,1000000}, stream->time_base);
     if (delta < 0 || start > INT64_MAX - delta) return nullptr;
     const int64_t target = start + delta;
-    if (time_us && av_seek_frame(r.format, index, target, AVSEEK_FLAG_BACKWARD) < 0) return nullptr;
+    report.values[0] = Seek;
+    if (time_us) {
+        status = av_seek_frame(r.format, index, target, AVSEEK_FLAG_BACKWARD);
+        if (status < 0) { report.values[1] = status; return nullptr; }
+    }
     r.packet = av_packet_alloc();
     r.frame = av_frame_alloc();
     if (!r.packet || !r.frame) return nullptr;
     for (int i = 0; i < 512 && !expired(&reader); ++i) {
-        const int status = av_read_frame(r.format, r.packet);
+        report.values[0] = Read;
+        report.values[3]++;
+        status = av_read_frame(r.format, r.packet);
         bool eof = status == AVERROR_EOF;
-        if (status < 0 && !eof) return nullptr;
+        if (status < 0 && !eof) { report.values[1] = status; return nullptr; }
         bool video = eof || r.packet->stream_index == index;
+        report.values[0] = Send;
         int sent = video ? avcodec_send_packet(r.decoder, eof ? nullptr : r.packet) : 0;
         av_packet_unref(r.packet);
         if (!video) continue;
-        if (sent < 0) return nullptr;
-        while (!expired(&reader) && avcodec_receive_frame(r.decoder, r.frame) == 0) {
+        if (sent < 0) { report.values[1] = sent; return nullptr; }
+        report.values[0] = Receive;
+        while (!expired(&reader) && (status = avcodec_receive_frame(r.decoder, r.frame)) == 0) {
             const auto pts = r.frame->best_effort_timestamp;
-            if (pts != AV_NOPTS_VALUE && pts >= target) {
-                if (av_rescale_q(pts - target, stream->time_base, AVRational{1,1000000}) > 1000000) return nullptr;
-                return scale(env, r.frame);
+            if (pts != AV_NOPTS_VALUE) {
+                const auto frame_us = av_rescale_q(pts - start, stream->time_base, AVRational{1,1000000});
+                report.values[4] = frame_us;
+                if (frame_us >= time_us - 500000) {
+                    if (frame_us > time_us + 1000000) { report.values[0] = Timestamp; return nullptr; }
+                    report.values[0] = Scale;
+                    auto result = scale(env, r.frame);
+                    if (result) report.values[0] = Done;
+                    return result;
+                }
             }
             av_frame_unref(r.frame);
         }
-        if (eof) break;
+        if (status < 0 && status != AVERROR(EAGAIN) && status != AVERROR_EOF) {
+            report.values[1] = status;
+            return nullptr;
+        }
+        if (eof) { report.values[1] = AVERROR_EOF; break; }
     }
     return nullptr;
+}
+inline jbyteArray decode(JNIEnv* env, jclass, jobject source, jlong length, jlong time_us) {
+    Report report;
+    return decode_frame(env, source, length, time_us, report);
+}
+inline jbyteArray decode_report(JNIEnv* env, jclass, jobject source, jlong length, jlong time_us, jlongArray details) {
+    Report report;
+    auto pixels = decode_frame(env, source, length, time_us, report);
+    if (!env->ExceptionCheck() && details && env->GetArrayLength(details) >= 7)
+        env->SetLongArrayRegion(details, 0, 7, report.values);
+    return pixels;
 }
 }  // namespace cached_preview

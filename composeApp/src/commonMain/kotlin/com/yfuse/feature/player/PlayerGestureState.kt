@@ -270,6 +270,15 @@ internal class PlayerGestureState(
     // -------------------------------------------------------- 横滑定位 · 竖滑亮度与音量
 
     /** Where a sideways swipe across the picture would land, for the card over the HUD; null otherwise. */
+    var pictureTrace: SeekPreviewTrace? by mutableStateOf(null)
+        private set
+
+    private fun finishPicture(reason: String) {
+        pictureTrace?.finish(reason)
+        pictureTrace = null
+        pictureScrubMs = null
+    }
+
     var pictureScrubMs: Long? by mutableStateOf(null)
         private set
 
@@ -315,7 +324,7 @@ internal class PlayerGestureState(
         dragTotalY = 0f
         axis.reset()
         clearStepSeekPreview()
-        pictureScrubMs = null
+        finishPicture("superseded")
         dragSeekMs = positionMs
         dragOriginMs = positionMs
         volumeAtDragStart = volume
@@ -352,13 +361,22 @@ internal class PlayerGestureState(
             DragAxis.Horizontal -> {
                 // Brightness/volume drags stay available to guests; only the
                 // horizontal scrub is the host's to make.
+                val trace =
+                    pictureTrace ?: SeekPreviewTrace("picture", dragOriginMs, dragOriginMs).also {
+                        pictureTrace = it
+                        it.start()
+                    }
                 if (watchGuest) {
+                    trace.blocked(dragOriginMs, "watch_guest")
                     say("房主控制播放")
                     return null
                 }
                 // Nothing to scrub along before the duration is known, and the release
                 // would not seek: no target to show either.
-                if (durationMs <= 0L) return null
+                if (durationMs <= 0L) {
+                    trace.blocked(dragOriginMs, "unknown_duration")
+                    return null
+                }
                 val span = durationMs.coerceAtLeast(1L)
                 dragSeekMs = pictureSwipeTarget(dragOriginMs, dragTotalX, width, span)
                 val delta = dragSeekMs - dragOriginMs
@@ -438,7 +456,7 @@ internal class PlayerGestureState(
         durationMs: Long,
         watchGuest: Boolean,
     ): Long? {
-        pictureScrubMs = null
+        finishPicture("finger_released")
         // The reading the finger let go on is the one worth announcing.
         settleHud()
         return dragSeekMs
@@ -450,7 +468,7 @@ internal class PlayerGestureState(
     /** The drag was taken away rather than let go: nothing lands, and the HUD clears. */
     fun cancelDrag() {
         reading = null
-        pictureScrubMs = null
+        finishPicture("gesture_cancelled")
     }
 
     /** The current target of a held rewind or a swipe across the picture. */
@@ -493,7 +511,7 @@ internal class PlayerGestureState(
     fun secondFinger(): Boolean {
         val boostEnded = endBoost()
         endRewind(commit = false)
-        pictureScrubMs = null
+        finishPicture("second_pointer")
         reading = null
         return boostEnded
     }

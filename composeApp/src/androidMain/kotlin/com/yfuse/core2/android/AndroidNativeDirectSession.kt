@@ -184,6 +184,7 @@ internal class AndroidNativeDirectSession(
     private val videoFirstOutputWatchdog = VideoFirstOutputWatchdog()
     private val surfaceCompletion = AndroidSurfacePlaybackCompletion()
     private var seekVideoSubmissionPending = false
+    private var seekStartedNs = 0L
 
     /**
      * Sticky for the whole binding, unlike [firstVideoFrameRendered], which an audio route
@@ -251,7 +252,8 @@ internal class AndroidNativeDirectSession(
         playbackPumpIdleDelayMs(
             playing = requestedPlay,
             buffering = mutableState.value.buffering,
-            previewPending = pausedPreview.active,
+            previewPending =
+                pausedPreview.active || (seekVideoSubmissionPending && videoRenderable && !transportBufferingVisible),
         )
 
     val canPump: Boolean
@@ -272,7 +274,11 @@ internal class AndroidNativeDirectSession(
     /** Publishes background read-ahead progress and honors memory reclamation while paused. */
     fun publishPausedBufferProgress() {
         if (!prepared || control.released) return
-        if (mutableState.value.phase == YPlaybackPhase.Failed || mutableState.value.phase == YPlaybackPhase.Ended) return
+        if (mutableState.value.phase == YPlaybackPhase.Failed ||
+            mutableState.value.phase == YPlaybackPhase.Ended
+        ) {
+            return
+        }
         publishClockPosition()
     }
 
@@ -882,6 +888,7 @@ internal class AndroidNativeDirectSession(
 
     private fun seekTo(
         positionUs: Long,
+        sourcePositionUs: Long = positionUs,
         tailRetry: Boolean = false,
         flushVideoDecoder: Boolean = true,
     ) {
@@ -900,23 +907,40 @@ internal class AndroidNativeDirectSession(
                 ),
         )
         videoOutputEpoch.reset()
-        if (!tailRetry) emptyTailSeekRetries = 0
-        pendingEncodedAudioInput = null
-        yPlaybackStage(
-            category = sourceFailureCategory(),
-            stage = YPlaybackFailureStage.Seek,
-            safeDetail = "NativeDirect source seek",
-        ) {
-            val buffered = demux.trySeekBuffered(targetUs, videoTrackIndex)
-            if (!buffered) demux.seekTo(targetUs)
-            AppLog.info(
-                category = "player.core2",
-                event = "native_direct_seek_resolved",
-                message = "NativeDirect positioned the source",
-                attributes = mapOf("targetUs" to targetUs.toString(), "buffered" to buffered.toString()),
-            )
+        if (!tailRetry) {
+            emptyTailSeekRetries = 0
+            seekStartedNs = System.nanoTime()
         }
-        sourcePositionedAtUs = targetUs
+        pendingEncodedAudioInput = null
+        val buffered =
+            yPlaybackStage(
+                category = sourceFailureCategory(),
+                stage = YPlaybackFailureStage.Seek,
+                safeDetail = "NativeDirect source seek",
+            ) {
+                val audioPrerollTrack =
+                    audioTrackIndex.takeIf {
+                        audioInputFormat?.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC &&
+                            !isAudioPassthrough()
+                    }
+                val seek = demux.seekBuffered(sourcePositionUs.coerceAtLeast(0L), videoTrackIndex, audioPrerollTrack)
+                if (!seek.hit) demux.seekTo(sourcePositionUs.coerceAtLeast(0L))
+                AppLog.info(
+                    category = "player.core2",
+                    event = "native_direct_seek_resolved",
+                    message = "NativeDirect positioned the source",
+                    attributes =
+                        buildMap {
+                            put("targetUs", targetUs.toString())
+                            put("sourceUs", sourcePositionUs.toString())
+                            put("buffered", seek.hit.toString())
+                            put("queueDecision", seek.reason)
+                            seek.anchorUs?.let { put("anchorUs", it.toString()) }
+                        },
+                )
+                seek.hit
+            }
+        sourcePositionedAtUs = sourcePositionUs.coerceAtLeast(0L)
         inputConsumedSinceReposition = false
         if (videoConfigured && flushVideoDecoder) {
             if (isolateVideoTimestamps) {
@@ -958,7 +982,7 @@ internal class AndroidNativeDirectSession(
         secondarySubtitleCues.clear()
         resetEndState()
         seekTargetVideoUs = targetUs
-        bufferGate.reset()
+        if (!buffered || bufferGate.phase != com.yfuse.core2.network.YPlaybackBufferPhase.Ready) bufferGate.reset()
         lastBufferGatePositionUs = targetUs
         bufferWaitClock.reset()
         rebufferTracker.discontinuity(System.nanoTime() / 1_000_000L)
@@ -969,16 +993,25 @@ internal class AndroidNativeDirectSession(
         monotonicPositionFloorUs = targetUs
         resetVideoRenderEvidence()
         wallClock.seek(targetUs, System.nanoTime())
+        val ahead = demux.snapshot()
         mutableState.update { current ->
             current.copy(
                 phase = YPlaybackPhase.Ready,
                 playing = false,
                 buffering = requestedPlay,
                 positionMs = targetUs / MICROS_PER_MILLISECOND,
-                bufferedPositionMs = maxOf(targetUs, demux.snapshot().bufferedThroughUs) / MICROS_PER_MILLISECOND,
+                bufferedPositionMs = maxOf(targetUs, ahead.bufferedThroughUs) / MICROS_PER_MILLISECOND,
                 bufferSnapshot =
-                    com.yfuse.core2.api
-                        .YBufferSnapshot(sessionId = bufferSessionId),
+                    if (buffered) {
+                        ahead.timestampBufferSnapshot(
+                            bufferSessionId,
+                            targetUs / MICROS_PER_MILLISECOND,
+                            current.durationMs,
+                        )
+                    } else {
+                        com.yfuse.core2.api
+                            .YBufferSnapshot(sessionId = bufferSessionId)
+                    },
                 subtitleCues = activeSubtitleCues(),
                 secondarySubtitleCues = activeSecondarySubtitleCues(),
                 secondarySubtitleTrackId = secondarySubtitleId(),
@@ -1376,6 +1409,7 @@ internal class AndroidNativeDirectSession(
                 else -> YCodecQueueResult.Queued
             }
         if (queued != YCodecQueueResult.Queued) return false
+        if (sample.trackIndex == videoTrackIndex) demux.acceptedVideoSample(sample)
         // Accepted or deliberately dropped, the sample has left the source's read position.
         inputConsumedSinceReposition = true
         hdrAccessUnits.queued(sample)
@@ -1730,6 +1764,7 @@ internal class AndroidNativeDirectSession(
                 mapOf(
                     "presentationTimeUs" to output.presentationTimeUs.toString(),
                     "targetUs" to seekTargetVideoUs.toString(),
+                    "seekToSurfaceMs" to ((System.nanoTime() - seekStartedNs) / 1_000_000L).toString(),
                     "outputEvidenceGeneration" to
                         mutableState.value.diagnostics.outputEvidenceGeneration
                             .toString(),
@@ -1744,7 +1779,7 @@ internal class AndroidNativeDirectSession(
     private fun retryEmptyTailSeek(output: YCodecOutputResult.Buffer): Boolean {
         val retryTargetUs =
             emptyTailSeekRetryTarget(
-                currentTargetUs = seekTargetVideoUs,
+                currentTargetUs = sourcePositionedAtUs,
                 retryCount = emptyTailSeekRetries,
             ) ?: return false
         val activeSurface = surfaceOutput?.surface?.takeIf { it.isValid } ?: return false
@@ -1755,7 +1790,8 @@ internal class AndroidNativeDirectSession(
         videoConfigured = false
         configureVideoDecoder(activeSurface)
         seekTo(
-            positionUs = retryTargetUs,
+            positionUs = seekTargetVideoUs,
+            sourcePositionUs = retryTargetUs,
             tailRetry = true,
             flushVideoDecoder = false,
         )

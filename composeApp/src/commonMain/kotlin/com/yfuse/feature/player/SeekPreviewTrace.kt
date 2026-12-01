@@ -25,7 +25,7 @@ internal class SeekPreviewTrace(
     private var media = "unknown"
     private var coverage = "Unknown"
     private var sampleMs: Long? = null
-    private var containingRange: YBufferedRange? = null
+    private var diagnosticRange: YBufferedRange? = null
     private var rangeCount = 0
     private var generation = 0L
     private var route = "Unknown"
@@ -35,6 +35,51 @@ internal class SeekPreviewTrace(
     private var decodeElapsedMs = 0L
     private var lastCompletedDecodeResult: String? = null
     private var lastCompletedDecodeMs: Long? = null
+
+    private var displayedSampleMs: Long? = null
+    private var windowDrawn = false
+    private var imageDrawn = false
+    private var visibleBounds = "unmeasured"
+    private var lastRangeDecision = ""
+    private var rangeTransitions = 0
+    private var activeDecodeAt: kotlin.time.TimeMark? = null
+
+    fun placed(
+        width: Int,
+        height: Int,
+        visibleWidth: Int,
+        visibleHeight: Int,
+    ) {
+        val status = if (visibleWidth > 0 && visibleHeight > 0) "visible" else "clipped"
+        if (visibleBounds == status || finished) return
+        visibleBounds = status
+        event(
+            "window_layout",
+            mapOf(
+                "bounds" to status,
+                "size" to "${width}x$height",
+                "visibleSize" to "${visibleWidth}x$visibleHeight",
+            ),
+        )
+    }
+
+    fun selectedSample(sample: Long) {
+        displayedSampleMs = sample
+    }
+
+    fun drawn(withImage: Boolean) {
+        if (finished || (windowDrawn && (!withImage || imageDrawn))) return
+        windowDrawn = true
+        imageDrawn = imageDrawn || withImage
+        event(if (withImage) "image_drawn" else "placeholder_drawn")
+    }
+
+    private fun event(
+        name: String,
+        fields: Map<String, String> = emptyMap(),
+    ) {
+        AppLog.info("player.seek_preview", name, attributes = fields + mapOf("request" to request, "input" to input))
+    }
 
     fun start() {
         if (started || finished) return
@@ -63,7 +108,7 @@ internal class SeekPreviewTrace(
         targetMs = positionMs
         this.sampleMs = sampleMs
         this.media = media
-        containingRange = range
+        diagnosticRange = range
         coverage = snapshot.coverage.name
         rangeCount = snapshot.ranges.size
         generation = snapshot.generation
@@ -73,7 +118,12 @@ internal class SeekPreviewTrace(
     }
 
     private fun firstCheck() {
-        if (checked || finished) return
+        if (finished || lastRangeDecision == decision) return
+        lastRangeDecision = decision
+        if (checked) {
+            if (++rangeTransitions <= 8) emit("range_changed")
+            return
+        }
         start()
         checked = true
         emit("range_checked")
@@ -86,11 +136,25 @@ internal class SeekPreviewTrace(
         decodeElapsedMs = 0L
     }
 
-    fun decoding(sampleMs: Long) {
+    fun decoding(sampleMs: Long): Int {
+        activeDecodeAt = TimeSource.Monotonic.markNow()
         attempts++
         decodeTargetMs = sampleMs
         decodeResult = "decoding"
         decodeElapsedMs = 0L
+        return attempts
+    }
+
+    // Worker callbacks use only immutable request metadata. Native work may finish after release.
+    fun stage(
+        attempt: Int,
+        sampleMs: Long,
+        stage: String,
+        fields: Map<String, String> = emptyMap(),
+    ) {
+        if (attempt <= 12 || attempt % 16 == 0) {
+            event("decode_stage", fields + mapOf("attempt" to "$attempt", "sampleMs" to "$sampleMs", "stage" to stage))
+        }
     }
 
     fun decoded(
@@ -101,12 +165,14 @@ internal class SeekPreviewTrace(
         decodeTargetMs = sampleMs
         decodeResult = result
         decodeElapsedMs = elapsedMs
+        activeDecodeAt = null
         lastCompletedDecodeResult = result
         lastCompletedDecodeMs = elapsedMs
     }
 
     fun discarded(reason: String) {
         decodeResult = reason
+        event("frame_discarded", mapOf("reason" to reason))
     }
 
     fun shown(positionMs: Long) {
@@ -116,6 +182,18 @@ internal class SeekPreviewTrace(
         start()
         firstFrameMs = startedAt.elapsedNow().inWholeMilliseconds
         emit("frame_shown")
+    }
+
+    fun inputEnded(reason: String) {
+        if (!finished) {
+            event(
+                "input_ended",
+                mapOf(
+                    "reason" to reason,
+                    "elapsedMs" to startedAt.elapsedNow().inWholeMilliseconds.toString(),
+                ),
+            )
+        }
     }
 
     fun finish(reason: String) {
@@ -142,7 +220,7 @@ internal class SeekPreviewTrace(
                 put("coverage", coverage)
                 put("rangeCount", rangeCount.toString())
                 sampleMs?.let { put("sampleMs", it.toString()) }
-                containingRange?.let {
+                diagnosticRange?.let {
                     put("rangeStartMs", it.startMs.toString())
                     put("rangeEndMs", it.endMs.toString())
                 }
@@ -157,9 +235,28 @@ internal class SeekPreviewTrace(
                     put("decodeTargetMs", it.toString())
                     put("decodeMs", decodeElapsedMs.toString())
                 }
+                displayedSampleMs?.let { put("displaySampleMs", it.toString()) }
                 shownMs?.let { put("shownMs", it.toString()) }
                 firstFrameMs?.let { put("firstFrameMs", it.toString()) }
-                reason?.let { put("endReason", it) }
+                if (reason != null) {
+                    put("endReason", reason)
+                    put(
+                        "displayResult",
+                        when {
+                            visibleBounds == "clipped" -> "window_clipped"
+                            imageDrawn -> "image_drawn"
+                            !checked -> "preview_not_composed"
+                            !windowDrawn && visibleBounds == "unmeasured" -> "window_not_laid_out"
+                            !windowDrawn -> "window_not_drawn"
+                            decodeResult == "decoding" -> "released_during_decode"
+                            else -> "placeholder_only"
+                        },
+                    )
+                    put("windowDrawn", windowDrawn.toString())
+                    put("imageDrawn", imageDrawn.toString())
+                    put("bounds", visibleBounds)
+                    activeDecodeAt?.let { put("inFlightMs", it.elapsedNow().inWholeMilliseconds.toString()) }
+                }
                 put("elapsedMs", startedAt.elapsedNow().inWholeMilliseconds.toString())
             }
         AppLog.info("player.seek_preview", event, attributes = attributes)

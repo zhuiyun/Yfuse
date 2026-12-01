@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -146,14 +147,19 @@ internal fun SeekFilmstrip(
     selected: Int,
     slots: Int,
     modifier: Modifier = Modifier,
+    trace: SeekPreviewTrace? = null,
 ) {
     val frameHeight = SeekFilmstripFrameWidth * storyboard.height / storyboard.width.coerceAtLeast(1)
     val half = slots / 2
     val focusTime = frames.startMs(selected)
-    val focus = bufferedScrubBitmap(storyboard.frameAt(focusTime), focusTime) ?: return
+    val focus = bufferedScrubBitmap(storyboard.frameAt(focusTime), focusTime, trace = trace)
     Column(
         modifier
-            .clearAndSetSemantics {}
+            .drawWithContent {
+                drawContent()
+                trace?.drawn(focus != null)
+                if (focus != null) trace?.shown(focusTime)
+            }.clearAndSetSemantics {}
             .glass(
                 shape = AppShapes.thumb,
                 fill = Color(0xFF151821).copy(alpha = 0.82f),
