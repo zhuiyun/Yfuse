@@ -183,6 +183,9 @@ internal object BufferedScrubMedia {
         private val closed = AtomicBoolean()
         private val missed = AtomicBoolean()
 
+        @Volatile var firstMissPosition = -1L
+            private set
+
         fun valid() = session.current() && !closed.get() && !missed.get()
 
         override fun getSize(): Long = if (valid()) maxOf(window.size(), fallback?.cachedSize() ?: -1L) else -1L
@@ -201,6 +204,7 @@ internal object BufferedScrubMedia {
                     val current = fallback ?: throw e
                     current.cachedRead(position, buffer, offset, size)
                 } catch (miss: java.io.IOException) {
+                    firstMissPosition = position
                     missed.set(true)
                     throw miss
                 }

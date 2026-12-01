@@ -21,12 +21,19 @@ internal fun PictureScrubPreview(
     chapters: List<PlaybackChapter>,
     modifier: Modifier = Modifier,
     overlayOpen: Boolean = false,
+    gestureTrace: SeekPreviewTrace? = null,
 ) {
     val scrubPosition = positionMs()
     val position = scrubPosition ?: stepSeek?.positionMs ?: return
     val activeStep = stepSeek.takeIf { scrubPosition == null }
     if (overlayOpen || storyboard == null) {
-        UnavailableSeekPreview(position, "picture", if (overlayOpen) "overlay_open" else "no_storyboard", activeStep)
+        UnavailableSeekPreview(
+            position,
+            "picture",
+            if (overlayOpen) "overlay_open" else "no_storyboard",
+            activeStep,
+            gestureTrace,
+        )
         return
     }
     TrickplayPreview(
@@ -44,6 +51,7 @@ internal fun PictureScrubPreview(
         chapterLine = chapters.isNotEmpty(),
         stepSeek = activeStep,
         input = "picture",
+        gestureTrace = gestureTrace,
     )
 }
 
@@ -53,10 +61,11 @@ internal fun UnavailableSeekPreview(
     input: String,
     reason: String = "no_storyboard",
     step: StepSeekPreview? = null,
+    gestureTrace: SeekPreviewTrace? = null,
 ) {
-    val trace = step?.trace ?: remember(input) { SeekPreviewTrace(input, positionMs) }
+    val trace = step?.trace ?: gestureTrace ?: remember(input) { SeekPreviewTrace(input, positionMs) }
     DisposableEffect(trace) {
-        onDispose { if (step == null) trace.finish("interaction_ended") }
+        onDispose { if (step == null && gestureTrace == null) trace.finish("interaction_ended") }
     }
     SideEffect { trace.blocked(positionMs, reason) }
 }

@@ -69,6 +69,32 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     private fun queueBudgetBytes() = minOf(maximumQueueBytes, memoryBudgetBytes())
 
+    // The current video GOP can start before the first sample still waiting in the queue.
+    // Keep the accepted packets in decoder order until the next sync frame or the byte cap.
+    private val videoHistory = ArrayDeque<YExtractorSample>()
+    private var historyBytes = 0L
+
+    fun acceptedVideoSample(sample: YExtractorSample) {
+        synchronized(monitor) {
+            if (sample.queueGeneration != sampleGeneration) return
+            val sync = sample.flags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+            if (sync) clearHistoryLocked()
+            if (!sync && videoHistory.isEmpty()) return
+            val size = sample.data.remaining()
+            if (sample.cryptoInfo != null || historyBytes + size > minOf(queueBudgetBytes() / 8, 8L * 1024 * 1024)) {
+                clearHistoryLocked()
+                return
+            }
+            videoHistory.addLast(sample)
+            historyBytes += size
+        }
+    }
+
+    private fun clearHistoryLocked() {
+        videoHistory.clear()
+        historyBytes = 0L
+    }
+
     private var queuedBytes = 0L
     private val queuedTimestamps = mutableMapOf<Int, TreeMap<Long, Int>>()
     private var starvationCount = 0L
@@ -282,10 +308,11 @@ internal class AndroidMediaExtractorReadAheadNode(
      * All required tracks must cover the target; video must retain a preceding sync sample.
      * Samples remain in decode order, including reordered PTS after the chosen keyframe.
      */
-    fun trySeekBuffered(
+    fun seekBuffered(
         positionUs: Long,
         videoTrackIndex: Int?,
-    ): Boolean =
+        audioPrerollTrack: Int? = null,
+    ): BufferedSeekResult =
         synchronized(monitor) {
             if (!opened ||
                 readsAborted ||
@@ -293,16 +320,22 @@ internal class AndroidMediaExtractorReadAheadNode(
                 samples.isEmpty() ||
                 bufferingTracks.isEmpty()
             ) {
-                return false
+                return BufferedSeekResult("queue_unavailable")
             }
             if (bufferingTracks.any { track ->
                     val times = queuedTimestamps[track]
-                    times == null || positionUs !in times.firstKey()..times.lastKey()
+                    val historyStart =
+                        videoHistory.peekFirst()?.takeIf {
+                            it.trackIndex == track &&
+                                track == videoTrackIndex
+                        }
+                    times == null ||
+                        positionUs !in (historyStart?.presentationTimeUs ?: times.firstKey())..times.lastKey()
                 }
             ) {
-                return false
+                return BufferedSeekResult("track_outside_range")
             }
-            val retained = samples.toList()
+            val retained = videoHistory + samples
             val anchor =
                 if (videoTrackIndex != null) {
                     retained
@@ -310,14 +343,16 @@ internal class AndroidMediaExtractorReadAheadNode(
                             it.trackIndex == videoTrackIndex &&
                                 it.presentationTimeUs <= positionUs &&
                                 it.flags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-                        }.takeIf { it >= 0 } ?: return false
+                        }.takeIf { it >= 0 } ?: return BufferedSeekResult("missing_sync")
                 } else {
-                    retained.indexOfFirst { it.presentationTimeUs >= positionUs }.takeIf { it >= 0 } ?: return false
+                    retained.indexOfFirst { it.presentationTimeUs >= positionUs }.takeIf { it >= 0 }
+                        ?: return BufferedSeekResult("track_outside_range")
                 }
             val anchorUs = retained[anchor].presentationTimeUs
             // Do not change the read generation: an in-flight tail sample still belongs here.
             // A separate sample generation rejects packets held by the caller before this seek.
             sampleGeneration++
+            clearHistoryLocked()
             samples.clear()
             queuedTimestamps.clear()
             queuedBytes = 0L
@@ -327,6 +362,9 @@ internal class AndroidMediaExtractorReadAheadNode(
                         videoTrackIndex
                     ) {
                         index >= anchor
+                    } else if (sample.trackIndex == audioPrerollTrack) {
+                        // AAC needs overlap for decoder priming, not the entire video GOP.
+                        sample.presentationTimeUs >= maxOf(anchorUs, positionUs - 250_000L)
                     } else {
                         sample.presentationTimeUs >= anchorUs
                     }
@@ -339,7 +377,7 @@ internal class AndroidMediaExtractorReadAheadNode(
             }
             starved = false
             requestFillLocked()
-            true
+            BufferedSeekResult("hit", anchorUs)
         }
 
     fun seekTo(positionUs: Long) {
@@ -457,7 +495,7 @@ internal class AndroidMediaExtractorReadAheadNode(
                 throughputBitsPerSecond = liveThroughput ?: latestTransportQoeSnapshot?.throughputBitsPerSecond ?: 0L,
                 throughputMeasured = liveThroughput != null || latestTransportQoeSnapshot?.throughputMeasured == true,
                 endOfInput = endOfInput || failure != null,
-                atCapacity = samples.isNotEmpty() && queuedBytes >= queueBudgetBytes(),
+                atCapacity = samples.isNotEmpty() && queuedBytes + historyBytes >= queueBudgetBytes(),
                 trackBufferedDurationUs = trackBufferedDurationsUsLocked(),
                 generation = sampleGeneration,
                 memoryBudgetBytes = memoryBudgetBytes(),
@@ -597,7 +635,15 @@ internal class AndroidMediaExtractorReadAheadNode(
                 }
                 val readingQueueResetGeneration = synchronized(monitor) { queueResetGeneration }
                 val extracted = delegate.readSample(buffer)
-                if (synchronized(monitor) { !opened || !readAheadEnabled || selectedTracks.isEmpty() || generation != readingGeneration }) return
+                if (synchronized(monitor) {
+                        !opened ||
+                            !readAheadEnabled ||
+                            selectedTracks.isEmpty() ||
+                            generation != readingGeneration
+                    }
+                ) {
+                    return
+                }
                 val copied =
                     extracted?.let { sample ->
                         val bytes = ByteArray(sample.data.remaining())
@@ -644,7 +690,7 @@ internal class AndroidMediaExtractorReadAheadNode(
     }
 
     private fun queueAtHighWatermarkLocked(): Boolean =
-        (samples.isNotEmpty() && queuedBytes >= queueBudgetBytes()) ||
+        (samples.isNotEmpty() && queuedBytes + historyBytes >= queueBudgetBytes()) ||
             (samples.size >= MINIMUM_SAMPLES_BEFORE_TIME_LIMIT && bufferedDurationUsLocked() >= targetAheadUs)
 
     private fun bufferedDurationUsLocked(): Long = trackBufferedDurationsUsLocked().values.minOrNull() ?: 0L
@@ -685,6 +731,7 @@ internal class AndroidMediaExtractorReadAheadNode(
         generation++
         sampleGeneration++
         queueResetGeneration++
+        clearHistoryLocked()
         samples.clear()
         queuedTimestamps.clear()
         queuedBytes = 0L
@@ -745,6 +792,13 @@ internal class AndroidMediaExtractorReadAheadNode(
     private companion object {
         val threadIndex = AtomicInteger()
     }
+}
+
+internal data class BufferedSeekResult(
+    val reason: String,
+    val anchorUs: Long? = null,
+) {
+    val hit: Boolean get() = anchorUs != null
 }
 
 internal sealed interface YQueuedExtractorResult {

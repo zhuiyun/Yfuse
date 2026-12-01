@@ -997,6 +997,22 @@ internal class AndroidNativeEnhancedYPlayer(
             proxy = null
         }
 
+        private fun seek(positionUs: Long) {
+            rebufferTracker.discontinuity(System.nanoTime() / 1_000_000L)
+            if (prepared) {
+                adaptiveFeedbackGeneration++
+                proxy?.updatePlaybackFeedback(
+                    YAdaptivePlaybackFeedback(
+                        bufferedDurationUs = 0L,
+                        playing = false,
+                        speed = speed,
+                        generation = adaptiveFeedbackGeneration,
+                    ),
+                )
+                session.seekTo(positionUs)
+            }
+        }
+
         suspend fun run() {
             try {
                 while (scope.isActive) {
@@ -1028,21 +1044,7 @@ internal class AndroidNativeEnhancedYPlayer(
                                     requestedPlay = false
                                     if (prepared) session.pause()
                                 }
-                                is Command.Seek -> {
-                                    rebufferTracker.discontinuity(System.nanoTime() / 1_000_000L)
-                                    if (prepared) {
-                                        adaptiveFeedbackGeneration++
-                                        proxy?.updatePlaybackFeedback(
-                                            YAdaptivePlaybackFeedback(
-                                                bufferedDurationUs = 0L,
-                                                playing = false,
-                                                speed = speed,
-                                                generation = adaptiveFeedbackGeneration,
-                                            ),
-                                        )
-                                        session.seekTo(command.positionUs)
-                                    }
-                                }
+                                is Command.Seek -> seek(command.positionUs)
                                 is Command.SetSpeed -> {
                                     speed = command.speed
                                     if (prepared) session.setSpeed(speed)

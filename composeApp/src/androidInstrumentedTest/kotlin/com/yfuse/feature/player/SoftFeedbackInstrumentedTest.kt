@@ -153,6 +153,10 @@ class SoftFeedbackInstrumentedTest {
                             .toList()
                     }
                 val shown = events.single { it.getString("event") == "frame_shown" }.getJSONObject("attributes")
+                assertTrue(events.any { it.getString("event") == "placeholder_drawn" })
+                assertTrue(events.any { it.getString("event") == "image_drawn" })
+                assertTrue(events.any { it.getString("event") == "window_layout" })
+                assertTrue(events.any { it.getString("event") == "decode_stage" })
                 assertEquals("button", shown.getString("input"))
                 assertEquals("7000", shown.getString("shownms"))
                 assertEquals("reported_range", shown.getString("rangedecision"))

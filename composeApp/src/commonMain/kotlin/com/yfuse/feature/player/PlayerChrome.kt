@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +66,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -611,24 +613,37 @@ internal fun TrickplayPreview(
     /** A step may reset the engine's timestamp ranges while its playback bytes are still cached. */
     stepSeek: StepSeekPreview? = null,
     input: String = "timeline",
+    gestureTrace: SeekPreviewTrace? = null,
 ) {
-    val trace = stepSeek?.trace ?: remember(storyboard, input) { SeekPreviewTrace(input, positionMs) }
+    val trace = stepSeek?.trace ?: gestureTrace ?: remember(storyboard, input) { SeekPreviewTrace(input, positionMs) }
     DisposableEffect(trace) {
         trace.start()
-        onDispose { if (stepSeek == null) trace.finish("interaction_ended") }
+        onDispose { if (stepSeek == null && gestureTrace == null) trace.finish("interaction_ended") }
     }
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null, trace = trace) ?: return
-    SideEffect {
-        trace.shown(positionMs)
-        stepSeek?.frameShown()
-    }
+    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null, trace = trace)
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(
         modifier
             .width(TrickplayPreviewWidth)
-            .height(trickplayPreviewHeight(storyboard, chapterLine)),
+            .height(trickplayPreviewHeight(storyboard, chapterLine))
+            .onGloballyPositioned { coordinates ->
+                val visible = coordinates.boundsInWindow()
+                trace.placed(
+                    coordinates.size.width,
+                    coordinates.size.height,
+                    visible.width.toInt(),
+                    visible.height.toInt(),
+                )
+            }.drawWithContent {
+                drawContent()
+                trace.drawn(image != null)
+                if (image != null) {
+                    trace.shown(positionMs)
+                    stepSeek?.frameShown()
+                }
+            },
     ) {
         Box(
             modifier =
@@ -656,12 +671,14 @@ internal fun TrickplayPreview(
                     .clip(trickplayFrameShape)
                     .background(Color.Black),
             ) {
-                androidx.compose.foundation.Image(
-                    image,
-                    "${formatTime(positionMs)} 预览",
-                    Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                )
+                if (image != null) {
+                    androidx.compose.foundation.Image(
+                        image,
+                        "${formatTime(positionMs)} 预览",
+                        Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    )
+                }
             }
             Text(
                 timeSuffix?.let { "${formatTime(positionMs)} · $it" } ?: formatTime(positionMs),

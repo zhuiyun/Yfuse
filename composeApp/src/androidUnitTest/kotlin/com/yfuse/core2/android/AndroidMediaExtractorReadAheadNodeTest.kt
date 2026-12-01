@@ -67,7 +67,7 @@ class AndroidMediaExtractorReadAheadNodeTest {
             node.selectTracks(setOf(VIDEO_TRACK))
             assertTrue(blocked.await(2, TimeUnit.SECONDS))
             val stale = (node.pollSample() as YQueuedExtractorResult.Sample).value
-            assertTrue(node.trySeekBuffered(600_000L, VIDEO_TRACK))
+            assertTrue(node.seekBuffered(600_000L, VIDEO_TRACK).hit)
             node.returnSample(stale)
             assertEquals(400_000L, (node.pollSample() as YQueuedExtractorResult.Sample).value.presentationTimeUs)
             // A reordered frame following the keyframe must not be discarded by PTS trimming.
@@ -85,6 +85,37 @@ class AndroidMediaExtractorReadAheadNodeTest {
     }
 
     @Test
+    fun `buffered seek reuses a consumed video sync packet but never crosses a source reset`() {
+        val base = FakeExtractorSource(12, 100_000L, true)
+        val source =
+            object : YPlatformExtractorSource by base {
+                override fun readSample(target: ByteBuffer) =
+                    base.readSample(target)?.let {
+                        it.copy(flags = if (it.presentationTimeUs == 0L) 1 else 0)
+                    }
+            }
+        val node = AndroidMediaExtractorReadAheadNode(source)
+        try {
+            node.open(SOURCE)
+            node.selectTracks(setOf(VIDEO_TRACK, AUDIO_TRACK))
+            node.awaitQueued(12)
+            repeat(3) {
+                val sample = (node.pollSample() as YQueuedExtractorResult.Sample).value
+                if (sample.trackIndex == VIDEO_TRACK) node.acceptedVideoSample(sample)
+            }
+            assertEquals(BufferedSeekResult("hit", 0L), node.seekBuffered(800_000L, VIDEO_TRACK, AUDIO_TRACK))
+            val restored = (node.pollSample() as YQueuedExtractorResult.Sample).value
+            assertEquals(0L, restored.presentationTimeUs)
+            node.acceptedVideoSample(restored)
+            node.seekTo(400_000L)
+            node.awaitQueued(8)
+            assertEquals("missing_sync", node.seekBuffered(800_000L, VIDEO_TRACK).reason)
+        } finally {
+            node.close()
+        }
+    }
+
+    @Test
     fun `cached seek requires retained sync frame and coverage on every media track`() {
         val base = FakeExtractorSource(10, 100_000L, true)
         val source =
@@ -96,8 +127,8 @@ class AndroidMediaExtractorReadAheadNodeTest {
             node.open(SOURCE)
             node.selectTracks(setOf(VIDEO_TRACK, AUDIO_TRACK))
             node.awaitQueued(10)
-            assertFalse(node.trySeekBuffered(500_000L, VIDEO_TRACK))
-            assertFalse(node.trySeekBuffered(900_000L, null)) // video ends at 800 ms
+            assertFalse(node.seekBuffered(500_000L, VIDEO_TRACK).hit)
+            assertFalse(node.seekBuffered(900_000L, null).hit) // video ends at 800 ms
             assertEquals(10, node.snapshot().queuedSamples)
         } finally {
             node.close()

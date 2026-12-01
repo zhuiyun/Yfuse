@@ -3945,6 +3945,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
         kMethods,
         sizeof(kMethods) / sizeof(kMethods[0]));
     if (result == JNI_OK) {
+        const char* preview_signature = "(Landroid/media/MediaDataSource;JJ[J)[B";
+        if (env->GetMethodID(bridge, "nativeCachedPreviewReport", preview_signature)) {
+            const JNINativeMethod method = {"nativeCachedPreviewReport", preview_signature,
+                reinterpret_cast<void*>(cached_preview::decode_report)};
+            if (env->RegisterNatives(bridge, &method, 1) != JNI_OK) {
+                env->DeleteLocalRef(bridge);
+                return JNI_ERR;
+            }
+        } else {
+            env->ExceptionClear();
+        }
         jmethodID float_audio = env->GetMethodID(bridge, "nativeReceiveSoftwareFloatAudioFrame", "(JILjava/nio/ByteBuffer;)[J");
         if (float_audio) {
             const JNINativeMethod method = {"nativeReceiveSoftwareFloatAudioFrame", "(JILjava/nio/ByteBuffer;)[J",

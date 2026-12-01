@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -272,6 +273,8 @@ private fun RefinedBottomBarContent(
     val scrubbing = remember { derivedStateOf { scrubbed.value != null } }
     // How finely the bar is being dragged and how far up the finger is, for the preview to follow.
     val scrubUi = remember { SeekScrubUi() }
+    var railTrace by remember { mutableStateOf<SeekPreviewTrace?>(null) }
+    DisposableEffect(Unit) { onDispose { railTrace?.finish("ui_disposed") } }
     val shownFraction =
         remember {
             derivedStateOf {
@@ -304,6 +307,8 @@ private fun RefinedBottomBarContent(
             snapshotFlow { timeline.value.positionMs }
                 .first { abs(it - targetMs) <= SEEK_COMMIT_EPSILON_MS }
         }
+        railTrace?.finish("seek_settled")
+        railTrace = null
         scrubbed.value = null
         pendingSeek = null
     }
@@ -370,7 +375,7 @@ private fun RefinedBottomBarContent(
                 }
                 val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
                 if (preview == null && scrubbing.value) {
-                    UnavailableSeekPreview(shownPositionMs(), "timeline")
+                    UnavailableSeekPreview(shownPositionMs(), "timeline", gestureTrace = railTrace)
                 }
                 AnimatedVisibility(
                     visible = (scrubbing.value || activeHoverFraction != null) && preview != null,
@@ -424,6 +429,8 @@ private fun RefinedBottomBarContent(
                                 val previewFraction = activeHoverFraction ?: shownFraction.value
                                 TrickplayPreview(
                                     storyboard = activePreview,
+                                    gestureTrace = railTrace.takeIf { activeHoverFraction == null },
+                                    input = if (activeHoverFraction == null) "timeline" else "hover",
                                     positionMs = previewPositionMs,
                                     chapter = chapterNameAt(chapters, previewPositionMs),
                                     chapterLine = chapters.isNotEmpty(),
@@ -472,6 +479,7 @@ private fun RefinedBottomBarContent(
                                     SeekFilmstrip(
                                         storyboard = activePreview,
                                         frames = filmstripFrames,
+                                        trace = railTrace,
                                         selected = scrubUi.frame,
                                         slots = slots,
                                         modifier =
@@ -509,6 +517,17 @@ private fun RefinedBottomBarContent(
                     onHoverFractionChanged = { hoverFraction = it },
                     heat = danmakuHeat,
                     onScrubTo = {
+                        if (railTrace == null || pendingSeek != null) {
+                            railTrace?.finish("superseded")
+                            railTrace =
+                                SeekPreviewTrace(
+                                    "timeline",
+                                    scrubPositionMs(it, timeline.value.durationMs),
+                                    timeline.value.positionMs,
+                                ).also { trace ->
+                                    trace.start()
+                                }
+                        }
                         scrubbed.value = it
                         if (pendingSeek != null) pendingSeek = null
                         if (cancelledFrom != null) cancelledFrom = null
@@ -520,6 +539,7 @@ private fun RefinedBottomBarContent(
                         // the engine reports its way there.
                         scrubbed.value = it
                         pendingSeek = it
+                        railTrace?.inputEnded("finger_released")
                         onSeek(scrubPositionMs(it, timeline.value.durationMs))
                         onScrubEnd()
                     },
@@ -528,6 +548,8 @@ private fun RefinedBottomBarContent(
                         // shows the playhead's position for the frame in between.
                         releasing.value = scrubbed.value
                         cancelledFrom = scrubbed.value
+                        railTrace?.finish("gesture_cancelled")
+                        railTrace = null
                         scrubbed.value = null
                         onScrubEnd()
                     },

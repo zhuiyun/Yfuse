@@ -233,7 +233,9 @@ internal fun rememberScrubBitmap(
                 evidence,
                 playback.diagnostics.playMethod,
                 decision,
-                range,
+                range ?: session.retainedRange(evidence, previewPosition) ?: evidence.ranges.minByOrNull {
+                    minOf(kotlin.math.abs(it.startMs - previewPosition), kotlin.math.abs(it.endMs - previewPosition))
+                },
                 frameMs,
                 session.mediaKind,
             )
@@ -292,9 +294,31 @@ internal fun rememberScrubBitmap(
     if (frameMs == null) return null
 
     val cached = session.cachedBitmap(evidence.sessionId, frameMs)
-    if (cached != null && trace != null) SideEffect { trace.cacheHit(frameMs) }
-
-    return cached ?: lastDecoded?.takeIf { it.first == frameMs }?.second
+    if (cached != null) {
+        if (trace != null) {
+            SideEffect {
+                trace.cacheHit(frameMs)
+                trace.selectedSample(frameMs)
+            }
+        }
+        return cached
+    }
+    // lastDecoded also publishes newly cached bitmaps to Compose.
+    val recent = lastDecoded
+    if (recent?.first == frameMs) return recent.second
+    if (probeCachedFrame) return null
+    val nearbyTimes = listOfNotNull(recent?.first, frameMs - SCRUB_FRAME_INTERVAL_MS, frameMs + SCRUB_FRAME_INTERVAL_MS)
+    for (sample in nearbyTimes) {
+        if (kotlin.math.abs(sample - frameMs) > SCRUB_FRAME_INTERVAL_MS ||
+            session.frameTime(evidence, sample, false) == null
+        ) {
+            continue
+        }
+        val nearby = session.cachedBitmap(evidence.sessionId, sample) ?: continue
+        if (trace != null) SideEffect { trace.selectedSample(sample) }
+        return nearby
+    }
+    return null
 }
 
 private class LocalFramePreviewSession(
@@ -359,6 +383,11 @@ private class LocalFramePreviewSession(
     fun bufferEvidence(state: PlaybackState): YBufferSnapshot =
         if (isLocal) localFileBufferSnapshot else state.bufferSnapshot
 
+    fun retainedRange(
+        snapshot: YBufferSnapshot,
+        positionMs: Long,
+    ): YBufferedRange? = rangeTracker.rangeContaining(snapshot, positionMs)
+
     fun frameTime(
         snapshot: YBufferSnapshot,
         positionMs: Long,
@@ -401,32 +430,63 @@ private class LocalFramePreviewSession(
         timeMs: Long,
         trace: SeekPreviewTrace?,
     ): Bitmap? {
-        trace?.decoding(timeMs)
+        val attempt = trace?.decoding(timeMs) ?: 0
         val started = TimeSource.Monotonic.markNow()
-        val result =
-            withContext(previewDecoder) {
-                val timeUs = timeMs * 1_000L
-                val decoded =
-                    runInterruptible {
-                        if (localSource != null) {
-                            val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(context, localSource) }
-                            ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
-                        } else {
-                            buffer?.let { cachedScrubResult(it, timeUs) } ?: ScrubDecodeResult(null, "cache_not_attached")
+        val log: PreviewStage = { stage, fields ->
+            trace?.stage(
+                attempt,
+                timeMs,
+                stage,
+                fields + ("attemptMs" to started.elapsedNow().inWholeMilliseconds.toString()),
+            )
+            Unit
+        }
+        log("queued", emptyMap())
+        try {
+            val result =
+                withContext(previewDecoder) {
+                    val timeUs = timeMs * 1_000L
+                    val decoded =
+                        runInterruptible {
+                            if (localSource != null) {
+                                val bitmap =
+                                    decodeScaledScrubFrame(timeUs, log) { it.setDataSource(context, localSource) }
+                                ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
+                            } else {
+                                val version = item.activeVersion
+                                val nativeFirst =
+                                    !adaptive &&
+                                        version?.container.equals("mkv", ignoreCase = true) &&
+                                        version?.sourceVideoCodec?.lowercase() in setOf("hevc", "h265", "h.265") &&
+                                        com.yfuse.core2.android.FfmpegNativeBridge.available
+                                buffer?.let { cachedScrubResult(it, timeUs, log, nativeFirst) }
+                                    ?: ScrubDecodeResult(null, "cache_not_attached")
+                            }
                         }
+                    try {
+                        ensureActive()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        decoded.bitmap?.recycle()
+                        throw cancelled
                     }
-                try {
-                    ensureActive()
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    decoded.bitmap?.recycle()
-                    throw cancelled
+                    decoded
                 }
-                decoded
-            }
-        trace?.decoded(timeMs, result.outcome, started.elapsedNow().inWholeMilliseconds)
-        return result.bitmap
+            trace?.decoded(timeMs, result.outcome, started.elapsedNow().inWholeMilliseconds)
+            log("complete", mapOf("result" to result.outcome))
+            return result.bitmap
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            log("cancelled", emptyMap())
+            throw e
+        } catch (e: Exception) {
+            val reason = e.javaClass.simpleName
+            trace?.decoded(timeMs, "decode_exception", started.elapsedNow().inWholeMilliseconds)
+            log("exception", mapOf("exceptionType" to reason))
+            return null
+        }
     }
 }
+
+private typealias PreviewStage = (String, Map<String, String>) -> Unit
 
 private data class ScrubDecodeResult(
     val bitmap: Bitmap?,
@@ -435,19 +495,23 @@ private data class ScrubDecodeResult(
 
 private inline fun decodeScaledScrubFrame(
     timeUs: Long,
+    noinline log: PreviewStage?,
     setSource: (MediaMetadataRetriever) -> Unit,
 ): Bitmap? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
     val decoder = MediaMetadataRetriever()
     return try {
+        log?.invoke("platform_open", emptyMap())
         setSource(decoder)
+        log?.invoke("platform_extract", emptyMap())
         decoder.getScaledFrameAtTime(
             timeUs,
             MediaMetadataRetriever.OPTION_CLOSEST,
             SCRUB_FRAME_WIDTH,
             SCRUB_FRAME_HEIGHT,
         )
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName))
         null
     } finally {
         runCatching { decoder.release() }
@@ -462,11 +526,23 @@ internal fun decodeCachedScrubFrame(
 private fun cachedScrubResult(
     session: BufferedScrubMedia.Session,
     positionUs: Long,
+    log: PreviewStage? = null,
+    nativeFirst: Boolean = false,
 ): ScrubDecodeResult {
+    log?.invoke("strategy", mapOf("firstDecoder" to if (nativeFirst) "ffmpeg" else "platform"))
+    val native = if (nativeFirst) cachedNativeScrubResult(session, positionUs, log) else null
+    if (native?.bitmap != null) return native
     val (input, timeUs) = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_missing")
     val platform =
         input.use { data ->
-            val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(data) }
+            val bitmap = decodeScaledScrubFrame(timeUs, log) { it.setDataSource(data) }
+            log?.invoke(
+                "platform_result",
+                mapOf(
+                    "bitmap" to (bitmap != null).toString(),
+                    "missOffset" to data.firstMissPosition.toString(),
+                ),
+            )
             if (data.valid()) {
                 bitmap
             } else {
@@ -475,12 +551,61 @@ private fun cachedScrubResult(
             }
         }
     if (platform != null) return ScrubDecodeResult(platform, "platform_frame")
-    // Open a fresh reader: the platform probe may have hit a different sparse extent.
+    return native ?: cachedNativeScrubResult(session, positionUs, log)
+}
+
+private fun cachedNativeScrubResult(
+    session: BufferedScrubMedia.Session,
+    positionUs: Long,
+    log: PreviewStage?,
+): ScrubDecodeResult {
+    // Each decoder gets its own reader, since sparse input records misses per cursor.
     val (retry, at) = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_lost")
     return retry.use {
+        val details = LongArray(7) { -1L }
+        log?.invoke("ffmpeg_enter", mapOf("sourceSize" to it.size.toString()))
         val pixels =
             com.yfuse.core2.android.FfmpegNativeBridge
-                .cachedPreview(it, at)
+                .cachedPreview(it, at, details)
+        val stages =
+            listOf(
+                "setup",
+                "container_open",
+                "video_stream",
+                "codec_open",
+                "seek",
+                "packet_read",
+                "packet_send",
+                "frame_receive",
+                "timestamp",
+                "scale",
+                "done",
+            )
+        log?.invoke(
+            "ffmpeg_result",
+            mapOf(
+                "nativeStage" to (stages.getOrNull(details[0].toInt()) ?: "legacy_or_unavailable"),
+                "nativeError" to details[1].toString(),
+                "nativeResult" to
+                    when {
+                        pixels != null -> "frame"
+                        !session.current() -> "session_closed"
+                        it.firstMissPosition >= 0 -> "cache_hole"
+                        details[5] == 1L -> "deadline"
+                        details[6] == 1L -> "byte_limit"
+                        details[1] < 0 && details[0] >= 0 -> "ffmpeg_error"
+                        details[3] >= 512 -> "packet_limit"
+                        else -> "no_frame"
+                    },
+                "bytesRead" to details[2].toString(),
+                "packetsRead" to details[3].toString(),
+                "frameUs" to details[4].toString(),
+                "deadline" to details[5].toString(),
+                "byteLimit" to details[6].toString(),
+                "missOffset" to it.firstMissPosition.toString(),
+                "rgbaBytes" to (pixels?.size ?: 0).toString(),
+            ),
+        )
         if (!session.current()) return ScrubDecodeResult(null, "session_closed")
         if (!it.valid()) return ScrubDecodeResult(null, "cache_read_miss")
         if (pixels == null) {
