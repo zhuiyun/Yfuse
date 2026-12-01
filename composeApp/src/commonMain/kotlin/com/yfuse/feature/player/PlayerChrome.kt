@@ -644,7 +644,7 @@ internal fun TrickplayPreview(
                 trace.drawn(image != null)
                 if (image != null) {
                     trace.shown(positionMs)
-                    stepSeek?.frameShown()
+                    if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
             },
     ) {

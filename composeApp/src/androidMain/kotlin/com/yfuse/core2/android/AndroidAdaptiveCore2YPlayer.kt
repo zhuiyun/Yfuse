@@ -1446,7 +1446,7 @@ internal class AndroidAdaptiveCore2YPlayer(
             // A route this device already rendered for exactly this media skips the probes and
             // starts at planning; the device-side gates below still run on it.
             val adoptedCurrentItem =
-                target == null && warmedRoute == null && routeEvaluator.adoptCurrentItem(item, positionMs)
+                target == null && warmedRoute == null && routeEvaluator.adoptCurrentItem(item, positionMs, budget)
             // Persisted success/failure memory remains diagnostic evidence. A fresh explicit
             // YCore request always probes its bytes; history cannot veto the only selected engine.
             if (target == null &&

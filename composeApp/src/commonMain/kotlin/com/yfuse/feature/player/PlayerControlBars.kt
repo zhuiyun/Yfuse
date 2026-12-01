@@ -162,7 +162,7 @@ internal fun BoxScope.PlayerBottomChrome(
                     },
                     onSeek = {
                         chrome.poke()
-                        transportActions.onSeek(it)
+                        transportActions.onCommitSeek(it)
                     },
                     onStepSeek = {
                         chrome.poke()

@@ -568,7 +568,7 @@ class DetailComponent(
                     explicitFromStartPending = false
                     val cast = pendingCast
                     pendingCast = null
-                    sourceWarmup?.handoff()
+                    if (cast == null) sourceWarmup?.handoff() else sourceWarmup?.cancel()
                     sourceWarmup = null
                     preloadObserver?.cancel()
                     preloadObserver = null

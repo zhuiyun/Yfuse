@@ -75,6 +75,7 @@ internal fun PlayerTabletopDeck(
     onBack: () -> Unit,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onCommitSeek: (Long) -> Unit,
     onSpeed: (Float) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -306,7 +307,7 @@ internal fun PlayerTabletopDeck(
                                     },
                                     onCommit = {
                                         heldMs = null
-                                        onSeek(scrubPositionMs(it, state.durationMs))
+                                        onCommitSeek(scrubPositionMs(it, state.durationMs))
                                     },
                                     onCancel = { heldMs = null },
                                     modifier = Modifier.fillMaxWidth(),
@@ -418,7 +419,7 @@ internal fun PlayerTabletopDeck(
                     trickplay = trickplay,
                     accent = accent,
                     onPlayPause = onPlayPause,
-                    onSeek = onSeek,
+                    onSeek = onCommitSeek,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             }

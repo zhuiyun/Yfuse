@@ -1,6 +1,9 @@
 package com.yfuse.core2.android
 
 import com.yfuse.core2.api.YMediaItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -11,6 +14,19 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AndroidPreparedMediaSlotTest {
+    @Test
+    fun activeHandoffAdoptsAReadyProbeAndPreservesTimeForAColdFallback() =
+        runTest {
+            val shortProbe = launch { delay(200L) }
+            val stalled = launch { delay(5_000L) }
+            AndroidProbeBudget(timeoutMs = 4_000L, clock = { 0L }).use { budget ->
+                assertTrue(shortProbe.awaitCurrentItemProbe(budget))
+                assertFalse(stalled.awaitCurrentItemProbe(budget))
+            }
+            assertEquals(1_200L, testScheduler.currentTime)
+            stalled.cancel()
+        }
+
     @Test
     fun changed_track_intent_rejects_a_prepared_probe_without_changing_the_byte_cache_identity() {
         val original =

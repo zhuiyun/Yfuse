@@ -186,6 +186,7 @@ internal fun PlayerRootControls(
                     }
                 },
                 onSeek = { positionMs -> gestures.seek(positionMs, controlOwner) },
+                onCommitSeek = { positionMs -> gestures.seek(positionMs, controlOwner, committed = true) },
                 onSelectItem = { index ->
                     gestures.invalidate()
                     sourceSwitchCoordinator.invalidate()

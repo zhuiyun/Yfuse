@@ -11,6 +11,17 @@ import kotlin.test.assertNull
 
 class LocalScrubRangeTrackerTest {
     @Test
+    fun rapidDragRetainsItsDecodedFrameUntilThereIsANearerAuthorizedSample() {
+        val cached = mutableMapOf(30_000L to "first")
+        assertEquals(30_000L to "first", selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
+        assertNull(selectDragPreviewSample(42_000L, 30_000L, false, cached::get))
+        cached[41_000L] = "near"
+        assertEquals(41_000L to "near", selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
+        cached.clear()
+        assertNull(selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
+    }
+
+    @Test
     fun transientSeekSnapshotRetainsOnlyTheNamedOwnersRanges() {
         val tracker = LocalScrubRangeTracker()
         val range = YBufferedRange(4_000L, 10_000L)

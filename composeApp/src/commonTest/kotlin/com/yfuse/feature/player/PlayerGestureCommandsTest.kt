@@ -16,6 +16,20 @@ class PlayerGestureCommandsTest {
     private val commands = PlayerGestureCommands { context }
     private val delivered = mutableListOf<Long>()
 
+    @Test
+    fun releasedDragReplacesPendingProposalImmediatelyAndOnlyOnce() =
+        runTest {
+            deliver()
+            commands.seek(7_000L)
+            advanceTimeBy(10L)
+            commands.seek(48_000L, commands.contextKey, committed = true)
+            runCurrent()
+            assertEquals(listOf(48_000L), delivered)
+            advanceTimeBy(250L)
+            runCurrent()
+            assertEquals(listOf(48_000L), delivered)
+        }
+
     private fun TestScope.deliver() {
         backgroundScope.launch { commands.deliverSeeks { delivered += it } }
         runCurrent()

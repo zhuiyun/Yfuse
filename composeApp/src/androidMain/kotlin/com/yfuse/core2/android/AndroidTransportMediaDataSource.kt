@@ -165,6 +165,7 @@ internal class AndroidTransportMediaDataSource(
     @Volatile private var cacheValidated = diskCache == null && representationSession == null
 
     private val prefetchBackoff = TransportPrefetchBackoff(rangeReadClock)
+    private val retiredPrefetches = RetiredPrefetchBlocks(rangeReadClock)
 
     private fun validatePersistentCache() {
         if (cacheValidated) return
@@ -1210,8 +1211,8 @@ internal class AndroidTransportMediaDataSource(
         if (!startupReadsOnly) retainMovingPrefetches(desired)
         cancelPrefetchOutside(desired + otherRuns)
         // The current run first: under a tight memory budget it is the one about to be read.
-        desired.sorted().forEach(::schedulePrefetchBlock)
-        otherRuns.sorted().forEach(::schedulePrefetchBlock)
+        desired.sorted().filter(retiredPrefetches::maySchedule).forEach(::schedulePrefetchBlock)
+        otherRuns.sorted().filter(retiredPrefetches::maySchedule).forEach(::schedulePrefetchBlock)
     }
 
     private fun otherRunPrefetchBlocks(
@@ -1410,6 +1411,7 @@ internal class AndroidTransportMediaDataSource(
                 // completed futures here made alternating extractor runs download the same
                 // ranges again, even when a persistent cache was configured.
                 if (!closed && reason == "window_changed") {
+                    if (!entry.value.future.isDone) retiredPrefetches.retire(entry.key)
                     completedPrefetchBlock(entry.key)?.takeIf { isCompleteBlock(entry.key, it) }?.let { loaded ->
                         cache(entry.key, loaded.bytes)
                         if (loaded.bytes.isNotEmpty() && !loaded.fromDiskCache) {

@@ -40,6 +40,8 @@ internal class SeekPreviewTrace(
     private var windowDrawn = false
     private var imageDrawn = false
     private var visibleBounds = "unmeasured"
+    private var lastLeftPx = 0
+    private var lastBottomPx = 0
     private var lastRangeDecision = ""
     private var rangeTransitions = 0
     private var activeDecodeAt: kotlin.time.TimeMark? = null
@@ -53,6 +55,8 @@ internal class SeekPreviewTrace(
         top: Int = 0,
     ) {
         val status = if (visibleWidth > 0 && visibleHeight > 0) "visible" else "clipped"
+        lastLeftPx = left
+        lastBottomPx = top + visibleHeight
         if (visibleBounds == status || finished) return
         visibleBounds = status
         event(
@@ -77,6 +81,8 @@ internal class SeekPreviewTrace(
             ),
         )
     }
+
+    val targetSampleDrawn: Boolean get() = sampleMs != null && displayedSampleMs == sampleMs
 
     fun selectedSample(sample: Long) {
         displayedSampleMs = sample
@@ -270,6 +276,10 @@ internal class SeekPreviewTrace(
                     put("windowDrawn", windowDrawn.toString())
                     put("imageDrawn", imageDrawn.toString())
                     put("bounds", visibleBounds)
+                    if (visibleBounds != "unmeasured") {
+                        put("leftPx", lastLeftPx.toString())
+                        put("bottomPx", lastBottomPx.toString())
+                    }
                     activeDecodeAt?.let { put("inFlightMs", it.elapsedNow().inWholeMilliseconds.toString()) }
                 }
                 put("elapsedMs", startedAt.elapsedNow().inWholeMilliseconds.toString())
