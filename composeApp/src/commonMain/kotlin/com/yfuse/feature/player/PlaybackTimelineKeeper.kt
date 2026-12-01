@@ -65,7 +65,8 @@ internal fun stabilizePlaybackTimeline(
         return PlaybackTimelineResolution(stabilized, activeMemory)
     }
 
-    val seekActive = explicitSeek || (media == memory.identity && owner === memory.owner && activeMemory.pendingSeekRevision)
+    val seekActive =
+        explicitSeek || (media == memory.identity && owner === memory.owner && activeMemory.pendingSeekRevision)
     val stabilized =
         if (!seekActive && reported.buffering && previous != null && reported.positionMs < previous.positionMs) {
             reported.copy(

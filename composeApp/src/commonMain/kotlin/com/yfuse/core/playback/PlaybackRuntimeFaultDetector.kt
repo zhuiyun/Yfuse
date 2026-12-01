@@ -48,7 +48,11 @@ class PlaybackRuntimeFaultDetector(
         val now = observation.nowEpochMs.coerceAtLeast(startedAtEpochMs)
         var positionAdvanced = false
         val elapsedSinceProgressMs = (now - lastProgressAtEpochMs).coerceAtLeast(0L)
-        val forwardSeekThresholdMs = maxOf(FORWARD_SEEK_THRESHOLD_MS, elapsedSinceProgressMs * 4L + FORWARD_SEEK_THRESHOLD_MS)
+        val forwardSeekThresholdMs =
+            maxOf(
+                FORWARD_SEEK_THRESHOLD_MS,
+                elapsedSinceProgressMs * 4L + FORWARD_SEEK_THRESHOLD_MS,
+            )
         if (observation.positionMs + BACKWARD_SEEK_THRESHOLD_MS < lastPositionMs) {
             lastPositionMs = observation.positionMs
             progressAnchorPositionMs = observation.positionMs
