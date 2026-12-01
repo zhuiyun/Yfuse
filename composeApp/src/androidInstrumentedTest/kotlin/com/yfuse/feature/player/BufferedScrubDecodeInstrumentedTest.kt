@@ -187,6 +187,12 @@ class BufferedScrubDecodeInstrumentedTest {
             assertTrue(runCatching { partial.readAt(128, ByteArray(32), 0, 32) }.isFailure)
             assertFalse(partial.valid())
             partial.close()
+            assertFalse(partial.frameUsable())
+            val consumed = requireNotNull(s.input(0L)).first
+            assertEquals(16, consumed.readAt(0, ByteArray(16), 0, 16))
+            consumed.close()
+            assertFalse(consumed.valid())
+            assertTrue(consumed.frameUsable())
             writer.put(0, bytes, 0, bytes.size, bytes.size.toLong())
             val a = requireNotNull(decodeCachedScrubFrame(s, 1_000_000))
             val b = requireNotNull(decodeCachedScrubFrame(s, 7_000_000))

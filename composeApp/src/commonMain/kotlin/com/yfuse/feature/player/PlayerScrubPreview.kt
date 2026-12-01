@@ -1,13 +1,18 @@
 package com.yfuse.feature.player
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.model.PlaybackChapter
+import kotlin.math.roundToInt
 
 /**
  * The preview over the picture during a held seek, swipe, or step. [positionMs] is read here so
@@ -22,6 +27,7 @@ internal fun PictureScrubPreview(
     modifier: Modifier = Modifier,
     overlayOpen: Boolean = false,
     gestureTrace: SeekPreviewTrace? = null,
+    durationMs: Long = 0L,
 ) {
     val scrubPosition = positionMs()
     val position = scrubPosition ?: stepSeek?.positionMs ?: return
@@ -36,23 +42,18 @@ internal fun PictureScrubPreview(
         )
         return
     }
-    TrickplayPreview(
-        storyboard,
-        position,
-        modifier =
-            modifier.offset(
-                y =
-                    -(
-                        trickplayPreviewHeight(storyboard, chapters.isNotEmpty()) / 2 +
-                            PictureScrubPreviewClearance
-                    ),
-            ),
-        chapter = fileChapterNameAt(chapters, position),
-        chapterLine = chapters.isNotEmpty(),
-        stepSeek = activeStep,
-        input = "picture",
-        gestureTrace = gestureTrace,
-    )
+    RailAnchoredPreview(position, durationMs, modifier) { placement ->
+        TrickplayPreview(
+            storyboard,
+            position,
+            modifier = placement,
+            chapter = fileChapterNameAt(chapters, position),
+            chapterLine = chapters.isNotEmpty(),
+            stepSeek = activeStep,
+            input = "picture",
+            gestureTrace = gestureTrace,
+        )
+    }
 }
 
 @Composable
@@ -70,4 +71,25 @@ internal fun UnavailableSeekPreview(
     SideEffect { trace.blocked(positionMs, reason) }
 }
 
-private val PictureScrubPreviewClearance = 32.dp
+// The track is centered in its touch target. Leave 8 dp between the card tip and the rail center.
+internal val RailPreviewOffset = MinTouchTarget / 2 - 8.dp
+
+@Composable
+internal fun RailAnchoredPreview(
+    positionMs: Long,
+    durationMs: Long,
+    modifier: Modifier = Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val trackWidth = constraints.maxWidth
+        val fraction = playbackProgressFraction(positionMs, durationMs)
+        content(
+            Modifier.offset {
+                val cardWidth = TrickplayPreviewWidth.roundToPx().coerceAtMost(trackWidth)
+                val left = (trackWidth * fraction - cardWidth / 2f).roundToInt().coerceIn(0, trackWidth - cardWidth)
+                IntOffset(left, RailPreviewOffset.roundToPx())
+            },
+        )
+    }
+}

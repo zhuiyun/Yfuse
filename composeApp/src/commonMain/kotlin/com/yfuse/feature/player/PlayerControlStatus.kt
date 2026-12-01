@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.tv.player.TvPlayerChromeBridge
-import com.yfuse.tv.player.TvPlayerChromeState
 import com.yfuse.core.designsystem.ThemeText as Text
 
 private const val MAX_ERROR_ALTERNATIVES = 3
@@ -88,7 +87,6 @@ internal fun BoxScope.PlayerPictureStatus(
     speedBoostable: Boolean,
     remoteChrome: TvPlayerChromeBridge?,
     /** A remote's held fast-forward or rewind, whose frame the scrub preview shows. */
-    remoteChromeState: TvPlayerChromeState?,
     transport: PlayerTransportState,
     transportActions: PlayerTransportActions,
     /** The caller's seek as it is when 重播 is tapped. */
@@ -198,16 +196,6 @@ internal fun BoxScope.PlayerPictureStatus(
     SpeedBoostPill(
         gear = gestureState.boostGear,
         modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-    )
-
-    PictureScrubPreview(
-        storyboard = transport.trickplay,
-        gestureTrace = gestureState.pictureTrace,
-        overlayOpen = overlayOpen,
-        positionMs = { remoteChromeState?.holdPreviewMs ?: gestureState.previewMs },
-        stepSeek = gestureState.stepSeekPreview,
-        chapters = transport.chapters,
-        modifier = Modifier.align(Alignment.Center),
     )
 
     // Below the paused key or the ending's keys while they hold the middle, rather than hidden

@@ -19,8 +19,10 @@ internal class StepSeekPreview(
     val positionMs: Long,
     input: String = "step",
     fromMs: Long? = null,
+    continuedDrag: SeekPreviewTrace? = null,
 ) {
-    val trace = SeekPreviewTrace(input, positionMs, fromMs)
+    val fromDrag = continuedDrag != null
+    val trace = continuedDrag ?: SeekPreviewTrace(input, positionMs, fromMs)
     private val firstFrame = CompletableDeferred<Unit>()
 
     init {
@@ -35,11 +37,11 @@ internal class StepSeekPreview(
         // Bound a cache miss, but give a slow successful decode its full on-screen interval.
         var reason = "interrupted"
         try {
-            if (withTimeoutOrNull(4_000L) { firstFrame.await() } == null) {
+            if (withTimeoutOrNull(if (fromDrag) 1_500L else 4_000L) { firstFrame.await() } == null) {
                 reason = "frame_timeout"
                 return
             }
-            delay(1_600L)
+            delay(if (fromDrag) 400L else 1_600L)
             reason = "display_complete"
         } finally {
             trace.finish(reason)
@@ -449,20 +451,29 @@ internal class PlayerGestureState(
     }
 
     /**
-     * The drag let go, taking its preview with it. Returns where a sideways swipe lands, or null: not
+     * A committed drag keeps its preview briefly while the final sample decodes. Returns the target, or null: not
      * for an upright drag, with nothing to seek in, or for a guest of the room.
      */
     fun endDrag(
         durationMs: Long,
         watchGuest: Boolean,
     ): Long? {
-        finishPicture("finger_released")
-        // The reading the finger let go on is the one worth announcing.
+        val target =
+            dragSeekMs
+                .takeIf {
+                    dragAxis == DragAxis.Horizontal && durationMs > 0 && !watchGuest && it != dragOriginMs
+                }?.coerceIn(0L, durationMs)
+        val trace = pictureTrace
+        if (target != null && trace != null) {
+            trace.released(target)
+            stepSeekPreview = StepSeekPreview(target, continuedDrag = trace)
+            pictureTrace = null
+            pictureScrubMs = null
+        } else {
+            finishPicture("finger_released")
+        }
         settleHud()
-        return dragSeekMs
-            .takeIf {
-                dragAxis == DragAxis.Horizontal && durationMs > 0 && !watchGuest && it != dragOriginMs
-            }?.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        return target
     }
 
     /** The drag was taken away rather than let go: nothing lands, and the HUD clears. */

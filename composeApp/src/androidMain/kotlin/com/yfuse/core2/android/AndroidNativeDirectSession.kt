@@ -935,7 +935,7 @@ internal class AndroidNativeDirectSession(
                             put("sourceUs", sourcePositionUs.toString())
                             put("buffered", seek.hit.toString())
                             put("queueDecision", seek.reason)
-                            seek.anchorUs?.let { put("anchorUs", it.toString()) }
+                            putAll(seek.diagnosticBounds())
                         },
                 )
                 seek.hit
@@ -1408,8 +1408,9 @@ internal class AndroidNativeDirectSession(
                 }
                 else -> YCodecQueueResult.Queued
             }
+        val partiallyWritten = sample.trackIndex == audioTrackIndex && pendingEncodedAudioInput != null
+        if (queued == YCodecQueueResult.Queued || partiallyWritten) demux.acceptedSample(sample)
         if (queued != YCodecQueueResult.Queued) return false
-        if (sample.trackIndex == videoTrackIndex) demux.acceptedVideoSample(sample)
         // Accepted or deliberately dropped, the sample has left the source's read position.
         inputConsumedSinceReposition = true
         hdrAccessUnits.queued(sample)
