@@ -1998,70 +1998,17 @@ internal class AndroidNativeDirectSession(
     ) {
         if (control.released) return
         if (!pacingMetrics.beginPublication(nowNs)) return
-        val transportQoe = demux.transportQoeSnapshot()
-        val readAhead = demux.snapshot()
-        AppLog.info(
-            category = "player.core2",
-            event = "native_direct_qoe",
-            message = "YCore sampled device-local playback pacing",
-            attributes =
-                mapOf(
-                    "decoder" to videoDecoder.decoderName.orEmpty(),
-                    "positionMs" to (positionUs / MICROS_PER_MILLISECOND).toString(),
-                    "renderedFrames" to pacingMetrics.renderedFrameCount.toString(),
-                    "droppedFrames" to droppedFrames.toString(),
-                    "longRenderGaps" to pacingMetrics.longRenderGapCount.toString(),
-                    "maximumRenderGapMs" to
-                        (pacingMetrics.maximumRenderGapNs / NANOS_PER_MILLISECOND).toString(),
-                    "audioUnderruns" to audioRenderer.underrunCount.toString(),
-                    "audioBackpressure" to pacingMetrics.audioBackpressureCount.toString(),
-                    "pendingAudioBytes" to (pendingAudioOutput.current?.data?.remaining() ?: 0).toString(),
-                    "audioClockSource" to
-                        if (isAudioPassthrough()) {
-                            "EncodedAudioTrack"
-                        } else {
-                            audioRenderer.clockSource
-                        },
-                    "audioClockStalled" to
-                        (!isAudioPassthrough() && audioRenderer.clockStalled).toString(),
-                    "slowPumps" to pacingMetrics.slowPumpCount.toString(),
-                    "maximumPumpMs" to (pacingMetrics.maximumPumpDurationNs / NANOS_PER_MILLISECOND).toString(),
-                    "sourcePrefetchDepth" to (transportQoe?.depthBlocks?.toString() ?: ""),
-                    "sourcePrefetchHits" to (transportQoe?.hitCount?.toString() ?: ""),
-                    "sourceSynchronousLoads" to
-                        (transportQoe?.synchronousLoadCount?.toString() ?: ""),
-                    "sourceMaximumWaitMs" to
-                        (transportQoe?.maximumResolveWaitMs?.toString() ?: ""),
-                    "sourceMaximumLoadMs" to
-                        (transportQoe?.maximumRemoteLoadMs?.toString() ?: ""),
-                    // Without these two a long sourceMaximumWaitMs cannot be attributed: a
-                    // zero load time reads identically whether the bytes came from the disk
-                    // cache or the wait happened inside YCore rather than on the network.
-                    "sourceMaximumCacheMs" to
-                        (transportQoe?.maximumCacheLoadMs?.toString() ?: ""),
-                    // A pump that froze on a stalled origin used to leave no trace. Read live
-                    // rather than from transportQoe: that snapshot is refreshed on the owner
-                    // thread, which is the thread the fetch is blocking.
-                    "sourceBlockedReadMs" to demux.blockedForegroundReadMs().toString(),
-                    "sourcePromotedPrefetches" to
-                        (transportQoe?.promotedPrefetchCount?.toString() ?: ""),
-                    "demuxQueuedSamples" to readAhead.queuedSamples.toString(),
-                    "demuxQueuedBytes" to readAhead.queuedBytes.toString(),
-                    "demuxBufferedMs" to
-                        (readAhead.bufferedDurationUs / MICROS_PER_MILLISECOND).toString(),
-                    "demuxStarvations" to readAhead.starvationCount.toString(),
-                    "rebufferDurationMs" to
-                        mutableState.value.diagnostics.rebufferDurationMs
-                            .toString(),
-                    "longestRebufferMs" to
-                        mutableState.value.diagnostics.longestRebufferMs
-                            .toString(),
-                    "sourceMaximumCacheWriteMs" to (transportQoe?.maximumCacheWriteMs?.toString() ?: ""),
-                    "sourceFailedCacheWrites" to (transportQoe?.failedCacheWriteCount?.toString() ?: ""),
-                    "sourceDroppedCacheWrites" to (transportQoe?.droppedCacheWriteCount?.toString() ?: ""),
-                    "avOffsetMs" to (lastAvSyncOffsetUs?.div(MICROS_PER_MILLISECOND)?.toString() ?: ""),
-                    "avMeasurement" to avSyncMeasurementStatus,
-                ),
+        pacingMetrics.logQoe(
+            positionUs = positionUs,
+            decoderName = videoDecoder.decoderName,
+            demux = demux,
+            audioRenderer = audioRenderer,
+            passthrough = isAudioPassthrough(),
+            droppedFrames = droppedFrames,
+            pendingAudioBytes = pendingAudioOutput.current?.data?.remaining() ?: 0,
+            diagnostics = mutableState.value.diagnostics,
+            lastAvSyncOffsetUs = lastAvSyncOffsetUs,
+            avSyncMeasurementStatus = avSyncMeasurementStatus,
         )
         pacingMetrics.finishPublication()
     }

@@ -164,7 +164,14 @@ internal class AndroidDemuxReadAheadNode(
             onCommittedLocked = { selectedTrackIds = nextTrackIds },
         ) {
             val readTracks =
-                synchronized(monitor) { if (nextTrackIds.isEmpty()) nextTrackIds else nextTrackIds + textHistory.trackIds }
+                synchronized(monitor) {
+                    if (nextTrackIds.isEmpty()) {
+                        nextTrackIds
+                    } else {
+                        nextTrackIds +
+                            textHistory.trackIds
+                    }
+                }
             delegate.selectTracks(readTracks)
             positionUs?.let(delegate::seekTo)
         }
