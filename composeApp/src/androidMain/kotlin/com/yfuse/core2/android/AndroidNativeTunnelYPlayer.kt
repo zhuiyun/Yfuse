@@ -284,6 +284,35 @@ internal class AndroidNativeTunnelYPlayer(
         }
     }
 
+    private fun updateFailureState(failure: Throwable) {
+        val typed = failure as? YPlaybackException
+        mutableState.updateState {
+            it.copy(
+                phase = YPlaybackPhase.Failed,
+                playing = false,
+                playbackRequested = false,
+                buffering = false,
+                error = "YCore 2.0 Tunnel 路径失败，切换普通原生路径",
+                errorCategory = typed?.category ?: YPlaybackFailureCategory.Unknown,
+                diagnostics =
+                    it.diagnostics
+                        .invalidateOutputEvidence(YOutputEvidenceResetReason.DecoderReconfigured)
+                        .copy(
+                            // Same contract as NativeDirect: a transient read lets the router
+                            // reopen this route in place before it leaves Tunnel.
+                            recoverableNetworkFailure =
+                                typed?.category == YPlaybackFailureCategory.Network &&
+                                    isRecoverableMediaReadFailure(typed.cause),
+                            videoOutput = "停止",
+                            audioOutput = "停止",
+                            reason =
+                                typed?.stage?.let { stage -> "NativeTunnel failed at ${stage.name}" }
+                                    ?: "NativeTunnel failed before typed-stage classification",
+                        ),
+            )
+        }
+    }
+
     private suspend fun runLoop() {
         cleanupCompleted = false
         val session =
@@ -314,32 +343,7 @@ internal class AndroidNativeTunnelYPlayer(
             runCatching { session.close() }
             nativeDolbyVisionRoute = false
             requestedPlay = false
-            val typed = failure as? YPlaybackException
-            mutableState.updateState {
-                it.copy(
-                    phase = YPlaybackPhase.Failed,
-                    playing = false,
-                    playbackRequested = false,
-                    buffering = false,
-                    error = "YCore 2.0 Tunnel 路径失败，切换普通原生路径",
-                    errorCategory = typed?.category ?: YPlaybackFailureCategory.Unknown,
-                    diagnostics =
-                        it.diagnostics
-                            .invalidateOutputEvidence(YOutputEvidenceResetReason.DecoderReconfigured)
-                            .copy(
-                                // Same contract as NativeDirect: a transient read lets the router
-                                // reopen this route in place before it leaves Tunnel.
-                                recoverableNetworkFailure =
-                                    typed?.category == YPlaybackFailureCategory.Network &&
-                                        isRecoverableMediaReadFailure(typed.cause),
-                                videoOutput = "停止",
-                                audioOutput = "停止",
-                                reason =
-                                    typed?.stage?.let { stage -> "NativeTunnel failed at ${stage.name}" }
-                                        ?: "NativeTunnel failed before typed-stage classification",
-                            ),
-                )
-            }
+            updateFailureState(failure)
         }
 
         fun prepareCurrent(positionUs: Long) {
