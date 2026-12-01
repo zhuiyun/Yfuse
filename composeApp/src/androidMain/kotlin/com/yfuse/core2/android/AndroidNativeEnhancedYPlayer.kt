@@ -1090,6 +1090,11 @@ internal class AndroidNativeEnhancedYPlayer(
                                                 prepared = false
                                                 prepareCurrent(position)
                                             }
+                                    } else if (prepared) {
+                                        val position = session.snapshot().positionUs
+                                        session.closeForSurfaceChange(position)
+                                        prepared = false
+                                        prepareCurrent(position)
                                     } else if (!prepared && preparationRequested) {
                                         prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
                                     }
@@ -1199,24 +1204,26 @@ internal class AndroidNativeEnhancedYPlayer(
         }
 
         private fun close() {
+            val sessionRelease =
+                runCatching {
+                    session.release()
+                    activeSession = null
+                }
             val failures =
                 listOf(
                     runCatching { finishRebuffer() },
                     runCatching { externalSubtitleSession.close() },
-                    runCatching {
-                        session.release()
-                        activeSession = null
-                    },
+                    sessionRelease,
                     runCatching {
                         proxy?.close()
                         proxy = null
                     },
                 ).mapNotNull { it.exceptionOrNull() }
+            if (sessionRelease.isSuccess) cleanupCompleted = true
             failures.firstOrNull()?.let { first ->
                 failures.drop(1).filter { it !== first }.forEach(first::addSuppressed)
                 throw first
             }
-            cleanupCompleted = true
         }
     }
 

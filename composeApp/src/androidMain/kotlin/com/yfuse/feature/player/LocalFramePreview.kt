@@ -33,6 +33,7 @@ import com.yfuse.core2.api.normalizeBufferedRanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -238,10 +239,6 @@ internal fun rememberScrubBitmap(
             )
         }
     }
-    if (frameMs == null) return null
-
-    val cached = session.cachedBitmap(evidence.sessionId, frameMs)
-    if (cached != null && trace != null) SideEffect { trace.cacheHit(frameMs) }
     var lastDecoded by remember(session, evidence.sessionId) {
         mutableStateOf<Pair<Long, ImageBitmap>?>(null)
     }
@@ -250,6 +247,7 @@ internal fun rememberScrubBitmap(
     val latestTrace = rememberUpdatedState(trace)
     LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace.takeIf { probeCachedFrame }) {
         snapshotFlow { latestFrameMs.value }
+            .filterNotNull()
             .conflate()
             .collect { targetMs ->
                 val request = latestTrace.value
@@ -270,7 +268,12 @@ internal fun rememberScrubBitmap(
                             } ?: false
                         },
                     ) { session.decode(targetMs, request) }
-                ensureActive()
+                try {
+                    ensureActive()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    bitmap?.recycle()
+                    throw cancelled
+                }
                 val now = session.bufferEvidence(session.playback.value)
                 if (bitmap != null &&
                     now.sessionId == evidence.sessionId &&
@@ -285,6 +288,11 @@ internal fun rememberScrubBitmap(
                 }
             }
     }
+
+    if (frameMs == null) return null
+
+    val cached = session.cachedBitmap(evidence.sessionId, frameMs)
+    if (cached != null && trace != null) SideEffect { trace.cacheHit(frameMs) }
 
     return cached ?: lastDecoded?.takeIf { it.first == frameMs }?.second
 }
@@ -398,14 +406,22 @@ private class LocalFramePreviewSession(
         val result =
             withContext(previewDecoder) {
                 val timeUs = timeMs * 1_000L
-                runInterruptible {
-                    if (localSource != null) {
-                        val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(context, localSource) }
-                        ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
-                    } else {
-                        buffer?.let { cachedScrubResult(it, timeUs) } ?: ScrubDecodeResult(null, "cache_not_attached")
+                val decoded =
+                    runInterruptible {
+                        if (localSource != null) {
+                            val bitmap = decodeScaledScrubFrame(timeUs) { it.setDataSource(context, localSource) }
+                            ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
+                        } else {
+                            buffer?.let { cachedScrubResult(it, timeUs) } ?: ScrubDecodeResult(null, "cache_not_attached")
+                        }
                     }
+                try {
+                    ensureActive()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    decoded.bitmap?.recycle()
+                    throw cancelled
                 }
+                decoded
             }
         trace?.decoded(timeMs, result.outcome, started.elapsedNow().inWholeMilliseconds)
         return result.bitmap

@@ -23,6 +23,7 @@ class PlaybackRuntimeFaultDetector(
     private val startupTimeoutMs: Long = DEFAULT_STARTUP_TIMEOUT_MS,
     private val rebufferTimeoutMs: Long = DEFAULT_REBUFFER_TIMEOUT_MS,
 ) {
+    private var progressAnchorPositionMs = initialPositionMs
     private var lastPositionMs = initialPositionMs
     private var lastProgressAtEpochMs = startedAtEpochMs
     private var outputHasBeenVerified = false
@@ -46,8 +47,15 @@ class PlaybackRuntimeFaultDetector(
         if (reported) return null
         val now = observation.nowEpochMs.coerceAtLeast(startedAtEpochMs)
         var positionAdvanced = false
+        val elapsedSinceProgressMs = (now - lastProgressAtEpochMs).coerceAtLeast(0L)
+        val forwardSeekThresholdMs = maxOf(FORWARD_SEEK_THRESHOLD_MS, elapsedSinceProgressMs * 4L + FORWARD_SEEK_THRESHOLD_MS)
         if (observation.positionMs + BACKWARD_SEEK_THRESHOLD_MS < lastPositionMs) {
             lastPositionMs = observation.positionMs
+            progressAnchorPositionMs = observation.positionMs
+            lastProgressAtEpochMs = now
+        } else if (observation.positionMs - lastPositionMs > forwardSeekThresholdMs) {
+            lastPositionMs = observation.positionMs
+            progressAnchorPositionMs = observation.positionMs
             lastProgressAtEpochMs = now
         } else if (observation.positionMs > lastPositionMs + MIN_PROGRESS_STEP_MS) {
             lastPositionMs = observation.positionMs
@@ -67,7 +75,7 @@ class PlaybackRuntimeFaultDetector(
             (observation.videoExpected && observation.videoReady) ||
                 (observation.audioExpected && observation.audioReady)
         if (verifiedOutputPresent) outputHasBeenVerified = true
-        val renderedProgressMs = (observation.positionMs - initialPositionMs).coerceAtLeast(0L)
+        val renderedProgressMs = (observation.positionMs - progressAnchorPositionMs).coerceAtLeast(0L)
         val hasVerifiableExpectedOutput =
             (observation.videoExpected && observation.videoOutputVerifiable) ||
                 (observation.audioExpected && observation.audioOutputVerifiable)
@@ -271,6 +279,7 @@ private fun Long.heldSince(startedAtEpochMs: Long?): Long = startedAtEpochMs?.le
 
 private const val MIN_PROGRESS_STEP_MS = 250L
 private const val BACKWARD_SEEK_THRESHOLD_MS = 1_000L
+private const val FORWARD_SEEK_THRESHOLD_MS = 15_000L
 private const val MISSING_OUTPUT_PROGRESS_MS = 3_000L
 private const val MISSING_OUTPUT_GRACE_MS = 4_000L
 private const val DEFAULT_STARTUP_TIMEOUT_MS = 15_000L

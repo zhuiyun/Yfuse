@@ -56,4 +56,31 @@ class ScrubByteWindowTest {
             assertEquals((page + 1).toByte(), out[0])
         }
     }
+
+    @Test fun largeWindowRetainsMultiMegabyteMkvTailCues() {
+        val pageSize = 64
+        val totalPages = 400
+        val totalLength = pageSize.toLong() * totalPages
+        val w = ScrubByteWindow(maxPages = 256, pageSize = pageSize)
+        // Pin first 16 head pages (1 MiB at 64 KiB/page) and last 32 tail pages (2 MiB at 64 KiB/page).
+        for (page in 0 until 16) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { (page + 1).toByte() }, 0, pageSize, totalLength)
+        }
+        for (page in (totalPages - 32) until totalPages) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { (page and 0x7F).toByte() }, 0, pageSize, totalLength)
+        }
+        // Stream through 352 middle pages to force LRU eviction well past maxPages.
+        for (page in 16 until (totalPages - 32)) {
+            w.add(page.toLong() * pageSize, ByteArray(pageSize) { 99 }, 0, pageSize, totalLength)
+        }
+        val out = ByteArray(1)
+        for (page in 0 until 16) {
+            assertEquals(1, w.read(page.toLong() * pageSize, out, 0, 1))
+            assertEquals((page + 1).toByte(), out[0])
+        }
+        for (page in (totalPages - 32) until totalPages) {
+            assertEquals(1, w.read(page.toLong() * pageSize, out, 0, 1))
+            assertEquals((page and 0x7F).toByte(), out[0])
+        }
+    }
 }

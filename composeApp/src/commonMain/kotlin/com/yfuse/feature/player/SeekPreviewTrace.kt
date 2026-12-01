@@ -33,6 +33,8 @@ internal class SeekPreviewTrace(
     private var decodeTargetMs: Long? = null
     private var decodeResult = "not_attempted"
     private var decodeElapsedMs = 0L
+    private var lastCompletedDecodeResult: String? = null
+    private var lastCompletedDecodeMs: Long? = null
 
     fun start() {
         if (started || finished) return
@@ -99,6 +101,8 @@ internal class SeekPreviewTrace(
         decodeTargetMs = sampleMs
         decodeResult = result
         decodeElapsedMs = elapsedMs
+        lastCompletedDecodeResult = result
+        lastCompletedDecodeMs = elapsedMs
     }
 
     fun discarded(reason: String) {
@@ -145,6 +149,10 @@ internal class SeekPreviewTrace(
                 put("generation", generation.toString())
                 put("decodeAttempts", attempts.toString())
                 put("decodeResult", decodeResult)
+                if (decodeResult == "decoding") {
+                    lastCompletedDecodeResult?.let { put("lastDecodeResult", it) }
+                    lastCompletedDecodeMs?.let { put("lastDecodeMs", it.toString()) }
+                }
                 decodeTargetMs?.let {
                     put("decodeTargetMs", it.toString())
                     put("decodeMs", decodeElapsedMs.toString())

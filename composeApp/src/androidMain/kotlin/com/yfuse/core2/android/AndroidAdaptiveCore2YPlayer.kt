@@ -1335,7 +1335,11 @@ internal class AndroidAdaptiveCore2YPlayer(
                             allowAudioPassthrough = allowAudioPassthrough,
                         )
                 }
-            if (warmedRoute == null) videoHandoff.close()
+            if (warmedRoute == null) {
+                videoHandoff.close()
+                preloadedNextRoute?.sources?.close()
+                preloadedNextRoute = null
+            }
             if (warmedRoute != null) {
                 preloadedNextRoute = null
                 val adopted = routeEvaluator.adoptPreparedSources(item, warmedRoute.sources)
@@ -2226,7 +2230,12 @@ internal class AndroidAdaptiveCore2YPlayer(
                 Command.Play -> {
                     requestedPlay = true
                     val active = child
-                    if (active == null) rebuild(pendingPositionMs) else active.play()
+                    if (active == null || active.state.value.phase == YPlaybackPhase.Failed) {
+                        keptRouteFailure = null
+                        rebuild(pendingPositionMs)
+                    } else {
+                        active.play()
+                    }
                 }
                 Command.Pause -> {
                     discardNextPreparation()

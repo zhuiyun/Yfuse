@@ -55,6 +55,8 @@ internal class AndroidFfmpegDemuxer :
     private val timeline = YMediaTimestampTimeline()
     private var handle = 0L
 
+    private val cancellationLock = Any()
+
     @Volatile
     private var cancellationToken = 0L
     private var openResult: YDemuxOpenResult? = null
@@ -109,8 +111,7 @@ internal class AndroidFfmpegDemuxer :
             }
         } catch (throwable: Throwable) {
             if (openedHandle != 0L) FfmpegNativeBridge.close(openedHandle)
-            FfmpegNativeBridge.releaseCancellation(cancellationToken)
-            cancellationToken = 0L
+            releaseCancellationToken()
             handle = 0L
             openResult = null
             prefetchedSample = null
@@ -125,13 +126,33 @@ internal class AndroidFfmpegDemuxer :
     }
 
     /** Thread-safe signal only. The owner thread remains solely responsible for native close. */
-    override fun cancelPendingRead() = FfmpegNativeBridge.cancelDemux(cancellationToken)
+    override fun cancelPendingRead() {
+        synchronized(cancellationLock) {
+            val token = cancellationToken
+            if (token != 0L) FfmpegNativeBridge.cancelDemux(token)
+        }
+    }
 
-    override fun interruptRead(generation: Long) = FfmpegNativeBridge.interruptDemuxRead(cancellationToken, generation)
+    override fun interruptRead(generation: Long) {
+        synchronized(cancellationLock) {
+            val token = cancellationToken
+            if (token != 0L) FfmpegNativeBridge.interruptDemuxRead(token, generation)
+        }
+    }
 
     override fun resumeRead(generation: Long): Boolean = FfmpegNativeBridge.resumeDemuxRead(requireHandle(), generation)
 
-    fun clearProbeDeadline() = FfmpegNativeBridge.setDemuxDeadline(cancellationToken, 0L)
+    fun clearProbeDeadline() {
+        synchronized(cancellationLock) {
+            val token = cancellationToken
+            if (token != 0L) FfmpegNativeBridge.setDemuxDeadline(token, 0L)
+        }
+    }
+
+    private fun releaseCancellationToken() {
+        val token = synchronized(cancellationLock) { cancellationToken.also { cancellationToken = 0L } }
+        if (token != 0L) FfmpegNativeBridge.releaseCancellation(token)
+    }
 
     override fun selectTracks(trackIds: Set<YTrackId>) {
         val result = requireOpenResult()
@@ -373,8 +394,7 @@ internal class AndroidFfmpegDemuxer :
         timeline.reset()
         packetStorage.close()
         if (previous != 0L) FfmpegNativeBridge.close(previous)
-        FfmpegNativeBridge.releaseCancellation(cancellationToken)
-        cancellationToken = 0L
+        releaseCancellationToken()
     }
 
     private fun readTrack(index: Int): YDemuxTrack? {

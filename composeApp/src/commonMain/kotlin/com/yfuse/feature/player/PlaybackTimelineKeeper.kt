@@ -6,6 +6,7 @@ internal data class PlaybackTimelineMemory(
     val lastValid: PlaybackTimelineSample? = null,
     val owner: Any? = null,
     val seekRevision: Long = 0L,
+    val pendingSeekRevision: Boolean = false,
 )
 
 internal data class PlaybackTimelineResolution(
@@ -64,8 +65,9 @@ internal fun stabilizePlaybackTimeline(
         return PlaybackTimelineResolution(stabilized, activeMemory)
     }
 
+    val seekActive = explicitSeek || (media == memory.identity && owner === memory.owner && activeMemory.pendingSeekRevision)
     val stabilized =
-        if (!explicitSeek && reported.buffering && previous != null && reported.positionMs < previous.positionMs) {
+        if (!seekActive && reported.buffering && previous != null && reported.positionMs < previous.positionMs) {
             reported.copy(
                 positionMs = previous.positionMs,
                 bufferedPositionMs =
@@ -74,6 +76,10 @@ internal fun stabilizePlaybackTimeline(
         } else {
             reported
         }
+    // Keep the seek revision armed across a pre-seek snapshot that arrives before the backend's
+    // actual backward discontinuity.
+    val keepPendingSeek =
+        explicitSeek && previous != null && reported.positionMs >= previous.positionMs
     return PlaybackTimelineResolution(
         state = stabilized,
         memory =
@@ -84,6 +90,7 @@ internal fun stabilizePlaybackTimeline(
                         durationMs = stabilized.durationMs,
                         bufferedPositionMs = stabilized.bufferedPositionMs,
                     ),
+                pendingSeekRevision = keepPendingSeek,
             ),
     )
 }

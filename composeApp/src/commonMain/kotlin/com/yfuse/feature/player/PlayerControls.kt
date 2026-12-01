@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /** Controls fade out after this long without interaction, while playing or settled in a pause. */
 private const val AUTO_HIDE_MS = 5_000L
@@ -839,6 +840,40 @@ internal fun PlayerControls(
         chrome.lockedControlsVisible = false
         chrome.lockedExplained = false
     }
+    val backExitClock = remember { TimeSource.Monotonic.markNow() }
+    val backExitGuard = remember { PlayerBackExitGuard() }
+    var backExitArmed by remember { mutableStateOf(false) }
+    val requiresDoubleBackExit =
+        remoteChrome == null &&
+            state.error == null &&
+            !chrome.locked &&
+            remotePanel == null &&
+            !keyboardHelpShown
+    LaunchedEffect(backExitArmed) {
+        if (!backExitArmed) return@LaunchedEffect
+        delay(PlayerBackExitGuard.CONFIRM_WINDOW_MS)
+        backExitGuard.reset()
+        backExitArmed = false
+    }
+    LaunchedEffect(requiresDoubleBackExit) {
+        if (!requiresDoubleBackExit && backExitArmed) {
+            backExitGuard.reset()
+            backExitArmed = false
+        }
+    }
+    // 手机/平板播放页的边缘侧滑与系统返回需要二次确认，防止观影时误触退出；
+    // 进入确认窗口后放行给外层的预测返回转场与退出逻辑，左上角返回按钮仍单击退出。
+    PlatformBackHandler(
+        enabled = requiresDoubleBackExit && !backExitArmed,
+        onBack = {
+            val nowMs = backExitClock.elapsedNow().inWholeMilliseconds
+            if (!backExitGuard.onBackPressed(nowMs)) {
+                backExitArmed = true
+                haptics.play(HapticSignal.Tap)
+                gestureState.say(PlayerBackExitGuard.CONFIRM_EXIT_MESSAGE)
+            }
+        },
+    )
     // A locked phone keeps the player: the edge swipe the lock is there to survive used to close it
     // outright. A television has no such swipe, and its Back unlocks through [closeTopRemoteLayer].
     // A failure takes the lock's place on screen, and Back is not held for a lock nobody can see.

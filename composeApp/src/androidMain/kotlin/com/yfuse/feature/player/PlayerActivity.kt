@@ -1120,7 +1120,7 @@ class PlayerActivity :
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (pictureInPictureSupported && activeState.playing && !isFinishing && !stopRequested) {
+        if (!televisionDevice && pictureInPictureSupported && activeState.playing && !isFinishing && !stopRequested) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Auto-enter is already configured; remove controls before Android captures the transition.
                 pictureInPicture.value = true
@@ -1443,7 +1443,8 @@ class PlayerActivity :
                 val playbackSourcesChanged = !currentQueue.hasSamePlaybackSourcesAs(refreshedQueue)
                 playbackItems.value = refreshedQueue
                 if (playbackSourcesChanged) {
-                    queueResume.value = index to positionMs
+                    val livePositionMs = (activePlayer?.currentPositionMs() ?: activeState.positionMs).coerceAtLeast(0L)
+                    queueResume.value = index to livePositionMs
                     queueRevision.value++
                 }
                 AppLog.info(
@@ -1765,7 +1766,7 @@ class PlayerActivity :
     }
 
     private fun updatePictureInPictureParams() {
-        if (!pictureInPictureSupported) return
+        if (televisionDevice || !pictureInPictureSupported) return
         val params =
             PictureInPictureParams
                 .Builder()

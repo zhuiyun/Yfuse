@@ -262,6 +262,20 @@ internal class AndroidNativeDirectSession(
                 mutableState.value.phase != YPlaybackPhase.Failed &&
                 mutableState.value.phase != YPlaybackPhase.Ended
 
+    val isPreparedForPausedBufferUpdates: Boolean
+        get() =
+            prepared &&
+                !control.released &&
+                mutableState.value.phase != YPlaybackPhase.Failed &&
+                mutableState.value.phase != YPlaybackPhase.Ended
+
+    /** Publishes background read-ahead progress and honors memory reclamation while paused. */
+    fun publishPausedBufferProgress() {
+        if (!prepared || control.released) return
+        if (mutableState.value.phase == YPlaybackPhase.Failed || mutableState.value.phase == YPlaybackPhase.Ended) return
+        publishClockPosition()
+    }
+
     fun handle(command: Command) {
         abortIfReleased()
         when (command) {
@@ -1094,6 +1108,7 @@ internal class AndroidNativeDirectSession(
             releaseAudioPath()
             configureAudioPath(selectedFormat)
             seekTo(positionUs)
+            demux.startReadAhead()
         }
         if (!playbackTrackSwitch(
                 change = { apply(trackIndex, format) },
@@ -2221,7 +2236,9 @@ internal class AndroidNativeDirectSession(
                 rejectedPassthroughTracks += requireNotNull(audioTrackIndex)
                 switchPassthroughToPcm(countFailure = true)
                 seekTo(resumeUs)
-                return YCodecQueueResult.TryAgain
+                // Returning Queued prevents feedInput() from pushing this stale pre-seek packet
+                // back into the freshly seeked read-ahead queue.
+                return YCodecQueueResult.Queued
             }
             seekTargetAudioUs = 0L
             verifyEncodedAudioOutput()

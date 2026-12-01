@@ -43,23 +43,40 @@ internal class AndroidVulkanVideoOutput
         private val handler = Handler(thread.looper)
 
         @Volatile
-        private var imageReader = createPrivateImageReader(width.coerceAtLeast(16), height.coerceAtLeast(16))
+        private var imageReader: ImageReader
         private val decoderWidth = AtomicInteger(width.coerceAtLeast(16))
         private val decoderHeight = AtomicInteger(height.coerceAtLeast(16))
         private val rendererLock = Any()
-        private val renderer =
-            AtomicLong(
-                AndroidYCoreGpuNativeBridge.createRenderer(
-                    target,
-                    colorConfig.outputTransfer,
-                ),
-            )
-        private val featureMask = AtomicLong(AndroidYCoreGpuNativeBridge.rendererFeatureMask(renderer.get()))
+        private val renderer: AtomicLong
+        private val featureMask: AtomicLong
         private val gpuDurationNs = AtomicLong(0L)
         private val presentedFrames = AtomicInteger(0)
         private val attemptedFrames = AtomicInteger(0)
         private val frameIndex = AtomicInteger(0)
         private val pendingHdr10Plus = Hdr10PlusFrameMetadata()
+
+        init {
+            var createdReader: ImageReader? = null
+            var createdRenderer = 0L
+            try {
+                createdReader = createPrivateImageReader(width.coerceAtLeast(16), height.coerceAtLeast(16))
+                createdRenderer =
+                    AndroidYCoreGpuNativeBridge.createRenderer(
+                        target,
+                        colorConfig.outputTransfer,
+                    )
+                imageReader = createdReader
+                renderer = AtomicLong(createdRenderer)
+                featureMask = AtomicLong(AndroidYCoreGpuNativeBridge.rendererFeatureMask(createdRenderer))
+            } catch (throwable: Throwable) {
+                if (createdRenderer != 0L) {
+                    runCatching { AndroidYCoreGpuNativeBridge.destroyRenderer(createdRenderer) }
+                }
+                runCatching { createdReader?.close() }
+                thread.quitSafely()
+                throw throwable
+            }
+        }
 
         /**
          * Release timestamp (the image's) to media timestamp. HDR10+ metadata is queued by media
@@ -317,10 +334,10 @@ internal class AndroidVulkanVideoOutput
         }
 
         override fun close() {
-            imageReader.setOnImageAvailableListener(null, null)
-            runCatching(imageReader::close)
             synchronized(rendererLock) {
+                imageReader.setOnImageAvailableListener(null, null)
                 AndroidYCoreGpuNativeBridge.destroyRenderer(renderer.getAndSet(0L))
+                runCatching(imageReader::close)
             }
             thread.quitSafely()
         }

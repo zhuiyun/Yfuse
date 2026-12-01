@@ -554,11 +554,12 @@ internal class AndroidEnhancedPlaybackSession(
             }
             if (!initialTracksSelected) selectInitialTracks(initialTrackIds)
         } catch (throwable: Throwable) {
-            if (throwable is CancellationException) throw throwable
             // Only MediaCodec's own refusal to configure is evidence against the planned decoder.
             // 1.0.83 also counted the GPU output, the format builder and our hvcC parser here.
-            videoDecoderConfigureFailure?.let { failure ->
-                runtimeCapabilityKey?.let { key -> runtimeCapabilities?.recordConfigureFailure(key, failure) }
+            if (throwable !is CancellationException) {
+                videoDecoderConfigureFailure?.let { failure ->
+                    runtimeCapabilityKey?.let { key -> runtimeCapabilities?.recordConfigureFailure(key, failure) }
+                }
             }
             inputQueue.clear()
             videoInBandParameterSets = null
@@ -1815,11 +1816,17 @@ internal class AndroidEnhancedPlaybackSession(
                     safeDetail = "Enhanced video frame release",
                 ) {
                     videoOutputEpoch.submitted(output.presentationTimeUs)
-                    // Recorded first: the image can reach the renderer's thread before
-                    // releaseOutput returns.
-                    gpu?.recordFrame(decision.releaseTimeNs, output.presentationTimeUs)
-                    videoDecoder.releaseOutput(output, render = true, renderTimeNs = decision.releaseTimeNs)
-                    surfaceCompletion.frameReleased(decision.releaseTimeNs)
+                    val alignedReleaseTimeNs = AndroidVideoVsyncSampler.align(decision.releaseTimeNs)
+                    // Recorded first with the exact VSync-aligned timestamp passed to MediaCodec:
+                    // the image can reach the renderer's thread before releaseOutput returns.
+                    gpu?.recordFrame(alignedReleaseTimeNs, output.presentationTimeUs)
+                    videoDecoder.releaseOutput(
+                        output,
+                        render = true,
+                        renderTimeNs = alignedReleaseTimeNs,
+                        alignToVsync = false,
+                    )
+                    surfaceCompletion.frameReleased(alignedReleaseTimeNs)
                 }
                 pausedPreview.frameSubmitted()
             }
@@ -1949,7 +1956,19 @@ internal class AndroidEnhancedPlaybackSession(
                     YSoftwareVideoDecodeResult.Ended -> {
                         softwareVideoDecodeEnded = true
                         val render = softwareVideoRenderer.snapshot()
-                        if (render.idle) videoOutputEnded = true
+                        if (render.idle) {
+                            videoOutputEnded = true
+                            // Seeking past the last video frame in software mode can reach EOS
+                            // before any frame >= seekVideoTargetUs renders; release paused preview
+                            // and allow ended() to complete instead of spinning/hanging forever.
+                            if (!firstVideoFrameRendered && (seekVideoTargetUs > 0L || droppedFrames > 0)) {
+                                firstVideoFrameRendered = true
+                            }
+                            if (pausedPreview.active) {
+                                pausedPreview.frameSubmitted()
+                                pausedPreview.frameRendered()
+                            }
+                        }
                         return true
                     }
                     is YSoftwareVideoDecodeResult.Frame -> decoded

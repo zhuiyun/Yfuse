@@ -76,6 +76,7 @@ internal class AndroidMediaExtractorReadAheadNode(
     private var hasDeliveredSample = false
     private var generation = 0L
     private var sampleGeneration = 0L
+    private var queueResetGeneration = 0L
 
     @Volatile private var ownerFailure: Throwable? = null
 
@@ -359,6 +360,11 @@ internal class AndroidMediaExtractorReadAheadNode(
                 }
             }
         } catch (failure: IOException) {
+            synchronized(monitor) {
+                if (opened && selectedTracks.isEmpty() && resume.isNotEmpty()) {
+                    selectedTracks = resume
+                }
+            }
             if (failure.cause !is TimeoutException) throw failure
             // This is an aggregate platform operation timeout, not proof of a network failure.
             // Let the router try enhanced demux rather than replaying the same platform seek.
@@ -368,6 +374,13 @@ internal class AndroidMediaExtractorReadAheadNode(
                 safeDetail = "Platform seek timed out; enhanced demux required",
                 cause = failure,
             )
+        } catch (failure: Throwable) {
+            synchronized(monitor) {
+                if (opened && selectedTracks.isEmpty() && resume.isNotEmpty()) {
+                    selectedTracks = resume
+                }
+            }
+            throw failure
         }
         requestFill()
     }
@@ -582,8 +595,9 @@ internal class AndroidMediaExtractorReadAheadNode(
                     }
                     readingGeneration = generation
                 }
+                val readingQueueResetGeneration = synchronized(monitor) { queueResetGeneration }
                 val extracted = delegate.readSample(buffer)
-                if (synchronized(monitor) { generation != readingGeneration }) return
+                if (synchronized(monitor) { !opened || !readAheadEnabled || selectedTracks.isEmpty() || generation != readingGeneration }) return
                 val copied =
                     extracted?.let { sample ->
                         val bytes = ByteArray(sample.data.remaining())
@@ -592,10 +606,13 @@ internal class AndroidMediaExtractorReadAheadNode(
                     }
                 if (copied != null) delegate.advance()
                 synchronized(monitor) {
+                    // Once delegate.advance() has consumed the sample, retain it as long as the
+                    // queue was not cleared (e.g. pauseReadAhead raced between read and enqueue, or
+                    // trySeekBuffered trimmed only the head while keeping the tail).
                     if (!opened ||
-                        !readAheadEnabled ||
                         selectedTracks.isEmpty() ||
-                        generation != readingGeneration
+                        queueResetGeneration != readingQueueResetGeneration ||
+                        (copied == null && (!readAheadEnabled || generation != readingGeneration))
                     ) {
                         return
                     }
@@ -608,6 +625,7 @@ internal class AndroidMediaExtractorReadAheadNode(
                     addTimestampLocked(fresh)
                     queuedBytes += copied.data.remaining()
                     starved = false
+                    if (!readAheadEnabled || generation != readingGeneration) return
                 }
             }
         } catch (throwable: Throwable) {
@@ -666,6 +684,7 @@ internal class AndroidMediaExtractorReadAheadNode(
     private fun clearQueueLocked() {
         generation++
         sampleGeneration++
+        queueResetGeneration++
         samples.clear()
         queuedTimestamps.clear()
         queuedBytes = 0L

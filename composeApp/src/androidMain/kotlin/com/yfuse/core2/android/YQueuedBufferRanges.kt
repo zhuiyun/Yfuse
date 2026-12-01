@@ -3,7 +3,11 @@ package com.yfuse.core2.android
 import com.yfuse.core2.api.YBufferedRange
 import java.util.SortedMap
 
-/** Sweep retained packet endpoints. A timestamp gap must not become a cached interval. */
+/**
+ * Sweep retained packet endpoints. Real timestamp holes stay visible, while consecutive packets
+ * with zero container duration (e.g. MKV SimpleBlock) or sub-frame timebase rounding gaps remain
+ * part of one continuous buffered interval.
+ */
 internal fun queuedTimestampRanges(
     starts: SortedMap<Long, Int>,
     ends: SortedMap<Long, Int>,
@@ -14,10 +18,14 @@ internal fun queuedTimestampRanges(
     var end = if (last.hasNext()) last.next() else null
     var retained = 0
     var openUs = 0L
+    var isOpen = false
     val ranges = mutableListOf<YBufferedRange>()
     while (start != null || end != null) {
         val timeUs = minOf(start?.key ?: Long.MAX_VALUE, end?.key ?: Long.MAX_VALUE)
-        if (retained == 0) openUs = timeUs
+        if (!isOpen) {
+            openUs = timeUs
+            isOpen = true
+        }
         val starting = start
         val ending = end
         if (starting != null && starting.key == timeUs) {
@@ -29,6 +37,11 @@ internal fun queuedTimestampRanges(
             end = if (last.hasNext()) last.next() else null
         }
         if (retained == 0) {
+            val nextStartUs = start?.key
+            if (nextStartUs != null && nextStartUs - timeUs in 0L..MAX_PACKET_BRIDGE_GAP_US) {
+                continue
+            }
+            isOpen = false
             // Round inward; sub-millisecond gaps cannot expand a retained packet's coverage.
             val fromMs = openUs.coerceAtLeast(0L) / 1_000L + if (openUs > 0 && openUs % 1_000L != 0L) 1 else 0
             val toMs = timeUs / 1_000L
@@ -38,6 +51,9 @@ internal fun queuedTimestampRanges(
     }
     return ranges
 }
+
+/** Bridges sub-frame container rounding gaps and 0-duration MKV frames without hiding real holes. */
+private const val MAX_PACKET_BRIDGE_GAP_US = 150_000L
 
 /** Every selected audio/video track must retain each advertised interval. */
 internal fun intersectQueuedRanges(tracks: List<List<YBufferedRange>>): List<YBufferedRange> =

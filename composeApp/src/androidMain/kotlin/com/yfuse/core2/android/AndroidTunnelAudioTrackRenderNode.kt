@@ -136,7 +136,24 @@ internal class AndroidTunnelAudioTrackRenderNode(
                 adjustedPresentationUs * NANOS_PER_MICROSECOND,
             )
         check(written >= 0) { "HW AV sync AudioTrack write failed: $written" }
+        if (written > 0 && bytesPerFrame > 0) {
+            writtenFrames += written / bytesPerFrame
+        }
         return written
+    }
+
+    private var writtenFrames = 0L
+
+    fun hasDrainedWrittenAudio(toleranceUs: Long = 30_000L): Boolean {
+        val active = track ?: return true
+        if (writtenFrames <= 0L) return true
+        val baseFrame = frameBase ?: return false
+        val rate = sampleRate.takeIf { it > 0 } ?: return false
+        val timestamp = AudioTimestamp()
+        if (!active.getTimestamp(timestamp)) return false
+        val playedFrames = (timestamp.framePosition - baseFrame).coerceAtLeast(0L)
+        val toleranceFrames = (toleranceUs.coerceAtLeast(0L) * rate) / MICROS_PER_SECOND
+        return playedFrames + toleranceFrames >= writtenFrames
     }
 
     fun durationUsForPcmBytes(byteCount: Int): Long {
@@ -182,6 +199,7 @@ internal class AndroidTunnelAudioTrackRenderNode(
         routeGeneration++
         mediaBaseUs = null
         frameBase = null
+        writtenFrames = 0L
     }
 
     private fun currentFramePosition(active: AudioTrack): Long {

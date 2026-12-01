@@ -160,6 +160,7 @@ internal class AndroidNativeTunnelYPlayer(
             return
         }
         // AdaptiveCore2 observes this typed capability escape and rebuilds the item as Direct.
+        commands.trySend(Command.Pause)
         mutableState.updateState {
             it.copy(
                 phase = YPlaybackPhase.Failed,
@@ -186,6 +187,7 @@ internal class AndroidNativeTunnelYPlayer(
                 YTrackType.Subtitle -> false
             }
         if (selected) return
+        commands.trySend(Command.Pause)
         mutableState.updateState {
             it.copy(
                 phase = YPlaybackPhase.Failed,
@@ -298,6 +300,7 @@ internal class AndroidNativeTunnelYPlayer(
             com.yfuse.core2.api
                 .YRebufferTracker()
         var requestedPlay = request.autoPlay
+        var preparationRequested = false
         var prepared = false
         var lastPublishNs = 0L
         var nativeDolbyVisionRoute = false
@@ -446,7 +449,7 @@ internal class AndroidNativeTunnelYPlayer(
         }
 
         fun publishSnapshot(force: Boolean = false) {
-            if (!prepared || released) return
+            if (!prepared || released || mutableState.value.phase == YPlaybackPhase.Failed) return
             val now = System.nanoTime()
             if (!force && now - lastPublishNs < STATE_PUBLISH_INTERVAL_NS) return
             lastPublishNs = now
@@ -515,9 +518,14 @@ internal class AndroidNativeTunnelYPlayer(
                 for (command in pendingCommands) {
                     try {
                         when (command) {
-                            Command.Prepare ->
-                                prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
+                            Command.Prepare -> {
+                                preparationRequested = true
+                                if (!prepared) {
+                                    prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
+                                }
+                            }
                             Command.Play -> {
+                                preparationRequested = true
                                 requestedPlay = true
                                 if (prepared) {
                                     session.play()
@@ -582,11 +590,17 @@ internal class AndroidNativeTunnelYPlayer(
                                                     ).copy(videoOutput = "等待 Tunnel 首帧"),
                                         )
                                     }
-                                } else if (!prepared) {
+                                } else if (prepared) {
+                                    val positionUs = session.snapshot().positionUs
+                                    session.close()
+                                    prepared = false
+                                    prepareCurrent(positionUs)
+                                } else if (!prepared && preparationRequested) {
                                     prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
                                 }
                             }
                             is Command.SelectItem -> {
+                                preparationRequested = true
                                 currentIndex = command.index
                                 session.close()
                                 prepared = false

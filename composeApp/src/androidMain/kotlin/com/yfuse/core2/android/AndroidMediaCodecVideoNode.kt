@@ -362,12 +362,12 @@ internal class AndroidMediaCodecVideoNode(
                     )
                     return
                 } catch (failure: Throwable) {
+                    runCatching { decoder?.release() }
                     if (failure is CancellationException) throw failure
                     failures +=
                         failure.toVideoDecoderAttemptFailure(
                             "$candidateName[${variant.diagnosticLabel}]",
                         )
-                    runCatching { decoder?.release() }
                 }
             }
         }
@@ -599,6 +599,7 @@ internal class AndroidMediaCodecVideoNode(
         output: YCodecOutputResult.Buffer,
         render: Boolean,
         renderTimeNs: Long? = null,
+        alignToVsync: Boolean = true,
     ) {
         val decoder = requireStartedCodec()
         val mapper = frameTimestampMapper
@@ -608,7 +609,7 @@ internal class AndroidMediaCodecVideoNode(
             if (!render) {
                 decoder.releaseOutputBuffer(output.index, false)
             } else if (renderTimeNs != null) {
-                val aligned = AndroidVideoVsyncSampler.align(renderTimeNs)
+                val aligned = if (alignToVsync) AndroidVideoVsyncSampler.align(renderTimeNs) else renderTimeNs
                 animeOutput?.recordFrame(aligned, token ?: output.presentationTimeUs)
                 decoder.releaseOutputBuffer(output.index, aligned)
             } else {

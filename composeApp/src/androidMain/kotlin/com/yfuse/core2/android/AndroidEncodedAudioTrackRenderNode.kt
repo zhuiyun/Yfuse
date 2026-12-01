@@ -129,12 +129,17 @@ internal class AndroidEncodedAudioTrackRenderNode(
         baseAnchorRealtimeNs = null
         baseAnchorFrames = null
         lastSubmittedPresentationTimeUs = null
+        pausedStartedNs = null
+        accumulatedPausedNs = 0L
         awaitingTrueHdMajorSync = format.codec in setOf(YAudioCodec.TrueHd, YAudioCodec.TrueHdAtmos)
         skippedNonMajorTrueHdPackets = 0
         requestedPlay = false
         routedOutputProgress.reset()
         clockProgressGuard.reset()
     }
+
+    private var pausedStartedNs: Long? = null
+    private var accumulatedPausedNs: Long = 0L
 
     @Synchronized
     fun updateExactDolbyAtmosTransport(value: Boolean) {
@@ -145,6 +150,10 @@ internal class AndroidEncodedAudioTrackRenderNode(
 
     @Synchronized
     fun play() {
+        pausedStartedNs?.let { started ->
+            accumulatedPausedNs += (System.nanoTime() - started).coerceAtLeast(0L)
+            pausedStartedNs = null
+        }
         requestedPlay = true
         track?.let { audioTrack ->
             if (audioTrack.playState != AudioTrack.PLAYSTATE_PLAYING) audioTrack.play()
@@ -153,6 +162,9 @@ internal class AndroidEncodedAudioTrackRenderNode(
 
     @Synchronized
     fun pause() {
+        if (pausedStartedNs == null && baseAnchorRealtimeNs != null) {
+            pausedStartedNs = System.nanoTime()
+        }
         requestedPlay = false
         track?.let { audioTrack ->
             if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) audioTrack.pause()
@@ -219,7 +231,10 @@ internal class AndroidEncodedAudioTrackRenderNode(
             ) ?: return null
         val anchorNs = baseAnchorRealtimeNs ?: selection.realtimeNs.also { baseAnchorRealtimeNs = it }
         val anchorFrames = baseAnchorFrames ?: selection.framePosition.also { baseAnchorFrames = it }
-        val elapsedNs = (selection.realtimeNs - anchorNs).coerceAtLeast(0L)
+        val pausedNs =
+            accumulatedPausedNs +
+                (pausedStartedNs?.let { (selection.realtimeNs - it).coerceAtLeast(0L) } ?: 0L)
+        val elapsedNs = (selection.realtimeNs - anchorNs - pausedNs).coerceAtLeast(0L)
         val deltaFrames = (selection.framePosition - anchorFrames).coerceAtLeast(0L)
         val frameBasedAdvanceUs = deltaFrames * MICROS_PER_SECOND / source.sampleRate
         val wallElapsedUs = elapsedNs / NANOS_PER_MICROSECOND
@@ -264,6 +279,8 @@ internal class AndroidEncodedAudioTrackRenderNode(
         baseAnchorRealtimeNs = null
         baseAnchorFrames = null
         lastSubmittedPresentationTimeUs = null
+        pausedStartedNs = null
+        accumulatedPausedNs = 0L
         awaitingTrueHdMajorSync = format?.codec in setOf(YAudioCodec.TrueHd, YAudioCodec.TrueHdAtmos)
         skippedNonMajorTrueHdPackets = 0
         routedOutputProgress.reset()
@@ -282,6 +299,8 @@ internal class AndroidEncodedAudioTrackRenderNode(
         baseAnchorRealtimeNs = null
         baseAnchorFrames = null
         lastSubmittedPresentationTimeUs = null
+        pausedStartedNs = null
+        accumulatedPausedNs = 0L
         awaitingTrueHdMajorSync = false
         skippedNonMajorTrueHdPackets = 0
         exactDolbyAtmosTransport = false

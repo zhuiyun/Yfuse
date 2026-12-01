@@ -103,11 +103,14 @@ internal class AndroidTransportMediaDataSource(
             null
         }
     private val blocks = LinkedHashMap<Long, ByteArray>(16, 0.75f, true)
+    private val cachedBlockMirror = java.util.concurrent.ConcurrentHashMap<Long, ByteArray>()
     private val memoryLease =
         memoryLeaseOverride ?: AndroidPlaybackMemoryBudget.acquire(
             PlaybackBufferKind.Transport,
             DEFAULT_TRANSPORT_CACHE_BYTES,
         )
+
+    @Volatile
     private var startupSlice: Pair<Long, YLoadedTransportBlock>? = null
     private var startupReadServed = false
     private val representationLock = Any()
@@ -326,16 +329,16 @@ internal class AndroidTransportMediaDataSource(
 
     /** A separate preview cursor. This path may only inspect a completed range; it never calls resolveBlock,
      * getSize, readAt, validation, prefetch, or the transport. It does not move the playback cursor. */
-    @Synchronized
     override fun cachedRead(
         position: Long,
         bytes: ByteArray,
         offset: Int,
         size: Int,
     ): Int {
-        if (closed || !cacheValidated || knownSize <= 0) throw java.io.EOFException("Inactive cache")
-        if (position >= knownSize) return -1
-        val wanted = minOf(size.toLong(), knownSize - position).toInt()
+        val currentSize = knownSize
+        if (closed || !cacheValidated || currentSize <= 0) throw java.io.EOFException("Inactive cache")
+        if (position >= currentSize) return -1
+        val wanted = minOf(size.toLong(), currentSize - position).toInt()
         var done = 0
         while (done < wanted) {
             val p = position + done
@@ -354,7 +357,7 @@ internal class AndroidTransportMediaDataSource(
                             it.offsetInBlock until (it.offsetInBlock + it.bytes.size)
                     }
             val data =
-                partial?.bytes ?: blocks[index] ?: diskCache?.readBlock(index)
+                partial?.bytes ?: cachedBlockMirror[index] ?: diskCache?.readBlock(index)
                     ?: throw java.io.EOFException("Unbuffered")
             val within = at - (partial?.offsetInBlock ?: 0)
             val count = minOf(wanted - done, data.size - within)
@@ -1527,6 +1530,7 @@ internal class AndroidTransportMediaDataSource(
     private fun discardCachedBlocks() {
         cancelPrefetchOutside(emptySet())
         blocks.clear()
+        cachedBlockMirror.clear()
         startupSlice = null
         cachedBytes = 0L
     }
@@ -1537,6 +1541,7 @@ internal class AndroidTransportMediaDataSource(
     ) {
         if (startupSlice?.first == index) startupSlice = null
         blocks.put(index, block)?.let { cachedBytes -= it.size }
+        cachedBlockMirror[index] = block
         cachedBytes += block.size
         trimMemoryCache()
     }
@@ -1544,7 +1549,9 @@ internal class AndroidTransportMediaDataSource(
     private fun trimMemoryCache() {
         val iterator = blocks.entries.iterator()
         while (cachedBytes > memoryCacheBytes && iterator.hasNext()) {
-            cachedBytes -= iterator.next().value.size
+            val entry = iterator.next()
+            cachedBytes -= entry.value.size
+            cachedBlockMirror.remove(entry.key)
             iterator.remove()
         }
     }

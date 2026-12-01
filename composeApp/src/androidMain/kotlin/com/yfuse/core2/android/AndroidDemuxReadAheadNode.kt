@@ -157,12 +157,16 @@ internal class AndroidDemuxReadAheadNode(
         positionUs: Long? = null,
         controlTimeoutMs: Long = this.controlTimeoutMs,
     ) {
-        runReadControl(resumeReadAhead = trackIds.isNotEmpty(), timeoutMs = controlTimeoutMs) {
+        val nextTrackIds = trackIds.toSet()
+        runReadControl(
+            resumeReadAhead = nextTrackIds.isNotEmpty(),
+            timeoutMs = controlTimeoutMs,
+            onCommittedLocked = { selectedTrackIds = nextTrackIds },
+        ) {
             val readTracks =
-                synchronized(monitor) { if (trackIds.isEmpty()) trackIds else trackIds + textHistory.trackIds }
+                synchronized(monitor) { if (nextTrackIds.isEmpty()) nextTrackIds else nextTrackIds + textHistory.trackIds }
             delegate.selectTracks(readTracks)
             positionUs?.let(delegate::seekTo)
-            synchronized(monitor) { selectedTrackIds = trackIds.toSet() }
         }
     }
 
@@ -199,7 +203,7 @@ internal class AndroidDemuxReadAheadNode(
         positionUs: Long,
         controlTimeoutMs: Long = this.controlTimeoutMs,
     ) {
-        val resumeReadAhead = synchronized(monitor) { tracksSelected }
+        val resumeReadAhead = synchronized(monitor) { tracksSelected || selectedTrackIds.isNotEmpty() }
         runReadControl(resumeReadAhead, timeoutMs = controlTimeoutMs) { delegate.seekTo(positionUs) }
     }
 
@@ -309,6 +313,8 @@ internal class AndroidDemuxReadAheadNode(
                         clearQueueLocked()
                         endOfInput = false
                         failure = null
+                        memoryLease?.close()
+                        memoryLease = null
                     }
                 }
             }
@@ -335,6 +341,7 @@ internal class AndroidDemuxReadAheadNode(
     private fun runReadControl(
         resumeReadAhead: Boolean,
         timeoutMs: Long = controlTimeoutMs,
+        onCommittedLocked: () -> Unit = {},
         block: () -> Unit,
     ) {
         require(timeoutMs > 0L)
@@ -363,6 +370,7 @@ internal class AndroidDemuxReadAheadNode(
                     block()
                     synchronized(monitor) {
                         check(generation == request) { "Demux control superseded" }
+                        onCommittedLocked()
                         clearQueueLocked()
                         tracksSelected = resumeReadAhead
                         endOfInput = false

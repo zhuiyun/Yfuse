@@ -91,8 +91,8 @@ internal class AndroidMediaCodecAudioNode(
             started = true
             formatReplay.reset()
         } catch (throwable: Throwable) {
-            if (throwable is CancellationException) throw throwable
             runCatching { decoder.release() }
+            if (throwable is CancellationException) throw throwable
             throw throwable
         }
     }

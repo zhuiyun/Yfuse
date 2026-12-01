@@ -429,6 +429,19 @@ internal class AndroidNativeDirectYPlayer(
                         // interval, which is longer while paused because there is no decoder output
                         // to collect on a schedule.
                         withTimeoutOrNull(session.idleDelayMs()) { wakeSignal.receiveCatching() }
+                    } else if (session.isPreparedForPausedBufferUpdates) {
+                        val command =
+                            withTimeoutOrNull(session.idleDelayMs()) { commands.receiveCatching() }
+                        if (command != null) {
+                            val next = command.getOrNull() ?: break
+                            val failure = runCatching { session.handle(next) }.exceptionOrNull()
+                            if (failure is CancellationException && (sessionControl.released || !scope.isActive)) return
+                            failure?.let { fail(session, it) }
+                        } else {
+                            val failure = runCatching { session.publishPausedBufferProgress() }.exceptionOrNull()
+                            if (failure is CancellationException && (sessionControl.released || !scope.isActive)) return
+                            failure?.let { fail(session, it) }
+                        }
                     } else {
                         val command = commands.receiveCatching().getOrNull() ?: break
                         val failure = runCatching { session.handle(command) }.exceptionOrNull()

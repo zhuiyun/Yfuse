@@ -40,4 +40,15 @@ class PlaybackSeekTimelineTest {
         val result = stabilizePlaybackTimeline(memory, media, initial.copy(positionMs = 0, buffering = true), owner, 1)
         assertEquals(600_000, result.state.positionMs)
     }
+
+    @Test fun pre_seek_snapshot_on_new_revision_does_not_snap_back_subsequent_backward_seek() {
+        val memory = stabilizePlaybackTimeline(PlaybackTimelineMemory(), media, initial, owner, 0).memory
+        // Pre-seek non-buffering tick arrives right as seekRevision bumps to 1.
+        val preSeek = stabilizePlaybackTimeline(memory, media, initial.copy(positionMs = 601_000), owner, 1)
+        assertEquals(601_000, preSeek.state.positionMs)
+        // Next tick carries the actual backward seek target with buffering = true.
+        val sought = initial.copy(positionMs = 120_000, bufferedPositionMs = 120_000, buffering = true)
+        val landed = stabilizePlaybackTimeline(preSeek.memory, media, sought, owner, 1)
+        assertEquals(120_000, landed.state.positionMs)
+    }
 }

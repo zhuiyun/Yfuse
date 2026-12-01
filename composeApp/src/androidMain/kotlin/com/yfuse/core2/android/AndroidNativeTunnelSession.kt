@@ -222,8 +222,7 @@ internal class AndroidNativeTunnelSession(
             }
             demuxer.selectTracks(setOf(videoIndex, audioIndex))
         } catch (failure: Throwable) {
-            if (failure is CancellationException) throw failure
-            if (!videoConfiguredForProbe) {
+            if (failure !is CancellationException && !videoConfiguredForProbe) {
                 // Only a MediaCodec refusal counts against the decoder; a format or demux failure
                 // before configure proves nothing about it (see recordConfigureFailure).
                 runtimeCapabilityKey?.let { key -> runtimeCapabilities.recordConfigureFailure(key, failure) }
@@ -668,14 +667,19 @@ internal class AndroidNativeTunnelSession(
                         category = YPlaybackFailureCategory.Decoder,
                         stage = YPlaybackFailureStage.VideoDecoderQueue,
                     ) {
-                        if (!previewDecoder && sample.presentationTimeUs >= renderEvidenceFloorUs) {
+                        val result =
+                            videoDecoder.queueAccessUnit(
+                                sample.data,
+                                sample.presentationTimeUs,
+                                sample.flags,
+                            )
+                        if (result == YCodecQueueResult.Queued &&
+                            !previewDecoder &&
+                            sample.presentationTimeUs >= renderEvidenceFloorUs
+                        ) {
                             videoOutputEpoch.submitted(sample.presentationTimeUs)
                         }
-                        videoDecoder.queueAccessUnit(
-                            sample.data,
-                            sample.presentationTimeUs,
-                            sample.flags,
-                        )
+                        result
                     }
                 audioTrackIndex ->
                     if (pausedPreview.active) {
@@ -834,8 +838,10 @@ internal class AndroidNativeTunnelSession(
         if (pausedPreview.resumePending || !firstVideoFrameRendered) return false
         if (!videoInputEnded || !audioOutputEnded) return false
         val targetUs = lastAudioEndUs.takeIf { it > 0L } ?: return false
-        val audioPositionUs = audioRenderer?.clockSnapshot()?.positionUs ?: return false
-        return audioPositionUs + AUDIO_END_TOLERANCE_US >= targetUs
+        val renderer = audioRenderer ?: return false
+        val audioPositionUs = renderer.clockSnapshot()?.positionUs ?: return false
+        return audioPositionUs + AUDIO_END_TOLERANCE_US >= targetUs ||
+            renderer.hasDrainedWrittenAudio(AUDIO_END_TOLERANCE_US)
     }
 
     private fun resetEndState(positionUs: Long) {

@@ -40,18 +40,20 @@ internal fun DrawScope.drawSeekRail(
             topLeft = Offset(left, 0f),
             size = Size(right - left, size.height),
         )
+        val minVisibleBufferWidth = MinVisibleBufferWidth.toPx()
         for (range in cachedRanges) {
             val cachedLeft =
                 maxOf(
                     left,
                     size.width * playbackProgressFraction(range.startMs, durationMs),
                 )
-            val cachedRight =
+            val rawCachedRight =
                 min(
                     right,
                     size.width * playbackProgressFraction(range.endMs, durationMs),
                 )
-            if (cachedRight > cachedLeft) {
+            if (rawCachedRight > cachedLeft) {
+                val cachedRight = min(right, maxOf(rawCachedRight, cachedLeft + minVisibleBufferWidth))
                 drawRect(
                     bufferColor,
                     topLeft = Offset(cachedLeft, 0f),
@@ -91,3 +93,6 @@ private inline fun forEachRailPart(
 
 /** The opening between two chapters on the rail: wide enough to read, too narrow to aim at. */
 private val SeekChapterGap = 2.dp
+
+/** Keeps a confirmed short forward buffer on a long feature visible ahead of the playhead. */
+private val MinVisibleBufferWidth = 2.dp

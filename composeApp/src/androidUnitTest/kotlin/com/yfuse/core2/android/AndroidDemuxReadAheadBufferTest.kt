@@ -86,4 +86,33 @@ class AndroidDemuxReadAheadBufferTest {
         assertTrue(intersectQueuedRanges(listOf(video, emptyList())).isEmpty())
         assertTrue(queuedTimestampRanges(sortedMapOf(3_000L to 1), sortedMapOf(3_000L to 1)).isEmpty())
     }
+
+    @Test
+    fun `consecutive zero-duration mkv packets and 1ms rounding gaps form a continuous buffered range`() {
+        // 600 frames of 24fps MKV SimpleBlock packets with durationUs == 0 (25 seconds total).
+        val zeroDurStarts = sortedMapOf<Long, Int>()
+        val zeroDurEnds = sortedMapOf<Long, Int>()
+        for (frame in 0..600) {
+            val ptsUs = 1_000_000L + (frame * 1_000_000L) / 24L
+            zeroDurStarts[ptsUs] = 1
+            zeroDurEnds[ptsUs] = 1
+        }
+        assertEquals(
+            listOf(YBufferedRange(1_000L, 26_000L)),
+            queuedTimestampRanges(zeroDurStarts, zeroDurEnds),
+        )
+
+        // 600 frames with 41ms duration and 42ms spacing (1ms container timebase rounding gap per frame).
+        val roundedStarts = sortedMapOf<Long, Int>()
+        val roundedEnds = sortedMapOf<Long, Int>()
+        for (frame in 0 until 600) {
+            val ptsUs = 2_000_000L + frame * 42_000L
+            roundedStarts[ptsUs] = 1
+            roundedEnds[ptsUs + 41_000L] = 1
+        }
+        assertEquals(
+            listOf(YBufferedRange(2_000L, 2_000L + 599L * 42L + 41L)),
+            queuedTimestampRanges(roundedStarts, roundedEnds),
+        )
+    }
 }
