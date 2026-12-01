@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -282,29 +284,55 @@ internal fun PlayerTabletopDeck(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val shownMs = heldMs ?: state.positionMs
-                            StandardSeekBar(
-                                fraction = rememberUpdatedState(playbackProgressFraction(shownMs, state.durationMs)),
-                                bufferedFraction =
-                                    rememberUpdatedState(
-                                        playbackProgressFraction(state.bufferedPositionMs, state.durationMs),
-                                    ),
-                                bufferedRanges = { playback.value.bufferSnapshot.ranges },
-                                positionMs = { shownMs },
-                                durationMs = state.durationMs,
-                                progressMarkers = emptyList(),
-                                accent = { accent },
-                                enabled = state.durationMs > 0L,
-                                onScrubTo = {
-                                    preview = null
-                                    heldMs = scrubPositionMs(it, state.durationMs)
-                                },
-                                onCommit = {
-                                    heldMs = null
-                                    onSeek(scrubPositionMs(it, state.durationMs))
-                                },
-                                onCancel = { heldMs = null },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            Box(Modifier.fillMaxWidth()) {
+                                StandardSeekBar(
+                                    fraction =
+                                        rememberUpdatedState(
+                                            playbackProgressFraction(shownMs, state.durationMs),
+                                        ),
+                                    bufferedFraction =
+                                        rememberUpdatedState(
+                                            playbackProgressFraction(state.bufferedPositionMs, state.durationMs),
+                                        ),
+                                    bufferedRanges = { playback.value.bufferSnapshot.ranges },
+                                    positionMs = { shownMs },
+                                    durationMs = state.durationMs,
+                                    progressMarkers = emptyList(),
+                                    accent = { accent },
+                                    enabled = state.durationMs > 0L,
+                                    onScrubTo = {
+                                        preview = null
+                                        heldMs = scrubPositionMs(it, state.durationMs)
+                                    },
+                                    onCommit = {
+                                        heldMs = null
+                                        onSeek(scrubPositionMs(it, state.durationMs))
+                                    },
+                                    onCancel = { heldMs = null },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                val targetMs = heldMs ?: preview?.positionMs
+                                if (targetMs != null && trickplay != null) {
+                                    val height = trickplayPreviewHeight(trickplay, false)
+                                    Box(Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                                        RailAnchoredPreview(
+                                            targetMs,
+                                            state.durationMs,
+                                            Modifier.offset(y = -height),
+                                        ) { placement ->
+                                            TrickplayPreview(
+                                                trickplay,
+                                                targetMs,
+                                                placement,
+                                                stepSeek = preview,
+                                                input = "tabletop_rail",
+                                            )
+                                        }
+                                    }
+                                } else if (targetMs != null) {
+                                    UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
                                     shownMs.asClock(),
@@ -379,14 +407,6 @@ internal fun PlayerTabletopDeck(
                                     onNext()
                                 },
                             )
-                        }
-                    }
-                    val targetMs = heldMs ?: preview?.positionMs
-                    if (targetMs != null) {
-                        if (trickplay != null) {
-                            TrickplayPreview(trickplay, targetMs, stepSeek = preview, input = "tabletop_rail")
-                        } else {
-                            UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
                         }
                     }
                 }

@@ -23,6 +23,22 @@ class StepSeekPreviewTest {
         }
 
     @Test
+    fun releasedDragCanFinishItsDecodeWithoutWaitingToCommitTheSeek() =
+        runTest {
+            val trace = SeekPreviewTrace("picture", 900L)
+            val preview = StepSeekPreview(1_500L, continuedDrag = trace)
+            assertEquals(trace.request, preview.trace.request)
+            launch {
+                delay(300L)
+                preview.frameShown()
+            }
+            preview.awaitExpiry()
+            assertEquals(700L, currentTime)
+            StepSeekPreview(2_000L, continuedDrag = SeekPreviewTrace("picture", 1_500L)).awaitExpiry()
+            assertEquals(2_200L, currentTime)
+        }
+
+    @Test
     fun cacheMissExpiresAndAnotherTargetsFrameCannotExtendIt() =
         runTest {
             val missing = StepSeekPreview(12_000L)

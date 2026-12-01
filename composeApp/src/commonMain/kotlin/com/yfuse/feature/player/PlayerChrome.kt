@@ -110,7 +110,7 @@ import kotlinx.coroutines.isActive
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-private val TrickplayPreviewWidth = 160.dp
+internal val TrickplayPreviewWidth = 160.dp
 
 /**
  * In-player failure overlay backed by the redesigned [PlaybackErrorSurface].
@@ -621,7 +621,8 @@ internal fun TrickplayPreview(
         onDispose { if (stepSeek == null && gestureTrace == null) trace.finish("interaction_ended") }
     }
     val frame = storyboard.frameAt(positionMs)
-    val image = bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null, trace = trace)
+    val image =
+        bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null && !stepSeek.fromDrag, trace = trace)
     val previewHeight =
         (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
     Box(
@@ -635,6 +636,8 @@ internal fun TrickplayPreview(
                     coordinates.size.height,
                     visible.width.toInt(),
                     visible.height.toInt(),
+                    visible.left.toInt(),
+                    visible.top.toInt(),
                 )
             }.drawWithContent {
                 drawContent()

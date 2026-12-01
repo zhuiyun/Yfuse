@@ -49,6 +49,8 @@ internal class SeekPreviewTrace(
         height: Int,
         visibleWidth: Int,
         visibleHeight: Int,
+        left: Int = 0,
+        top: Int = 0,
     ) {
         val status = if (visibleWidth > 0 && visibleHeight > 0) "visible" else "clipped"
         if (visibleBounds == status || finished) return
@@ -59,6 +61,19 @@ internal class SeekPreviewTrace(
                 "bounds" to status,
                 "size" to "${width}x$height",
                 "visibleSize" to "${visibleWidth}x$visibleHeight",
+                "leftPx" to left.toString(),
+                "topPx" to top.toString(),
+            ),
+        )
+    }
+
+    fun released(target: Long) {
+        targetMs = target
+        event(
+            "finger_released",
+            mapOf(
+                "targetMs" to target.toString(),
+                "elapsedMs" to startedAt.elapsedNow().inWholeMilliseconds.toString(),
             ),
         )
     }

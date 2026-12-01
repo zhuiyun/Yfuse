@@ -69,29 +69,37 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     private fun queueBudgetBytes() = minOf(maximumQueueBytes, memoryBudgetBytes())
 
-    // The current video GOP can start before the first sample still waiting in the queue.
-    // Keep the accepted packets in decoder order until the next sync frame or the byte cap.
-    private val videoHistory = ArrayDeque<YExtractorSample>()
+    // History and unread samples share one memory grant. Keep a continuous suffix per required
+    // track, including the packets a forward seek skips. A rewind still needs a real sync frame.
+    private val sampleHistory = ArrayDeque<YExtractorSample>()
     private var historyBytes = 0L
 
-    fun acceptedVideoSample(sample: YExtractorSample) {
+    fun acceptedSample(sample: YExtractorSample) {
         synchronized(monitor) {
-            if (sample.queueGeneration != sampleGeneration) return
-            val sync = sample.flags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-            if (sync) clearHistoryLocked()
-            if (!sync && videoHistory.isEmpty()) return
-            val size = sample.data.remaining()
-            if (sample.cryptoInfo != null || historyBytes + size > minOf(queueBudgetBytes() / 8, 8L * 1024 * 1024)) {
-                clearHistoryLocked()
-                return
-            }
-            videoHistory.addLast(sample)
-            historyBytes += size
+            if (sample.queueGeneration == sampleGeneration) retainSampleLocked(sample)
+        }
+    }
+
+    private fun retainSampleLocked(sample: YExtractorSample) {
+        if (sample.trackIndex !in selectedTracks) return
+        if (sample.cryptoInfo != null) {
+            clearHistoryLocked()
+            return
+        }
+        sampleHistory.addLast(sample)
+        historyBytes += sample.data.remaining()
+        trimHistoryLocked()
+    }
+
+    private fun trimHistoryLocked() {
+        val budget = minOf(queueBudgetBytes() / 4, 32L * 1024 * 1024)
+        while (historyBytes > budget || sampleHistory.size > 4096) {
+            historyBytes -= sampleHistory.removeFirst().data.remaining()
         }
     }
 
     private fun clearHistoryLocked() {
-        videoHistory.clear()
+        sampleHistory.clear()
         historyBytes = 0L
     }
 
@@ -252,6 +260,7 @@ internal class AndroidMediaExtractorReadAheadNode(
                 }
                 this.targetAheadUs = targetAheadUs
                 maximumQueueBytes = maximumBytes
+                trimHistoryLocked()
                 !queueAtHighWatermarkLocked()
             }
         if (fill) requestFill()
@@ -317,25 +326,26 @@ internal class AndroidMediaExtractorReadAheadNode(
             if (!opened ||
                 readsAborted ||
                 failure != null ||
-                samples.isEmpty() ||
+                (samples.isEmpty() && sampleHistory.isEmpty()) ||
                 bufferingTracks.isEmpty()
             ) {
                 return BufferedSeekResult("queue_unavailable")
             }
-            if (bufferingTracks.any { track ->
-                    val times = queuedTimestamps[track]
-                    val historyStart =
-                        videoHistory.peekFirst()?.takeIf {
-                            it.trackIndex == track &&
-                                track == videoTrackIndex
-                        }
-                    times == null ||
-                        positionUs !in (historyStart?.presentationTimeUs ?: times.firstKey())..times.lastKey()
+            val retained = sampleHistory + samples
+            for (track in bufferingTracks) {
+                val times = queuedTimestamps[track]
+                val history = sampleHistory.filter { it.trackIndex == track }
+                val start = listOfNotNull(times?.firstKey(), history.minOfOrNull { it.presentationTimeUs }).minOrNull()
+                val end = listOfNotNull(times?.lastKey(), history.maxOfOrNull { it.presentationTimeUs }).maxOrNull()
+                if (start == null || end == null || positionUs !in start..end) {
+                    return BufferedSeekResult(
+                        "track_outside_range",
+                        missingTrack = track,
+                        fromUs = start,
+                        throughUs = end,
+                    )
                 }
-            ) {
-                return BufferedSeekResult("track_outside_range")
             }
-            val retained = videoHistory + samples
             val anchor =
                 if (videoTrackIndex != null) {
                     retained
@@ -373,6 +383,8 @@ internal class AndroidMediaExtractorReadAheadNode(
                     samples.addLast(fresh)
                     addTimestampLocked(fresh)
                     queuedBytes += fresh.data.remaining()
+                } else {
+                    retainSampleLocked(sample)
                 }
             }
             starved = false
@@ -797,8 +809,19 @@ internal class AndroidMediaExtractorReadAheadNode(
 internal data class BufferedSeekResult(
     val reason: String,
     val anchorUs: Long? = null,
+    val missingTrack: Int? = null,
+    val fromUs: Long? = null,
+    val throughUs: Long? = null,
 ) {
     val hit: Boolean get() = anchorUs != null
+
+    fun diagnosticBounds(): Map<String, String> =
+        buildMap {
+            anchorUs?.let { put("anchorUs", it.toString()) }
+            missingTrack?.let { put("missingTrack", it.toString()) }
+            fromUs?.let { put("trackStartUs", it.toString()) }
+            throughUs?.let { put("trackEndUs", it.toString()) }
+        }
 }
 
 internal sealed interface YQueuedExtractorResult {

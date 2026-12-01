@@ -91,6 +91,7 @@ internal fun BoxScope.PlayerBottomChrome(
     /** A remote's seek in progress, which the rail shows ahead of the engine. */
     remoteChromeState: TvPlayerChromeState?,
     watchLocked: Boolean,
+    overlayOpen: Boolean,
     transport: PlayerTransportState,
     transportActions: PlayerTransportActions,
     picture: PlayerPictureState,
@@ -107,8 +108,15 @@ internal fun BoxScope.PlayerBottomChrome(
 ) {
     val state by controlState
     val skip = transport.skip
+    val showPreview by remember(gestureState, remoteChromeState) {
+        derivedStateOf {
+            gestureState.previewMs != null ||
+                gestureState.stepSeekPreview != null ||
+                remoteChromeState?.holdPreviewMs != null
+        }
+    }
     ChromeVisibility(
-        visible = chrome.visible,
+        visible = chrome.visible || (showPreview && !overlayOpen),
         edge = ChromeEdge.Bottom,
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
@@ -173,6 +181,25 @@ internal fun BoxScope.PlayerBottomChrome(
                         chrome.poke()
                     },
                     trickplay = transport.trickplay,
+                    pictureTargetMs = {
+                        if (overlayOpen) {
+                            null
+                        } else {
+                            remoteChromeState?.holdPreviewMs ?: gestureState.previewMs
+                                ?: gestureState.stepSeekPreview?.positionMs
+                        }
+                    },
+                    picturePreview = {
+                        PictureScrubPreview(
+                            storyboard = transport.trickplay,
+                            gestureTrace = gestureState.pictureTrace,
+                            overlayOpen = overlayOpen,
+                            positionMs = { remoteChromeState?.holdPreviewMs ?: gestureState.previewMs },
+                            stepSeek = gestureState.stepSeekPreview,
+                            chapters = transport.chapters,
+                            durationMs = timelineState.durationMs,
+                        )
+                    },
                     progressMarkers =
                         remember(
                             skip.introStartSeconds,

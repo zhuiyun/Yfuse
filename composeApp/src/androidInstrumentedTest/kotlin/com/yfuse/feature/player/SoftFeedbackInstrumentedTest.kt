@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yfuse.MainActivity
 import com.yfuse.core.designsystem.AccessibilityOptions
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core.logging.DiagnosticLogStore
 import com.yfuse.core2.android.BufferedScrubMedia
@@ -163,6 +165,51 @@ class SoftFeedbackInstrumentedTest {
                 assertTrue(events.none { it.toString().contains("fixture-token") })
             } finally {
                 export.delete()
+            }
+        }
+    }
+
+    @Test(timeout = 30_000L)
+    fun preview_stays_above_the_rail_at_both_edges_and_the_middle() {
+        var target by mutableStateOf(0L)
+        val card = AtomicReference<Rect>()
+        val rail = AtomicReference<Rect>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                currentActivity = activity
+                activity.setContent {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(Modifier.width(280.dp)) {
+                            RailAnchoredPreview(target, 10_000L) { placement ->
+                                Box(
+                                    placement.width(TrickplayPreviewWidth).height(80.dp).onGloballyPositioned {
+                                        card.set(it.boundsInWindow())
+                                    },
+                                )
+                            }
+                            Box(
+                                Modifier.width(280.dp).height(MinTouchTarget).onGloballyPositioned {
+                                    rail.set(it.boundsInWindow())
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            for (time in listOf(0L, 5_000L, 10_000L)) {
+                scenario.onActivity { target = time }
+                repeat(3) { frame() }
+                val track = requireNotNull(rail.get())
+                val preview = requireNotNull(card.get())
+                val gapPx = track.width * 8f / 280f
+                assertEquals(gapPx, track.center.y - preview.bottom, 2f)
+                val expectedX =
+                    when (time) {
+                        0L -> track.left
+                        5_000L -> track.center.x - preview.width / 2f
+                        else -> track.right - preview.width
+                    }
+                assertEquals(expectedX, preview.left, 2f)
             }
         }
     }

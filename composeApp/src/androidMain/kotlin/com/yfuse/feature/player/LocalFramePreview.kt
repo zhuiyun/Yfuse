@@ -305,7 +305,10 @@ internal fun rememberScrubBitmap(
     }
     // lastDecoded also publishes newly cached bitmaps to Compose.
     val recent = lastDecoded
-    if (recent?.first == frameMs) return recent.second
+    if (recent?.first == frameMs) {
+        if (trace != null) SideEffect { trace.selectedSample(frameMs) }
+        return recent.second
+    }
     if (probeCachedFrame) return null
     val nearbyTimes = listOfNotNull(recent?.first, frameMs - SCRUB_FRAME_INTERVAL_MS, frameMs + SCRUB_FRAME_INTERVAL_MS)
     for (sample in nearbyTimes) {
@@ -453,13 +456,7 @@ private class LocalFramePreviewSession(
                                     decodeScaledScrubFrame(timeUs, log) { it.setDataSource(context, localSource) }
                                 ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
                             } else {
-                                val version = item.activeVersion
-                                val nativeFirst =
-                                    !adaptive &&
-                                        version?.container.equals("mkv", ignoreCase = true) &&
-                                        version?.sourceVideoCodec?.lowercase() in setOf("hevc", "h265", "h.265") &&
-                                        com.yfuse.core2.android.FfmpegNativeBridge.available
-                                buffer?.let { cachedScrubResult(it, timeUs, log, nativeFirst) }
+                                buffer?.let { cachedScrubResult(it, timeUs, log) }
                                     ?: ScrubDecodeResult(null, "cache_not_attached")
                             }
                         }
@@ -527,23 +524,24 @@ private fun cachedScrubResult(
     session: BufferedScrubMedia.Session,
     positionUs: Long,
     log: PreviewStage? = null,
-    nativeFirst: Boolean = false,
 ): ScrubDecodeResult {
-    log?.invoke("strategy", mapOf("firstDecoder" to if (nativeFirst) "ffmpeg" else "platform"))
-    val native = if (nativeFirst) cachedNativeScrubResult(session, positionUs, log) else null
-    if (native?.bitmap != null) return native
+    log?.invoke("strategy", mapOf("firstDecoder" to "platform"))
     val (input, timeUs) = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_missing")
     val platform =
         input.use { data ->
             val bitmap = decodeScaledScrubFrame(timeUs, log) { it.setDataSource(data) }
+            val usable = data.frameUsable()
             log?.invoke(
                 "platform_result",
                 mapOf(
                     "bitmap" to (bitmap != null).toString(),
+                    "accepted" to (bitmap != null && usable).toString(),
+                    "readerClosed" to data.readerClosed.toString(),
+                    "sessionCurrent" to session.current().toString(),
                     "missOffset" to data.firstMissPosition.toString(),
                 ),
             )
-            if (data.valid()) {
+            if (usable) {
                 bitmap
             } else {
                 bitmap?.recycle()
@@ -551,7 +549,8 @@ private fun cachedScrubResult(
             }
         }
     if (platform != null) return ScrubDecodeResult(platform, "platform_frame")
-    return native ?: cachedNativeScrubResult(session, positionUs, log)
+    if (!session.current()) return ScrubDecodeResult(null, "session_closed")
+    return cachedNativeScrubResult(session, positionUs, log)
 }
 
 private fun cachedNativeScrubResult(

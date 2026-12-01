@@ -186,7 +186,13 @@ internal object BufferedScrubMedia {
         @Volatile var firstMissPosition = -1L
             private set
 
-        fun valid() = session.current() && !closed.get() && !missed.get()
+        // MediaMetadataRetriever can close its cursor while releasing a successfully decoded frame.
+        // Cursor lifetime controls subsequent reads; only the session and read integrity own the frame.
+        val readerClosed get() = closed.get()
+
+        fun frameUsable() = session.current() && !missed.get()
+
+        fun valid() = !readerClosed && frameUsable()
 
         override fun getSize(): Long = if (valid()) maxOf(window.size(), fallback?.cachedSize() ?: -1L) else -1L
 

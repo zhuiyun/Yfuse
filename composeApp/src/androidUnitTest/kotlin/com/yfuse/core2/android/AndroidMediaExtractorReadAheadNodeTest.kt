@@ -101,15 +101,59 @@ class AndroidMediaExtractorReadAheadNodeTest {
             node.awaitQueued(12)
             repeat(3) {
                 val sample = (node.pollSample() as YQueuedExtractorResult.Sample).value
-                if (sample.trackIndex == VIDEO_TRACK) node.acceptedVideoSample(sample)
+                node.acceptedSample(sample)
             }
             assertEquals(BufferedSeekResult("hit", 0L), node.seekBuffered(800_000L, VIDEO_TRACK, AUDIO_TRACK))
             val restored = (node.pollSample() as YQueuedExtractorResult.Sample).value
             assertEquals(0L, restored.presentationTimeUs)
-            node.acceptedVideoSample(restored)
+            node.acceptedSample(restored)
             node.seekTo(400_000L)
             node.awaitQueued(8)
             assertEquals("missing_sync", node.seekBuffered(800_000L, VIDEO_TRACK).reason)
+        } finally {
+            node.close()
+        }
+    }
+
+    @Test
+    fun `forward seek keeps the audio prefix and video GOP for a following rewind`() {
+        val base = FakeExtractorSource(40, 100_000L, true)
+        val source =
+            object : YPlatformExtractorSource by base {
+                override fun readSample(target: ByteBuffer) =
+                    base.readSample(target)?.let {
+                        it.copy(flags = if (it.presentationTimeUs % 2_000_000L == 0L) 1 else 0)
+                    }
+            }
+        val node = AndroidMediaExtractorReadAheadNode(source)
+        try {
+            node.open(SOURCE)
+            node.configureBufferPlan(5_000_000L, 8L * 1024 * 1024)
+            node.selectTracks(setOf(VIDEO_TRACK, AUDIO_TRACK))
+            node.awaitQueued(40)
+            repeat(12) { node.acceptedSample((node.pollSample() as YQueuedExtractorResult.Sample).value) }
+            assertTrue(node.seekBuffered(2_800_000L, VIDEO_TRACK, AUDIO_TRACK).hit)
+            repeat(4) { node.acceptedSample((node.pollSample() as YQueuedExtractorResult.Sample).value) }
+            val tail = node.snapshot().bufferedThroughUs
+            assertEquals(BufferedSeekResult("hit", 0L), node.seekBuffered(1_000_000L, VIDEO_TRACK, AUDIO_TRACK))
+            assertEquals(tail, node.snapshot().bufferedThroughUs)
+            val replay = mutableListOf<YExtractorSample>()
+            repeat(
+                node.snapshot().queuedSamples,
+            ) { replay += (node.pollSample() as YQueuedExtractorResult.Sample).value }
+            assertEquals(
+                (0..38 step 2).map {
+                    it * 100_000L
+                },
+                replay.filter { it.trackIndex == VIDEO_TRACK }.map { it.presentationTimeUs },
+            )
+            assertEquals(
+                (9..39 step 2).map {
+                    it * 100_000L
+                },
+                replay.filter { it.trackIndex == AUDIO_TRACK }.map { it.presentationTimeUs },
+            )
+            assertEquals(0L, base.lastSeekUs)
         } finally {
             node.close()
         }

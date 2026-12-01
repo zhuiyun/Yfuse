@@ -170,6 +170,8 @@ internal fun RefinedBottomBar(
     compact: Boolean = false,
     speedUnavailableReason: String? = null,
     showEndsAt: Boolean = true,
+    pictureTargetMs: () -> Long? = { null },
+    picturePreview: @Composable () -> Unit = {},
 ) {
     // A new timeline sample arrives twice a second, and this function is called with it. Only
     // this frame stops here: everything below takes the holder and reads it from a draw or a
@@ -216,6 +218,8 @@ internal fun RefinedBottomBar(
         compact = compact,
         speedUnavailableReason = speedUnavailableReason,
         showEndsAt = showEndsAt,
+        pictureTargetMs = pictureTargetMs,
+        picturePreview = picturePreview,
     )
 }
 
@@ -259,6 +263,8 @@ private fun RefinedBottomBarContent(
     compact: Boolean = false,
     speedUnavailableReason: String? = null,
     showEndsAt: Boolean = true,
+    pictureTargetMs: () -> Long? = { null },
+    picturePreview: @Composable () -> Unit = {},
 ) {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val tips = LocalTips.current
@@ -275,12 +281,16 @@ private fun RefinedBottomBarContent(
     val scrubUi = remember { SeekScrubUi() }
     var railTrace by remember { mutableStateOf<SeekPreviewTrace?>(null) }
     DisposableEffect(Unit) { onDispose { railTrace?.finish("ui_disposed") } }
+    val latestPictureTarget by rememberUpdatedState(pictureTargetMs)
     val shownFraction =
         remember {
             derivedStateOf {
                 scrubbed.value
                     ?: releasing.value
-                    ?: playbackProgressFraction(timeline.value.positionMs, timeline.value.durationMs)
+                    ?: playbackProgressFraction(
+                        latestPictureTarget() ?: timeline.value.positionMs,
+                        timeline.value.durationMs,
+                    )
             }
         }
     val bufferedFraction =
@@ -293,7 +303,14 @@ private fun RefinedBottomBarContent(
         remember {
             {
                 val held = scrubbed.value ?: releasing.value
-                if (held != null) scrubPositionMs(held, timeline.value.durationMs) else timeline.value.positionMs
+                if (held !=
+                    null
+                ) {
+                    scrubPositionMs(held, timeline.value.durationMs)
+                } else {
+                    latestPictureTarget()
+                        ?: timeline.value.positionMs
+                }
             }
         }
     // A committed seek is not reported back for about half a second. Clearing the scrubbed
@@ -359,6 +376,7 @@ private fun RefinedBottomBarContent(
                 RefinedTimeText(durationMs) { shownPositionMs().coerceAtLeast(0L) / 1_000L }
             }
             Column(Modifier.weight(1f)) {
+                if (!scrubbing.value) picturePreview()
                 val preview = trickplay
                 val chapters = remember(progressMarkers) { progressMarkers.chapterMarkers() }
                 val filmstripFrames =
@@ -407,7 +425,7 @@ private fun RefinedBottomBarContent(
                         BoxWithConstraints(
                             Modifier
                                 .fillMaxWidth()
-                                .height(previewHeight + 8.dp),
+                                .height(previewHeight),
                         ) {
                             // The still follows the finger, so the card is placed rather than
                             // laid out again on every sample of it: sideways with the thumb, and up
@@ -442,18 +460,13 @@ private fun RefinedBottomBarContent(
                                     modifier =
                                         Modifier
                                             .offset {
-                                                val cardPx = RefinedTrickplayPreviewWidth.roundToPx()
+                                                val cardPx = TrickplayPreviewWidth.roundToPx()
                                                 IntOffset(
                                                     x =
                                                         (trackWidthPx * previewFraction - cardPx / 2f)
                                                             .toInt()
                                                             .coerceIn(0, (trackWidthPx - cardPx).coerceAtLeast(0)),
-                                                    y =
-                                                        if (activeHoverFraction != null) {
-                                                            0
-                                                        } else {
-                                                            -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx())
-                                                        },
+                                                    y = RailPreviewOffset.roundToPx(),
                                                 )
                                             }.lightOnAppear(enabled = !reduceMotion),
                                 )
@@ -490,9 +503,7 @@ private fun RefinedBottomBarContent(
                                                         (trackWidthPx * shownFraction.value - stripPx / 2f)
                                                             .toInt()
                                                             .coerceIn(0, (trackWidthPx - stripPx).coerceAtLeast(0)),
-                                                    y =
-                                                        -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx()) -
-                                                            SeekFilmstripRise.roundToPx(),
+                                                    y = RailPreviewOffset.roundToPx(),
                                                 )
                                             },
                                     )
@@ -1610,9 +1621,6 @@ internal fun magneticSeekTarget(
     }
 }
 
-private val RefinedTrickplayPreviewWidth = 160.dp
-
 /** The filmstrip sits as high over the rail as the card's own bottom edge. */
-private val SeekFilmstripRise = 8.dp
 private val SeekMarkerMagnetRadius = 14.dp
 private const val REFINED_SEEK_STEP_MS = 10_000L
