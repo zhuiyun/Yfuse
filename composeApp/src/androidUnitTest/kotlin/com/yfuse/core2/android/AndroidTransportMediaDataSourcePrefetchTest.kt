@@ -24,6 +24,20 @@ import kotlin.test.assertTrue
 
 class AndroidTransportMediaDataSourcePrefetchTest {
     @Test
+    fun retiredBlockSuppressesRepeatedSpeculativeRequestsWithoutBlockingAdjacentBlocks() {
+        var now = 0L
+        val retired = RetiredPrefetchBlocks { now }
+        retired.retire(35L)
+        repeat(343) {
+            now += 2_000_000L
+            assertFalse(retired.maySchedule(35L))
+            assertTrue(retired.maySchedule(36L))
+        }
+        now = 1_000_000_000L
+        assertTrue(retired.maySchedule(35L))
+    }
+
+    @Test
     fun `completed speculative ranges survive a distant extractor window and are reused`() {
         val media = ByteArray(TEST_BLOCK_BYTES * 32) { it.toByte() }
         val openedRanges = CopyOnWriteArrayList<Long>()

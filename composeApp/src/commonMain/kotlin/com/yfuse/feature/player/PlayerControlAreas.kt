@@ -42,6 +42,7 @@ internal data class PlayerTransportState(
 
 @Immutable
 internal data class PlayerTransportActions(
+    val onCommitSeek: (Long) -> Unit,
     val onPlayPause: () -> Unit,
     val onRetry: () -> Unit,
     val onSeek: (Long) -> Unit,

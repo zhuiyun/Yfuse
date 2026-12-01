@@ -4,8 +4,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 
 /** Seek requests inside this window collapse into one, always at the latest target. */
 internal const val SEEK_MERGE_DEBOUNCE_MS = 120L
@@ -34,6 +36,7 @@ internal class PlayerGestureCommands(
     private data class SeekRequest(
         val positionMs: Long,
         val owner: ContextKey,
+        val committed: Boolean,
     )
 
     private var revision = 0L
@@ -65,9 +68,12 @@ internal class PlayerGestureCommands(
     fun seek(
         positionMs: Long,
         owner: Any,
+        committed: Boolean = false,
     ) {
         if (owner != contextKey) return
-        seekRequests.trySend(SeekRequest(positionMs.coerceAtLeast(0L), ContextKey(currentContext(), revision)))
+        seekRequests.trySend(
+            SeekRequest(positionMs.coerceAtLeast(0L), ContextKey(currentContext(), revision), committed),
+        )
     }
 
     /**
@@ -75,14 +81,17 @@ internal class PlayerGestureCommands(
      * [SEEK_MERGE_DEBOUNCE_MS]: a burst of proposals reaches a local engine or a Cast receiver as a
      * single seek to where the user stopped.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun deliverSeeks(seekTo: suspend (Long) -> Unit) {
         for (offered in seekRequests) {
             var request = offered
             // Trailing debounce: a newer target arriving inside the window replaces this one
             // and restarts it, so only the position the user stopped on is ever sent.
-            while (true) {
-                delay(SEEK_MERGE_DEBOUNCE_MS)
-                request = seekRequests.tryReceive().getOrNull() ?: break
+            while (!request.committed) {
+                request = select<SeekRequest?> {
+                    seekRequests.onReceive { it }
+                    onTimeout(SEEK_MERGE_DEBOUNCE_MS) { null }
+                } ?: break
             }
             if (request.owner == ContextKey(currentContext(), revision)) seekTo(request.positionMs)
         }

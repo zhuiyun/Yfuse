@@ -241,13 +241,13 @@ internal fun rememberScrubBitmap(
             )
         }
     }
-    var lastDecoded by remember(session, evidence.sessionId) {
+    var lastDecoded by remember(session, evidence.sessionId, trace) {
         mutableStateOf<Pair<Long, ImageBitmap>?>(null)
     }
 
     val latestFrameMs = rememberUpdatedState(frameMs)
     val latestTrace = rememberUpdatedState(trace)
-    LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace.takeIf { probeCachedFrame }) {
+    LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace) {
         snapshotFlow { latestFrameMs.value }
             .filterNotNull()
             .conflate()
@@ -310,17 +310,34 @@ internal fun rememberScrubBitmap(
         return recent.second
     }
     if (probeCachedFrame) return null
-    val nearbyTimes = listOfNotNull(recent?.first, frameMs - SCRUB_FRAME_INTERVAL_MS, frameMs + SCRUB_FRAME_INTERVAL_MS)
-    for (sample in nearbyTimes) {
-        if (kotlin.math.abs(sample - frameMs) > SCRUB_FRAME_INTERVAL_MS ||
-            session.frameTime(evidence, sample, false) == null
-        ) {
-            continue
-        }
-        val nearby = session.cachedBitmap(evidence.sessionId, sample) ?: continue
-        if (trace != null) SideEffect { trace.selectedSample(sample) }
-        return nearby
+    val fallback =
+        selectDragPreviewSample(frameMs, recent?.first, keepRecent = trace != null) { sample ->
+            if (session.frameTime(evidence, sample, false) ==
+                null
+            ) {
+                null
+            } else {
+                session.cachedBitmap(evidence.sessionId, sample)
+            }
+        } ?: return null
+    if (trace != null) SideEffect { trace.selectedSample(fallback.first) }
+    return fallback.second
+}
+
+/** Prefer adjacent samples. During a drag, keep the last decodable sample from this gesture. */
+internal fun <T : Any> selectDragPreviewSample(
+    frameMs: Long,
+    recentMs: Long?,
+    keepRecent: Boolean,
+    cached: (Long) -> T?,
+): Pair<Long, T>? {
+    if (recentMs != null && kotlin.math.abs(recentMs - frameMs) <= SCRUB_FRAME_INTERVAL_MS) {
+        cached(recentMs)?.let { return recentMs to it }
     }
+    for (adjacent in listOf(frameMs - SCRUB_FRAME_INTERVAL_MS, frameMs + SCRUB_FRAME_INTERVAL_MS)) {
+        cached(adjacent)?.let { return adjacent to it }
+    }
+    if (keepRecent && recentMs != null) cached(recentMs)?.let { return recentMs to it }
     return null
 }
 

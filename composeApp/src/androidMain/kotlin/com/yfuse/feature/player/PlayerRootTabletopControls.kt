@@ -76,6 +76,7 @@ internal fun PlayerRootTabletopControls(
             }
         },
         onSeek = { targetMs -> gestures.seek(targetMs, controlOwner) },
+        onCommitSeek = { targetMs -> gestures.seek(targetMs, controlOwner, committed = true) },
         onSpeed = { newSpeed ->
             val cast = castManager.state.value
             val refusal =

@@ -1379,6 +1379,7 @@ internal fun StandardSeekBar(
             Modifier
                 .fillMaxWidth()
                 .height(SeekTrackPressedHeight)
+                .traceSeekRail()
                 .graphicsLayer {
                     scaleY = (SeekTrackRestingHeight + SeekTrackGrowth * interaction.value) / SeekTrackPressedHeight
                 }.clip(AppShapes.track)

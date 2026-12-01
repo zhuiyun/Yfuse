@@ -661,11 +661,12 @@ internal class AndroidCore2RouteEvaluator(
         enhancedProbe.resetFailuresForRetry()
     }
 
-    fun adoptCurrentItem(
+    suspend fun adoptCurrentItem(
         item: YMediaItem,
         positionMs: Long,
+        budget: AndroidProbeBudget,
     ): Boolean {
-        val prepared = AndroidCurrentItemPreparation.claim(item, positionMs) ?: return false
+        val prepared = AndroidCurrentItemPreparation.claim(item, positionMs, budget) ?: return false
         platformProbe.adopt(item, prepared)
         return true
     }

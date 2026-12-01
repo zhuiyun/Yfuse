@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 
 internal class PreparedCurrentItem(
@@ -32,10 +33,13 @@ internal class PreparedCurrentItem(
 internal object AndroidCurrentItemPreparation {
     private class Entry(
         val item: YMediaItem,
+        val positionMs: Long,
         holdMs: Long,
     ) {
         val slot = AndroidPreparedMediaSlot<PreparedCurrentItem>(expiryMillis = holdMs) { it.close() }
         var accepting = true
+
+        @Volatile var probing = false
         var job: Job? = null
     }
 
@@ -67,7 +71,7 @@ internal object AndroidCurrentItemPreparation {
             logCurrentItemPreparationSkipped("network_power_or_memory")
             return noOpPlaybackSourcePreload()
         }
-        val entry = Entry(item, holdMs.coerceIn(PREPARED_SOURCE_MIN_HOLD_MS, PREPARED_SOURCE_MAX_HOLD_MS))
+        val entry = Entry(item, positionMs, holdMs.coerceIn(PREPARED_SOURCE_MIN_HOLD_MS, PREPARED_SOURCE_MAX_HOLD_MS))
         val previous =
             synchronized(lock) {
                 current.also {
@@ -109,6 +113,7 @@ internal object AndroidCurrentItemPreparation {
                                         },
                                     )
                                 }
+                                entry.probing = true
                                 val facts =
                                     probe.probe(item, budget) as? YCore2ProbeResult.Success
                                         ?: return@speculativeNextItemWork null
@@ -140,7 +145,7 @@ internal object AndroidCurrentItemPreparation {
                         probe.closePreparedExtractor()
                     }
                     synchronized(lock) {
-                        if (current === entry && entry.accepting) {
+                        if (entry.accepting) {
                             prepared?.let {
                                 entry.slot.offer(item, it)
                                 AppLog.info(
@@ -184,9 +189,12 @@ internal object AndroidCurrentItemPreparation {
             }
 
             override fun handoff() {
-                synchronized(lock) { entry.accepting = false }
-                entry.job?.cancel()
-                // A completed slot retains its own lease until playback claims it.
+                // Let playback inherit an active platform probe. Work still in its dwell or
+                // optional byte warming stage can stand down without delaying a cold open.
+                if (!entry.probing) {
+                    synchronized(lock) { entry.accepting = false }
+                    entry.job?.cancel()
+                }
             }
         }
     }
@@ -196,39 +204,49 @@ internal object AndroidCurrentItemPreparation {
         scope.launch { entry.slot.close() }
     }
 
-    fun claim(
+    suspend fun claim(
         item: YMediaItem,
         positionMs: Long,
+        budget: AndroidProbeBudget,
     ): PreparedCurrentItem? {
         val entry =
-            synchronized(lock) {
-                current?.also {
-                    current = null
-                    it.accepting = false
-                }
-            } ?: run {
+            synchronized(lock) { current.also { current = null } } ?: run {
                 logCurrentItemPreparationSkipped("no_pending_preparation")
                 return null
             }
-        entry.job?.cancel()
-        if (!entry.item.matchesPreparedSource(item) || entry.item.sourceHints != item.sourceHints) {
-            logCurrentItemPreparationSkipped("source_changed")
-            entry.slot.close()
-            return null
-        }
-        val result =
-            entry.slot.take(item) ?: run {
-                logCurrentItemPreparationSkipped("not_ready_or_expired")
-                entry.slot.close()
+        try {
+            if (!entry.item.matchesPreparedSource(item)) {
+                logCurrentItemPreparationSkipped("source_changed")
                 return null
             }
-        if (result.positionMs == positionMs) {
-            AppLog.info("player.core2", "current_item_preparation_reused", "Playback adopted the prepared source")
-            return result
+            if (entry.positionMs != positionMs) {
+                logCurrentItemPreparationSkipped("position_changed")
+                return null
+            }
+            val probeJob = entry.job?.takeIf { entry.probing && it.isActive }
+            val probeFinished = probeJob?.awaitCurrentItemProbe(budget) ?: true
+            val prepared = entry.slot.take(item)
+            if (prepared == null) {
+                logCurrentItemPreparationSkipped(if (probeFinished) "not_ready_or_expired" else "handoff_wait_expired")
+            } else {
+                AppLog.info("player.core2", "current_item_preparation_reused", "Playback adopted the prepared source")
+            }
+            return prepared
+        } finally {
+            synchronized(lock) { entry.accepting = false }
+            entry.job?.cancel()
+            closeAsync(entry)
         }
-        logCurrentItemPreparationSkipped("position_changed")
-        result.close()
-        return null
+    }
+}
+
+internal suspend fun Job.awaitCurrentItemProbe(budget: AndroidProbeBudget): Boolean {
+    val waitMs = minOf(1_500L, budget.remainingMs() / 4)
+    return budget.await {
+        withTimeoutOrNull(waitMs) {
+            join()
+            true
+        } ?: false
     }
 }
 

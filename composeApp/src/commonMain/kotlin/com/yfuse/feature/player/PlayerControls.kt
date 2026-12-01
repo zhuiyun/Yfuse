@@ -172,7 +172,7 @@ internal fun PlayerControls(
     val latestDuration by rememberUpdatedState(state.durationMs)
     val latestVolume by rememberUpdatedState(picture.volume)
     val latestBrightness by rememberUpdatedState(picture.brightness)
-    val latestOnSeek by rememberUpdatedState(transportActions.onSeek)
+    val latestSeekActions by rememberUpdatedState(transportActions)
     val latestOnPlayPause by rememberUpdatedState(transportActions.onPlayPause)
     val latestOnVolume by rememberUpdatedState(pictureActions.onVolume)
     val latestOnBrightness by rememberUpdatedState(pictureActions.onBrightness)
@@ -367,7 +367,7 @@ internal fun PlayerControls(
                 running = subtitlePeek,
                 subtitlesAllowed = cast.deviceId == null,
             )
-        latestOnSeek(plan.targetMs)
+        latestSeekActions.onSeek(plan.targetMs)
         plan.peek?.takeIf { subtitlePeek == null }?.let(trackActions.onPeekSubtitle)
         subtitlePeek = plan.peek
         gestureState.say(plan.message)
@@ -403,7 +403,7 @@ internal fun PlayerControls(
                 latestOnPlayPause()
             }
             is PlayerKeyAction.Seek -> {
-                latestOnSeek(action.targetMs)
+                latestSeekActions.onSeek(action.targetMs)
                 gestureState.say(action.message)
             }
             PlayerKeyAction.ToggleFill -> {
@@ -1099,7 +1099,7 @@ internal fun PlayerControls(
                             ) ?: return
                         tips?.markUsed(Tips.PLAYER_DOUBLE_TAP)
                         gestureState.previewStepSeek(target, "double_tap", latestPosition)
-                        latestOnSeek(target)
+                        latestSeekActions.onSeek(target)
                         haptics.play(HapticSignal.Confirm)
                     }
                     detectTapGestures(
@@ -1108,7 +1108,10 @@ internal fun PlayerControls(
                             try {
                                 released = tryAwaitRelease()
                             } finally {
-                                gestureState.endRewind(commit = released && canRewind())?.let { latestOnSeek(it) }
+                                gestureState
+                                    .endRewind(
+                                        commit = released && canRewind(),
+                                    )?.let { latestSeekActions.onCommitSeek(it) }
                                 endSpeedBoost()
                             }
                         },
@@ -1225,7 +1228,7 @@ internal fun PlayerControls(
                             // 长按画面 ends in its own release, with the chrome left hidden.
                             if (!gestureState.boosting && !gestureState.rewinding) {
                                 landing?.takeIf { state.error == null }?.let { target ->
-                                    latestOnSeek(target)
+                                    latestSeekActions.onCommitSeek(target)
                                     tips?.markUsed(Tips.PLAYER_SWIPE_SEEK)
                                 }
                                 if (episode != null) {
@@ -1361,7 +1364,7 @@ internal fun PlayerControls(
                     onRestart = {
                         if (resumeNotice.visible) {
                             resumeNotice.dismiss()
-                            latestOnSeek(0L)
+                            latestSeekActions.onSeek(0L)
                         }
                     },
                     modifier =
@@ -1513,7 +1516,7 @@ internal fun PlayerControls(
                     remoteChrome = remoteChrome,
                     transport = transport,
                     transportActions = transportActions,
-                    onSeek = { latestOnSeek(it) },
+                    onSeek = { latestSeekActions.onSeek(it) },
                     onBack = host.onBack,
                     picture = picture,
                     pictureActions = pictureActions,
