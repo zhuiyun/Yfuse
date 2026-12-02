@@ -572,12 +572,15 @@ class DetailComponent(
                     sourceWarmup = null
                     preloadObserver?.cancel()
                     preloadObserver = null
+                    val launchKey = PlaybackPreloadKey(it.serverId, it.itemId, launchTicks, it.mediaSourceId)
+                    // Mark this selection as already handed off to launch so visibleDetail does not
+                    // race before onPause() and spin up a duplicate PlayerStore / PlaybackInfo.
+                    handedOffPreloadKey = launchKey
                     if (cast == null) {
                         onPlay(it.serverId, it.itemId, launchTicks, it.mediaSourceId)
                     } else {
                         // The same launch, played by the television; this phone's player never opens.
-                        val key = PlaybackPreloadKey(it.serverId, it.itemId, launchTicks, it.mediaSourceId)
-                        castLauncher.launch(cast, key)
+                        castLauncher.launch(cast, launchKey)
                     }
                 }
             }.launchIn(scope)

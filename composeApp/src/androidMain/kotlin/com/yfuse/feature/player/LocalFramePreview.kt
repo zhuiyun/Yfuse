@@ -366,8 +366,17 @@ private class LocalFramePreviewSession(
     private val bitmapCacheLock = Any()
     private var bitmapCacheSessionId: String = ""
     private val bitmapCache = LruCache<Long, ImageBitmap>(SCRUB_BITMAP_CACHE_MAX_FRAMES)
+    private val retrieverLock = Any()
+    private var retrieverClosed = false
+    private var retrieverInUse = false
+    private var cachedRetriever: MediaMetadataRetriever? = null
+    private var cachedInput: BufferedScrubMedia.Input? = null
+    private var cachedBufferSession: BufferedScrubMedia.Session? = null
 
     fun attach() {
+        synchronized(retrieverLock) {
+            retrieverClosed = false
+        }
         if (isLocal) return
         val transportUri =
             when (sourceUri.scheme?.lowercase()) {
@@ -387,6 +396,23 @@ private class LocalFramePreviewSession(
     }
 
     fun close() {
+        val releaseRetriever: MediaMetadataRetriever?
+        val closeInput: BufferedScrubMedia.Input?
+        synchronized(retrieverLock) {
+            retrieverClosed = true
+            if (retrieverInUse) {
+                releaseRetriever = null
+                closeInput = null
+            } else {
+                releaseRetriever = cachedRetriever
+                closeInput = cachedInput
+                cachedRetriever = null
+                cachedInput = null
+                cachedBufferSession = null
+            }
+        }
+        runCatching { releaseRetriever?.release() }
+        runCatching { closeInput?.close() }
         buffer?.close()
         buffer = null
         rangeTracker.clear()
@@ -469,12 +495,15 @@ private class LocalFramePreviewSession(
                     val decoded =
                         runInterruptible {
                             if (localSource != null) {
-                                val bitmap =
-                                    decodeScaledScrubFrame(timeUs, log) { it.setDataSource(context, localSource) }
-                                ScrubDecodeResult(bitmap, if (bitmap == null) "platform_no_frame" else "platform_frame")
+                                decodeLocalReusable(localSource, timeUs, log)
                             } else {
-                                buffer?.let { cachedScrubResult(it, timeUs, log) }
-                                    ?: ScrubDecodeResult(null, "cache_not_attached")
+                                buffer?.let { session ->
+                                    if (adaptive) {
+                                        cachedScrubResult(session, timeUs, log)
+                                    } else {
+                                        decodeProgressiveReusable(session, timeUs, log)
+                                    }
+                                } ?: ScrubDecodeResult(null, "cache_not_attached")
                             }
                         }
                     try {
@@ -498,6 +527,177 @@ private class LocalFramePreviewSession(
             return null
         }
     }
+
+    private fun decodeLocalReusable(
+        uri: Uri,
+        timeUs: Long,
+        log: PreviewStage?,
+    ): ScrubDecodeResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            return ScrubDecodeResult(null, "platform_no_frame")
+        }
+        val first = tryLocalReusable(uri, timeUs, log)
+        if (first.bitmap != null) return first
+        // If a cached retriever failed transiently, retry once with a fresh instance.
+        if (first.outcome == "platform_reused_miss") {
+            val fresh = decodeScaledScrubFrame(timeUs, log) { it.setDataSource(context, uri) }
+            return ScrubDecodeResult(fresh, if (fresh == null) "platform_no_frame" else "platform_frame")
+        }
+        return first
+    }
+
+    private fun tryLocalReusable(
+        uri: Uri,
+        timeUs: Long,
+        log: PreviewStage?,
+    ): ScrubDecodeResult {
+        var retriever: MediaMetadataRetriever?
+        var reused = false
+        synchronized(retrieverLock) {
+            if (retrieverClosed) return ScrubDecodeResult(null, "session_closed")
+            retrieverInUse = true
+            retriever = cachedRetriever
+            cachedRetriever = null
+            cachedInput = null
+            cachedBufferSession = null
+            if (retriever != null) reused = true
+        }
+        var keep = false
+        val bitmap =
+            try {
+                val active =
+                    retriever ?: MediaMetadataRetriever().also { created ->
+                        retriever = created
+                        log?.invoke("platform_open", mapOf("reused" to "false"))
+                        created.setDataSource(context, uri)
+                    }
+                if (reused) log?.invoke("platform_reuse", mapOf("reused" to "true"))
+                extractScaledScrubFrame(active, timeUs, log)?.also { keep = true }
+            } catch (e: Exception) {
+                log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()))
+                null
+            } finally {
+                var releaseNow: MediaMetadataRetriever? = null
+                synchronized(retrieverLock) {
+                    retrieverInUse = false
+                    if (keep && !retrieverClosed && retriever != null) {
+                        cachedRetriever = retriever
+                    } else {
+                        releaseNow = retriever
+                    }
+                }
+                runCatching { releaseNow?.release() }
+            }
+        return when {
+            bitmap != null -> ScrubDecodeResult(bitmap, "platform_frame")
+            reused -> ScrubDecodeResult(null, "platform_reused_miss")
+            else -> ScrubDecodeResult(null, "platform_no_frame")
+        }
+    }
+
+    private fun decodeProgressiveReusable(
+        session: BufferedScrubMedia.Session,
+        positionUs: Long,
+        log: PreviewStage?,
+    ): ScrubDecodeResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            return cachedNativeScrubResult(session, positionUs, log)
+        }
+        log?.invoke("strategy", mapOf("firstDecoder" to "platform"))
+        var retriever: MediaMetadataRetriever? = null
+        var input: BufferedScrubMedia.Input? = null
+        var reused = false
+        var staleRetriever: MediaMetadataRetriever? = null
+        var staleInput: BufferedScrubMedia.Input? = null
+        synchronized(retrieverLock) {
+            if (retrieverClosed) return ScrubDecodeResult(null, "session_closed")
+            retrieverInUse = true
+            val existingRetriever = cachedRetriever
+            val existingInput = cachedInput
+            val existingSession = cachedBufferSession
+            cachedRetriever = null
+            cachedInput = null
+            cachedBufferSession = null
+            if (existingRetriever != null &&
+                existingInput != null &&
+                existingSession === session &&
+                existingInput.valid()
+            ) {
+                retriever = existingRetriever
+                input = existingInput
+                reused = true
+            } else {
+                staleRetriever = existingRetriever
+                staleInput = existingInput
+            }
+        }
+        runCatching { staleRetriever?.release() }
+        runCatching { staleInput?.close() }
+
+        var keep = false
+        var bitmap: Bitmap? = null
+        var activeInput: BufferedScrubMedia.Input? = input
+        try {
+            val timeUs: Long
+            if (reused) {
+                timeUs = positionUs
+                log?.invoke("platform_reuse", mapOf("reused" to "true"))
+            } else {
+                val created = session.input(positionUs) ?: return ScrubDecodeResult(null, "cache_input_missing")
+                activeInput = created.first
+                timeUs = created.second
+                val createdRetriever = MediaMetadataRetriever()
+                retriever = createdRetriever
+                log?.invoke("platform_open", mapOf("reused" to "false"))
+                createdRetriever.setDataSource(created.first)
+            }
+            val raw = extractScaledScrubFrame(retriever!!, timeUs, log)
+            val data = activeInput!!
+            val usable = data.frameUsable()
+            log?.invoke(
+                "platform_result",
+                mapOf(
+                    "bitmap" to (raw != null).toString(),
+                    "accepted" to (raw != null && usable).toString(),
+                    "readerClosed" to data.readerClosed.toString(),
+                    "sessionCurrent" to session.current().toString(),
+                    "missOffset" to data.firstMissPosition.toString(),
+                    "reused" to reused.toString(),
+                ),
+            )
+            if (raw != null && usable) {
+                bitmap = raw
+                keep = data.valid()
+            } else {
+                raw?.recycle()
+            }
+        } catch (e: Exception) {
+            log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()))
+        } finally {
+            var releaseNow: MediaMetadataRetriever? = null
+            var closeInputNow: BufferedScrubMedia.Input? = null
+            synchronized(retrieverLock) {
+                retrieverInUse = false
+                if (keep && !retrieverClosed && retriever != null && activeInput != null) {
+                    cachedRetriever = retriever
+                    cachedInput = activeInput
+                    cachedBufferSession = session
+                } else {
+                    releaseNow = retriever
+                    closeInputNow = activeInput
+                }
+            }
+            runCatching { releaseNow?.release() }
+            runCatching { closeInputNow?.close() }
+        }
+        if (bitmap != null) return ScrubDecodeResult(bitmap, "platform_frame")
+        if (!session.current()) return ScrubDecodeResult(null, "session_closed")
+        if (reused) {
+            // Stale reused retriever failed or hit an uncached offset; retry fresh once before FFmpeg.
+            return cachedScrubResult(session, positionUs, log)
+        }
+        return cachedNativeScrubResult(session, positionUs, log)
+    }
 }
 
 private typealias PreviewStage = (String, Map<String, String>) -> Unit
@@ -506,6 +706,29 @@ private data class ScrubDecodeResult(
     val bitmap: Bitmap?,
     val outcome: String,
 )
+
+private fun extractScaledScrubFrame(
+    decoder: MediaMetadataRetriever,
+    timeUs: Long,
+    log: PreviewStage?,
+): Bitmap? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+    log?.invoke("platform_extract", mapOf("option" to "closest_sync"))
+    return decoder.getScaledFrameAtTime(
+        timeUs,
+        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+        SCRUB_FRAME_WIDTH,
+        SCRUB_FRAME_HEIGHT,
+    ) ?: run {
+        log?.invoke("platform_extract", mapOf("option" to "closest"))
+        decoder.getScaledFrameAtTime(
+            timeUs,
+            MediaMetadataRetriever.OPTION_CLOSEST,
+            SCRUB_FRAME_WIDTH,
+            SCRUB_FRAME_HEIGHT,
+        )
+    }
+}
 
 private inline fun decodeScaledScrubFrame(
     timeUs: Long,
@@ -517,13 +740,7 @@ private inline fun decodeScaledScrubFrame(
     return try {
         log?.invoke("platform_open", emptyMap())
         setSource(decoder)
-        log?.invoke("platform_extract", emptyMap())
-        decoder.getScaledFrameAtTime(
-            timeUs,
-            MediaMetadataRetriever.OPTION_CLOSEST,
-            SCRUB_FRAME_WIDTH,
-            SCRUB_FRAME_HEIGHT,
-        )
+        extractScaledScrubFrame(decoder, timeUs, log)
     } catch (e: Exception) {
         log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName))
         null

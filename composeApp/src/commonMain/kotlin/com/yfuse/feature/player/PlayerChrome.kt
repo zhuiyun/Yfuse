@@ -48,11 +48,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -623,8 +625,7 @@ internal fun TrickplayPreview(
     val frame = storyboard.frameAt(positionMs)
     val image =
         bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null && !stepSeek.fromDrag, trace = trace)
-    val previewHeight =
-        (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp
+    val previewShape = AppShapes.card
     Box(
         modifier
             .width(TrickplayPreviewWidth)
@@ -646,65 +647,72 @@ internal fun TrickplayPreview(
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
-            },
+            }.shadow(14.dp, previewShape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.65f))
+            .clip(previewShape)
+            .background(TrickplayBackdropBrush)
+            .border(0.8.dp, Color.White.copy(alpha = 0.22f), previewShape),
     ) {
+        if (image != null) {
+            androidx.compose.foundation.Image(
+                image,
+                "${formatTime(positionMs)} 预览",
+                Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        }
         Box(
+            Modifier
+                .fillMaxSize()
+                .background(TrickplayScrimBrush),
+        )
+        Column(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = (-2).dp)
-                    .size(10.dp)
-                    .rotate(45f)
-                    .background(Color(0xFF171A23).copy(alpha = 0.92f), AppShapes.micro)
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), AppShapes.micro),
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glass(
-                    shape = AppShapes.thumb,
-                    fill = Color(0xFF151821).copy(alpha = 0.82f),
-                    border = Color.White.copy(alpha = 0.28f),
-                ).padding(trickplayFrameInset),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(TrickplayPreviewWidth - trickplayFrameInset * 2, previewHeight)
-                    .clip(trickplayFrameShape)
-                    .background(Color.Black),
-            ) {
-                if (image != null) {
-                    androidx.compose.foundation.Image(
-                        image,
-                        "${formatTime(positionMs)} 预览",
-                        Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    )
-                }
+            if (chapterLine && !chapter.isNullOrBlank()) {
+                Text(
+                    chapter,
+                    style = AppTypography.caption.regular.copy(shadow = TrickplayCaptionShadow),
+                    color = Color.White.copy(alpha = 0.84f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 1.dp),
+                )
             }
             Text(
                 timeSuffix?.let { "${formatTime(positionMs)} · $it" } ?: formatTime(positionMs),
-                style = AppTypography.caption.strong,
+                style = AppTypography.caption.strong.copy(shadow = TrickplayCaptionShadow),
                 color = Color.White,
-                modifier = Modifier.padding(top = 4.dp, bottom = 1.dp),
+                maxLines = 1,
             )
-            if (chapterLine) {
-                Text(
-                    chapter.orEmpty(),
-                    style = AppTypography.caption.regular,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 1.dp),
-                )
-            }
         }
     }
 }
 
-private val trickplayFrameInset = 4.dp
-private val trickplayFrameShape = AppShapes.thumb.inset(trickplayFrameInset)
+private val TrickplayBackdropBrush =
+    Brush.verticalGradient(
+        0f to Color(0xFF141824),
+        1f to Color(0xFF090B11),
+    )
+
+private val TrickplayScrimBrush =
+    Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.46f to Color.Transparent,
+        0.78f to Color.Black.copy(alpha = 0.44f),
+        1f to Color.Black.copy(alpha = 0.84f),
+    )
+
+private val TrickplayCaptionShadow =
+    Shadow(
+        color = Color.Black.copy(alpha = 0.72f),
+        offset = Offset(0f, 1f),
+        blurRadius = 4f,
+    )
 
 /** How tall [TrickplayPreview] is for [storyboard], with or without its chapter line. */
 internal fun trickplayPreviewHeight(
@@ -712,11 +720,10 @@ internal fun trickplayPreviewHeight(
     chapterLine: Boolean,
 ): Dp =
     (TrickplayPreviewWidth.value * storyboard.height / storyboard.width.coerceAtLeast(1)).dp +
-        30.dp +
         if (chapterLine) TrickplayChapterLineHeight else 0.dp
 
-/** Room for one caption line of chapter name under the card's time. */
-private val TrickplayChapterLineHeight = 18.dp
+/** Extra height when a chapter title overlays above the timestamp so the frame stays balanced. */
+private val TrickplayChapterLineHeight = 12.dp
 
 /**
  * A quiet glass rail in normal playback. Scrubbing enlarges the liquid thumb and reveals a

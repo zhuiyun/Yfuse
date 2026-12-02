@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -354,14 +355,22 @@ internal fun DetailTopBar(
     cast: DetailCast? = null,
 ) {
     val palette = LocalPalette.current
-    val playBody = primaryActionColor(accent)
-    val playInk = primaryActionContentColor(accent)
+    val opaqueChrome = LocalAccessibilityOptions.current.opaqueGlass
+    val harmonizedPlayBody =
+        remember(surfaceColor, accent, palette.isDark) {
+            lerp(surfaceColor, primaryActionColor(accent), if (palette.isDark) 0.80f else 0.86f)
+        }
+    val playBody = if (opaqueChrome) harmonizedPlayBody else harmonizedPlayBody.copy(alpha = 0.84f)
+    val playBorder =
+        remember(accent, palette.isDark) {
+            lerp(Color.White, accent, 0.38f).copy(alpha = if (palette.isDark) 0.24f else 0.32f)
+        }
+    val playInk = primaryActionContentColor(playBody.compositeOver(surfaceColor))
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     // 0.94 was very nearly opaque, and it had to be: with nothing blurred behind it, any
     // less and the poster underneath read straight through the title. Now that §8.1's blur
     // is actually under the plate, the fill can go back to being a fill — this bar was the
     // last chrome in the app still compensating for a missing material with alpha.
-    val opaqueChrome = LocalAccessibilityOptions.current.opaqueGlass
     val plateBrush =
         remember(surfaceColor, opaqueChrome) {
             Brush.verticalGradient(
@@ -433,10 +442,10 @@ internal fun DetailTopBar(
                         .liquidGlass(
                             shape = AppShapes.chip,
                             fill = playBody,
-                            border = null,
+                            border = playBorder,
                             // It only ever appears once the bar's own plate is opaque.
                             over = surfaceColor,
-                            sheen = 0.7f,
+                            sheen = 0.62f,
                         ).padding(horizontal = 12.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,

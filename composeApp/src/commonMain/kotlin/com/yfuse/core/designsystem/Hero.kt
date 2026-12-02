@@ -99,6 +99,7 @@ fun HeroActionDock(
     ) {
         if (onPlay != null) {
             val palette = LocalPalette.current
+            val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
             val playFill =
                 remember(artworkAccent, palette.background, palette.isDark) {
                     artworkPlayButtonColor(
@@ -107,25 +108,35 @@ fun HeroActionDock(
                         palette.isDark,
                     )
                 }
+            val harmonizedPlayFill =
+                remember(playFill) { lerp(HeroInk, playFill, 0.78f) }
             val renderedPlayFill =
-                if (LocalAccessibilityOptions.current.opaqueGlass) playFill else playFill.copy(alpha = 0.86f)
+                if (opaqueGlass) harmonizedPlayFill else harmonizedPlayFill.copy(alpha = 0.74f)
+            val playBorder =
+                remember(playFill) { lerp(Color.White, playFill, 0.36f).copy(alpha = 0.30f) }
             val playInk = contentColorForSurface(renderedPlayFill.compositeOver(HeroInk))
             Row(
                 Modifier
                     .heightIn(min = 48.dp)
-                    .playerHandoffKey(corner = 24.dp, tint = playFill, ink = playInk)
+                    .playerHandoffKey(corner = 24.dp, tint = harmonizedPlayFill, ink = playInk)
                     .pressable(
                         focusShape = AppShapes.pill,
                         lightEffect = LightEffect.Converge,
                         onClickLabel = playActionLabel,
                         onClick = onPlay,
                     ).shadow(GlassLift.control, AppShapes.pill)
-                    .liquidGlass(
+                    .then(
+                        if (!opaqueGlass && backdrop != null) {
+                            Modifier.backdropBlur(backdrop, AppShapes.pill, radius = 18.dp)
+                        } else {
+                            Modifier
+                        },
+                    ).liquidGlass(
                         shape = AppShapes.pill,
                         fill = renderedPlayFill,
-                        border = Color.White.copy(alpha = 0.36f),
+                        border = playBorder,
                         over = HeroInk,
-                        sheen = 0.92f,
+                        sheen = 0.72f,
                     ).padding(horizontal = 18.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,

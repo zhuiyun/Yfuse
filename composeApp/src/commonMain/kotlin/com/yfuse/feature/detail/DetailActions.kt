@@ -40,7 +40,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -135,8 +137,20 @@ internal fun DetailActionDock(
      */
     keyAccent: Color = accent,
 ) {
-    val actionInk = primaryActionContentColor(accent)
-    val insetFill = (if (actionInk == Color.White) Color.Black else Color.White).copy(alpha = 0.16f)
+    val palette = LocalPalette.current
+    val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
+    val surfaceAccent =
+        remember(accent, palette.background, palette.isDark) {
+            lerp(palette.background, accent, if (palette.isDark) 0.76f else 0.84f)
+        }
+    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.80f)
+    val effectivePlaySurface = renderedPlayFill.compositeOver(palette.background)
+    val playBorder =
+        remember(accent, palette.isDark) {
+            lerp(Color.White, accent, 0.38f).copy(alpha = if (palette.isDark) 0.26f else 0.34f)
+        }
+    val actionInk = primaryActionContentColor(effectivePlaySurface)
+    val insetFill = (if (actionInk == Color.White) Color.Black else Color.White).copy(alpha = 0.14f)
     // One source per key: each key presses and washes on its own.
     val playInteractions = remember { MutableInteractionSource() }
     val fromStartInteractions = remember { MutableInteractionSource() }
@@ -221,9 +235,10 @@ internal fun DetailActionDock(
                 .shadow(GlassLift.key, CircleShape)
                 .liquidGlass(
                     shape = CircleShape,
-                    fill = accent.copy(alpha = 0.72f),
-                    border = Color.White.copy(alpha = 0.34f),
-                    sheen = 0.88f,
+                    fill = renderedPlayFill,
+                    border = playBorder,
+                    over = palette.background,
+                    sheen = 0.66f,
                 )
         }
     // The label changes back to 播放 once the drop is on its way in, and the resume time goes with it.
@@ -263,7 +278,7 @@ internal fun DetailActionDock(
                         axisY = size.height / 2f,
                         originX = if (rtl) size.width else 0f,
                     )
-                    drawDetailKeys(liquid.paths, actionKeyBrush(accent))
+                    drawDetailKeys(liquid.paths, actionKeyBrush(surfaceAccent))
                 },
             horizontalArrangement = Arrangement.spacedBy(DETAIL_KEY_GAP.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +348,7 @@ internal fun DetailActionDock(
                         Text(
                             it,
                             style = AppTypography.caption.medium,
-                            color = readableSurfaceInk(actionInk.copy(alpha = 0.76f), accent),
+                            color = readableSurfaceInk(actionInk.copy(alpha = 0.76f), effectivePlaySurface),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
