@@ -111,6 +111,7 @@ internal class GridDensityState(
     private var job: Job? = null
 
     // Layout facts, refreshed by the screen. The width is read by the − / + buttons' composition.
+    var defaultColumns by mutableStateOf<Int?>(null)
     var availableWidth by mutableFloatStateOf(0f)
     var spacingPx = 0f
     var minTilePx = 0f
@@ -122,7 +123,7 @@ internal class GridDensityState(
     var onSettled: (columns: Int, pinched: Boolean) -> Unit = { _, _ -> }
 
     /** The columns the grid is laid out at now. */
-    val shownColumns: Int get() = columns ?: adaptiveGridColumns(availableWidth, minTilePx, spacingPx)
+    val shownColumns: Int get() = columns ?: defaultColumns ?: adaptiveGridColumns(availableWidth, minTilePx, spacingPx)
 
     val columnRange: IntRange get() = gridColumnRange(adaptiveGridColumns(availableWidth, minTilePx, spacingPx))
 

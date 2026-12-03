@@ -21,12 +21,16 @@ import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.OverlayOptionSpacing
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.model.ServerLayout
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
 internal fun ServerFilterDialog(
     servers: List<SavedServer>,
     filter: ServerListFilter,
+    layout: ServerLayout,
+    onLayout: (ServerLayout) -> Unit,
+    onlineCount: Int,
     onSort: (ServerSortOrder) -> Unit,
     onAccount: (String?) -> Unit,
     onLatency: (ServerLatencyFilter) -> Unit,
@@ -42,10 +46,22 @@ internal fun ServerFilterDialog(
         }
     GlassDialog(onDismiss = onDismiss) {
         OverlayHeader(
-            title = "排序与筛选",
-            subtitle = "按在线、延迟、最近使用或账号整理服务器",
+            title = "服务器选项",
+            subtitle = "$onlineCount/${servers.size} 台在线",
             onClose = onDismiss,
         )
+        Text("布局", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+            ServerLayout.entries.forEach { option ->
+                OverlayOptionRow(
+                    label = option.label,
+                    selected = layout == option,
+                    onClick = { onLayout(option) },
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("排序", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {

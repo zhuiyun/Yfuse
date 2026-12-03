@@ -2,9 +2,11 @@ package com.yfuse.feature.library
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
@@ -52,8 +55,6 @@ import com.yfuse.core.designsystem.DialogPresence
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.GlassDialog
-import com.yfuse.core.designsystem.GlassToolbarCluster
-import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
 import com.yfuse.core.designsystem.LiftMenu
@@ -66,7 +67,6 @@ import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.MotionSwap
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.OverlayButtonRow
@@ -85,6 +85,7 @@ import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
+import com.yfuse.core.designsystem.mediaRatingLabel
 import com.yfuse.core.designsystem.motionAwareScrollToItem
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -108,9 +109,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
 /**
  * 「查看更多」 grid.
  *
- * Columns are [GridCells.Adaptive] rather than a fixed three: 96dp still resolves to three
- * on a 360dp phone, and a tablet or an unfolded device fills the extra width with more
- * posters instead of stretching three of them across it.
+ * Phones start at three columns. Other pane sizes adapt, and a saved density wins in either layout.
  */
 private val PosterMinWidth = 96.dp
 
@@ -149,11 +148,24 @@ fun LibraryGridScreen(
     component: LibraryGridComponent,
     selectedItemId: String? = null,
 ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val defaultColumns = if (maxWidth in 300.dp..599.dp) 3 else null
+        LibraryGridContent(component, selectedItemId, defaultColumns)
+    }
+}
+
+@Composable
+private fun LibraryGridContent(
+    component: LibraryGridComponent,
+    selectedItemId: String?,
+    defaultColumns: Int?,
+) {
     val state by component.store.states.collectAsState(component.store.state)
     val baseUrl = component.serverBaseUrl
     val accessToken = component.serverAccessToken
     val palette = LocalPalette.current
     StatusBarIconStyle(darkIcons = !palette.isDark)
+    var sortOpen by remember { mutableStateOf(false) }
     var optionsOpen by remember { mutableStateOf(false) }
     var randomPickOpen by remember { mutableStateOf(false) }
     val categoryFiltered = state.genre != null || state.tag != null
@@ -176,7 +188,7 @@ fun LibraryGridScreen(
     val screenReader = rememberScreenReaderActive()
     val gridBackdrop = rememberBackdropState()
     val routeVisible = LocalRouteVisible.current
-    var toolbarHeight by remember { mutableStateOf(58.dp) }
+    var toolbarHeight by remember { mutableStateOf(92.dp) }
     val liftMenu = LocalLiftMenu.current
     val tips = LocalTips.current
 
@@ -190,7 +202,7 @@ fun LibraryGridScreen(
     val titles = LocalPosterCaptionsVisible.current
     val effectiveColumns =
         clampedGridColumns(
-            savedColumns = gridDensity.columns,
+            savedColumns = gridDensity.columns ?: defaultColumns,
             availableWidthPx = gridDensity.availableWidth,
             minTilePx = with(pixels) { PosterMinWidth.toPx() },
             minReadableTilePx = with(pixels) { 60.dp.toPx() },
@@ -198,6 +210,7 @@ fun LibraryGridScreen(
         )
     val showRating = effectiveColumns?.let(::gridShowsRating) ?: true
     SideEffect {
+        gridDensity.defaultColumns = defaultColumns
         gridDensity.showPosterNames = titles
         gridDensity.still = still
         with(pixels) {
@@ -421,6 +434,7 @@ fun LibraryGridScreen(
                                                 caption = item.year?.toString(),
                                                 showRating = showRating,
                                                 rating = item.communityRating,
+                                                ratingAtEnd = state.containerKind == null,
                                                 onClick = { component.onOpenItem(item.id) },
                                                 liftMenu = lift,
                                                 sharedTransitionKey =
@@ -516,58 +530,22 @@ fun LibraryGridScreen(
                     }
                 }
             }
-            GlassToolbarCluster(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .onSizeChanged { toolbarHeight = with(pixels) { it.height.toDp() } }
-                        .padding(horizontal = Dimens.pageHorizontal)
-                        .padding(top = 4.dp, bottom = 6.dp),
+            LibraryGridHeader(
+                title = component.title,
+                state = state,
+                hasOptions = hasOptions,
+                filterCount = filterCount,
+                pending = refilterShown,
                 backdrop = gridBackdrop,
-            ) {
-                GlassToolbarIconButton(
-                    icon = AppIcons.ChevronLeft,
-                    contentDescription = "返回上一页",
-                    onClick = component.onBack,
-                )
-                Text(
-                    component.title,
-                    style = AppTypography.section.strong,
-                    color = palette.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // The server's total, not the loaded count: paging means those differ, and
-                // a number that climbed as the user scrolled was reporting the wrong thing.
-                MotionSwap(
-                    state.totalCount.coerceAtLeast(state.loadedCount) to state.directoryKind,
-                ) { (count, directory) ->
-                    Text(
-                        "$count ${if (directory != null) "个" else "部"}",
-                        style = AppTypography.caption.medium,
-                        color = palette.sub2,
-                    )
-                }
-                if (state.items.size >= 2 && state.directoryKind == null) {
-                    Text(
-                        "抽片",
-                        style = AppTypography.caption.strong,
-                        color = LocalAccentColors.current.accent,
-                        modifier =
-                            Modifier
-                                .pressableTarget(
-                                    AppShapes.chip,
-                                    onClickLabel = "片荒抽卡，随机推荐一部",
-                                    onClick = { randomPickOpen = true },
-                                ).padding(horizontal = 10.dp, vertical = 7.dp),
-                    )
-                }
-                if (hasOptions) {
-                    LibraryGridOptionsButton(filterCount, refilterShown) { optionsOpen = true }
-                }
-            }
+                onBack = component.onBack,
+                onPick = { randomPickOpen = true },
+                onSort = { sortOpen = true },
+                onOptions = { optionsOpen = true },
+                modifier =
+                    Modifier.align(Alignment.TopCenter).onSizeChanged {
+                        toolbarHeight = with(pixels) { it.height.toDp() } + 8.dp
+                    },
+            )
         }
 
         ContextualTip(
@@ -577,6 +555,16 @@ fun LibraryGridScreen(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomContentInset + 16.dp),
         )
 
+        if (sortOpen && state.sortable) {
+            LibraryGridSortDialog(
+                selected = state.sort,
+                onSelect = { sort ->
+                    component.store.accept(GridIntent.SetSort(sort))
+                    sortOpen = false
+                },
+                onDismiss = { sortOpen = false },
+            )
+        }
         if (optionsOpen) {
             LibraryGridOptionsDialog(
                 state = state,
@@ -799,6 +787,7 @@ internal fun GridTile(
     showRating: Boolean,
     modifier: Modifier = Modifier,
     rating: Double? = null,
+    ratingAtEnd: Boolean = true,
     liftMenu: (() -> LiftMenu)? = null,
     sharedTransitionKey: MediaSharedElementKey? = null,
 ) {
@@ -816,8 +805,6 @@ internal fun GridTile(
     ) {
         Poster(
             url = url,
-            // Under a 60 dp poster the score badge would cover what little of it there is.
-            rating = rating.takeIf { showRating },
             contentDescription = title,
             sharedTransitionKey = sharedTransitionKey,
             modifier =
@@ -827,7 +814,22 @@ internal fun GridTile(
                     .liftAnchor(artwork.takeIf { lift != null }),
             // A 9:16 短剧 poster keeps the title and 全80集 printed at its top and foot.
             fitNarrow = true,
-        )
+        ) {
+            mediaRatingLabel(rating.takeIf { showRating })?.let { label ->
+                Row(
+                    Modifier
+                        .align(if (ratingAtEnd) Alignment.TopEnd else Alignment.TopStart)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.68f), AppShapes.chip)
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.StarFilled, "评分", tint = Color.White, modifier = Modifier.size(10.dp))
+                    Text(label, style = AppTypography.caption.strong, color = Color.White)
+                }
+            }
+        }
         if (titles) {
             Spacer(Modifier.height(7.dp))
             Text(
