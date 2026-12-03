@@ -17,9 +17,9 @@ import kotlin.math.abs
 private const val LightArtworkPageMinimumLuminance = 0.24f
 private const val DarkArtworkPageMinimumLuminance = 0.025f
 private const val DarkArtworkPageMaximumLuminance = 0.085f
-private const val CinemaArtworkMinimumLuminance = 0.045f
-private const val CinemaArtworkMaximumLuminance = 0.115f
-private const val CinemaArtworkMinimumSaturation = 0.24f
+private const val CinemaArtworkMinimumLuminance = 0.028f
+private const val CinemaArtworkMaximumLuminance = 0.095f
+private const val CinemaArtworkMinimumSaturation = 0.16f
 
 /** Low-chroma samples otherwise average into grey/muddy page colours at the bottom of a hero. */
 private const val LightArtworkPageMinimumSaturation = 0.14f

@@ -206,11 +206,12 @@ internal fun dialogMotionFrame(
         DialogAnimation.Touch -> DialogMotionFrame(scaleX = p, scaleY = p)
         DialogAnimation.MagneticDrag -> DialogMotionFrame(offsetY = 24f * hidden, insetY = 0.5f * hidden * hidden)
         DialogAnimation.Spring -> {
-            val bounce = sin(PI * p).toFloat()
+            // Restrained curve avoids swelling upward during exit while preserving a crisp spring feel.
+            val bounce = sin(PI * p).toFloat() * 0.35f * p
             DialogMotionFrame(
-                1f - 0.22f * hidden + 0.1f * bounce,
-                1f - 0.1f * hidden + 0.04f * bounce,
-                16f * hidden - 7f * bounce,
+                1f - 0.16f * hidden + 0.08f * bounce,
+                1f - 0.08f * hidden + 0.03f * bounce,
+                16f * hidden - 5f * bounce,
                 insetX = 0.1f * hidden,
                 insetY = 0.5f * hidden * hidden,
             )
@@ -301,7 +302,8 @@ internal fun Modifier.dialogMotion(
     val poster = remember { host.poster?.takeIf { animation == DialogAnimation.PosterMorph } }
     val posterLayer = if (animation == DialogAnimation.PosterMorph) rememberGraphicsLayer() else null
     val layerOnly =
-        animation == DialogAnimation.Slide ||
+        calm ||
+            animation == DialogAnimation.Slide ||
             animation == DialogAnimation.Touch
     // A panel pushed away leaves along the finger, not along its style. Composing the two put the
     // flight on top of an exit that was already travelling — 底部升起 went the distance twice, and

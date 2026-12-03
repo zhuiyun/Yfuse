@@ -345,6 +345,18 @@ private fun FileSourceActionsDialog(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Box(
+                Modifier
+                    .pressableTarget(
+                        AppShapes.pill,
+                        onClickLabel = "关闭",
+                        onClick = overlayAction(onDismiss),
+                    ).size(32.dp)
+                    .flatGlass(AppShapes.pill, palette.card2, palette.border),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.Close, contentDescription = null, tint = palette.sub2, modifier = Modifier.size(16.dp))
+            }
         }
         OverlayActionRow(
             label = "浏览文件",

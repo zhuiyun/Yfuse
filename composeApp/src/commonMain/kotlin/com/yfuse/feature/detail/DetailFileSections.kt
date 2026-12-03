@@ -552,7 +552,7 @@ private fun TrackChipRow(
                                 } else {
                                     Color.White.copy(alpha = 0.20f)
                                 },
-                            border = Color.Transparent,
+                            border = if (active) Color.Transparent else palette.border.copy(alpha = 0.55f),
                             sheen = 0.7f,
                         ).detailSelectionOutline(active, accent, AppShapes.chip)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -588,7 +588,7 @@ private fun VersionCard(
                     } else {
                         Color.White.copy(alpha = 0.28f)
                     },
-                border = Color.Transparent,
+                border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
             ).then(
                 if (selected) {
                     Modifier.detailSelectionOutline(true, accent)
@@ -754,7 +754,7 @@ private fun SourceSkeletonRow() {
                                 } else {
                                     Color.White.copy(alpha = 0.24f)
                                 },
-                            border = Color.Transparent,
+                            border = palette.border.copy(alpha = 0.45f),
                         ).padding(horizontal = 11.dp, vertical = 11.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
@@ -823,7 +823,7 @@ private fun SourceCard(
                     } else {
                         Color.White.copy(alpha = 0.24f)
                     },
-                border = Color.Transparent,
+                border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
             ).then(
                 if (selected) {
                     Modifier.detailSelectionOutline(true, accent)
@@ -911,9 +911,9 @@ private fun SourceCard(
             if (latencyMs != null) {
                 val dotColor =
                     when (health.latencySeverity) {
-                        LatencySeverity.Stable -> Color(0xFF34C759)
-                        LatencySeverity.Slow -> Color(0xFFFF9F0A)
-                        LatencySeverity.Unstable -> Color(0xFFFF453A)
+                        LatencySeverity.Stable -> palette.success
+                        LatencySeverity.Slow -> palette.warning
+                        LatencySeverity.Unstable -> palette.error
                         LatencySeverity.Unknown -> palette.sub2
                     }
                 Row(

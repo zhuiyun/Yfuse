@@ -70,9 +70,9 @@ fun RollingNumber(
     val digitStyle = remember(style) { style.copy(fontFeatureSettings = "tnum") }
 
     // What the number showed before this value; the first composition has nothing to roll from.
-    val lastShown = remember { mutableStateOf(text) }
-    val from = remember(text) { lastShown.value }
-    SideEffect { lastShown.value = text }
+    val lastShown = remember { arrayOf(text) }
+    val from = remember(text) { lastShown[0] }
+    SideEffect { lastShown[0] = text }
     val slots = remember(from, text) { rollingSlots(from, text) }
     val direction = remember(from, text) { rollingDirection(from, text) }
     val rolling = slots.count { it.rolls }
@@ -80,9 +80,8 @@ fun RollingNumber(
         if (calm) ROLLING_CALM_MS else ROLLING_DIGIT_MS + ROLLING_DIGIT_STAGGER_MS * (rolling - 1).coerceAtLeast(0)
     // 减少动画 starts, and stays, at rest: the new digits are simply there.
     val progress = remember(from, text) { Animatable(if (rolling > 0 && !reduceMotion) 0f else 1f) }
-    LaunchedEffect(progress) {
+    LaunchedEffect(progress, reduceMotion) {
         if (progress.value >= 1f) return@LaunchedEffect
-        // Asked when the value arrives rather than observed: a page nobody is looking at just shows it.
         if (reduceMotion || !routeVisibility.value) {
             progress.snapTo(1f)
         } else {

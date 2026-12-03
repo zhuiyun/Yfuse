@@ -106,7 +106,7 @@ fun livingPosterArtwork(
             width
         }
     val reelHeight = height.coerceAtLeast(1.dp)
-    val fadeHeight = (reelHeight * 0.42f).coerceIn(148.dp, 280.dp).coerceAtMost(reelHeight)
+    val fadeHeight = (reelHeight * 0.32f).coerceIn(115.dp, 160.dp).coerceAtMost(reelHeight)
     return LivingPosterArtwork(artworkWidth.value / reelHeight.value, fadeHeight, fadeHeight.value / reelHeight.value)
 }
 
@@ -123,11 +123,16 @@ internal fun PublishLivingPosterPageColor(
     artwork: LivingPosterArtwork,
     current: Boolean,
     onPageColor: (Color) -> Unit,
+    onSampledColor: ((Color) -> Unit)? = null,
 ) {
-    val sampleFraction = (artwork.fadeFraction * 0.65f).coerceIn(0.14f, 0.30f)
+    val sampleFraction = (artwork.fadeFraction * 0.55f).coerceIn(0.12f, 0.20f)
     val rawColor = rememberArtworkPageColor(resolvedUrl, artwork.aspectRatio, sampleFraction)
     val publish by rememberUpdatedState(onPageColor)
+    val publishSample by rememberUpdatedState(onSampledColor)
     val routeVisible = LocalRouteVisible.current
+    LaunchedEffect(rawColor) {
+        rawColor?.let { publishSample?.invoke(it) }
+    }
     LaunchedEffect(current, routeVisible, rawColor) {
         if (current && routeVisible) rawColor?.let(publish)
     }

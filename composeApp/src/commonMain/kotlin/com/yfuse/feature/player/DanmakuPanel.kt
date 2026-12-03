@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,8 @@ import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.awaitOverlayEntered
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItems
+import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -189,119 +194,138 @@ internal fun DanmakuTab(
 ) {
     var displaySettingsVisible by remember { mutableStateOf(false) }
     var advancedVisible by remember { mutableStateOf(false) }
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
 
-    if (!displaySettingsVisible) {
-        PopupToggleHeader(
-            label = "启用弹幕",
-            checked = state.enabled,
-            onToggle = actions.onToggle,
-        )
-        PopupDivider()
-        val status =
-            when {
-                // Where to go, by the names on the way: there is no 个人中心 to look for.
-                !state.configured -> "还没有弹幕来源，请到「我的 → 弹幕设置 → 弹幕来源」添加"
-                state.loading -> "正在加载弹幕…"
-                state.error != null -> state.error
-                state.count > 0 -> "已匹配 ${state.count} 条弹幕"
-                else -> "未找到匹配，请尝试手动搜索"
+    AnimatedContent(
+        targetState = displaySettingsVisible,
+        transitionSpec = {
+            val ms = if (reduceMotion) 0 else Motion.STANDARD
+            fadeIn(tween(ms, easing = Motion.Curve)) togetherWith fadeOut(tween(ms, easing = Motion.Curve))
+        },
+        label = "danmakuTabPage",
+    ) { showDisplay ->
+        Column(Modifier.fillMaxWidth()) {
+            if (!showDisplay) {
+                PopupToggleHeader(
+                    label = "启用弹幕",
+                    checked = state.enabled,
+                    onToggle = actions.onToggle,
+                )
+                PopupDivider()
+                val status =
+                    when {
+                        // Where to go, by the names on the way: there is no 个人中心 to look for.
+                        !state.configured -> "还没有弹幕来源，请到「我的 → 弹幕设置 → 弹幕来源」添加"
+                        state.loading -> "正在加载弹幕…"
+                        state.error != null -> state.error
+                        state.count > 0 -> "已匹配 ${state.count} 条弹幕"
+                        else -> "未找到匹配，请尝试手动搜索"
+                    }
+                Text(
+                    status,
+                    style = AppTypography.body.medium,
+                    color = if (state.error != null) DarkPalette.error else Color.White.copy(alpha = 0.86f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 13.dp),
+                )
+                Text(
+                    state.matchLabel ?: if (state.searchable) "点击搜索" else "当前来源不可搜索",
+                    style = AppTypography.caption.medium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
+                )
+                if (state.error != null && !state.loading) {
+                    OptionRow("重试", selected = false, onClick = actions.onRetry)
+                }
+                PopupDivider()
+                PopupMenuRow(
+                    icon = AppIcons.Search,
+                    title = "搜索弹幕",
+                    subtitle = if (state.searchable) "按影片名称手动匹配" else "当前不可搜索",
+                    onClick = { if (state.searchable) onOpenSearch() },
+                )
+                PopupDivider()
+                PopupMenuRow(
+                    icon = AppIcons.Grid,
+                    title = "显示设置",
+                    subtitle = "区域、字号、速度与透明度",
+                    onClick = { displaySettingsVisible = true },
+                )
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .pressable(
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClickLabel = "返回弹幕菜单",
+                            onClick = { displaySettingsVisible = false },
+                        ).padding(horizontal = 3.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        AppIcons.ChevronLeft,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text("显示设置", style = AppTypography.body.strong, color = Color.White.copy(alpha = 0.92f))
+                }
+                PopupDivider()
+                if (state.canSend) {
+                    PopupMenuRow(
+                        icon = AppIcons.Chat,
+                        title = "发送弹幕",
+                        subtitle = "发送一条当前时间的弹幕",
+                        onClick = onOpenSend,
+                    )
+                    PopupDivider()
+                }
+                OptionRow("合并重复弹幕", state.mergeDuplicates, onClick = actions.onToggleMerge)
+                if (state.matchPinned) {
+                    OptionRow("取消手动匹配", selected = false, onClick = actions.onClearMatch)
+                }
+                GroupLabel("显示风格")
+                DanmakuDisplayPresets.forEach { preset ->
+                    OptionRow(
+                        label = "${preset.label} · ${preset.summary}",
+                        selected = preset.isSelected(state),
+                        onClick = { preset.apply(actions) },
+                    )
+                }
+                OptionRow(
+                    label = if (advancedVisible) "收起高级设置" else "高级设置",
+                    selected = advancedVisible,
+                    onClick = { advancedVisible = !advancedVisible },
+                )
+
+                val advancedProgress = com.yfuse.core.designsystem.rememberDisclosureProgress(advancedVisible)
+                com.yfuse.core.designsystem.DisclosureContent(
+                    expanded = advancedVisible,
+                    progress = advancedProgress,
+                ) {
+                    GroupLabel("显示区域")
+                    state.areaOptions.forEachIndexed { index, (label, selected) ->
+                        OptionRow(label, selected, onClick = { actions.onSelectArea(index) })
+                    }
+                    GroupLabel("字体大小")
+                    state.fontOptions.forEachIndexed { index, (label, selected) ->
+                        OptionRow(label, selected, onClick = { actions.onSelectFont(index) })
+                    }
+                    GroupLabel("移动速度")
+                    state.speedOptions.forEachIndexed { index, (label, selected) ->
+                        OptionRow(label, selected, onClick = { actions.onSelectSpeed(index) })
+                    }
+                    GroupLabel("透明度")
+                    state.opacityOptions.forEachIndexed { index, (label, selected) ->
+                        OptionRow(label, selected, onClick = { actions.onSelectOpacity(index) })
+                    }
+                }
             }
-        Text(
-            status,
-            style = AppTypography.body.medium,
-            color = if (state.error != null) DarkPalette.error else Color.White.copy(alpha = 0.86f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 13.dp),
-        )
-        Text(
-            state.matchLabel ?: if (state.searchable) "点击搜索" else "当前来源不可搜索",
-            style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.70f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
-        )
-        if (state.error != null && !state.loading) {
-            OptionRow("重试", selected = false, onClick = actions.onRetry)
-        }
-        PopupDivider()
-        PopupMenuRow(
-            icon = AppIcons.Search,
-            title = "搜索弹幕",
-            subtitle = if (state.searchable) "按影片名称手动匹配" else "当前不可搜索",
-            onClick = { if (state.searchable) onOpenSearch() },
-        )
-        PopupDivider()
-        PopupMenuRow(
-            icon = AppIcons.Grid,
-            title = "显示设置",
-            subtitle = "区域、字号、速度与透明度",
-            onClick = { displaySettingsVisible = true },
-        )
-        return
-    }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .noRippleClickable { displaySettingsVisible = false }
-            .padding(horizontal = 3.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            AppIcons.ChevronLeft,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.82f),
-            modifier = Modifier.size(18.dp),
-        )
-        Text("显示设置", style = AppTypography.body.strong, color = Color.White.copy(alpha = 0.92f))
-    }
-    PopupDivider()
-    if (state.canSend) {
-        PopupMenuRow(
-            icon = AppIcons.Chat,
-            title = "发送弹幕",
-            subtitle = "发送一条当前时间的弹幕",
-            onClick = onOpenSend,
-        )
-        PopupDivider()
-    }
-    OptionRow("合并重复弹幕", state.mergeDuplicates, onClick = actions.onToggleMerge)
-    if (state.matchPinned) {
-        OptionRow("取消手动匹配", selected = false, onClick = actions.onClearMatch)
-    }
-    GroupLabel("显示风格")
-    DanmakuDisplayPresets.forEach { preset ->
-        OptionRow(
-            label = "${preset.label} · ${preset.summary}",
-            selected = preset.isSelected(state),
-            onClick = { preset.apply(actions) },
-        )
-    }
-    OptionRow(
-        label = if (advancedVisible) "收起高级设置" else "高级设置",
-        selected = advancedVisible,
-        onClick = { advancedVisible = !advancedVisible },
-    )
-
-    if (advancedVisible) {
-        GroupLabel("显示区域")
-        state.areaOptions.forEachIndexed { index, (label, selected) ->
-            OptionRow(label, selected, onClick = { actions.onSelectArea(index) })
-        }
-        GroupLabel("字体大小")
-        state.fontOptions.forEachIndexed { index, (label, selected) ->
-            OptionRow(label, selected, onClick = { actions.onSelectFont(index) })
-        }
-        GroupLabel("移动速度")
-        state.speedOptions.forEachIndexed { index, (label, selected) ->
-            OptionRow(label, selected, onClick = { actions.onSelectSpeed(index) })
-        }
-        GroupLabel("透明度")
-        state.opacityOptions.forEachIndexed { index, (label, selected) ->
-            OptionRow(label, selected, onClick = { actions.onSelectOpacity(index) })
         }
     }
 }
@@ -342,12 +366,28 @@ internal fun DanmakuSearchPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("搜索弹幕", style = AppTypography.body.strong, color = Color.White)
-            Icon(
-                AppIcons.Close,
-                contentDescription = "关闭",
-                tint = Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.noRippleClickable(onDismiss).size(12.dp),
-            )
+            Box(
+                Modifier
+                    .pressableTarget(
+                        CircleShape,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = "关闭",
+                        onClick = onDismiss,
+                    ).size(32.dp)
+                    .glass(
+                        shape = CircleShape,
+                        fill = Color.White.copy(alpha = 0.10f),
+                        border = Color.White.copy(alpha = 0.18f),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    AppIcons.Close,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.84f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
 
         SearchField(
@@ -379,20 +419,27 @@ internal fun DanmakuSearchPanel(
 
         search.openResult?.let { result ->
             Row(
-                Modifier.fillMaxWidth().noRippleClickable(actions.onBackToResults),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .pressable(
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = "返回搜索结果",
+                        onClick = actions.onBackToResults,
+                    ).padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     AppIcons.ChevronLeft,
-                    contentDescription = "返回搜索结果",
-                    tint = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.size(11.dp),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.80f),
+                    modifier = Modifier.size(14.dp),
                 )
                 Text(
                     result.title,
                     style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -628,12 +675,23 @@ private fun SearchField(
             )
         }
         action?.let { icon ->
-            Icon(
-                icon,
-                contentDescription = "搜索",
-                tint = Color.White,
-                modifier = Modifier.noRippleClickable(onSubmit).size(16.dp),
-            )
+            Box(
+                Modifier
+                    .pressableTarget(
+                        CircleShape,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = "搜索",
+                        onClick = onSubmit,
+                    ).size(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.90f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -647,16 +705,21 @@ private fun SourceChip(
     Text(
         label,
         style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
-        color = if (active) Color.White else Color.White.copy(alpha = 0.62f),
+        color = if (active) Color.White else Color.White.copy(alpha = 0.76f),
         maxLines = 1,
         modifier =
             Modifier
+                .pressableTarget(
+                    CircleShape,
+                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                    onClickLabel = label,
+                    onClick = onClick,
+                ).semantics { selected = active }
                 .glass(
                     shape = CircleShape,
-                    fill = if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f),
-                    border = Color.White.copy(alpha = if (active) 0.30f else 0.12f),
-                ).noRippleClickable(onClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                    fill = if (active) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+                    border = Color.White.copy(alpha = if (active) 0.36f else 0.16f),
+                ).padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
@@ -669,23 +732,24 @@ private fun SearchRow(
     Column(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .pressable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .glass(
                 shape = AppShapes.thumb,
                 fill = Color.White.copy(alpha = 0.06f),
-                border = Color.White.copy(alpha = 0.12f),
-            ).noRippleClickable(onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+                border = Color.White.copy(alpha = 0.14f),
+            ).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
             title,
             style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = 0.94f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         subtitle?.let {
             Spacer(Modifier.height(3.dp))
-            Text(it, style = AppTypography.caption.regular, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
+            Text(it, style = AppTypography.caption.regular, color = Color.White.copy(alpha = 0.72f), maxLines = 1)
         }
     }
 }

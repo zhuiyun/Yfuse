@@ -379,11 +379,10 @@ private fun <T> OfflineChoiceRow(
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         motionItems(values) { value ->
-            OverlayOptionRow(
+            com.yfuse.core.designsystem.YfChip(
                 label = label(value),
                 selected = value == selected,
                 onClick = { onSelect(value) },
-                modifier = Modifier.width(118.dp),
             )
         }
     }
@@ -400,7 +399,7 @@ internal fun OrganizationContainerDialog(
     onAdd: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassDialog(liquidButtons = false, onDismiss = onDismiss, scrollable = false) {
+    GlassDialog(onDismiss = onDismiss, scrollable = false) {
         val palette = LocalPalette.current
         OverlayHeader(
             title = "加入合集或播放列表",

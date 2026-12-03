@@ -26,14 +26,14 @@ internal fun rememberDisclosureProgress(expanded: Boolean): State<Float> {
     val progress = remember(moving) { Animatable(target) }
     LaunchedEffect(expanded, moving) {
         if (moving) {
-            progress.animateTo(target, Motion.tween(Motion.DISCLOSURE))
+            val remaining = kotlin.math.abs(target - progress.value).coerceIn(0.15f, 1f)
+            val durationMs = (Motion.DISCLOSURE * remaining).roundToInt().coerceAtLeast(40)
+            progress.animateTo(target, Motion.tween(durationMs))
         } else {
             progress.snapTo(target)
         }
     }
-    return remember(progress, moving, target) {
-        derivedStateOf { if (moving) progress.value else target }
-    }
+    return progress.asState()
 }
 
 /** Keeps only one body, removes it after collapse, and reads motion during layout. */

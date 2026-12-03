@@ -449,23 +449,21 @@ private fun PersonalContentTools(
     onIntent: (PersonalCenterIntent) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    DialogPresence(open) { shown ->
-        if (shown) {
-            GlassDialog(onDismiss) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("片单工具", style = AppTypography.section.strong)
-                    Text("把媒体服务器中的收藏与想看加入当前片单。", style = AppTypography.body.regular)
-                    YfButton(
-                        label = "从媒体服务器导入",
-                        loading = state.busy,
-                        enabled = state.canImport && servers.any { it.kind != MediaServerKind.Plex },
-                        onClick = {
-                            onIntent(PersonalCenterIntent.ImportFromServers(servers))
-                            onDismiss()
-                        },
-                    )
-                    YfButton("关闭", onDismiss, tone = YfButtonTone.Secondary)
-                }
+    DialogPresence(Unit.takeIf { open }) {
+        GlassDialog(onDismiss) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("片单工具", style = AppTypography.section.strong)
+                Text("把媒体服务器中的收藏与想看加入当前片单。", style = AppTypography.body.regular)
+                YfButton(
+                    label = "从媒体服务器导入",
+                    loading = state.busy,
+                    enabled = state.canImport && servers.any { it.kind != MediaServerKind.Plex },
+                    onClick = {
+                        onIntent(PersonalCenterIntent.ImportFromServers(servers))
+                        onDismiss()
+                    },
+                )
+                YfButton("关闭", onDismiss, tone = YfButtonTone.Secondary)
             }
         }
     }

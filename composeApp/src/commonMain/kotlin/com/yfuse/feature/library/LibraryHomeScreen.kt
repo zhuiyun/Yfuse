@@ -283,7 +283,24 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
     var resolvedSlideUrl by remember(slide?.id) { mutableStateOf<String?>(null) }
     val retainedPageColor =
         rememberRetainedArtworkPageColor("library:${state.currentServer?.id.orEmpty()}", cinemaDark = true)
+    val slideSurfaces = remember(currentServerId) { androidx.compose.runtime.mutableStateMapOf<String, Color>() }
     val artworkVisible = libraryCarousel && slide != null
+    val livePageBackground by remember(hero, slides, retainedPageColor, artworkVisible) {
+        derivedStateOf {
+            if (!artworkVisible) return@derivedStateOf null
+            val fallback = retainedPageColor.value
+            val count = slides.size
+            if (count <= 1) return@derivedStateOf fallback
+            val offset = hero.pagerState.currentPageOffsetFraction
+            if (kotlin.math.abs(offset) <= 0.005f) return@derivedStateOf fallback
+            val curIdx = ((hero.pagerState.currentPage % count) + count) % count
+            val step = if (offset > 0f) 1 else -1
+            val nextIdx = (((curIdx + step) % count) + count) % count
+            val from = slideSurfaces[slides[curIdx].id] ?: fallback ?: return@derivedStateOf null
+            val to = slideSurfaces[slides[nextIdx].id] ?: return@derivedStateOf from
+            androidx.compose.ui.graphics.lerp(from, to, kotlin.math.abs(offset).coerceIn(0f, 1f))
+        }
+    }
     val showSmartPlaylists =
         com.yfuse.feature.search
             .hasPinnedSmartPlaylists()
@@ -325,7 +342,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
 
     val bottomContentInset = floatingNavigationContentInset()
     CarouselArtworkPageTheme(
-        background = retainedPageColor.value.takeIf { artworkVisible },
+        background = livePageBackground,
         artworkAccent = accent,
     ) { pageColor ->
         val palette = LocalPalette.current
@@ -457,7 +474,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                     .fillMaxWidth()
                                                     .height(heroHeight)
                                                     .heroScrollCollapse(listState, heroHeight),
-                                            beyondViewportPageCount = if (showSidePreview) 1 else 0,
+                                            beyondViewportPageCount = 1,
                                         ) { page ->
                                             val animatedItem = slides.getOrNull(page.index) ?: slide
                                             // Backdrop first, poster as the understudy: an item can
@@ -506,6 +523,10 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                 artwork = artwork,
                                                 pageColor = pageColor,
                                                 onPageColor = retainedPageColor::update,
+                                                onSampledColor = { raw ->
+                                                    slideSurfaces[animatedItem.id] =
+                                                        com.yfuse.core.designsystem.cinemaArtworkPageSurface(raw)
+                                                },
                                                 onResolvedUrl = { url -> if (page.current) resolvedSlideUrl = url },
                                                 framed = showSidePreview,
                                                 hasIndicator = hasIndicator,
@@ -672,11 +693,27 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             // Once the hero has scrolled away, content must stop at the safe edge instead of
             // continuing underneath the clock and status icons. A page-coloured guard keeps
             // the full-bleed artwork at launch, then becomes the clipped top edge for shelves.
-            if (!artworkVisible || lightPageReached) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !artworkVisible || lightPageReached,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter =
+                    androidx.compose.animation.fadeIn(
+                        androidx.compose.animation.core.tween(
+                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
+                            easing = com.yfuse.core.designsystem.Motion.Curve,
+                        ),
+                    ),
+                exit =
+                    androidx.compose.animation.fadeOut(
+                        androidx.compose.animation.core.tween(
+                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
+                            easing = com.yfuse.core.designsystem.Motion.Curve,
+                        ),
+                    ),
+            ) {
                 com.yfuse.core.designsystem.GlassProgressiveBlur(
                     edge = com.yfuse.core.designsystem.GlassEdge.Top,
                     backdrop = null,
-                    modifier = Modifier.align(Alignment.TopCenter),
                     size = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 22.dp,
                     scrimColor = pageColor.value,
                 )
@@ -812,6 +849,7 @@ private fun HeroCarousel(
     artwork: LivingPosterArtwork,
     pageColor: androidx.compose.runtime.State<Color>,
     onPageColor: (Color) -> Unit,
+    onSampledColor: ((Color) -> Unit)? = null,
     onResolvedUrl: (String) -> Unit,
     framed: Boolean,
     hasIndicator: Boolean,
@@ -826,7 +864,7 @@ private fun HeroCarousel(
     val openDetail = sharedMediaOnClick(detailKey, sourceShape = artworkShape, onClick = onClick)
     val captionProgress = rememberCarouselCaptionProgress(settled)
     var resolvedArtworkUrl by remember(item.id, urls) { mutableStateOf<String?>(null) }
-    PublishLivingPosterPageColor(resolvedArtworkUrl, artwork, current, onPageColor)
+    PublishLivingPosterPageColor(resolvedArtworkUrl, artwork, current, onPageColor, onSampledColor)
     Box(
         modifier
             .fillMaxSize()

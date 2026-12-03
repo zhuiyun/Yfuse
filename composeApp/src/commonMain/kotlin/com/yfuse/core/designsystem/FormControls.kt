@@ -80,7 +80,7 @@ fun YfFormField(
                 ).border(1.5.dp, focusColor, AppShapes.control)
                 .padding(
                     horizontal = 14.dp,
-                    vertical = if (trailingIcon == null) 9.dp else 4.dp,
+                    vertical = 9.dp,
                 ).semantics { contentDescription = label },
         enabled = enabled,
         singleLine = singleLine,
@@ -253,14 +253,23 @@ fun YfLinkButton(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val fill = if (destructive) palette.errorContainer.copy(alpha = 0.52f) else palette.card2
-    val border = glassControlHighlight(accent, palette.isDark)
-    val content = if (destructive) palette.error else accent.accent
+    val visuals =
+        if (destructive) {
+            resolveGlassButtonVisuals(GlassButtonEmphasis.Destructive, palette, accent)
+        } else {
+            val fill = palette.card2
+            GlassButtonVisuals(
+                fill = fill,
+                border = glassControlHighlight(accent, palette.isDark),
+                content = readableGlassButtonInk(accent.accent, fill, palette),
+                sheen = 0.50f,
+            )
+        }
     Row(
         modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
+            .graphicsLayer { alpha = glassButtonAlpha(enabled) }
             .pressable(
                 enabled = enabled,
                 haptic = HapticSignal.Tap.takeIf { destructive },
@@ -270,10 +279,10 @@ fun YfLinkButton(
             ).shadow(glassButtonLift(palette), AppShapes.control)
             .liquidGlass(
                 shape = AppShapes.control,
-                fill = fill,
-                border = border,
+                fill = visuals.fill,
+                border = visuals.border,
                 over = palette.background,
-                sheen = if (destructive) 0.74f else 0.62f,
+                sheen = visuals.sheen,
             ).padding(horizontal = 16.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -281,7 +290,7 @@ fun YfLinkButton(
         Text(
             text = label,
             style = AppTypography.body.strong,
-            color = content,
+            color = visuals.content,
         )
     }
 }

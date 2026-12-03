@@ -72,7 +72,7 @@ internal fun resolveGlassButtonVisuals(
     }
 
 /** Frosted diffusion can lighten a dark fill after its original ink was selected. */
-private fun readableGlassButtonInk(
+internal fun readableGlassButtonInk(
     ink: Color,
     fill: Color,
     palette: Palette,
@@ -104,4 +104,10 @@ internal fun glassControlHighlight(
 ): Color = lerp(accent.accent, Color.White, if (dark) 0.68f else 0.96f).copy(alpha = if (dark) 0.72f else 0.96f)
 
 internal fun glassButtonLift(palette: Palette): CssShadow =
-    CssShadow(0.dp, 3.dp, 10.dp, 0.dp, Color(0xFF294877).copy(alpha = if (palette.isDark) 0.20f else 0.12f))
+    CssShadow(
+        0.dp,
+        3.dp,
+        10.dp,
+        0.dp,
+        if (palette.isDark) Color.Black.copy(alpha = 0.28f) else Color(0xFF1C243A).copy(alpha = 0.11f),
+    )

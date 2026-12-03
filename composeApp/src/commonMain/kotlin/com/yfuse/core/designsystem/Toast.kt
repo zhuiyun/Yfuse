@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -389,13 +391,13 @@ private fun ActionToastEntry(
                 }
             }.pressable(enabled = entry.visible, focusShape = bodyFocus, onClickLabel = "关闭提示", onClick = onClose)
             .touchTarget(focus = bodyFocus)
-            .shadow(Shadows.tabBar, AppShapes.chip)
+            .shadow(Shadows.tabBar, AppShapes.pill)
             .liquidGlass(
-                shape = AppShapes.chip,
-                fill = colors.container,
-                border = colors.border,
+                shape = AppShapes.pill,
+                fill = colors.container.copy(alpha = if (palette.isDark) 0.84f else 0.90f),
+                border = glassControlHighlight(colors, palette.isDark),
                 over = palette.background,
-                sheen = 0.85f,
+                sheen = 0.45f,
             )
     AnimatedVisibility(
         visibleState = visibility,
@@ -410,23 +412,40 @@ private fun ActionToastEntry(
                 },
     ) {
         if (action == null) {
-            Text(
-                entry.message,
-                style = AppTypography.body.strong,
-                color = colors.accent,
-                textAlign = TextAlign.Center,
-                modifier = container.padding(horizontal = 16.dp, vertical = 11.dp),
-            )
-        } else {
             Row(
-                container.padding(start = 16.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                container.padding(horizontal = 16.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(AppShapes.pill)
+                        .background(colors.accent),
+                )
                 Text(
                     entry.message,
                     style = AppTypography.body.strong,
-                    color = colors.accent,
+                    color = palette.text,
+                    textAlign = TextAlign.Start,
+                )
+            }
+        } else {
+            Row(
+                container.padding(start = 14.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(AppShapes.pill)
+                        .background(colors.accent),
+                )
+                Text(
+                    entry.message,
+                    style = AppTypography.body.strong,
+                    color = palette.text,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 ToastActionButton(

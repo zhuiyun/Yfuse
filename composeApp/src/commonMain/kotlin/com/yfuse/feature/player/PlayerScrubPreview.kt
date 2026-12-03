@@ -39,9 +39,9 @@ internal fun PictureScrubPreview(
     durationMs: Long = 0L,
 ) {
     val scrubPosition = positionMs()
-    val position = scrubPosition ?: stepSeek?.positionMs ?: return
+    val position = scrubPosition ?: stepSeek?.positionMs
     val activeStep = stepSeek.takeIf { scrubPosition == null }
-    if (overlayOpen || storyboard == null) {
+    if (position != null && (overlayOpen || storyboard == null)) {
         UnavailableSeekPreview(
             position,
             "picture",
@@ -49,19 +49,51 @@ internal fun PictureScrubPreview(
             activeStep,
             gestureTrace,
         )
-        return
     }
-    RailAnchoredPreview(position, durationMs, modifier) { placement ->
-        TrickplayPreview(
-            storyboard,
-            position,
-            modifier = placement,
-            chapter = fileChapterNameAt(chapters, position),
-            chapterLine = chapters.isNotEmpty(),
-            stepSeek = activeStep,
-            input = "picture",
-            gestureTrace = gestureTrace,
-        )
+    val visible = position != null && !overlayOpen && storyboard != null
+    val retainedPosition = androidx.compose.runtime.remember { longArrayOf(0L) }
+    val retainedStep = androidx.compose.runtime.remember { arrayOfNulls<StepSeekPreview>(1) }
+    if (visible && position != null) {
+        retainedPosition[0] = position
+        retainedStep[0] = activeStep
+    }
+    val reduceMotion = com.yfuse.core.designsystem.LocalAccessibilityOptions.current.reduceMotion
+    val enterMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
+    val exitMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter =
+            androidx.compose.animation.fadeIn(
+                androidx.compose.animation.core.tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+            ) +
+                androidx.compose.animation.scaleIn(
+                    androidx.compose.animation.core.tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                    initialScale = 0.94f,
+                ),
+        exit =
+            androidx.compose.animation.fadeOut(
+                androidx.compose.animation.core.tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+            ) +
+                androidx.compose.animation.scaleOut(
+                    androidx.compose.animation.core.tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                    targetScale = 0.96f,
+                ),
+    ) {
+        val board = storyboard ?: return@AnimatedVisibility
+        val shownPosition = if (visible && position != null) position else retainedPosition[0]
+        val shownStep = if (visible) activeStep else retainedStep[0]
+        RailAnchoredPreview(shownPosition, durationMs, modifier) { placement ->
+            TrickplayPreview(
+                board,
+                shownPosition,
+                modifier = placement,
+                chapter = fileChapterNameAt(chapters, shownPosition),
+                chapterLine = chapters.isNotEmpty(),
+                stepSeek = shownStep,
+                input = "picture",
+                gestureTrace = gestureTrace,
+            )
+        }
     }
 }
 

@@ -86,7 +86,7 @@ private val OverlayMaxWidth = 560.dp
 
 // Component sizes, not spacing: the close key, the loading orb beside a label, and the
 // selected row's check badge with its glyph and ring. Gaps and insets come from [Dimens.space].
-private val CloseKeySize = 28.dp
+private val CloseKeySize = 32.dp
 private val ButtonOrbSize = 16.dp
 private val CheckBadgeSize = 20.dp
 private val CheckGlyphSize = 12.dp
@@ -636,7 +636,7 @@ fun OverlayHeader(
                             } else {
                                 Modifier.flatGlass(CircleShape, palette.card2, palette.border)
                             },
-                        ).padding(Dimens.space.sm),
+                        ).padding(6.dp),
             )
         }
     }

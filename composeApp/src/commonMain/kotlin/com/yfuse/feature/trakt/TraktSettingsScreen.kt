@@ -266,23 +266,30 @@ fun TraktSettingsScreen(
         }
         item {
             Section(title = "同步范围") {
-                ThemeText(
-                    "一键同步会双向合并当前家庭资料的收藏与待看列表；已同步条目的新增、取消也会同步。初次合并保留本机删除决定，冲突时优先保留本次本机修改。\n\n" +
-                        "观看历史仅合并有影片标识的已看电影与单集，不上传未看完的记录，不向 Trakt 删除历史，也不覆盖本机或媒体服务器的续播进度。\n\n" +
-                        "播放上报可单独开启。仅有服务器内部编号、无法匹配或 Trakt 不支持的条目会跳过。",
-                    style = AppTypography.caption.regular,
-                    color = palette.sub2,
-                )
+                SettingsCard {
+                    ThemeText(
+                        "一键同步会双向合并当前家庭资料的收藏与待看列表；已同步条目的新增、取消也会同步。初次合并保留本机删除决定，冲突时优先保留本次本机修改。\n\n" +
+                            "观看历史仅合并有影片标识的已看电影与单集，不上传未看完的记录，不向 Trakt 删除历史，也不覆盖本机或媒体服务器的续播进度。\n\n" +
+                            "播放上报可单独开启。仅有服务器内部编号、无法匹配或 Trakt 不支持的条目会跳过。",
+                        style = AppTypography.caption.regular,
+                        color = palette.sub2,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
             }
         }
         state.syncResults.forEach { result ->
             item {
-                ThemeText(
-                    result.summary,
-                    style = AppTypography.body.regular,
-                    color = if (result.error == null) palette.sub2 else palette.error,
-                    modifier = Modifier.padding(horizontal = Dimens.pageHorizontal).contentHandoff(result).liveStatus(),
-                )
+                androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
+                    SettingsCard {
+                        ThemeText(
+                            result.summary,
+                            style = AppTypography.body.regular,
+                            color = if (result.error == null) palette.sub2 else palette.error,
+                            modifier = Modifier.padding(14.dp).contentHandoff(result).liveStatus(),
+                        )
+                    }
+                }
             }
         }
         listOfNotNull(state.message, state.error).forEach { notice ->

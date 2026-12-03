@@ -67,8 +67,8 @@ fun SectionHeader(
                     Icon(
                         AppIcons.ChevronRight,
                         contentDescription = null,
-                        tint = palette.hint,
-                        modifier = Modifier.size(11.dp),
+                        tint = palette.sub2,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }

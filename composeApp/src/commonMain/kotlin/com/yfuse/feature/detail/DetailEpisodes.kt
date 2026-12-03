@@ -815,7 +815,7 @@ private fun EpisodeCard(
     val watching = (episode.playedPercentage ?: 0.0) > 0.0
     val still = remember { LiftAnchor() }
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val selectedScale by
+    val selectedScale =
         animateFloatAsState(
             targetValue = if (selected) 1.04f else 1f,
             animationSpec = Motion.settle(reduceMotion),
@@ -825,8 +825,9 @@ private fun EpisodeCard(
         Modifier
             .width(210.dp)
             .graphicsLayer {
-                scaleX = selectedScale
-                scaleY = selectedScale
+                val scale = selectedScale.value
+                scaleX = scale
+                scaleY = scale
                 transformOrigin = TransformOrigin(0.5f, 1f)
             }.liftable(menu = liftMenu, anchor = still)
             .pressable(enabled = enabled, onClick = onPlay)

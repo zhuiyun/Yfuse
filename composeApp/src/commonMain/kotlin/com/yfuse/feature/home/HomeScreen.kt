@@ -843,8 +843,25 @@ internal fun HomeContentBody(
         // After the 查看全部 pages, which paint the whole screen: what a lift action inside one
         // does — the lookup behind a TMDB 收藏, a 移除 and its 撤销 — shows over the page, not
         // under it, where a 移除 committed unseen once its toast ran out.
-        if (state.resolving) {
-            OrbProgress(modifier = Modifier.align(Alignment.Center), size = OrbProgressDefaults.Page)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = state.resolving,
+            modifier = Modifier.align(Alignment.Center),
+            enter =
+                androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(
+                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
+                        easing = com.yfuse.core.designsystem.Motion.Curve,
+                    ),
+                ),
+            exit =
+                androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(
+                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
+                        easing = com.yfuse.core.designsystem.Motion.Curve,
+                    ),
+                ),
+        ) {
+            OrbProgress(size = OrbProgressDefaults.Page)
         }
 
         // Floats over the page rather than sitting in it: as a list item this pushed the
@@ -1221,7 +1238,8 @@ private fun HeroHeader(
                             ?: "个人中心"
                     }.size(38.dp)
                     .clip(CircleShape)
-                    .background(PrimaryGradient),
+                    .background(PrimaryGradient)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1478,9 +1496,11 @@ private fun ContinueWatchingCard(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(start = 9.dp, bottom = 9.dp)
-                                .background(Color.Black.copy(alpha = 0.48f), AppShapes.chip)
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                                .padding(start = 9.dp, bottom = 12.dp)
+                                .clip(AppShapes.pill)
+                                .background(Color(0xFF0A0E16).copy(alpha = 0.62f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.22f), AppShapes.pill)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
             }

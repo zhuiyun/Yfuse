@@ -1,5 +1,9 @@
 package com.yfuse.feature.player
 
+import androidx.compose.ui.semantics.Role
+import com.yfuse.core.designsystem.HapticSignal
+import com.yfuse.core.designsystem.pressableTarget
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -491,14 +495,19 @@ internal fun SkipPill(
         color = Color.White,
         modifier =
             modifier
-                .liquidGlass(
+                .pressableTarget(
+                    AppShapes.pill,
+                    role = Role.Button,
+                    haptic = HapticSignal.Confirm,
+                    onClickLabel = label,
+                    onClick = onClick,
+                ).liquidGlass(
                     shape = AppShapes.pill,
                     fill = Color(0xFF121622).copy(alpha = 0.56f),
                     border = Color.White.copy(alpha = 0.30f),
                     over = Color.Black,
-                    sheen = 0.85f,
-                ).noRippleClickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                    sheen = 0.65f,
+                ).padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }
 
@@ -844,7 +853,7 @@ internal fun CircleControl(
                 } else {
                     it.touchTarget()
                 }
-            }.size(ring + ControlTouchPadding * 2),
+            }.size(maxOf(ring + ControlTouchPadding * 2, MinTouchTarget)),
         contentAlignment = Alignment.Center,
     ) {
         Box(

@@ -63,17 +63,31 @@ fun ErrorState(
     Column(
         modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .then(entrance.item(0))
+                .glass(AppShapes.pill, palette.errorContainer.copy(alpha = 0.72f), palette.error.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                AppIcons.Info,
+                contentDescription = null,
+                tint = palette.error,
+                modifier = Modifier.size(26.dp),
+            )
+        }
         Text(
             message,
             style = AppTypography.body.regular.copy(lineHeight = 21.sp),
             color = palette.error,
             textAlign = TextAlign.Center,
             // A failure stops what the person was doing, so a screen reader says it at once.
-            modifier = entrance.item(0).liveStatus(assertive = true),
+            modifier = entrance.item(1).liveStatus(assertive = true),
         )
-        Box(entrance.item(1)) {
+        Box(entrance.item(2)) {
             AccentChipButton(label = retryLabel, onClick = onRetry)
         }
     }
@@ -99,12 +113,20 @@ fun PageHint(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = palette.sub2.copy(alpha = 0.55f),
-                modifier = Modifier.size(34.dp).then(entrance.item(0)),
-            )
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .then(entrance.item(0))
+                    .glass(AppShapes.pill, palette.card2, palette.border),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = palette.sub2.copy(alpha = 0.80f),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
         }
         Text(
             text,
@@ -128,20 +150,22 @@ private fun AccentChipButton(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
+    val fill = accent.container.copy(alpha = 0.72f)
+    val ink = readableGlassButtonInk(accent.accent, fill, palette)
     Text(
         label,
         style = AppTypography.body.strong,
-        color = accent.accent,
+        color = ink,
         modifier =
             Modifier
-                .pressableTarget(AppShapes.chip, onClick = onClick)
+                .pressableTarget(AppShapes.pill, onClick = onClick)
                 .liquidGlass(
-                    shape = AppShapes.chip,
-                    fill = accent.container.copy(alpha = 0.68f),
-                    border = null,
+                    shape = AppShapes.pill,
+                    fill = fill,
+                    border = glassControlHighlight(accent, palette.isDark),
                     over = palette.background,
-                    sheen = 0.68f,
-                ).padding(horizontal = 18.dp, vertical = 9.dp),
+                    sheen = 0.50f,
+                ).padding(horizontal = 20.dp, vertical = 10.dp),
     )
 }
 
@@ -312,7 +336,7 @@ fun SkeletonPosterTile(
     Column(modifier) {
         SkeletonBlock(
             Modifier.fillMaxWidth().height(posterHeight),
-            shape = AppShapes.card,
+            shape = AppShapes.thumb,
             phaseMs = phaseMs,
         )
         PosterCaption {

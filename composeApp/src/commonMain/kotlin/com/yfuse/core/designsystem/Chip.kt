@@ -47,7 +47,7 @@ fun YfChip(
     val selection = rememberGlassSelectionStyle()
     val ink = selectionColor(if (selected) selection.contentColor else palette.body)
     // The pill is about 34dp tall in a 48dp slot: the press and the focus ring follow the pill.
-    val focusShape = remember { TouchTargetFocusShape(AppShapes.chip) }
+    val focusShape = remember { TouchTargetFocusShape(AppShapes.pill) }
     Row(
         modifier =
             modifier
@@ -67,11 +67,11 @@ fun YfChip(
                 }.touchTarget(focus = focusShape)
                 .then(
                     if (selected) {
-                        Modifier.glassSelection(style = selection)
+                        Modifier.glassSelection(shape = AppShapes.pill, style = selection)
                     } else {
-                        Modifier.glass(AppShapes.chip, palette.controlSurface, palette.controlBorder)
+                        Modifier.glass(AppShapes.pill, palette.controlSurface, palette.controlBorder)
                     },
-                ).alpha(if (enabled) 1f else 0.4f)
+                ).alpha(if (enabled) 1f else 0.42f)
                 .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
         horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
         verticalAlignment = Alignment.CenterVertically,

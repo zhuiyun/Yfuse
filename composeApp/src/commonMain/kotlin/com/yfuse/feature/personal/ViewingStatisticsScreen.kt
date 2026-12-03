@@ -556,14 +556,15 @@ private fun ViewingCalendar(
                                         if (unique.size > 1) {
                                             Text(
                                                 "+${unique.size - 1}",
-                                                style = AppTypography.caption.regular,
-                                                color = palette.text,
+                                                style = AppTypography.caption.strong,
+                                                color = Color.White,
                                                 modifier =
                                                     Modifier
-                                                        .align(
-                                                            Alignment.BottomEnd,
-                                                        ).background(palette.card)
-                                                        .padding(2.dp),
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(3.dp)
+                                                        .clip(AppShapes.pill)
+                                                        .background(Color(0xFF0A0E16).copy(alpha = 0.72f))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp),
                                             )
                                         }
                                     }

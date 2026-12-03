@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -165,7 +167,6 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
             // over Motion.THEME_CROSSFADE rather than switching it between two frames, and
             // nothing recomposes for the fade.
             val pageBackground = if (pageColor != null) Modifier.themeBackground(pageColor) else Modifier
-            Box(Modifier.fillMaxSize().then(pageBackground))
 
             LazyColumn(
                 Modifier.fillMaxSize().then(pageBackground),
@@ -173,8 +174,6 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                 contentPadding = PaddingValues(bottom = Dimens.contentBottom),
             ) {
                 motionItem {
-                    // The 影视详情页 and 媒体库 heroes both recede as the page scrolls over them;
-                    // this one stayed rigid until it was clipped away at the top of the list.
                     Box(Modifier.fillMaxWidth().height(heroHeight).heroScrollCollapse(listState, heroHeight)) {
                         FallbackImage(
                             urls = heroUrls,
@@ -183,25 +182,20 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             modifier = Modifier.fillMaxSize().fadeIntoPage(),
                         )
                         Box(Modifier.fillMaxSize().background(heroTopScrim()))
-                        Icon(
-                            AppIcons.ChevronLeft,
-                            contentDescription = "返回",
-                            tint = Color.White,
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .statusBarsPadding()
-                                    .padding(start = 18.dp, top = 12.dp)
-                                    .pressableTarget(CircleShape, onClickLabel = "返回上一页", onClick = component.onBack)
-                                    .size(38.dp)
-                                    .shadow(GlassLift.control, CircleShape)
-                                    .liquidGlass(
-                                        shape = CircleShape,
-                                        fill = Color(0xFF11151F).copy(alpha = 0.30f),
-                                        border = Color.White.copy(alpha = 0.34f),
-                                        over = HeroInk,
-                                        sheen = 0.82f,
-                                    ).padding(10.dp),
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            (pageColor ?: palette.background).copy(alpha = 0.72f),
+                                            pageColor ?: palette.background,
+                                        ),
+                                    ),
+                                ),
                         )
                     }
                 }
@@ -210,71 +204,86 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .liftOverHero(46.dp)
+                            .liftOverHero(64.dp)
                             .padding(
                                 start = Dimens.pageHorizontal,
                                 top = 0.dp,
                                 end = Dimens.pageHorizontal,
                                 bottom = 12.dp,
                             ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .shadow(Shadows.sheet, AppShapes.card)
-                                .clip(AppShapes.card)
-                                .background(palette.card2)
-                                .border(Dimens.hairline, palette.border, AppShapes.card)
-                                .padding(infoInset),
+                        // Open cinema header over the hero gradient instead of a heavy opaque box.
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.Bottom,
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Poster(
+                                url = TmdbImages.poster(item.posterPath),
+                                shape = infoPosterShape,
+                                rating = item.rating,
+                                fallbackUrls =
+                                    listOfNotNull(
+                                        TmdbImages.media(item.posterPath),
+                                        TmdbImages.backdrop(item.backdropPath, "w780"),
+                                        TmdbImages.media(item.backdropPath, "w780"),
+                                        TmdbImages.poster(component.widgetSourceContext?.media?.poster),
+                                        TmdbImages.backdrop(component.widgetSourceContext?.media?.backdrop, "w780"),
+                                    ),
+                                modifier =
+                                    Modifier
+                                        .width(84.dp)
+                                        .height(120.dp)
+                                        .shadow(Shadows.detailPoster, infoPosterShape)
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), infoPosterShape),
+                            )
+                            Column(
+                                Modifier.weight(1f).padding(bottom = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Poster(
-                                    url = TmdbImages.poster(item.posterPath),
-                                    shape = infoPosterShape,
-                                    rating = item.rating,
-                                    fallbackUrls =
-                                        listOfNotNull(
-                                            TmdbImages.media(item.posterPath),
-                                            TmdbImages.backdrop(item.backdropPath, "w780"),
-                                            TmdbImages.media(item.backdropPath, "w780"),
-                                            TmdbImages.poster(component.widgetSourceContext?.media?.poster),
-                                            TmdbImages.backdrop(component.widgetSourceContext?.media?.backdrop, "w780"),
-                                        ),
-                                    modifier =
-                                        Modifier
-                                            .width(78.dp)
-                                            .height(110.dp)
-                                            .shadow(Shadows.detailPoster, infoPosterShape)
-                                            .border(2.dp, palette.border, infoPosterShape),
+                                RatingBadges(listOfNotNull(item.rating?.let { MediaRating(RatingSource.Tmdb, it) }))
+                                Text(
+                                    item.title,
+                                    style = AppTypography.section.strong,
+                                    color = palette.text,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Column(Modifier.weight(1f)) {
-                                    RatingBadges(listOfNotNull(item.rating?.let { MediaRating(RatingSource.Tmdb, it) }))
-                                    Text(
-                                        item.title,
-                                        style = AppTypography.section.strong,
-                                        color = palette.text,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(
-                                        listOfNotNull(
-                                            detail.genres.firstOrNull(),
-                                            item.year,
-                                            detail.runtimeMinutes?.let { "$it 分钟" },
-                                            detail.numberOfSeasons?.let { "$it 季" },
-                                        ).joinToString(" · "),
-                                        style = AppTypography.caption.regular,
-                                        color = palette.sub,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                Text(
+                                    listOfNotNull(
+                                        detail.genres.firstOrNull(),
+                                        item.year,
+                                        detail.runtimeMinutes?.let { "$it 分钟" },
+                                        detail.numberOfSeasons?.let { "$it 季" },
+                                    ).joinToString(" · "),
+                                    style = AppTypography.caption.regular,
+                                    color = palette.sub,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        if (item.canLookupLibrarySources()) {
+                            val playColor =
+                                remember(accent, palette) {
+                                    artworkPlayButtonColor(
+                                        accent,
+                                        palette.card2.compositeOver(palette.background),
+                                        palette.isDark,
                                     )
                                 }
+                            AnimatedColorContent(rememberAnimatedColorState(playColor)) { fill ->
+                                TmdbPlayDock(
+                                    playable = state.playable,
+                                    resolving = state.resolvingPlay,
+                                    sourcesLoading = state.sourcesLoading,
+                                    sourcesError = state.sourcesError,
+                                    accent = fill,
+                                    onPlay = component::play,
+                                    onRetrySources = component::retrySources,
+                                )
                             }
                         }
 
@@ -298,39 +307,28 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                     )
                                 }
                             val favorite = personalState.favorites.any { it.media.identity == personalMedia.identity }
-                            com.yfuse.feature.library.LibraryAction(
-                                if (favorite) "已加入 Yfuse 收藏 · 移除" else "加入 Yfuse 收藏",
-                            ) {
-                                personal.setFavorite(personalMedia, !favorite)
-                            }
                             val wanted = personalState.watchLater.any { it.media.identity == personalMedia.identity }
-                            com.yfuse.feature.library.LibraryAction(
-                                if (wanted) "已加入 Yfuse 想看 · 移除" else "加入 Yfuse 想看",
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                personal.setWatchLater(personalMedia, !wanted)
-                            }
-                            personalState.error?.let { Text(it, style = AppTypography.caption.regular) }
-                        }
-
-                        if (item.canLookupLibrarySources()) {
-                            val playColor =
-                                remember(accent, palette) {
-                                    artworkPlayButtonColor(
-                                        accent,
-                                        palette.card2.compositeOver(palette.background),
-                                        palette.isDark,
-                                    )
-                                }
-                            AnimatedColorContent(rememberAnimatedColorState(playColor)) { fill ->
-                                TmdbPlayDock(
-                                    playable = state.playable,
-                                    resolving = state.resolvingPlay,
-                                    sourcesLoading = state.sourcesLoading,
-                                    sourcesError = state.sourcesError,
-                                    accent = fill,
-                                    onPlay = component::play,
-                                    onRetrySources = component::retrySources,
+                                TmdbPersonalActionPill(
+                                    label = if (favorite) "已收藏" else "收藏",
+                                    icon = if (favorite) AppIcons.StarFilled else AppIcons.Star,
+                                    active = favorite,
+                                    onClick = { personal.setFavorite(personalMedia, !favorite) },
+                                    modifier = Modifier.weight(1f),
                                 )
+                                TmdbPersonalActionPill(
+                                    label = if (wanted) "已在想看" else "想看",
+                                    icon = if (wanted) AppIcons.Check else AppIcons.WatchCalendar,
+                                    active = wanted,
+                                    onClick = { personal.setWatchLater(personalMedia, !wanted) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            personalState.error?.let {
+                                Text(it, style = AppTypography.caption.regular, color = palette.error)
                             }
                         }
                         component.widgetSourceContext?.let { WidgetSourceSection(it) }
@@ -531,6 +529,58 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                     }
                 }
             }
+
+            // Pinned top bar: floating glass back key over hero, transitioning to a blurred bar with title on scroll.
+            if (lightPageReached) {
+                com.yfuse.core.designsystem.GlassProgressiveBlur(
+                    edge = com.yfuse.core.designsystem.GlassEdge.Top,
+                    backdrop = null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    size = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 58.dp,
+                    scrimColor = pageColor ?: palette.background,
+                )
+            }
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    AppIcons.ChevronLeft,
+                    contentDescription = "返回",
+                    tint = if (lightPageReached) palette.text else Color.White,
+                    modifier =
+                        Modifier
+                            .pressableTarget(CircleShape, onClickLabel = "返回上一页", onClick = component.onBack)
+                            .size(38.dp)
+                            .shadow(GlassLift.control, CircleShape)
+                            .liquidGlass(
+                                shape = CircleShape,
+                                fill = if (lightPageReached) palette.card2 else Color(0xFF11151F).copy(alpha = 0.34f),
+                                border = if (lightPageReached) palette.border else Color.White.copy(alpha = 0.34f),
+                                over = if (lightPageReached) palette.background else HeroInk,
+                                sheen = 0.62f,
+                            ).padding(10.dp),
+                )
+                AnimatedVisibility(
+                    visible = lightPageReached,
+                    enter = fadeIn(tween(Motion.STANDARD, easing = Motion.Curve)),
+                    exit = fadeOut(tween(Motion.STANDARD, easing = Motion.Curve)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        item.title,
+                        style = AppTypography.section.strong,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -604,6 +654,38 @@ private fun TmdbSourceStrip(
 }
 
 @Composable
+private fun TmdbPersonalActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    val accent = LocalAccentColors.current
+    val fill = if (active) accent.container.copy(alpha = if (palette.isDark) 0.72f else 0.84f) else palette.card2
+    val border = if (active) accent.border else palette.border
+    val ink = if (active) accent.accent else palette.text
+    Row(
+        modifier
+            .heightIn(min = 44.dp)
+            .pressableTarget(CircleShape, onClickLabel = label, onClick = onClick)
+            .liquidGlass(
+                shape = CircleShape,
+                fill = fill,
+                border = border,
+                over = palette.background,
+                sheen = 0.45f,
+            ).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(15.dp))
+        Text(label, style = AppTypography.body.strong, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun TmdbPlayDock(
     playable: Boolean,
     resolving: Boolean,
@@ -614,57 +696,69 @@ private fun TmdbPlayDock(
     onRetrySources: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val inset = 7.dp
-    val buttonShape = AppShapes.card.inset(inset)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .solidGlass(
-                shape = AppShapes.card,
-                fill = palette.card2,
-                border = palette.border,
-            ).padding(inset),
-    ) {
-        if (playable) {
-            val ink = contentColorForSurface(accent)
-            Row(
+    if (playable) {
+        val blendedFill =
+            androidx.compose.ui.graphics.lerp(
+                accent,
+                if (palette.isDark) Color(0xFF141822) else Color.White,
+                if (palette.isDark) 0.16f else 0.12f,
+            ).copy(alpha = if (palette.isDark) 0.88f else 0.92f)
+        val ink = contentColorForSurface(blendedFill.compositeOver(palette.background))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .pressable(enabled = !resolving, focusShape = CircleShape, onClickLabel = "立即播放", onClick = onPlay)
+                .shadow(GlassLift.control, CircleShape)
+                .liquidGlass(
+                    shape = CircleShape,
+                    fill = blendedFill,
+                    border = ink.copy(alpha = if (palette.isDark) 0.28f else 0.32f),
+                    over = palette.background,
+                    sheen = 0.56f,
+                ).waitingPulse(active = resolving, shape = CircleShape, color = ink)
+                .padding(start = 10.dp, end = 20.dp, top = 7.dp, bottom = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .pressable(enabled = !resolving, focusShape = buttonShape, onClick = onPlay)
-                    .clip(buttonShape)
-                    .background(accent)
-                    .waitingPulse(active = resolving, shape = buttonShape, color = ink)
-                    .border(1.dp, ink.copy(alpha = 0.24f), buttonShape)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(ink.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
             ) {
                 InlineLoadingContent(loading = resolving, slotSize = 15.dp, color = ink) {
                     Icon(AppIcons.Play, null, tint = ink, modifier = Modifier.size(14.dp))
                 }
-                Spacer(Modifier.width(8.dp))
-                Text("立即播放", style = AppTypography.body.strong, color = ink)
             }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (sourcesLoading) OrbProgress(Modifier.size(18.dp), color = LocalAccentColors.current.accent)
-                Text(
-                    when {
-                        sourcesLoading -> "正在查找媒体库资源…"
-                        sourcesError != null -> "部分服务器暂未响应，可重新查找资源。"
-                        else -> "暂未匹配到媒体库资源"
-                    },
-                    Modifier.weight(1f),
-                    style = AppTypography.body.medium,
-                    color = palette.sub2,
-                )
-                if (sourcesError != null) WidgetRetryButton(onRetrySources, busy = sourcesLoading)
-            }
+            Text("立即播放", style = AppTypography.body.strong, color = ink)
+        }
+    } else {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .solidGlass(
+                    shape = CircleShape,
+                    fill = palette.card2,
+                    border = palette.border,
+                ).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (sourcesLoading) OrbProgress(Modifier.size(18.dp), color = LocalAccentColors.current.accent)
+            Text(
+                when {
+                    sourcesLoading -> "正在查找媒体库资源…"
+                    sourcesError != null -> "部分服务器暂未响应，可重新查找资源。"
+                    else -> "暂未匹配到媒体库资源"
+                },
+                Modifier.weight(1f),
+                style = AppTypography.body.medium,
+                color = palette.sub2,
+            )
+            if (sourcesError != null) WidgetRetryButton(onRetrySources, busy = sourcesLoading)
         }
     }
 }

@@ -11,7 +11,7 @@ class LivingPosterArtworkTest {
 
         assertEquals(400f / 600f, artwork.aspectRatio, 1e-6f)
         // The renderer and the sampler cover the same proportional band.
-        assertEquals(252f, artwork.fadeHeight.value, 1e-4f)
+        assertEquals(160f, artwork.fadeHeight.value, 1e-4f)
         assertEquals(artwork.fadeHeight.value / 600f, artwork.fadeFraction, 1e-6f)
     }
 
@@ -21,7 +21,7 @@ class LivingPosterArtworkTest {
         val posterWidth = 900f - LivingPosterDefaults.LEADING_INSET.value - LivingPosterDefaults.TRAILING_PEEK.value
 
         assertEquals(posterWidth / 700f, artwork.aspectRatio, 1e-6f)
-        assertEquals(280.dp, artwork.fadeHeight)
+        assertEquals(160.dp, artwork.fadeHeight)
         assertEquals(artwork.fadeHeight.value / 700f, artwork.fadeFraction, 1e-6f)
     }
 
@@ -33,9 +33,9 @@ class LivingPosterArtworkTest {
         val unmeasured = livingPosterArtwork(400.dp, 0.dp, showSidePreview = false)
         assertEquals(400f, unmeasured.aspectRatio, 1e-6f)
         assertEquals(1f, unmeasured.fadeFraction, 1e-6f)
-        // Even a landscape reel gets a longer feather, without fading past its bounds.
+        // Even a landscape reel gets a clean feather, without fading past its bounds.
         val short = livingPosterArtwork(400.dp, 240.dp, showSidePreview = true)
-        assertEquals(148.dp, short.fadeHeight)
-        assertEquals(148f / 240f, short.fadeFraction, 1e-6f)
+        assertEquals(115.dp, short.fadeHeight)
+        assertEquals(115f / 240f, short.fadeFraction, 1e-6f)
     }
 }

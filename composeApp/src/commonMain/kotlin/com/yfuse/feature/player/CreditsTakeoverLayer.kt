@@ -114,12 +114,18 @@ internal fun CreditsTakeoverCard(
             Text(
                 "看完片尾",
                 style = AppTypography.caption.medium,
-                color = PlayerTokens.timeText,
+                color = Color.White.copy(alpha = 0.90f),
                 modifier =
                     Modifier
-                        .pressable(onClickLabel = "看完片尾，恢复全屏画面", onClick = onWatchCredits)
-                        .touchTarget()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .pressableTarget(
+                            AppShapes.pill,
+                            onClickLabel = "看完片尾，恢复全屏画面",
+                            onClick = onWatchCredits,
+                        ).glass(
+                            shape = AppShapes.pill,
+                            fill = Color(0xFF121622).copy(alpha = 0.48f),
+                            border = Color.White.copy(alpha = 0.22f),
+                        ).padding(horizontal = 12.dp, vertical = 7.dp),
             )
             Text(
                 "播放下一集",

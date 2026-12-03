@@ -486,7 +486,10 @@ private fun VideoActionsDialog(
                 )
             }
         }
-        onMove?.let { move -> OverlayActionRow(label = "重命名或移动", description = "更改远端文件或文件夹的位置", onClick = move) }
+        onMove?.let { move ->
+            Spacer(Modifier.height(8.dp))
+            OverlayActionRow(label = "重命名或移动", description = "更改远端文件或文件夹的位置", onClick = move)
+        }
     }
 }
 

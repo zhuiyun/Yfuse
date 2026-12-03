@@ -78,7 +78,12 @@ fun Modifier.navigationGlass(
                     center = Offset(size.width * 0.28f, 0f),
                     radius = (size.width * 0.65f).coerceAtLeast(1f),
                 )
-            val rimColor = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.42f)
+            val rimBrush =
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = ink.rimNear),
+                    0.48f to Color.White.copy(alpha = ink.rimSide),
+                    1f to Color.White.copy(alpha = ink.rimFar),
+                )
             // The clip removes the outer half of a centred stroke. Double it so the
             // visible edge is exactly the token, without another inset contour.
             val rimStroke = Stroke(NavigationGlassRim.toPx() * 2f)
@@ -86,7 +91,7 @@ fun Modifier.navigationGlass(
                 drawOutline(outline, brush = tint)
                 drawOutline(outline, brush = pearl)
                 drawOutline(outline, brush = sheen)
-                drawOutline(outline, color = rimColor, style = rimStroke)
+                drawOutline(outline, brush = rimBrush, style = rimStroke)
             }
         }
 }
@@ -127,7 +132,12 @@ internal class LiquidNavigationGlass internal constructor(
     }
 
     private val tintBrush = Brush.verticalGradient(0f to ink.tintTop, 1f to ink.tintBottom)
-    private val rimColor = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.42f)
+    private val rimBrush =
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = ink.rimNear),
+            0.48f to Color.White.copy(alpha = ink.rimSide),
+            1f to Color.White.copy(alpha = ink.rimFar),
+        )
     private val plateSurfaceBrush = glassPlateSurface(plateFill, palette, reduceTransparency, frosted)
 
     private fun DrawScope.drawLiquidPane(outline: Path) {
@@ -152,7 +162,7 @@ internal class LiquidNavigationGlass internal constructor(
             ),
         )
         // Clipped to the outline, as the pane is, so the doubled stroke leaves exactly the token.
-        clipPath(outline) { drawPath(outline, rimColor, style = Stroke(NavigationGlassRim.toPx() * 2f)) }
+        clipPath(outline) { drawPath(outline, rimBrush, style = Stroke(NavigationGlassRim.toPx() * 2f)) }
     }
 
     private fun DrawScope.drawPlatePane(outline: Path) {

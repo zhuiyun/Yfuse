@@ -68,6 +68,7 @@ internal fun rememberImageRevealProgress(
             val progress = remember { Animatable(if (loaded) 1f else 0f) }
             LaunchedEffect(loaded) {
                 val target = if (loaded) 1f else 0f
+                if (progress.value == target) return@LaunchedEffect
                 if (routeVisibility.value) {
                     progress.animateTo(target, tween(durationMillis, easing = Motion.Curve))
                 } else {

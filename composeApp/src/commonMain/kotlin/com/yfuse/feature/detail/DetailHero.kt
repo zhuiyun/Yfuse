@@ -249,15 +249,16 @@ internal fun Hero(
         )
     }
     LaunchedEffect(animationKey) { entered = true }
-    val entrance by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec =
-            tween(
-                durationMillis = if (still) 0 else Motion.EXPAND,
-                easing = Motion.Curve,
-            ),
-        label = "heroEntrance",
-    )
+    val entrance =
+        animateFloatAsState(
+            targetValue = if (entered) 1f else 0f,
+            animationSpec =
+                tween(
+                    durationMillis = if (still) 0 else Motion.EXPAND,
+                    easing = Motion.Curve,
+                ),
+            label = "heroEntrance",
+        )
     val heldByCard = expansion != null && !expansion.landed && !expansion.gaveUp
     Box(
         Modifier
@@ -286,7 +287,7 @@ internal fun Hero(
                     .fillMaxSize()
                     .fadeIntoPage()
                     .graphicsLayer {
-                        val scale = 1f + (Motion.DETAIL_HERO_SCALE_FROM - 1f) * (1f - entrance)
+                        val scale = 1f + (Motion.DETAIL_HERO_SCALE_FROM - 1f) * (1f - entrance.value)
                         scaleX = scale
                         scaleY = scale
                     }

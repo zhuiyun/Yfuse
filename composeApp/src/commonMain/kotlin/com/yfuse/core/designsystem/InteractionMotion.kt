@@ -15,14 +15,24 @@ import kotlinx.coroutines.delay
 internal fun Modifier.directionalHandoff(value: Long): Modifier {
     val moving = LocalRouteVisible.current && !LocalAccessibilityOptions.current.reduceMotion
     val calmMotionValue = calmMotion()
-    val previous = remember { longArrayOf(value) }
-    val direction = remember(value) { value.compareTo(previous[0]) }
-    val progress = remember(value, moving) { Animatable(if (moving && direction != 0) 0f else 1f) }
-    SideEffect { previous[0] = value }
-    LaunchedEffect(progress) { if (progress.value < 1f) progress.animateTo(1f, Motion.tween(Motion.QUICK)) }
+    val lastValue = remember { longArrayOf(value) }
+    val direction = remember { intArrayOf(0) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(value, moving) {
+        if (!moving) {
+            lastValue[0] = value
+            direction[0] = 0
+            progress.snapTo(1f)
+        } else if (value != lastValue[0]) {
+            direction[0] = value.compareTo(lastValue[0])
+            lastValue[0] = value
+            progress.snapTo(0.25f)
+            progress.animateTo(1f, Motion.tween(Motion.QUICK))
+        }
+    }
     return graphicsLayer {
         alpha = progress.value
-        translationX = if (calmMotionValue) 0f else 16.dp.toPx() * direction * (1f - progress.value)
+        translationX = if (calmMotionValue) 0f else 16.dp.toPx() * direction[0] * (1f - progress.value)
     }
 }
 

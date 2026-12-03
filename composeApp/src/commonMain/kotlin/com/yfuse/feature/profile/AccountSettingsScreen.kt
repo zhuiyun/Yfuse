@@ -839,13 +839,14 @@ private fun SignedInAccountCard(
     }
 
     if (confirmDeleteAccount) {
-        GlassDialog(onDismiss = {
+        val dismissDelete = {
             deletePassword = ""
             confirmDeleteAccount = false
-        }) {
+        }
+        GlassDialog(onDismiss = dismissDelete) {
             val palette = LocalPalette.current
-            Text("永久删除账号？", style = AppTypography.section.strong, color = palette.text)
-            Spacer(Modifier.height(8.dp))
+            com.yfuse.core.designsystem.OverlayHeader("永久删除账号？", onClose = dismissDelete)
+            Spacer(Modifier.height(6.dp))
             Text(
                 "账号、所有登录会话及云端加密数据将永久删除。此操作不能撤销。",
                 style = AppTypography.body.regular,
@@ -876,29 +877,42 @@ private fun SignedInAccountCard(
                     error,
                     style = AppTypography.caption.medium,
                     color = palette.error,
+                    modifier = Modifier.liveStatus(assertive = true),
                 )
             }
             Spacer(Modifier.height(12.dp))
-            YfButton(
-                label = "永久删除",
-                tone = YfButtonTone.Destructive,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !deletingAccount && deletePassword.isNotEmpty(),
-                loading = deletingAccount,
-                onClick = {
-                    val password = deletePassword.toCharArray()
-                    deletePassword = ""
-                    deletingAccount = true
-                    deleteError = null
-                    scope.launch {
-                        account
-                            .deleteAccount(password)
-                            .onSuccess { confirmDeleteAccount = false }
-                            .onFailure { deleteError = it.message ?: "账号删除失败" }
-                        deletingAccount = false
-                    }
-                },
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                YfButton(
+                    label = "取消",
+                    tone = YfButtonTone.Secondary,
+                    modifier = Modifier.weight(1f),
+                    enabled = !deletingAccount,
+                    onClick = dismissDelete,
+                )
+                YfButton(
+                    label = "永久删除",
+                    tone = YfButtonTone.Destructive,
+                    modifier = Modifier.weight(1f),
+                    enabled = !deletingAccount && deletePassword.isNotEmpty(),
+                    loading = deletingAccount,
+                    onClick = {
+                        val password = deletePassword.toCharArray()
+                        deletePassword = ""
+                        deletingAccount = true
+                        deleteError = null
+                        scope.launch {
+                            account
+                                .deleteAccount(password)
+                                .onSuccess { confirmDeleteAccount = false }
+                                .onFailure { deleteError = it.message ?: "账号删除失败" }
+                            deletingAccount = false
+                        }
+                    },
+                )
+            }
         }
     }
 

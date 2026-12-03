@@ -84,7 +84,7 @@ internal class SharedMediaTransitionController {
         urls: List<String?>,
     ) {
         val candidates = urls.filterNotNull().filter(String::isNotBlank).distinct()
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty() || artworkUrls[key] == candidates) return
         artworkUrls[key] = candidates
         if (artworkUrls.size > 512) artworkUrls.remove(artworkUrls.keys.first { it != key })
     }
@@ -216,13 +216,16 @@ internal fun sharedMediaOnClick(
     sourceShape: Shape? = null,
     onClick: () -> Unit,
 ): () -> Unit {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val skipShared = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     val controller = LocalSharedMediaTransitionController.current
-    return {
-        if (key != null) {
-            if (reduceMotion) controller?.noteOrigin(key) else controller?.begin(key, sourceShape)
+    val latestClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    return remember(key, sourceShape, skipShared, controller) {
+        {
+            if (key != null) {
+                if (skipShared) controller?.noteOrigin(key) else controller?.begin(key, sourceShape)
+            }
+            latestClick()
         }
-        onClick()
     }
 }
 

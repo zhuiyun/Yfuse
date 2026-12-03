@@ -190,6 +190,7 @@ internal fun Modifier.playerHandoffKey(
     val screen = rememberScreenGeometrySource()
     val cornerPx = with(LocalDensity.current) { corner.toPx() }
     val bounds = remember { arrayOfNulls<Rect>(1) }
+    val cinemaEnabled by androidx.compose.runtime.rememberUpdatedState(cinemaMotion())
     var pressGeneration by remember { mutableIntStateOf(0) }
     return this
         .cinemaActivationPulse(pressGeneration, tint ?: LocalAccentColors.current.accent)
@@ -197,7 +198,7 @@ internal fun Modifier.playerHandoffKey(
         .pointerInput(cornerPx, tint, ink, glass, screen) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                pressGeneration++
+                if (cinemaEnabled) pressGeneration++
                 bounds[0]?.let { inWindow ->
                     val onScreen = inWindow.translate(screen.current().windowOffset)
                     PlayerHandoff.keyPressed(HandoffKey(onScreen, cornerPx, tint, ink, glass))

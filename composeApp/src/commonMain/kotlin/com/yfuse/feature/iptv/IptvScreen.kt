@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +32,10 @@ import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
+import com.yfuse.core.designsystem.PageHint
+import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.iptv.IptvChannel
 import com.yfuse.core.iptv.IptvRepository
 import com.yfuse.core.iptv.IptvSubscription
@@ -40,7 +44,6 @@ import com.yfuse.core.playback.PlayerCustomHeaders
 import com.yfuse.feature.player.PlayerLauncher
 import com.yfuse.feature.player.PlayerMediaItem
 import com.yfuse.feature.servers.ServerFormInput
-import com.yfuse.feature.servers.ServerProtocolSegment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -123,112 +126,142 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                     (query.isBlank() || it.name.contains(query.trim(), true))
             }
         }
+    var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
     GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = false) {
         OverlayHeader(title = "IPTV · 电视直播", subtitle = "支持 HTTP / HTTPS 频道；刷新失败会保留旧列表", onClose = onDismiss)
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            YfChip(
+                label = if (selected != null) "频道 (${selected.channels.size})" else "频道",
+                selected = !showSubscriptionsTab,
+                onClick = { showSubscriptionsTab = false },
+            )
+            YfChip(
+                label = "订阅管理 (${subscriptions.size})",
+                selected = showSubscriptionsTab,
+                onClick = { showSubscriptionsTab = true },
+            )
+        }
+        message?.let { value ->
+            Text(
+                value,
+                style = AppTypography.caption.medium,
+                color = palette.sub,
+                modifier = Modifier.padding(bottom = 8.dp).liveStatus(),
+            )
+        }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 650.dp),
+            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 580.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Text("订阅管理", style = AppTypography.section.strong, color = palette.text)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp)
-                        .flatGlass(AppShapes.card, palette.card2, palette.border)
-                        .padding(vertical = 4.dp),
-                ) {
-                    ServerFormInput(
-                        outlined = true,
-                        label = "订阅名称",
-                        value = name,
-                        placeholder = "如：家庭直播",
-                        divider = false,
-                        enabled = !busy,
-                        onValueChange = { name = it },
-                    )
-                    ServerFormInput(
-                        outlined = true,
-                        label = "M3U 地址",
-                        value = url,
-                        divider = false,
-                        enabled = !busy,
-                        placeholder = "http:// 或 https://",
-                        onValueChange = { url = it },
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OverlayButton(
-                        label = if (busy) "处理中…" else "添加订阅",
-                        enabled = !busy && name.isNotBlank() && url.isNotBlank(),
-                        tone = OverlayButtonTone.Primary,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            perform {
-                                selectedId = repository.add(name, url.trim())
-                                group = null
-                                favoritesOnly = false
-                                name = ""
-                                url = ""
-                                message = "订阅已添加"
-                            }
-                        },
-                    )
-                    OverlayButton(
-                        label = "导入 M3U 文件",
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = importFile,
-                    )
-                }
-            }
-            message?.let { value -> item { Text(value, style = AppTypography.caption.regular, color = palette.sub2) } }
-            items(subscriptions, key = { "subscription:${it.id}" }) { subscription ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OverlayActionRow(
-                        label = (if (subscription.id == selected?.id) "✓ " else "") + subscription.name,
-                        description =
-                            "${subscription.channels.size} 个频道" +
-                                if (subscription.skipped > 0) " · 跳过 ${subscription.skipped} 个无效或不支持项" else "",
-                        onClick = {
-                            selectedId = subscription.id
-                            group = null
-                            query = ""
-                        },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (subscription.sourceUrl != null) {
-                            ServerProtocolSegment(
-                                label = "刷新",
-                                selected = false,
-                                enabled = !busy,
-                                outlined = true,
-                            ) {
-                                perform {
-                                    repository.refresh(subscription.id)
-                                    message = "频道已更新"
-                                }
-                            }
-                        }
-                        ServerProtocolSegment(
-                            label = "移除",
-                            selected = false,
-                            enabled = !busy,
-                            outlined = true,
-                        ) { removing = subscription }
-                    }
-                }
-            }
-            if (selected != null) {
-                item {
-                    Text("频道浏览", style = AppTypography.section.strong, color = palette.text)
+            if (showSubscriptionsTab || selected == null) {
+                item(key = "iptv-sub-form") {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp)
+                            .flatGlass(AppShapes.card, palette.card2, palette.border)
+                            .padding(vertical = 4.dp),
+                    ) {
+                        ServerFormInput(
+                            outlined = true,
+                            label = "订阅名称",
+                            value = name,
+                            placeholder = "如：家庭直播",
+                            divider = false,
+                            enabled = !busy,
+                            onValueChange = { name = it },
+                        )
+                        ServerFormInput(
+                            outlined = true,
+                            label = "M3U 地址",
+                            value = url,
+                            divider = false,
+                            enabled = !busy,
+                            placeholder = "http:// 或 https://",
+                            onValueChange = { url = it },
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OverlayButton(
+                            label = if (busy) "处理中…" else "添加订阅",
+                            enabled = !busy && name.isNotBlank() && url.isNotBlank(),
+                            tone = OverlayButtonTone.Primary,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                perform {
+                                    selectedId = repository.add(name, url.trim())
+                                    group = null
+                                    favoritesOnly = false
+                                    name = ""
+                                    url = ""
+                                    message = "订阅已添加"
+                                    showSubscriptionsTab = false
+                                }
+                            },
+                        )
+                        OverlayButton(
+                            label = "导入 M3U 文件",
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = importFile,
+                        )
+                    }
+                }
+                items(subscriptions, key = { "subscription:${it.id}" }) { subscription ->
+                    val isSelected = subscription.id == selected?.id
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OverlayActionRow(
+                            label = subscription.name,
+                            description =
+                                buildString {
+                                    if (isSelected) append("当前使用 · ")
+                                    append("${subscription.channels.size} 个频道")
+                                    if (subscription.skipped > 0) append(" · 跳过 ${subscription.skipped} 个无效项")
+                                },
+                            onClick = {
+                                selectedId = subscription.id
+                                group = null
+                                query = ""
+                                showSubscriptionsTab = false
+                            },
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (subscription.sourceUrl != null) {
+                                OverlayButton(
+                                    label = "刷新",
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        perform {
+                                            repository.refresh(subscription.id)
+                                            message = "频道已更新"
+                                        }
+                                    },
+                                )
+                            }
+                            OverlayButton(
+                                label = "移除",
+                                tone = OverlayButtonTone.Destructive,
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f),
+                                onClick = { removing = subscription },
+                            )
+                        }
+                    }
+                }
+            } else {
+                item(key = "iptv-channel-controls") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
                             .flatGlass(AppShapes.card, palette.card2, palette.border)
                             .padding(vertical = 4.dp),
                     ) {
@@ -241,31 +274,32 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                             onValueChange = { query = it },
                         )
                     }
-                    Row(
+                    val groups = remember(selected) { selected.channels.map { it.group }.distinct() }
+                    LazyRow(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ServerProtocolSegment(
-                            label = if (favoritesOnly) "✓ 仅收藏" else "全部频道",
-                            selected = favoritesOnly,
-                            modifier = Modifier.weight(1f),
-                            outlined = true,
-                        ) { favoritesOnly = !favoritesOnly }
-                        ServerProtocolSegment(
-                            label = if (group == null) "✓ 所有分组" else "清除分组",
-                            selected = group == null,
-                            modifier = Modifier.weight(1f),
-                            outlined = true,
-                        ) { group = null }
-                    }
-                }
-                items(selected.channels.map { it.group }.distinct(), key = { "group:$it" }) { label ->
-                    ServerProtocolSegment(
-                        label = (if (group == label) "✓ " else "") + label,
-                        selected = group == label,
-                        outlined = true,
-                    ) {
-                        group = if (group == label) null else label
+                        item(key = "filter-fav") {
+                            YfChip(
+                                label = "仅收藏",
+                                selected = favoritesOnly,
+                                onClick = { favoritesOnly = !favoritesOnly },
+                            )
+                        }
+                        item(key = "filter-all") {
+                            YfChip(
+                                label = "全部分组",
+                                selected = group == null,
+                                onClick = { group = null },
+                            )
+                        }
+                        items(groups, key = { "group:$it" }) { label ->
+                            YfChip(
+                                label = label,
+                                selected = group == label,
+                                onClick = { group = if (group == label) null else label },
+                            )
+                        }
                     }
                 }
                 items(channels, key = { "channel:${it.id}" }) { channel ->
@@ -297,7 +331,11 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                if (channels.isEmpty()) item(key = "iptv-empty") { Text("当前分组或筛选没有频道", color = palette.sub2) }
+                if (channels.isEmpty()) {
+                    item(key = "iptv-empty") {
+                        PageHint("当前分组或筛选没有频道")
+                    }
+                }
             }
         }
     }

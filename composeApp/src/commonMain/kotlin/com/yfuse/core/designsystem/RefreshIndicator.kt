@@ -36,13 +36,14 @@ internal fun RefreshIndicator(
     val shown by remember(state, refreshing) { derivedStateOf { refreshing || state.distanceFraction > 0f } }
     val palette = LocalPalette.current
     val reduced = LocalAccessibilityOptions.current.reduceMotion
+    val still = reduced || !LocalRouteVisible.current
     // The indicator was added to and removed from composition outright. Pulling was smooth because
     // the distance drove the layer, but finishing a refresh was not: the gesture that had been
     // driving it is long gone, so the orb was at full strength in one frame and absent in the next.
     val presence =
         animateFloatAsState(
             targetValue = if (shown) 1f else 0f,
-            animationSpec = Motion.settle(reduced),
+            animationSpec = Motion.effectsSpring(still),
             label = "refreshIndicatorPresence",
         )
     // Composed until its own fade has finished, rather than for exactly as long as [shown]. Derived

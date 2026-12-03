@@ -128,12 +128,12 @@ internal fun rememberLiquidTabMotion(
     val reappearing = selected >= 0 && wasHidden[0]
     SideEffect { wasHidden[0] = selected < 0 }
     val target = dragIndex ?: lastShown[0].toFloat()
-    var previousTarget by remember { mutableStateOf(target) }
-    var previousDirection by remember { mutableStateOf(true) }
-    val rightward = if (target == previousTarget) previousDirection else target > previousTarget
+    val previousTarget = remember { floatArrayOf(target) }
+    val previousDirection = remember { booleanArrayOf(true) }
+    val rightward = if (target == previousTarget[0]) previousDirection[0] else target > previousTarget[0]
     SideEffect {
-        previousTarget = target
-        previousDirection = rightward
+        previousTarget[0] = target
+        previousDirection[0] = rightward
     }
     // The leading edge follows the finger; the tail retains a little weight. On release both
     // settle more slowly, allowing the stretched lens to become round again.

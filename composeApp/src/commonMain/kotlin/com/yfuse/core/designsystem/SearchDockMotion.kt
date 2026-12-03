@@ -67,8 +67,7 @@ internal fun Modifier.searchFieldArrival(): Modifier {
     LaunchedEffect(target, moving) {
         if (!moving) {
             progress.snapTo(1f)
-        } else if (target != null
-        ) {
+        } else if (target != null && progress.value < 1f) {
             // The page's own arrival length (Motion.TAB): at MODAL the field was still moving
             // 100ms after the search route around it had settled.
             progress.animateTo(
@@ -82,7 +81,9 @@ internal fun Modifier.searchFieldArrival(): Modifier {
         if (target == null) target = it.boundsInWindow()
     }.graphicsLayer {
         val destination = target
-        if (moving && origin != null && destination != null && destination.width > 0f && destination.height > 0f) {
+        if (moving && origin != null && destination == null && progress.value < 1f) {
+            alpha = 0f
+        } else if (moving && origin != null && destination != null && destination.width > 0f && destination.height > 0f) {
             val p = progress.value
             val remaining = 1f - p
             translationX = (origin.center.x - destination.center.x) * remaining

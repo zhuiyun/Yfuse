@@ -432,8 +432,8 @@ fun LibraryGridScreen(
                                             if (state.containerKind != null) {
                                                 Box(
                                                     Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(3.dp)
+                                                        .align(Alignment.TopStart)
+                                                        .padding(4.dp)
                                                         .pressableTarget(
                                                             AppShapes.chip,
                                                             onClickLabel =

@@ -493,17 +493,10 @@ fun Poster(
                         layout(placeable.width + inset * 2, placeable.height) {
                             placeable.placeRelative(inset, 0)
                         }
-                    }.drawBehind {
-                        drawRect(
-                            Brush.radialGradient(
-                                0f to Color.Black.copy(alpha = 0.52f),
-                                0.68f to Color.Black.copy(alpha = 0.24f),
-                                1f to Color.Transparent,
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                radius = maxOf(size.width, size.height) * 0.72f,
-                            ),
-                        )
-                    }.semantics { this.contentDescription = "评分 $label，满分 10" },
+                    }.clip(AppShapes.pill)
+                    .background(Color(0xFF0A0E16).copy(alpha = 0.62f))
+                    .padding(vertical = 2.dp)
+                    .semantics { this.contentDescription = "评分 $label，满分 10" },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -596,6 +589,7 @@ fun Poster(
                         .height(4.dp)
                         .background(Color.Black.copy(alpha = 0.42f)),
                 )
+                val accentColor = LocalAccentColors.current.accent
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
@@ -605,7 +599,11 @@ fun Poster(
                             // Read in the layer: no per-frame composition or layout, including in grids.
                             scaleX = animatedWatched.value
                             transformOrigin = TransformOrigin(origin, 0.5f)
-                        }.background(PrimaryGradient),
+                        }.background(
+                            Brush.horizontalGradient(
+                                listOf(accentColor, accentColor.copy(alpha = 0.82f)),
+                            ),
+                        ),
                 )
             }
         }
@@ -713,10 +711,15 @@ fun CaptionedPoster(
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                // Reserve the metadata line so cards align even when a year is absent. Matches
-                // the year's own line box — `mr(10f)` resolves to the 11sp type floor, whose
-                // default line height is 11 × 1.35.
-                Spacer(Modifier.height(15.dp))
+                // Reserve the metadata line using the exact same caption typography so cards stay
+                // aligned across largeText and system fontScale changes.
+                Text(
+                    text = " ",
+                    style = AppTypography.caption.regular,
+                    color = Color.Transparent,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

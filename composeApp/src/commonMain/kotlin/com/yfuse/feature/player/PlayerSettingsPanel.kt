@@ -11,11 +11,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
@@ -46,6 +50,7 @@ import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
+import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.model.ShortDramaMode
 import kotlin.math.abs
@@ -421,12 +426,16 @@ internal fun SourcePickerPopup(
                             Modifier
                                 .widthIn(min = 116.dp, max = 150.dp)
                                 .cinemaSelectionTarget(id, selected)
+                                .pressable(
+                                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                                    onClickLabel = label,
+                                    onClick = { onSelect(id) },
+                                ).semantics { this.selected = selected }
                                 .glass(
                                     shape = AppShapes.card,
                                     fill = if (selected) accent.container else Color.White.copy(alpha = 0.05f),
                                     border = if (selected) accent.border else Color.White.copy(alpha = 0.08f),
-                                ).noRippleClickable { onSelect(id) }
-                                .padding(horizontal = 11.dp, vertical = 10.dp),
+                                ).padding(horizontal = 11.dp, vertical = 10.dp),
                         ) {
                             if (cinemaMotion()) CinemaSelectionCheck(selected, accent.accent)
                             Text(
@@ -502,22 +511,26 @@ internal fun CompactChoiceGrid(
                 rowOptions.forEachIndexed { columnIndex, label ->
                     val index = rowIndex * columns + columnIndex
                     val selected = index == selectedIndex
-                    Text(
-                        label,
-                        style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
-                        color = if (selected) accent.accent else Color.White.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .playerChoiceFeedback(
-                                    selected = selected,
-                                    shape = AppShapes.pill,
-                                    role = androidx.compose.ui.semantics.Role.RadioButton,
-                                    onClick = { onSelect(index) },
-                                ).padding(vertical = 9.dp),
-                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .playerChoiceFeedback(
+                                selected = selected,
+                                shape = AppShapes.pill,
+                                role = androidx.compose.ui.semantics.Role.RadioButton,
+                                onClick = { onSelect(index) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
+                            color = if (selected) accent.accent else Color.White.copy(alpha = 0.74f),
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 repeat(columns - rowOptions.size) {
                     Spacer(Modifier.weight(1f).size(1.dp))

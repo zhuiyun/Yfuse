@@ -100,8 +100,8 @@ internal fun rememberSegmentIndicator(
         { index ->
             Modifier.onPlaced { coordinates ->
                 val position = coordinates.positionInParent()
-                bounds[index] =
-                    Rect(position, Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()))
+                val rect = Rect(position, Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()))
+                if (bounds[index] != rect) bounds[index] = rect
             }
         },
     )

@@ -194,8 +194,8 @@ internal fun BottomNavigationDock(
             reselectDip.animateTo(
                 0f,
                 androidx.compose.animation.core.spring(
-                    dampingRatio = 0.55f,
-                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                    dampingRatio = 0.76f,
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
                 ),
             )
         }
@@ -294,7 +294,7 @@ internal fun BottomNavigationDock(
             // the bar is where the user is looking, and it is the surface the invite belongs to.
             .attentionSweep(cueKey)
             .graphicsLayer {
-                translationY = reselectDip.value * 2.5.dp.toPx()
+                translationY = reselectDip.value * 1.5.dp.toPx()
             },
         // The gap between the capsule and 搜索 is the same token as the margin to the screen
         // edge, so the three spaces across the row read as one rhythm.
@@ -527,12 +527,11 @@ private fun SearchButton(
         if ((selected || reselectTick > 0) && searchMotionEnabled) {
             try {
                 wiggle.snapTo(0f)
-                wiggle.animateTo(-14f, Motion.tween(Motion.SEARCH_WIGGLE_OUT))
-                wiggle.animateTo(8f, Motion.tween(Motion.SEARCH_WIGGLE_BACK))
+                wiggle.animateTo(-8f, Motion.tween(Motion.SEARCH_WIGGLE_OUT))
                 wiggle.animateTo(
                     0f,
                     androidx.compose.animation.core.spring(
-                        dampingRatio = 0.55f,
+                        dampingRatio = 0.74f,
                         stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
                     ),
                 )
@@ -611,14 +610,12 @@ private fun SearchButton(
             modifier =
                 Modifier.size(26.dp).graphicsLayer {
                     rotationZ = wiggle.value
-                    // Shape first, content after: the magnifier comes into focus as the drop lands.
-                    // Going back in it stays sharp, riding the drop, and only fades as it is taken.
+                    // Shape first, content after: smooth scale + alpha focus avoids per-frame
+                    // RenderEffect BlurEffect recompilation on mid-range GPUs.
                     val frame = dockLiquid?.frame() ?: return@graphicsLayer
-                    alpha = frame.glyph
+                    alpha = frame.glyph * (0.35f + 0.65f * frame.glyphFocus)
                     scaleX = SEARCH_GLYPH_FOCUS_FROM + (1f - SEARCH_GLYPH_FOCUS_FROM) * frame.glyphFocus
                     scaleY = scaleX
-                    val blur = SEARCH_GLYPH_BLUR.toPx() * (1f - frame.glyphFocus)
-                    renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
                 },
         )
     }
@@ -764,10 +761,11 @@ internal fun GlassTabBar(
                     )
                 } else {
                     val selection = navigationGlass.selection
-                    drawCircle(
+                    drawRoundRect(
                         color = selection.copy(alpha = selection.alpha * alpha),
-                        radius = diameter / 2f,
-                        center = Offset(left + diameter / 2f, size.height / 2f),
+                        topLeft = Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size(pillWidth, pillHeight),
+                        cornerRadius = CornerRadius(pillHeight / 2f),
                     )
                 }
                 if (liquidMotion != null && highlights && !liquid) {
@@ -790,17 +788,20 @@ internal fun GlassTabBar(
     ) {
         tabs.forEachIndexed { index, item ->
             val isSelected = active == item.tab
-            val hoverScaleProvider: () -> Float = {
-                if (reduceMotion) {
-                    1f
-                } else {
-                    dockLensHoverScale(
-                        tabIndex = index,
-                        lensCenterIndex = lensCenterIndex.value,
-                        dragging = liquidMotion?.dragging == true,
-                    )
+            val hoverScaleProvider =
+                remember(index, reduceMotion, lensCenterIndex, liquidMotion) {
+                    {
+                        if (reduceMotion) {
+                            1f
+                        } else {
+                            dockLensHoverScale(
+                                tabIndex = index,
+                                lensCenterIndex = lensCenterIndex.value,
+                                dragging = liquidMotion?.dragging == true,
+                            )
+                        }
+                    }
                 }
-            }
             TabButton(
                 item = item,
                 selected = isSelected,
@@ -943,14 +944,14 @@ private fun LiquidGlassTabIcon(
             when (item.tab) {
                 Tab.Watching -> {
                     microRotation.snapTo(0f)
+                    microRotation.animateTo(-18f, Motion.tween(Motion.TAB_BOUNCE_SELECT))
                     microRotation.animateTo(
-                        -360f,
+                        0f,
                         androidx.compose.animation.core.spring(
-                            dampingRatio = 0.72f,
-                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                            dampingRatio = 0.74f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
                         ),
                     )
-                    microRotation.snapTo(0f)
                 }
                 Tab.Servers -> {
                     microBounce.snapTo(0f)
@@ -958,7 +959,7 @@ private fun LiquidGlassTabIcon(
                     microBounce.animateTo(
                         0f,
                         androidx.compose.animation.core.spring(
-                            dampingRatio = 0.50f,
+                            dampingRatio = 0.74f,
                             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
                         ),
                     )
@@ -969,7 +970,7 @@ private fun LiquidGlassTabIcon(
                     microBounce.animateTo(
                         0f,
                         androidx.compose.animation.core.spring(
-                            dampingRatio = 0.58f,
+                            dampingRatio = 0.76f,
                             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
                         ),
                     )
@@ -983,12 +984,12 @@ private fun LiquidGlassTabIcon(
     Box(
         Modifier.size(DockIconBox).graphicsLayer {
             val emphasis = emphasisState.value
-            val bounceScale = if (item.tab == Tab.Servers) 0.14f * microBounce.value else 0.08f * microBounce.value
-            val totalScale = (1f + 0.10f * emphasis + bounceScale) * hoverScale()
+            val bounceScale = if (item.tab == Tab.Servers) 0.06f * microBounce.value else 0.05f * microBounce.value
+            val totalScale = (1f + 0.07f * emphasis + bounceScale) * hoverScale()
             scaleX = totalScale
             scaleY = totalScale
             rotationZ = microRotation.value
-            val liftDp = if (item.tab == Tab.Servers) 0f else 3.dp.toPx() * microBounce.value
+            val liftDp = if (item.tab == Tab.Servers) 0f else 1.5.dp.toPx() * microBounce.value
             translationY = if (reduceMotion) 0f else (-1.dp.toPx() * emphasis - liftDp)
         },
         contentAlignment = Alignment.Center,

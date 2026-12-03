@@ -570,10 +570,26 @@ private fun SearchHomeScreen(
             }
         }
 
-        if (showStickySearch) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showStickySearch,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter =
+                androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                ) +
+                    androidx.compose.animation.slideInVertically(
+                        androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                    ) { -it / 2 },
+            exit =
+                androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                ) +
+                    androidx.compose.animation.slideOutVertically(
+                        androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                    ) { -it / 2 },
+        ) {
             Row(
                 Modifier
-                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = Dimens.pageHorizontal, vertical = 6.dp)
@@ -1034,20 +1050,26 @@ private fun ResultsHeading(
                         ).touchTarget()
                         .padding(horizontal = 8.dp, vertical = 8.dp),
             )
+            val filterInk = if (filters > 0) selection.contentColor else palette.sub
             Row(
                 Modifier
-                    .pressableTarget(AppShapes.chip, onClickLabel = "打开筛选与已保存片单", onClick = onOpenFilters)
-                    .then(if (filters > 0) Modifier.glassSelection(AppShapes.chip, selection) else Modifier)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .pressableTarget(AppShapes.pill, onClickLabel = "打开筛选与已保存片单", onClick = onOpenFilters)
+                    .then(
+                        if (filters > 0) {
+                            Modifier.glassSelection(AppShapes.pill, selection)
+                        } else {
+                            Modifier.glass(AppShapes.pill, palette.card2, palette.border)
+                        },
+                    ).padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     if (filters > 0) "筛选 $filters" else "筛选",
                     style = AppTypography.caption.strong,
-                    color = selection.contentColor,
+                    color = filterInk,
                 )
-                Icon(AppIcons.ChevronDown, null, tint = selection.contentColor, modifier = Modifier.size(12.dp))
+                Icon(AppIcons.ChevronDown, null, tint = filterInk, modifier = Modifier.size(12.dp))
             }
         }
     }

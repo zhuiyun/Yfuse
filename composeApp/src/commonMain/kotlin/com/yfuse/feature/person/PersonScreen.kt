@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -419,7 +420,7 @@ private fun LibraryWorkTile(
             progress = item.playedPercentage?.div(100.0)?.toFloat(),
             contentDescription = "${item.title}，可播放",
             modifier = Modifier.fillMaxWidth().aspectRatio(POSTER_RATIO),
-            overlay = { PlayableBadge(Modifier.align(Alignment.BottomStart).padding(6.dp)) },
+            overlay = { PlayableBadge(Modifier.align(Alignment.TopStart).padding(6.dp)) },
         )
         PosterCaption {
             Spacer(Modifier.height(7.dp))
@@ -446,8 +447,10 @@ private fun LibraryWorkTile(
 private fun PlayableBadge(modifier: Modifier = Modifier) {
     Row(
         modifier
-            .background(BadgeScrim, AppShapes.pill)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .clip(AppShapes.pill)
+            .background(BadgeScrim)
+            .border(0.5.dp, Color.White.copy(alpha = 0.22f), AppShapes.pill)
+            .padding(horizontal = 7.dp, vertical = 2.5.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

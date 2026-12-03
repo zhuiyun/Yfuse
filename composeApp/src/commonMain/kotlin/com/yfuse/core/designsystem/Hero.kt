@@ -422,11 +422,13 @@ fun heroPanelBrush(
     density: Density,
     height: Dp = 170.dp,
     start: Dp = 0.dp,
+    maxAlpha: Float = 1f,
 ): Brush {
+    val capped = maxAlpha.coerceIn(0f, 1f)
     val stops =
         Array(13) { index ->
             val t = index / 12f
-            val alpha = smootherStep(t)
+            val alpha = smootherStep(t) * capped
             t to surface.copy(alpha = alpha)
         }
     return Brush.verticalGradient(

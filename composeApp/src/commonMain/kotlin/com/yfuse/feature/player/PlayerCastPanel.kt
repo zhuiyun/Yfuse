@@ -1,5 +1,7 @@
 package com.yfuse.feature.player
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +11,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -18,6 +21,7 @@ import com.yfuse.core.designsystem.CinemaConnection
 import com.yfuse.core.designsystem.CinemaConnectionMark
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.liveStatus
 import kotlinx.coroutines.delay
@@ -85,12 +89,20 @@ internal fun CastPanel(
             else -> null
         }
     emptyState?.let { line ->
-        Text(
-            line,
-            style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.padding(vertical = Dimens.space.sm).liveStatus(),
-        )
+        Row(
+            Modifier.padding(vertical = Dimens.space.sm).liveStatus(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (castDiscovering || scanStarting) {
+                OrbProgress(size = 14.dp, color = Color.White.copy(alpha = 0.85f))
+            }
+            Text(
+                line,
+                style = AppTypography.caption.medium,
+                color = Color.White.copy(alpha = 0.74f),
+            )
+        }
     }
     castDevices.forEachIndexed { index, (id, name) ->
         key(id) {

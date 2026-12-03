@@ -356,7 +356,7 @@ private fun LiftLayer(
                     val row = index++
                     LiftRow(
                         action = action,
-                        highlighted = session.hot == LiftHit.Row(row),
+                        isHighlighted = { session.hot == LiftHit.Row(row) },
                         enabled = !leaving,
                         appear = {
                             val start = LIFT_ROW_DELAY_MS + LIFT_ROW_STAGGER_MS * row
@@ -588,7 +588,7 @@ private fun LiftScrubLayer(
 @Composable
 private fun LiftRow(
     action: ItemAction,
-    highlighted: Boolean,
+    isHighlighted: () -> Boolean,
     /** False once the menu is leaving: the row stops taking touches meant for the page. */
     enabled: Boolean,
     appear: () -> Float,
@@ -599,6 +599,7 @@ private fun LiftRow(
     val density = LocalDensity.current
     val travel = with(density) { LiftRowTravel.toPx() }
     val ink = if (action.destructive) palette.error else palette.text
+    val hotColor = palette.text.copy(alpha = LIFT_HOT_ALPHA)
     Row(
         modifier
             .fillMaxWidth()
@@ -607,7 +608,9 @@ private fun LiftRow(
                 val shown = appear()
                 alpha = shown
                 translationY = (shown - 1f) * travel
-            }.then(if (highlighted) Modifier.background(palette.text.copy(alpha = LIFT_HOT_ALPHA)) else Modifier)
+            }.drawBehind {
+                if (isHighlighted()) drawRect(hotColor)
+            }
             .then(
                 if (enabled) {
                     Modifier.pressable(pressedScale = 1f, tintOnPress = true, onClick = onClick)

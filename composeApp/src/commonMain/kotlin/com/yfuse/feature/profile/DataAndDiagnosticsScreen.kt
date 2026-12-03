@@ -46,6 +46,8 @@ internal fun DataAndDiagnosticsScreen(
                         if (customUserAgent.isBlank()) "应用默认" else "已启用",
                         true,
                         onUserAgent,
+                        icon = com.yfuse.core.designsystem.AppIcons.Info,
+                        iconTint = com.yfuse.core.designsystem.SettingTint.sync,
                     )
                 }
             }
@@ -72,6 +74,8 @@ internal fun DataAndDiagnosticsScreen(
                             ?: "正在计算 · 不影响离线下载",
                         true,
                         onClearCache,
+                        icon = com.yfuse.core.designsystem.AppIcons.Remove,
+                        iconTint = com.yfuse.core.designsystem.LocalPalette.current.warning,
                     )
                     SettingsDivider()
                     SettingRow(
@@ -79,6 +83,8 @@ internal fun DataAndDiagnosticsScreen(
                         videoCacheUsageSummary(videoCacheUsageBytes, videoCacheSize),
                         true,
                         onClearVideoCache,
+                        icon = com.yfuse.core.designsystem.AppIcons.Remove,
+                        iconTint = com.yfuse.core.designsystem.LocalPalette.current.warning,
                     )
                 }
             }

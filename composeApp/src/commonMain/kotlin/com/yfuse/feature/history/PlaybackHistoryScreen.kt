@@ -204,18 +204,15 @@ fun PlaybackHistoryScreen(
                 }
             } else if (filteredRows.isEmpty()) {
                 item(key = "history-filter-empty") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 52.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        PageHint("没有符合筛选条件的播放记录")
-                        TextButton(onClick = {
-                            searchQuery = ""
-                            activeFilter = HistoryFilter.All
-                        }) {
-                            Text("重置筛选", style = AppTypography.body.strong, color = LocalAccentColors.current.accent)
-                        }
+                    Box(Modifier.fillMaxWidth().padding(vertical = 52.dp), contentAlignment = Alignment.Center) {
+                        PageHint(
+                            text = "没有符合筛选条件的播放记录",
+                            actionLabel = "重置筛选",
+                            onAction = {
+                                searchQuery = ""
+                                activeFilter = HistoryFilter.All
+                            },
+                        )
                     }
                 }
             }

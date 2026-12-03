@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,8 @@ import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
@@ -101,10 +104,8 @@ internal fun PlaybackHistoryRichRowCard(
         Modifier
             .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
-            .height(114.dp)
-            .clip(AppShapes.card)
-            .background(cardSurface)
-            .border(0.75.dp, cardBorder, AppShapes.card)
+            .heightIn(min = 114.dp)
+            .glass(AppShapes.card, palette.card, cardBorder)
             .pressable(
                 onClickLabel = "查看${row.title}的详情",
                 focusShape = AppShapes.card,
@@ -115,7 +116,7 @@ internal fun PlaybackHistoryRichRowCard(
         Box(
             Modifier
                 .fillMaxWidth(0.42f)
-                .fillMaxHeight()
+                .height(114.dp)
                 .align(Alignment.CenterEnd),
         ) {
             PlaybackHistoryPoster(urls, posterState)
@@ -227,8 +228,8 @@ internal fun PlaybackHistoryRichRowCard(
                 }
             }
             if (onContinue != null) {
-                val playFill = accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
-                val playBorder = accent.copy(alpha = if (palette.isDark) 0.36f else 0.24f)
+                val playFill = accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+                val playBorder = accent.copy(alpha = if (palette.isDark) 0.42f else 0.28f)
                 Box(
                     Modifier
                         .pressableTarget(
@@ -236,9 +237,13 @@ internal fun PlaybackHistoryRichRowCard(
                             onClickLabel = if (entry.completed) "重新播放${row.title}" else "继续播放${row.title}",
                             onClick = onContinue,
                         ).size(38.dp)
-                        .clip(CircleShape)
-                        .background(playFill.compositeOver(cardSurface))
-                        .border(0.75.dp, playBorder, CircleShape),
+                        .liquidGlass(
+                            shape = CircleShape,
+                            fill = playFill,
+                            border = playBorder,
+                            over = cardSurface,
+                            sheen = 0.48f,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(AppIcons.Play, null, tint = accent, modifier = Modifier.size(16.dp))

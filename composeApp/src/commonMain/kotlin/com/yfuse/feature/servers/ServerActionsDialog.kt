@@ -277,7 +277,7 @@ internal fun ServerActionsDialog(
                                 }
                             }
                         }
-                        if (managing && canManage) {
+                        if (showManage && canManage) {
                             Spacer(Modifier.height(4.dp))
                             ServerActionsDivider()
                             ServerActionsGroup {

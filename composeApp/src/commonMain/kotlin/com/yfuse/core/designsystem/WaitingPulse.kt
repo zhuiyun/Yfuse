@@ -1,5 +1,7 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.ui.draw.drawWithCache
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -69,35 +71,38 @@ fun Modifier.waitingPulse(
         }
     }
     if (!earned) return this
-    return drawBehind {
-        if (!shown.value) return@drawBehind
-        val value = pulse.value
+    return drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val clip = Path().apply { addOutline(outline) }
-        clipPath(clip) {
-            drawRect(
-                brush =
-                    Brush.radialGradient(
-                        listOf(color.copy(alpha = 0.20f + 0.12f * value), Color.Transparent),
-                        center = Offset(size.width * (0.15f + value * 0.60f), size.height * 0.5f),
-                        radius = (size.width * 0.65f).coerceAtLeast(1f),
-                    ),
-            )
-            // A centred stroke twice the token, clipped to the shape: exactly 1dp inside the rim.
-            drawOutline(
-                outline,
-                brush =
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.32f),
-                            Color.White.copy(alpha = 0.08f),
+        val stroke = Stroke(1.dp.toPx() * 2f)
+        onDrawBehind {
+            if (!shown.value) return@onDrawBehind
+            val value = pulse.value
+            clipPath(clip) {
+                drawRect(
+                    brush =
+                        Brush.radialGradient(
+                            listOf(color.copy(alpha = 0.20f + 0.12f * value), Color.Transparent),
+                            center = Offset(size.width * (0.15f + value * 0.60f), size.height * 0.5f),
+                            radius = (size.width * 0.65f).coerceAtLeast(1f),
                         ),
-                        start = Offset(size.width * (value - 0.5f), 0f),
-                        end = Offset(size.width * (value + 0.5f), size.height),
-                    ),
-                style = Stroke(1.dp.toPx() * 2f),
-            )
+                )
+                // A centred stroke twice the token, clipped to the shape: exactly 1dp inside the rim.
+                drawOutline(
+                    outline,
+                    brush =
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.08f),
+                                Color.White.copy(alpha = 0.32f),
+                                Color.White.copy(alpha = 0.08f),
+                            ),
+                            start = Offset(size.width * (value - 0.5f), 0f),
+                            end = Offset(size.width * (value + 0.5f), size.height),
+                        ),
+                    style = stroke,
+                )
+            }
         }
     }
 }

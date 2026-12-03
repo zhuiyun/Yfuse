@@ -192,7 +192,7 @@ private fun WatchingQuickEntry(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
-    androidx.compose.foundation.layout.Row(
+    androidx.compose.foundation.layout.Column(
         modifier
             .heightIn(min = MinTouchTarget)
             .pressable(
@@ -205,20 +205,20 @@ private fun WatchingQuickEntry(
                 fill = palette.card,
                 border = palette.border,
             ).padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemeIcon(
             icon,
             contentDescription = null,
             tint = LocalAccentColors.current.accent,
-            modifier = Modifier.padding(end = 2.dp),
         )
         ThemeText(
             label,
             style = AppTypography.caption.strong,
             color = palette.text,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
