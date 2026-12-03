@@ -1,10 +1,14 @@
 package com.yfuse.feature.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -13,46 +17,140 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.BackdropState
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassSurfaceRole
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
+import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.YfChip
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.selectionColor
 import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.LibraryResolution
 import com.yfuse.core.model.LibrarySort
 import com.yfuse.core.model.MediaContainerKind
+import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-internal fun LibraryGridOptionsButton(
+internal fun LibraryGridHeader(
+    title: String,
+    state: GridState,
+    hasOptions: Boolean,
     filterCount: Int,
     pending: Boolean,
-    onOpen: () -> Unit,
+    backdrop: BackdropState,
+    onBack: () -> Unit,
+    onPick: () -> Unit,
+    onSort: () -> Unit,
+    onOptions: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val filtered = filterCount > 0
-    val action = if (filtered) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项"
-    Row(
-        Modifier
-            .pressableTarget(AppShapes.pill, onClickLabel = action, onClick = onOpen)
-            .waitingPulse(active = pending, shape = AppShapes.pill)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (filtered) "筛选 $filterCount" else "选项",
-            style = AppTypography.body.strong,
-            color = if (filtered) selectionColor(accent.accent) else palette.text,
-            maxLines = 1,
-        )
+    Column(modifier.fillMaxWidth().background(palette.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassToolbarIconButton(AppIcons.ChevronLeft, "返回上一页", onBack)
+            Text(
+                title,
+                style = AppTypography.section.strong,
+                color = palette.text,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (state.items.size >= 2 && state.directoryKind == null) {
+                Row(
+                    Modifier
+                        .pressableTarget(AppShapes.pill, onClickLabel = "片荒抽卡，随机推荐一部", onClick = onPick)
+                        .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill, backdrop)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.Shuffle, null, tint = accent.accent, modifier = Modifier.size(15.dp))
+                    Text("抽片", style = AppTypography.body.strong, color = accent.accent)
+                }
+            }
+            if (hasOptions) {
+                GlassToolbarIconButton(
+                    AppIcons.More,
+                    if (filterCount > 0) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项",
+                    onOptions,
+                    tint = if (filterCount > 0) accent.accent else palette.text,
+                    modifier = Modifier.waitingPulse(active = pending, shape = AppShapes.pill),
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = Dimens.pageHorizontal, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val count = state.totalCount.coerceAtLeast(state.loadedCount)
+            val countText =
+                when {
+                    state.loading && count == 0 -> "加载中…"
+                    state.error != null && count == 0 -> "加载失败"
+                    else -> "共 ${"%,d".format(
+                        java.util.Locale.ROOT,
+                        count,
+                    )} ${if (state.directoryKind == null) "部" else "个"}"
+                }
+            Text(
+                countText,
+                modifier = Modifier.weight(1f).padding(vertical = 7.dp),
+                style = AppTypography.caption.medium,
+                color = palette.sub2,
+            )
+            if (state.sortable) {
+                Row(
+                    Modifier
+                        .pressableTarget(AppShapes.chip, onClickLabel = "更改排序", onClick = onSort)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        if (state.sort == LibrarySort.RecentlyAdded) "默认排序" else gridSortLabel(state.sort),
+                        style = AppTypography.caption.medium,
+                        color = palette.sub,
+                    )
+                    Icon(AppIcons.ChevronDown, null, tint = palette.sub2, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+    }
+}
+
+@Composable
+internal fun LibraryGridSortDialog(
+    selected: LibrarySort,
+    onSelect: (LibrarySort) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassDialog(onDismiss = onDismiss) {
+        OverlayHeader(title = "排序", onClose = onDismiss)
+        LibrarySort.entries.forEach { option ->
+            OverlayOptionRow(
+                label = gridSortLabel(option),
+                selected = selected == option,
+                onClick = { onSelect(option) },
+            )
+        }
     }
 }
 

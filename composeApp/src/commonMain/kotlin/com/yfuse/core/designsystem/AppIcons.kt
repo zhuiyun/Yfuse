@@ -703,6 +703,26 @@ object AppIcons {
             lineTo(14.8f, 18.8f)
         }.build()
 
+    val Shuffle =
+        strokeVector("shuffle") {
+            moveTo(3f, 6f)
+            horizontalLineTo(6f)
+            lineTo(16f, 18f)
+            horizontalLineTo(21f)
+            moveTo(18f, 15f)
+            lineTo(21f, 18f)
+            lineTo(18f, 21f)
+            moveTo(3f, 18f)
+            horizontalLineTo(6f)
+            lineTo(9.5f, 14f)
+            moveTo(13.5f, 9f)
+            lineTo(16f, 6f)
+            horizontalLineTo(21f)
+            moveTo(18f, 3f)
+            lineTo(21f, 6f)
+            lineTo(18f, 9f)
+        }.build()
+
     val ChevronDown =
         strokeVector("chevron-down") {
             moveTo(5.2f, 9.2f)

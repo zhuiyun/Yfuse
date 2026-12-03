@@ -4,8 +4,9 @@ package com.yfuse.feature.servers
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -71,7 +72,6 @@ import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Two on a 360dp phone; wider windows fill with more cards rather than stretching them. */
 private val ServerCardMinWidth = 146.dp
-internal val ServerHeaderCircleSize = 42.dp
 internal const val SERVER_LARGE_TEXT_SCALE = 1.3f
 
 /** How often 「上次观看」 re-reads the clock, so 「刚刚看过」 becomes 「1 分钟前」 on its own. */
@@ -179,9 +179,9 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         remember(state.servers, state.defaultServerId) {
             state.servers.firstOrNull { it.id == state.defaultServerId }
         }
-    val otherVisibleServers =
-        remember(visibleServers, state.defaultServerId) {
-            visibleServers.filterNot { it.id == state.defaultServerId }
+    val cards =
+        remember(currentServer, visibleServers) {
+            listOfNotNull(currentServer) + visibleServers.filterNot { it.id == currentServer?.id }
         }
     val onlineServerCount =
         remember(state.servers, health) {
@@ -194,7 +194,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     val serversBackdrop = rememberBackdropState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hasServers = state.servers.isNotEmpty()
-    val defaultHeaderReserve = if (hasServers) 114.dp else 64.dp
+    val defaultHeaderReserve = if (hasServers) 94.dp else 48.dp
     var measuredHeaderHeightPx by remember { mutableStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val headerReserve =
@@ -203,7 +203,13 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         } else {
             defaultHeaderReserve
         }
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+        val gridColumns =
+            when {
+                layout == ServerLayout.List || largeText || maxWidth < 300.dp -> GridCells.Fixed(1)
+                maxWidth < 600.dp -> GridCells.Fixed(2)
+                else -> GridCells.Adaptive(ServerCardMinWidth)
+            }
         PullToRefreshBox(
             isRefreshing = refreshing && refreshByPull,
             onRefresh = { requestRefresh(true) },
@@ -225,15 +231,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 LookaheadScope {
                     val cardLookahead = this
                     LazyVerticalGrid(
-                        // 列表 is one column of the same card, not a second card design: everything
-                        // the grid card shows is worth showing in a row too, and two implementations
-                        // of the same thing drift apart on the next change to either.
-                        columns =
-                            if (layout == ServerLayout.List || largeText) {
-                                GridCells.Fixed(1)
-                            } else {
-                                GridCells.Adaptive(ServerCardMinWidth)
-                            },
+                        columns = gridColumns,
                         state = gridState,
                         // No handoff over the whole grid: it faded 添加, 刷新 and the layout key in
                         // with every filter that emptied the list. The results hand over on their
@@ -248,8 +246,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 // large text both push it up past a fixed inset.
                                 bottom = floatingNavigationContentInset(),
                             ),
-                        // The cards carry their own shadow, so the air between them has to be
-                        // wider than the shadow or the grid reads as one slab of tiles.
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -268,37 +264,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                             }
                         }
 
-                        currentServer?.let { server ->
-                            motionItem(
-                                key = server.id,
-                                contentType = "current-server",
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) {
-                                val signIn = signsInFirst(server)
-                                CurrentServerHero(
-                                    server = server,
-                                    health = health[server.id],
-                                    checking = (checking[server.id] ?: 0) > 0,
-                                    stats = serverStats[server.id],
-                                    serverCount = state.servers.size,
-                                    onlineCount = onlineServerCount,
-                                    signInOnOpen = signIn,
-                                    onOpen = {
-                                        if (signIn) component.reauthenticate(server) else component.onOpenLibrary()
-                                    },
-                                    onMore = { actionsFor = server },
-                                    modifier = Modifier,
-                                )
-                            }
-                        }
-
-                        val hasOtherServers = state.servers.any { it.id != state.defaultServerId }
-                        if (hasOtherServers) {
-                            motionItem(key = "other-servers", span = { GridItemSpan(maxLineSpan) }) {
-                                OtherServersHeader(count = otherVisibleServers.size)
-                            }
-                        }
-
                         // A child profile's empty page is the note above: it has no way to add one.
                         if (state.servers.isEmpty() && canManage) {
                             motionItem(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -308,18 +273,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                             }
                         }
 
-                        if (hasOtherServers && otherVisibleServers.isEmpty()) {
-                            motionItem(key = "filtered-empty", span = { GridItemSpan(maxLineSpan) }) {
-                                Text(
-                                    "没有其他符合当前筛选的服务器",
-                                    style = AppTypography.body.medium,
-                                    color = palette.sub2,
-                                    modifier = Modifier.padding(bottom = 24.dp),
-                                )
-                            }
-                        }
-
-                        items(otherVisibleServers, key = { it.id }, contentType = { "server-card" }) { server ->
+                        items(cards, key = { it.id }, contentType = { "server-card" }) { server ->
                             val moving = !LocalAccessibilityOptions.current.reduceMotion && routeVisible
                             val cardMotion =
                                 Modifier
@@ -340,7 +294,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                             val signIn = signsInFirst(server)
                             ServerCard(
                                 server = server,
-                                isCurrent = false,
+                                isCurrent = server.id == state.defaultServerId,
                                 gridMode = layout == ServerLayout.Grid && !largeText,
                                 health = health[server.id],
                                 checking = (checking[server.id] ?: 0) > 0,
@@ -351,13 +305,27 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                     if (signIn) {
                                         component.reauthenticate(server)
                                     } else {
-                                        component.store.accept(ServersIntent.SelectDefault(server.id))
+                                        if (server.id != state.defaultServerId) {
+                                            component.store.accept(ServersIntent.SelectDefault(server.id))
+                                        }
                                         component.onOpenLibrary()
                                     }
                                 },
                                 onMore = { actionsFor = server },
                                 modifier = cardMotion,
                             )
+                        }
+                        if (state.servers.any { it.id != state.defaultServerId } &&
+                            cards.none { it.id != state.defaultServerId }
+                        ) {
+                            motionItem(key = "filtered-empty", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "没有其他符合当前筛选的服务器",
+                                    style = AppTypography.body.medium,
+                                    color = palette.sub2,
+                                    modifier = Modifier.padding(bottom = 24.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -376,8 +344,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             refreshing = refreshing,
             refreshingFromKey = refreshing && !refreshByPull,
             onRefreshAll = { requestRefresh(false) },
-            layout = layout,
-            onLayout = component::setLayout,
             filter = listFilter,
             onFilter = { filterVisible = true },
             backdrop = serversBackdrop,
@@ -526,6 +492,9 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         ServerFilterDialog(
             servers = state.servers,
             filter = listFilter,
+            layout = layout,
+            onLayout = component::setLayout,
+            onlineCount = onlineServerCount,
             onSort = component::setSortOrder,
             onAccount = component::setAccountFilter,
             onLatency = component::setLatencyFilter,
