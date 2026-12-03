@@ -1,0 +1,253 @@
+name: Yfuse cloud Macrobenchmark
+
+on:
+  push:
+    branches: [codex/cloud-performance-59eaa5b59]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      SOURCE_COMMIT: 59eaa5b59b77ab5f93313ee0845f695c86d075d2
+    steps:
+      - name: Check out the merged app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Install the Android SDK and allow KVM on the test runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Prepare the verified YCore from the source quality gate
+        uses: ./.github/actions/prepare-source-playback
+        with:
+          artifact-id: "15698457726"
+          run-id: "47064310836"
+          aar-sha256: b0d45efc8bf4a1b72406bfd01c245e1589c37d3f33c0ca558aaac6dbf4f12119
+          provenance-sha256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
+          source-commit: ${{ env.SOURCE_COMMIT }}
+      - name: Set the benchmark package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from automatic_release_metadata import automatic_version, properties, version_number
+          from release_metadata import read_release
+
+          root = Path.cwd()
+          baseline = json.loads((root / "config/automatic-release-baseline.json").read_text())
+          code, name = automatic_version(root, os.environ["SOURCE_COMMIT"], baseline)
+          version = root / "version.properties"
+          existing_code, existing_name = properties(version.read_text())
+          if code <= max(409, existing_code) or version_number(name) <= max(257, existing_name):
+              raise ValueError("Benchmark identity must advance beyond the signed package and source versions")
+          notes = root / "release-notes.txt"
+          history = notes.read_text(encoding="utf-8-sig")
+          version.write_text(f"VERSION_CODE={code}\nVERSION_NAME={name}\n", encoding="utf-8")
+          notes.write_text(f"{name}\n\n• 云端性能测试，源码 {os.environ['SOURCE_COMMIT']}。\n\n{history}", encoding="utf-8")
+          effective = read_release(root)
+          if (effective["versionCode"], effective["versionName"]) != (code, name):
+              raise ValueError("Benchmark version metadata is inconsistent")
+          print(f"Benchmark package version: {name} ({code})")
+          PY
+      - name: Build the optimized benchmark variant
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :composeApp:assembleBenchmark :macrobenchmark:assembleBenchmark \
+            -PyfusePlaybackProfile=ycore -PyfuseIncludeMdk=false -PyfuseNativeOnlyRuntime=true \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            "-Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8" --no-daemon --max-workers=3
+      - name: Verify the APK identities and runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/performance
+          apk=composeApp/build/outputs/apk/benchmark/composeApp-benchmark.apk
+          mapping=composeApp/build/outputs/mapping/benchmark/mapping.txt
+          bash scripts/verify-ycore-native-apk.sh "$apk" "$mapping" > artifacts/performance/ycore-package.json
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          from tempfile import TemporaryDirectory
+          from android_performance import fixture_hash, run, sha256, verify_apks
+          from release_metadata import read_release
+
+          root = Path.cwd()
+          output = root / "artifacts/performance"
+          apk = root / "composeApp/build/outputs/apk/benchmark/composeApp-benchmark.apk"
+          test = root / "macrobenchmark/build/outputs/apk/benchmark/macrobenchmark-benchmark.apk"
+          mapping = root / "composeApp/build/outputs/mapping/benchmark/mapping.txt"
+          tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
+          release = read_release(root)
+          badging = run([str(tools / "aapt"), "dump", "badging", str(apk)])
+          version = re.search(r"versionCode='([0-9]+)' versionName='([^']+)'", badging)
+          if not version or version.groups() != (str(release["versionCode"]), release["versionName"]):
+              raise ValueError("Built APK version does not match the benchmark metadata")
+          if "com.yfuse." not in mapping.read_text(encoding="utf-8"):
+              raise ValueError("The benchmark did not produce the expected R8 mapping")
+          with TemporaryDirectory() as directory:
+              scratch = Path(directory)
+              identity = verify_apks(apk, test, "com.yfuse.benchmark", tools / "aapt", tools / "apksigner", scratch)
+              for name in ("target-signature.txt", "test-signature.txt"):
+                  shutil.copy2(scratch / name, output / name)
+          identity.update(source_commit=os.environ["SOURCE_COMMIT"], version_name=release["versionName"],
+                          version_code=release["versionCode"], r8_mapping_sha256=sha256(mapping),
+                          fixture_sha256=fixture_hash())
+          (output / "apk-identity.json").write_text(json.dumps(identity, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Prepare the emulator benchmark command
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/yfuse-cloud-benchmark.sh" <<'BASH'
+          set -euo pipefail
+          out=artifacts/performance
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb shell getprop ro.product.cpu.abilist | tr -d '\r' | grep -qw arm64-v8a
+          adb shell settings put global hide_error_dialogs 1
+          adb shell wm size 720x1280
+          adb shell wm density 280
+          {
+            adb shell getprop ro.product.model
+            adb shell getprop ro.build.fingerprint
+            adb shell getprop ro.build.version.sdk
+            adb shell getprop ro.dalvik.vm.native.bridge
+            adb shell wm size
+            adb shell wm density
+            for setting in animator_duration_scale window_animation_scale transition_animation_scale; do
+              printf '%s=' "$setting"
+              adb shell settings get global "$setting"
+            done
+            printf 'Runner cores: '
+            nproc
+          } > "$out/device.txt"
+          adb install composeApp/build/outputs/apk/benchmark/composeApp-benchmark.apk
+          adb install -t macrobenchmark/build/outputs/apk/benchmark/macrobenchmark-benchmark.apk
+          failed=0
+          for journey in StartupBenchmark HomeJourneyBenchmark NavigationJourneyBenchmark DanmakuJourneyBenchmark; do
+            remote="/sdcard/Android/media/com.yfuse.macrobenchmark/yfuse-$GITHUB_RUN_ID/$journey"
+            adb shell mkdir -p "$remote"
+            if adb shell am instrument -w -r \
+              -e class "com.yfuse.macrobenchmark.$journey" \
+              -e androidx.benchmark.suppressErrors EMULATOR \
+              -e androidx.benchmark.output.enable true \
+              -e additionalTestOutputDir "$remote" \
+              com.yfuse.macrobenchmark/androidx.test.runner.AndroidJUnitRunner \
+              | tee "$out/$journey.log" &&
+              grep -Eq '^OK \([1-9][0-9]* tests?\)' "$out/$journey.log"; then
+              printf '%s passed\n' "$journey"
+            else
+              printf '::error::%s did not complete successfully\n' "$journey"
+              failed=1
+            fi
+            adb shell find "$remote" -type f -name '*benchmarkData.json' | tr -d '\r' > "$out/$journey.files"
+            mkdir -p "$out/raw/$journey"
+            while IFS= read -r report; do
+              adb pull "$report" "$out/raw/$journey/"
+            done < "$out/$journey.files"
+            if ! test -s "$out/$journey.files"; then
+              printf '::error::No raw benchmark JSON for %s\n' "$journey"
+              failed=1
+            fi
+          done
+          adb shell am force-stop com.yfuse.benchmark
+          adb shell am start -W -n com.yfuse.benchmark/com.yfuse.MainActivity > "$out/idle-launch.txt"
+          sleep 10
+          for index in 1 2 3; do
+            adb shell dumpsys meminfo com.yfuse.benchmark > "$out/idle-memory-$index.txt"
+            if test "$index" -lt 3; then sleep 5; fi
+          done
+          adb logcat -d -b crash -v brief > "$out/crash-buffer.txt"
+          exit "$failed"
+          BASH
+      - name: Measure startup, home scrolling, navigation and dense danmaku
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 600
+          disable-animations: false
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: bash "$RUNNER_TEMP/yfuse-cloud-benchmark.sh"
+      - name: Validate and summarize benchmark evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -d artifacts/performance/raw; then exit 0; fi
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from android_performance import EXPECTED, summarize_results
+
+          out = Path("artifacts/performance")
+          measurements = {}
+          issues = {}
+          for name in EXPECTED:
+              reports = sorted((out / "raw" / name).glob("*benchmarkData.json"))
+              documents = [json.loads(path.read_text(encoding="utf-8")) for path in reports]
+              try:
+                  measurements.update(summarize_results(documents, benchmark_names=[name]))
+              except ValueError as error:
+                  issues[name] = str(error)
+          result = {
+              "scope": "Android 15 x86_64 KVM emulator, ARM64 native bridge, Mesa software rendering",
+              "apk": json.loads((out / "apk-identity.json").read_text(encoding="utf-8")),
+              "measurements": measurements,
+              "issues": issues,
+          }
+          (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(result, indent=2))
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as output:
+              output.write("## Android 15 emulator measurements\n\n")
+              output.write("| Journey | Metric | Samples | Median (ms) | P95 (ms) |\n")
+              output.write("| --- | --- | ---: | ---: | ---: |\n")
+              for name, row in measurements.items():
+                  output.write(f"| {name} | {row['metric']} | {row['samples']} | {row['median_ms']:.2f} | {row['p95_ms']:.2f} |\n")
+              for name, error in issues.items():
+                  output.write(f"\n- {name} failed validation. {error}\n")
+          if issues:
+              raise SystemExit(1)
+          PY
+      - name: Upload metrics and diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: yfuse-cloud-performance-${{ env.SOURCE_COMMIT }}-${{ github.run_attempt }}
+          path: artifacts/performance/
+          if-no-files-found: ignore
+          retention-days: 7
