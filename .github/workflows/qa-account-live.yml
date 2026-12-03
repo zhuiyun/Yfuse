@@ -42,13 +42,13 @@ jobs:
               time.sleep(10)
           else: raise RuntimeError('Matching TV qualification deadline')
           PY
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: yfuse-tv-debug-129c722c64efb46e9163611eb22ee9adc188524f
           path: tv-input
           run-id: 44048564747
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: arm-input-driver
           path: qa-driver
