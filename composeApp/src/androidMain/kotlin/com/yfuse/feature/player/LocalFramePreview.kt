@@ -574,7 +574,10 @@ private class LocalFramePreviewSession(
                 if (reused) log?.invoke("platform_reuse", mapOf("reused" to "true"))
                 extractScaledScrubFrame(active, timeUs, log)?.also { keep = true }
             } catch (e: Exception) {
-                log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()))
+                log?.invoke(
+                    "platform_failure",
+                    mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()),
+                )
                 null
             } finally {
                 var releaseNow: MediaMetadataRetriever? = null
@@ -672,7 +675,10 @@ private class LocalFramePreviewSession(
                 raw?.recycle()
             }
         } catch (e: Exception) {
-            log?.invoke("platform_failure", mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()))
+            log?.invoke(
+                "platform_failure",
+                mapOf("exceptionType" to e.javaClass.simpleName, "reused" to reused.toString()),
+            )
         } finally {
             var releaseNow: MediaMetadataRetriever? = null
             var closeInputNow: BufferedScrubMedia.Input? = null
