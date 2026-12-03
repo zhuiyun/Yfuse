@@ -78,6 +78,7 @@ jobs:
           set -euo pipefail
           ./gradlew :composeApp:assembleBenchmark :macrobenchmark:assembleBenchmark \
             -PyfusePlaybackProfile=ycore -PyfuseIncludeMdk=false -PyfuseNativeOnlyRuntime=true \
+            -PyfuseBuildRevision="$SOURCE_COMMIT" \
             -Pkotlin.compiler.execution.strategy=in-process \
             "-Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8" --no-daemon --max-workers=3
       - name: Verify the APK identities and runtime
@@ -148,13 +149,28 @@ jobs:
             printf 'Runner cores: '
             nproc
           } > "$out/device.txt"
+          echo "::notice::Android 15 emulator is ready"
           adb install composeApp/build/outputs/apk/benchmark/composeApp-benchmark.apk
           adb install -t macrobenchmark/build/outputs/apk/benchmark/macrobenchmark-benchmark.apk
+          for index in 1 2 3 4 5; do
+            adb shell am force-stop com.yfuse.benchmark
+            timeout 45 adb shell am start -W -n com.yfuse.benchmark/com.yfuse.MainActivity \
+              | tee "$out/adb-start-$index.txt"
+            grep -q '^Status: ok' "$out/adb-start-$index.txt"
+          done
+          cp "$out/adb-start-5.txt" "$out/idle-launch.txt"
+          sleep 10
+          for index in 1 2 3; do
+            adb shell dumpsys meminfo com.yfuse.benchmark > "$out/idle-memory-$index.txt"
+            grep 'TOTAL PSS:' "$out/idle-memory-$index.txt" || true
+            if test "$index" -lt 3; then sleep 5; fi
+          done
           failed=0
           for journey in StartupBenchmark HomeJourneyBenchmark NavigationJourneyBenchmark DanmakuJourneyBenchmark; do
             remote="/sdcard/Android/media/com.yfuse.macrobenchmark/yfuse-$GITHUB_RUN_ID/$journey"
             adb shell mkdir -p "$remote"
-            if adb shell am instrument -w -r \
+            echo "::notice::Starting $journey"
+            if timeout 360 adb shell am instrument -w -r \
               -e class "com.yfuse.macrobenchmark.$journey" \
               -e androidx.benchmark.suppressErrors EMULATOR \
               -e androidx.benchmark.output.enable true \
@@ -162,9 +178,11 @@ jobs:
               com.yfuse.macrobenchmark/androidx.test.runner.AndroidJUnitRunner \
               | tee "$out/$journey.log" &&
               grep -Eq '^OK \([1-9][0-9]* tests?\)' "$out/$journey.log"; then
-              printf '%s passed\n' "$journey"
+              printf '::notice::%s completed\n' "$journey"
             else
-              printf '::error::%s did not complete successfully\n' "$journey"
+              printf '::error::%s failed or reached its six-minute limit\n' "$journey"
+              adb shell am force-stop com.yfuse.macrobenchmark
+              adb shell am force-stop com.yfuse.benchmark
               failed=1
             fi
             adb shell find "$remote" -type f -name '*benchmarkData.json' | tr -d '\r' > "$out/$journey.files"
@@ -176,13 +194,6 @@ jobs:
               printf '::error::No raw benchmark JSON for %s\n' "$journey"
               failed=1
             fi
-          done
-          adb shell am force-stop com.yfuse.benchmark
-          adb shell am start -W -n com.yfuse.benchmark/com.yfuse.MainActivity > "$out/idle-launch.txt"
-          sleep 10
-          for index in 1 2 3; do
-            adb shell dumpsys meminfo com.yfuse.benchmark > "$out/idle-memory-$index.txt"
-            if test "$index" -lt 3; then sleep 5; fi
           done
           adb logcat -d -b crash -v brief > "$out/crash-buffer.txt"
           exit "$failed"
