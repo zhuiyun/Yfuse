@@ -656,8 +656,12 @@ internal fun TrickplayPreview(
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
-            }.shadow(14.dp, previewShape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.65f))
-            .clip(previewShape)
+            }.shadow(
+                14.dp,
+                previewShape,
+                ambientColor = Color.Black.copy(alpha = 0.55f),
+                spotColor = Color.Black.copy(alpha = 0.65f),
+            ).clip(previewShape)
             .background(TrickplayBackdropBrush)
             .border(0.8.dp, Color.White.copy(alpha = 0.22f), previewShape),
     ) {

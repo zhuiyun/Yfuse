@@ -89,11 +89,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: power-ui-baseline-input
         path: preview
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: power-ui-input-driver
         path: qa-driver
@@ -157,7 +157,7 @@ jobs:
       run: /usr/bin/python3 qa-power-ui/check_profile_detail_contrast.py results/ui --output results/ui/profile-detail-contrast.json
     - name: Acquire the TV build that passed the same source revision
       if: matrix.scope == 'secondary' && matrix.variant == 'light'
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: yfuse-tv-debug-${{ env.QA_APP_SHA }}
         run-id: 44469555825
