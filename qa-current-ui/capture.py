@@ -624,6 +624,47 @@ def final_routes():
           ("调整推荐栏目", "已启用", "栏目", "推荐设置"), 3)
 
 
+def series_views():
+    library = setup_library()
+    try:
+        def section():
+            open_root("媒体库")
+            for _ in range(11):
+                tree = ui.snapshot()
+                title = ui.find(tree, "测试剧集")
+                if title is not None and present(tree, "城市的一天"):
+                    return tree, title
+                if not scroll(tree):
+                    break
+            raise LookupError("Fixture series section was not visible")
+
+        def open_grid():
+            tree, title = section()
+            width, height = screen().size
+            _, y = ui.coords(title)
+            if not present(tree, "全部") or y < height * .05:
+                raise LookupError("Series list action was not visibly aligned")
+            ui.shell("input", "tap", int(width * .905), y)
+
+        record("series-library", open_grid, ("抽片", "共 1 部", "默认排序", "列表选项"), 3)
+
+        def open_detail():
+            tree, title = section()
+            target = actuator(tree, "城市的一天")
+            if target is not None:
+                ui.tap(target)
+            else:
+                node = ui.find(tree, "城市的一天")
+                if node is None:
+                    raise LookupError("Series poster evidence was missing")
+                ui.tap(node)
+
+        record("series-detail", open_detail,
+               ("第一季", "选集", "第1集", "第 1 集", "剧集信息"), 6)
+    finally:
+        library.close()
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -638,7 +679,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more, "player-more": player, "forms": forms, "final-routes": final_routes}
+                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more, "player-more": player, "forms": forms, "final-routes": final_routes, "series": series_views}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))
