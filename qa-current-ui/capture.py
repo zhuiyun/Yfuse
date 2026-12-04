@@ -407,11 +407,20 @@ def player():
     ui.adb("reverse", "tcp:18389", "tcp:18389")
     player_launch = ("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                      "-n", APP + "/com.yfuse.feature.player.ExternalPlaybackActivity",
-                     "-t", "video/mp4", "-d", "http://127.0.0.1:18389/fixture.mp4")
+                     "-t", "video/mp4", "-d", "http://127.0.0.1:18389/fixture.mp4",
+                     "--es", "android.intent.extra.TITLE", "山海之间")
 
     def pause():
         ui.adb("shell", "am", "force-stop", APP)
         ui.adb(*player_launch, t=50)
+        try:
+            prompt = wait_for(lambda tree: tree if present(
+                tree, "打开本机或局域网中的视频") else None, 8)
+            if lane == "player" and not (out / "player-local-confirmation.png").is_file():
+                viewport("player-local-confirmation", prompt)
+            click("打开", 0)
+        except LookupError:
+            pass
         time.sleep(4)
         for _ in range(3):
             result = ui.adb("shell", "am", "instrument", "-w", "-e", "mode",
@@ -428,7 +437,11 @@ def player():
         raise LookupError("Visible player pause was unavailable")
 
     try:
-        record("player", pause, ("播放进度", "播放速度", "字幕"))
+        if lane == "player":
+            record("player-local-confirmation", lambda: (
+                   ui.adb("shell", "am", "force-stop", APP), ui.adb(*player_launch, t=50)),
+                   "打开本机或局域网中的视频")
+            record("player", pause, ("播放进度", "播放速度", "字幕"))
         for key, path, markers in (
             ("player-subtitle", ["字幕"], ("导入", "无字幕", "字幕轨道", "字幕设置")),
             ("player-audio", ["音轨"], ("音频同步", "音轨", "音频轨道")),
@@ -447,6 +460,10 @@ def player():
             ("player-sleep", ["更多", "播放设置", "睡眠定时"], ("分钟", "睡眠定时")),
             ("player-gesture", ["更多", "播放设置", "手势设置"], ("调节", "手势设置", "灵敏度")),
         ):
+            basic = key in {"player-subtitle", "player-audio", "player-speed",
+                            "player-danmaku", "player-more", "player-media-info"}
+            if basic != (lane == "player"):
+                continue
             record(key, lambda: (pause(), [click(label, 4) for label in path]), markers, 2)
     finally:
         server.close()
@@ -583,6 +600,13 @@ def library_more():
             second.close()
 
 
+def forms():
+    route("danmaku-source-list", "我的", ("弹幕设置", ("添加弹幕来源", "添加")),
+          ("弹幕链接", "还没有弹幕源"), 1)
+    route("danmaku-source-add", "我的", ("弹幕设置", ("添加弹幕来源", "添加"), "添加"),
+          ("编辑弹幕源", "添加弹幕源", "接口地址", "danmaku.example.com", "保存"), 2)
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -597,7 +621,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more}
+                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more, "player-more": player, "forms": forms}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))

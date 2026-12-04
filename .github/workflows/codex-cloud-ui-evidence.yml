@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [library-more]
+        lane: [player, player-more, forms]
     env:
       SOURCE_COMMIT: 59eaa5b59b77ab5f93313ee0845f695c86d075d2
       QA_LANE: ${{ matrix.lane }}
@@ -56,7 +56,7 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           python3 -c 'import PIL' || python3 -m pip install --quiet Pillow
-          if [ "$QA_LANE" = player ]; then python3 -m pip install --quiet --no-deps imageio-ffmpeg==0.6.0; fi
+          if [[ "$QA_LANE" == player* ]]; then python3 -m pip install --quiet --no-deps imageio-ffmpeg==0.6.0; fi
       - name: Capture native app viewports
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
