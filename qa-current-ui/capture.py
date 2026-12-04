@@ -268,10 +268,10 @@ def edit_visible_field(label, value, secret=False):
     result = ui.adb("shell", shlex.join(command))
     if "outcome=text-set" not in result:
         raise RuntimeError("Fixture field could not be filled " + label)
-    time.sleep(0.4)
+    time.sleep(0.45)
     ui.hide_keyboard()
-    if not secret and not present(ui.snapshot(), value):
-        raise RuntimeError("Fixture field value was not verified " + label)
+    if not secret:
+        wait_for(lambda tree: tree if present(tree, value) else None, 8)
 
 
 def setup_library():
@@ -285,15 +285,14 @@ def setup_library():
                                    "Role": "测试角色", "PrimaryImageTag": "fixture"}]
     library.items["person-qa"] = item("person-qa", "测试演员甲", "Person",
                                      Overview="用于核对演员简介与作品列表的合成内容。")
-    ui.adb("reverse", "tcp:18196", "tcp:18196")
+    ui.adb("reverse", "tcp:8096", "tcp:18196")
     traverse("服务器", ("添加服务器", "添加"))
     viewport("fixture-server-form")
     click("HTTP", 2)
     time.sleep(0.45)
     edit_visible_field("服务器地址", "127.0.0.1")
-    edit_visible_field("端口", "18196")
     edit_visible_field("用户名", "seekqa")
-    edit_visible_field("密码", "local-fixture-only", secret=True)
+    viewport("fixture-server-filled")
     click(("连接到服务器", "登录并保存", "连接服务器"))
     wait_for(lambda tree: tree if present(tree, "Cloud QA Library") else None, 35)
     return library
@@ -315,7 +314,7 @@ def library_pages():
 
         def search(value):
             open_root("搜索")
-            field("搜索电影、剧集、演员", value)
+            edit_visible_field("搜索电影、剧集、演员", value)
             try:
                 submit_search(value)
             except (AssertionError, LookupError):
@@ -398,7 +397,8 @@ def tools():
 
 def player():
     mp4 = Path(os.environ["RUNNER_TEMP"]) / "ui-audit-fixture.mp4"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+    from imageio_ffmpeg import get_ffmpeg_exe
+    subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                     "testsrc2=size=640x360:rate=24", "-f", "lavfi", "-i",
                     "sine=sample_rate=48000", "-t", "110", "-c:v", "libx264",
                     "-threads", "2", "-preset", "ultrafast", "-crf", "32",
@@ -483,6 +483,21 @@ def adaptive():
     route("light-watching", "观看", markers=("播放记录", "追剧日历"), scrolls=2)
 
 
+def followup():
+    def wait_discovery():
+        traverse("观看", "发现")
+        wait_for(lambda tree: tree if any(
+            label in words(tree) for label in ("热门", "热门电影", "今日趋势", "重新加载", "重试")
+        ) else None, 50)
+
+    record("discover-loaded", wait_discovery, ("发现", "影视推荐"), 5)
+    route("custom-home-show-all", "自定义首页", ("查看今日趋势全部内容",),
+          ("今日趋势", "筛选", "返回"), 4)
+    route("settings-open-link", "我的", (("打开串流链接", "打开视频链接", "打开链接", "~串流"),),
+          ("视频地址", "链接", "串流地址"), 2)
+    route("settings-about", "我的", (), ("服务器与账号", "设置"), 12)
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -497,7 +512,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive}
+                   "player": player, "adaptive": adaptive, "followup": followup}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))
