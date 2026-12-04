@@ -1,0 +1,104 @@
+name: Yfuse cloud UI audit
+
+on:
+  push:
+    branches: [codex/cloud-ui-audit-59eaa5b59]
+    paths: [.github/workflows/codex-cloud-ui-audit.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE_COMMIT: 59eaa5b59b77ab5f93313ee0845f695c86d075d2
+    steps:
+      - name: Check out the merged app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Install the Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Prepare the verified YCore from the source quality gate
+        uses: ./.github/actions/prepare-source-playback
+        with:
+          artifact-id: "15698457726"
+          run-id: "47064310836"
+          aar-sha256: b0d45efc8bf4a1b72406bfd01c245e1589c37d3f33c0ca558aaac6dbf4f12119
+          provenance-sha256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
+          source-commit: ${{ env.SOURCE_COMMIT }}
+      - name: Set the disposable test package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from automatic_release_metadata import automatic_version, properties, version_number
+          from release_metadata import read_release
+
+          root = Path.cwd()
+          baseline = json.loads((root / "config/automatic-release-baseline.json").read_text())
+          code, name = automatic_version(root, os.environ["SOURCE_COMMIT"], baseline)
+          version = root / "version.properties"
+          existing_code, existing_name = properties(version.read_text())
+          if code <= max(409, existing_code) or version_number(name) <= max(257, existing_name):
+              raise ValueError("Test identity must advance beyond the signed package and source versions")
+          notes = root / "release-notes.txt"
+          history = notes.read_text(encoding="utf-8-sig")
+          version.write_text(f"VERSION_CODE={code}\nVERSION_NAME={name}\n", encoding="utf-8")
+          notes.write_text(f"{name}\n\n• 云端界面审查，源码 {os.environ['SOURCE_COMMIT']}。\n\n{history}", encoding="utf-8")
+          effective = read_release(root)
+          if (effective["versionCode"], effective["versionName"]) != (code, name):
+              raise ValueError("Test version metadata is inconsistent")
+          print(f"Test package version: {name} ({code})")
+          PY
+      - name: Assemble disposable unsigned-for-release test inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :composeApp:assembleDebug \
+            -PyfusePlaybackProfile=ycore -PyfuseIncludeMdk=false -PyfuseNativeOnlyRuntime=true \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            "-Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8" --no-daemon --max-workers=3
+          mkdir -p audit-input
+          cp composeApp/build/outputs/apk/debug/composeApp-debug.apk audit-input/app.apk
+          APK_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$APK_TOOLS/aapt" dump badging audit-input/app.apk | sed -n '/^package:/p' > audit-input/identity.txt
+          grep -Eq "^package: name='com.yfuse' versionCode='413' versionName='2.6.1'" audit-input/identity.txt
+          "$APK_TOOLS/apksigner" verify audit-input/app.apk
+          unzip -Z1 audit-input/app.apk | grep -E '^lib/.*/lib.*ycore.*[.]so$' > audit-input/ycore-libraries.txt
+          printf 'Source commit %s\n' "$SOURCE_COMMIT" >> audit-input/identity.txt
+          (cd audit-input && sha256sum app.apk > sha256.txt)
+      - name: Build the existing native accessibility driver
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp qa-arm-matrix/Driver.java qa-volume/input-driver.java
+          sed 's|adb install -r driver.apk|cp driver.apk "$GITHUB_WORKSPACE/audit-input/driver.apk"|' \
+            qa-volume/build-driver.sh > "$RUNNER_TEMP/driver.sh"
+          bash "$RUNNER_TEMP/driver.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: yfuse-audit-input
+          path: audit-input/
+          retention-days: 1
+          if-no-files-found: error
