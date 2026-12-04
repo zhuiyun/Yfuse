@@ -607,6 +607,23 @@ def forms():
           ("编辑弹幕源", "添加弹幕源", "接口地址", "danmaku.example.com", "保存"), 2)
 
 
+def final_routes():
+    route("danmaku-word-filter", "我的", ("弹幕设置", ("屏蔽词管理", "屏蔽词")),
+          ("弹幕屏蔽词", "屏蔽词管理", "输入一个词", "添加"), 2)
+
+    def settings_search():
+        open_root("我的")
+        click("搜索设置", 4)
+        edit_visible_field("搜索设置", "缓存")
+        ui.hide_keyboard()
+
+    record("settings-search", settings_search, ("视频缓存大小", "清除图片缓存", "缓存"), 3)
+    route("calendar-filter", "观看", ("追剧日历", "全部"),
+          ("全部", "仅追剧", "重置", "筛选"), 2)
+    route("discover-settings", "观看", ("发现", "调整推荐栏目"),
+          ("调整推荐栏目", "已启用", "栏目", "推荐设置"), 3)
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -621,7 +638,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more, "player-more": player, "forms": forms}
+                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more, "player-more": player, "forms": forms, "final-routes": final_routes}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))
