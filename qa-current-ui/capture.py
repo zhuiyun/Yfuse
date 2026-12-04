@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -252,6 +253,27 @@ def entry():
     route("file-source", "服务器", ("添加文件来源",), scrolls=2)
 
 
+def edit_visible_field(label, value, secret=False):
+    tree = ui.snapshot()
+    anchor = ui.find(tree, [label])
+    editors = [node for node in app_nodes(tree) if node.get("class", "").endswith("EditText")]
+    if anchor is None or not editors:
+        raise LookupError("Missing form field " + label)
+    x, y = ui.coords(anchor)
+    target = min(editors, key=lambda node: abs(ui.coords(node)[1] - y) +
+                 (0 if bounds(node)[0] <= x <= bounds(node)[2] else 1000))
+    ex, ey = ui.coords(target)
+    command = ["am", "instrument", "-w", "-e", "mode", "setText", "-e", "x", str(ex),
+               "-e", "y", str(ey), "-e", "value", value, "qa.yfuse.gesture/.Driver"]
+    result = ui.adb("shell", shlex.join(command))
+    if "outcome=text-set" not in result:
+        raise RuntimeError("Fixture field could not be filled " + label)
+    time.sleep(0.4)
+    ui.hide_keyboard()
+    if not secret and not present(ui.snapshot(), value):
+        raise RuntimeError("Fixture field value was not verified " + label)
+
+
 def setup_library():
     library = LibraryServer(out / "fixture-requests.jsonl")
     for idx, title in enumerate(("长夜归航", "潮汐之间", "落日余声", "北方的风",
@@ -265,13 +287,13 @@ def setup_library():
                                      Overview="用于核对演员简介与作品列表的合成内容。")
     ui.adb("reverse", "tcp:18196", "tcp:18196")
     traverse("服务器", ("添加服务器", "添加"))
-    tree = ui.snapshot()
-    if actuator(tree, "HTTP") is not None:
-        click("HTTP", 0)
-    field("地址", "127.0.0.1")
-    field("端口", "18196")
-    field("用户名", "seekqa")
-    field("密码", "local-fixture-only", secret=True)
+    viewport("fixture-server-form")
+    click("HTTP", 2)
+    time.sleep(0.45)
+    edit_visible_field("服务器地址", "127.0.0.1")
+    edit_visible_field("端口", "18196")
+    edit_visible_field("用户名", "seekqa")
+    edit_visible_field("密码", "local-fixture-only", secret=True)
     click(("连接到服务器", "登录并保存", "连接服务器"))
     wait_for(lambda tree: tree if present(tree, "Cloud QA Library") else None, 35)
     return library

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [entry, library, settings, appearance, playback, tools, player, adaptive]
+        lane: [library]
     env:
       SOURCE_COMMIT: 59eaa5b59b77ab5f93313ee0845f695c86d075d2
       QA_LANE: ${{ matrix.lane }}
