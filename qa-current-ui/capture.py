@@ -526,6 +526,63 @@ def refine():
     record("search-entry-clean", search_entry, ("试试搜索", "搜索电影、剧集、演员"), 1)
 
 
+def library_more():
+    first = setup_library()
+    second = None
+    try:
+        def series_grid():
+            open_root("媒体库")
+            for _ in range(11):
+                tree = ui.snapshot()
+                heading = ui.find(tree, "测试剧集")
+                if heading is not None:
+                    candidates = [n for n in app_nodes(tree) if "全部" in ui.labels(n)
+                                  and n.get("clickable") == "true"]
+                    if candidates:
+                        _, y = ui.coords(heading)
+                        ui.tap(min(candidates, key=lambda n: abs(ui.coords(n)[1] - y)))
+                        return
+                if not scroll(tree):
+                    break
+            raise LookupError("Series category action was unavailable")
+
+        record("series-library", series_grid,
+               ("共 1 部", "默认排序", "列表选项", "抽片"), 2)
+
+        def series_detail():
+            open_root("搜索")
+            edit_visible_field("搜索电影、剧集、演员", "城市")
+            try:
+                submit_search("城市")
+            except (AssertionError, LookupError):
+                ui.shell("input", "keyevent", 66)
+                ui.hide_keyboard()
+            wait_for(lambda tree: tree if present(tree, "城市的一天") else None, 25)
+            click("城市的一天", 3)
+
+        record("series-detail", series_detail, ("第一季", "选集", "剧集信息"), 6)
+
+        def connect_second():
+            nonlocal second
+            second = LibraryServer(out / "fixture-second-requests.jsonl", port=18197, name="Cloud QA Second")
+            ui.adb("reverse", "tcp:18197", "tcp:18197")
+            traverse("服务器", ("添加服务器", "添加"))
+            click("HTTP", 2)
+            edit_visible_field("服务器地址", "127.0.0.1")
+            edit_visible_field("端口", "18197")
+            edit_visible_field("用户名", "seekqa")
+            click(("连接到服务器", "登录并保存", "连接服务器"))
+            wait_for(lambda tree: tree if present(tree, "Cloud QA Second") else None, 30)
+
+        record("servers-multiple", connect_second, ("Cloud QA Second",), 2)
+        route("library-server-switch", "媒体库", (("Cloud QA Second", "Cloud QA Library", "切换服务器"),),
+              ("浏览全部服务器", "已登录 2 个", "切换服务器"), 2)
+    finally:
+        first.close()
+        if second:
+            second.close()
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -540,7 +597,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine}
+                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine, "library-more": library_more}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))

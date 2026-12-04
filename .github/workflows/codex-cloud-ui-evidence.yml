@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [refine]
+        lane: [library-more]
     env:
       SOURCE_COMMIT: 59eaa5b59b77ab5f93313ee0845f695c86d075d2
       QA_LANE: ${{ matrix.lane }}
@@ -68,7 +68,7 @@ jobs:
           heap-size: 512M
           disk-size: 4096M
           emulator-boot-timeout: 600
-          disable-animations: false
+          disable-animations: true
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
           script: bash qa-current-ui/run.sh
       - name: Preserve original capture and accessibility trees
