@@ -498,6 +498,34 @@ def followup():
     route("settings-about", "我的", (), ("服务器与账号", "设置"), 12)
 
 
+def refine():
+    for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        ui.shell("settings", "put", "global", key, "1")
+    time.sleep(1)
+    for key, tab, path in SECONDARY:
+        if key in {"particle-choice", "dialog-animation-choice",
+                   "loading-animation-choice", "player-transition-choice"}:
+            markers = {"particle-choice": ("粒子光效", "细微光尘"),
+                       "dialog-animation-choice": ("柔和浮起", "中轴展开", "弹窗动画"),
+                       "loading-animation-choice": ("星轨呼吸", "水火相融", "加载动画"),
+                       "player-transition-choice": ("转身", "开幕", "播放器进出场")}
+            route(key, tab, path, markers[key], 5)
+    route("danmaku", "我的", ("弹幕设置",),
+          ("显示样式", "弹幕来源与延迟"), 6)
+    route("danmaku-source-add", "我的", ("弹幕设置", ("添加弹幕来源", "添加")),
+          ("编辑弹幕源", "添加弹幕源", "接口地址", "弹弹play", "保存"), 3)
+    route("subtitle-translation", "我的", ("播放设置", "高级播放设置", "字幕翻译"),
+          ("字幕翻译", "兼容接口", "API Key"), 4)
+
+    def search_entry():
+        open_root("搜索")
+        time.sleep(1.2)
+        ui.hide_keyboard()
+        time.sleep(0.5)
+
+    record("search-entry-clean", search_entry, ("试试搜索", "搜索电影、剧集、演员"), 1)
+
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or ui.shell("getprop", "ro.kernel.qemu").strip() != "1":
         raise RuntimeError("Disposable cloud Android emulator required")
@@ -512,7 +540,7 @@ def main():
         startup()
         runners = {"entry": entry, "library": library_pages, "settings": settings,
                    "appearance": appearance, "playback": playback, "tools": tools,
-                   "player": player, "adaptive": adaptive, "followup": followup}
+                   "player": player, "adaptive": adaptive, "followup": followup, "refine": refine}
         runners[lane]()
     except Exception as error:
         record("lane-blocked", lambda: (_ for _ in ()).throw(error))
