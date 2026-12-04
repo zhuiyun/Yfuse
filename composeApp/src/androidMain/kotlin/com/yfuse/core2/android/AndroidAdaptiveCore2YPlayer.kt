@@ -1038,6 +1038,19 @@ internal class AndroidAdaptiveCore2YPlayer(
             decision: YCore2RouteDecision?,
         ): YPlayer? {
             if (item.drmConfiguration != null) return null
+            if (!FfmpegNativeBridge.available) {
+                AppLog.warning(
+                    category = "player.core2",
+                    event = "internal_route_unavailable",
+                    message = "YCore enhanced demux is unavailable because the native FFmpeg bridge failed to load",
+                    attributes =
+                        mapOf(
+                            "route" to YPlaybackRoute.NativeEnhanced.name,
+                            "loadFailure" to (FfmpegNativeBridge.loadFailureDescription ?: "unknown"),
+                        ),
+                )
+                return null
+            }
             val inputHdrType =
                 decision
                     ?.probe

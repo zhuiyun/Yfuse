@@ -63,6 +63,14 @@ fun MediaDetail.displayRatings(): List<MediaRating> =
             }.orEmpty()
     }
 
+fun MediaItem.displayRatings(): List<MediaRating> =
+    ratings.validRatings().ifEmpty {
+        (
+            listOfNotNull(communityRating?.let { MediaRating(RatingSource.Library, it) }) +
+                listOfNotNull(criticRating?.let { MediaRating(RatingSource.LibraryCritics, it) })
+        ).validRatings()
+    }
+
 /** Plex image identifiers declare provenance. External IDs alone do not prove a score's source. */
 fun plexRating(
     value: Double?,

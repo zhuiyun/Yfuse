@@ -75,6 +75,19 @@ object EmbyImages {
             .withToken(accessToken)
     }
 
+    fun logo(
+        baseUrl: String,
+        itemId: String,
+        maxWidth: Int = 600,
+        accessToken: String? = null,
+    ): String? {
+        if (baseUrl.isBlank() || itemId.isBlank()) return null
+        return "${normalizeBaseUrl(
+            baseUrl,
+        )}/Items/${embyPath(itemId)}/Images/Logo?maxWidth=$maxWidth&quality=90$formatQuery"
+            .withToken(accessToken)
+    }
+
     fun backdropOf(
         baseUrl: String,
         itemId: String,

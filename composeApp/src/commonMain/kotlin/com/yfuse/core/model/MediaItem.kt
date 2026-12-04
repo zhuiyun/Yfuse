@@ -34,6 +34,10 @@ data class MediaItem(
     val runtimeMinutes: Int? = null,
     /** Community score shown by compact recommendation cards. */
     val communityRating: Double? = null,
+    /** Critic score (0..100, typically Rotten Tomatoes) when returned by the server. */
+    val criticRating: Double? = null,
+    /** Provenance-tagged ratings carried by Plex/Emby items. */
+    val ratings: List<MediaRating> = emptyList(),
     /** External IDs such as TMDB, used to match recommendations precisely. */
     val providerIds: Map<String, String> = emptyMap(),
     /** User-specific Emby state returned through UserData. */

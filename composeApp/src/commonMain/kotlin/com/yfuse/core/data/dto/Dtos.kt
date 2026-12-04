@@ -431,6 +431,13 @@ fun BaseItemDto.toMediaItem(): MediaItem {
         year = ProductionYear,
         runtimeMinutes = runtimeMinutesOf(RunTimeTicks),
         communityRating = CommunityRating,
+        criticRating = CriticRating,
+        ratings =
+            (
+                supplementalRatings.ifEmpty {
+                    listOfNotNull(CommunityRating?.let { MediaRating(RatingSource.Library, it) })
+                } + listOfNotNull(CriticRating?.let { MediaRating(RatingSource.LibraryCritics, it) })
+            ).validRatings(),
         providerIds = ProviderIds.orEmpty(),
         isFavorite = UserData?.IsFavorite == true,
         played = UserData?.Played == true,

@@ -5,19 +5,26 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -70,8 +77,32 @@ internal fun ServerSheet(
     onSelect: (String) -> Unit,
     onOpenUnified: () -> Unit,
     onDismiss: () -> Unit,
+    anchorBounds: Rect? = null,
 ) {
-    GlassDialog(onDismiss = onDismiss) {
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topPadding =
+        anchorBounds?.let { bounds ->
+            val anchorBottom = with(density) { bounds.bottom.toDp() }
+            (anchorBottom - statusBarTop + 8.dp).coerceAtLeast(12.dp)
+        } ?: 56.dp
+    val startPadding =
+        anchorBounds?.let { bounds ->
+            with(density) { bounds.left.toDp() }.coerceIn(16.dp, 48.dp)
+        } ?: 16.dp
+    GlassDialog(
+        onDismiss = onDismiss,
+        modifier = Modifier.heightIn(max = 480.dp),
+        alignment = Alignment.TopStart,
+        windowPadding =
+            PaddingValues(
+                start = startPadding,
+                top = topPadding,
+                end = 16.dp,
+                bottom = 24.dp,
+            ),
+        maxWidth = 340.dp,
+    ) {
         val palette = LocalPalette.current
         val themeAccent = LocalAccentColors.current
         OverlayHeader(

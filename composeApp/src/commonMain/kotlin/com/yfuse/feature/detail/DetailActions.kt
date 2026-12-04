@@ -140,14 +140,14 @@ internal fun DetailActionDock(
     val palette = LocalPalette.current
     val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
     val surfaceAccent =
-        remember(accent, palette.background, palette.isDark) {
-            lerp(palette.background, accent, if (palette.isDark) 0.76f else 0.84f)
+        remember(accent, palette.background) {
+            lerp(palette.background, accent, 0.88f)
         }
-    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.80f)
+    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.72f)
     val effectivePlaySurface = renderedPlayFill.compositeOver(palette.background)
     val playBorder =
-        remember(accent, palette.isDark) {
-            lerp(Color.White, accent, 0.38f).copy(alpha = if (palette.isDark) 0.26f else 0.34f)
+        remember(accent) {
+            lerp(Color.White, accent, 0.36f).copy(alpha = 0.38f)
         }
     val actionInk = primaryActionContentColor(effectivePlaySurface)
     val insetFill = (if (actionInk == Color.White) Color.Black else Color.White).copy(alpha = 0.14f)

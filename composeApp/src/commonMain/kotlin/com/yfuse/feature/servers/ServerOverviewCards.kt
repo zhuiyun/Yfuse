@@ -56,6 +56,7 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.serverTintColor
 import com.yfuse.core.designsystem.touchTarget
+import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -93,12 +94,24 @@ internal fun ServersHeader(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    Column(
+    Row(
         modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(
+            "我的服务器",
+            style = AppTypography.display.regular,
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .refreshAction(enabled = hasServers && !refreshing, onRefresh = onRefreshAll),
+        )
         if (hasServers) {
-            GlassToolbarCluster(modifier = Modifier.align(Alignment.End), backdrop = backdrop) {
+            GlassToolbarCluster(backdrop = backdrop) {
                 if (onAdd != null) {
                     GlassToolbarIconButton(AppIcons.Add, "添加服务器", onAdd)
                 }
@@ -125,12 +138,6 @@ internal fun ServersHeader(
                 )
             }
         }
-        Text(
-            "我的服务器",
-            style = AppTypography.display.regular,
-            color = palette.text,
-            modifier = Modifier.refreshAction(enabled = hasServers && !refreshing, onRefresh = onRefreshAll),
-        )
     }
 }
 
@@ -166,11 +173,21 @@ internal fun ServerCard(
     val latencySeverity = health?.latencySeverity ?: LatencySeverity.Unknown
     val latencyColor = latencySeverityColor(latencySeverity)
     val totalResources = stats?.let { it.movieCount + it.seriesCount }
+    val ambientTint = if (isCurrent) accent.accent else badgeColor
     val ambientBrush =
         Brush.horizontalGradient(
-            listOf(palette.card, lerp(palette.card, badgeColor, if (palette.isDark) 0.15f else 0.10f)),
+            listOf(
+                if (isCurrent) lerp(palette.card, accent.accent, if (palette.isDark) 0.10f else 0.05f) else palette.card,
+                lerp(palette.card, ambientTint, if (palette.isDark) 0.16f else 0.11f),
+            ),
         )
-    val borderColor = if (isCurrent) badgeColor.copy(alpha = 0.32f) else palette.border.copy(alpha = 0.48f)
+    val borderColor =
+        if (isCurrent) {
+            accent.accent.copy(alpha = if (palette.isDark) 0.55f else 0.48f)
+        } else {
+            palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.90f)
+        }
+    val borderWidth = if (isCurrent) 1.5.dp else 1.dp
 
     Box(
         modifier
@@ -188,26 +205,27 @@ internal fun ServerCard(
                 onClick = onClick,
             ).clip(AppShapes.card)
             .background(ambientBrush)
-            .border(1.dp, borderColor, AppShapes.card),
+            .border(borderWidth, borderColor, AppShapes.card),
     ) {
         if (gridMode) {
             Column(
-                Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(end = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ServerAvatar(server, badgeColor, Modifier.size(28.dp))
-                    Column(Modifier.weight(1f)) {
+                    ServerAvatar(server, badgeColor, Modifier.size(30.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             server.serverName,
-                            style = AppTypography.body.medium,
+                            style = AppTypography.body.strong,
                             color = palette.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 22.dp),
                         )
                         val routeOrAccount =
                             when {
@@ -215,10 +233,16 @@ internal fun ServerCard(
                                 server.userName.isNotBlank() -> server.userName
                                 else -> server.activeRoute.name
                             }
+                        val subtitle =
+                            if (server.kind != MediaServerKind.Emby) {
+                                "${server.kind.name} · $routeOrAccount"
+                            } else {
+                                routeOrAccount
+                            }
                         Text(
-                            "${if (isCurrent) "使用中" else server.kind.name} · $routeOrAccount",
+                            subtitle,
                             style = AppTypography.caption.regular,
-                            color = if (isCurrent) palette.statusText(Semantic.Success) else palette.sub2,
+                            color = palette.sub2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -226,31 +250,51 @@ internal fun ServerCard(
                 }
                 val hasLatency = health?.latencyMs != null && status == ServerHealthStatus.Healthy
                 val ink = if (hasLatency) latencyColor else statusColor
+                val showWatched = lastWatchedLabel.isNotBlank() && lastWatchedLabel != "未看过"
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (checking) ServerConnectionMark(status, true, ink, 5.dp)
+                    ServerConnectionMark(status, checking, ink, 5.dp)
                     Text(
                         if (hasLatency) "${health?.latencyMs} ms" else connectionLabel(health),
                         style = AppTypography.caption.medium,
                         color = palette.statusText(ink),
                         maxLines = 1,
                     )
-                    Text(
-                        "· $lastWatchedLabel",
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (showWatched) {
+                        Text(
+                            "· $lastWatchedLabel",
+                            style = AppTypography.caption.regular,
+                            color = palette.sub2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
                     if (isCurrent) {
-                        ServerCount(AppIcons.Movie, "电影", stats?.movieCount)
-                        ServerCount(AppIcons.Series, "剧集", stats?.seriesCount)
-                    } else {
-                        ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
+                        Row(
+                            Modifier
+                                .clip(AppShapes.pill)
+                                .background(accent.container.copy(alpha = if (palette.isDark) 0.55f else 0.85f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(5.dp).clip(CircleShape).background(Semantic.Success))
+                            Text(
+                                "使用中",
+                                style = AppTypography.caption.strong,
+                                color = accent.accent,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

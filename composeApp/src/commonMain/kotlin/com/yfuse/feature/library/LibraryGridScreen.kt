@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -121,9 +120,6 @@ private fun gridRowSpacing(titles: Boolean) = if (titles) 12.dp else 20.dp
 /** A caption's height before one has been measured: title, year and the space around them. */
 private val CaptionEstimate = 44.dp
 
-/** Fewer posters than this are a screen or two; an index would only be in the way. */
-private const val INDEX_MIN_ITEMS = 30
-
 /** Posters are 2:3. */
 private const val POSTER_RATIO = 2f / 3f
 
@@ -224,34 +220,6 @@ private fun LibraryGridContent(
         }
     }
 
-    // 快速滚动索引: one stop per letter, year, month or score, labelled off the main thread —
-    // the pinyin lookup is a collator walk per title.
-    var indexSections by remember { mutableStateOf(emptyList<GridIndexSection>()) }
-    // How many posters [indexSections] was labelled from; it trails the grid while a label run is on.
-    var indexedCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state.items, state.sort, state.directoryKind, state.sortable) {
-        val items = state.items
-        val sort = state.sort
-        indexSections =
-            if (state.directoryKind != null || !state.sortable) {
-                emptyList()
-            } else {
-                withContext(Dispatchers.Default) { gridIndexSections(items.map { gridIndexLabel(sort, it) }) }
-            }
-        indexedCount = items.size
-    }
-    // A set small enough to load whole is indexed whole: the rest of it is asked for as soon as
-    // the index would be offered, and the strip waits until every title is labelled. Built from the
-    // first pages alone, it showed the letters or months of the first sixty titles — often a single
-    // month, so no strip at all — and re-flowed under the finger as each further page landed. Past
-    // that size the index files what is loaded, as it always has.
-    val restOfIndex = !screenReader && state.indexFillable && state.canLoadMore && state.loadMoreError == null
-    val pageOnItsWay = state.loading || state.loadingMore
-    LaunchedEffect(restOfIndex, pageOnItsWay) {
-        if (restOfIndex && !pageOnItsWay) component.store.accept(GridIntent.LoadIndex)
-    }
-    val indexWaiting = restOfIndex || (state.indexFillable && indexedCount != state.items.size)
-
     // A new sort or filter keeps the old page on screen until the new one lands, so the grid
     // never blanks. On a slow server that read as a tap that had missed: the control that asked
     // now carries the wait, and the old page steps back and stops taking taps meanwhile.
@@ -308,7 +276,7 @@ private fun LibraryGridContent(
                 onDismiss = { randomPickOpen = false },
             )
         }
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(Modifier.fillMaxSize()) {
             SkeletonHandoff(
                 loading = state.loading && state.loadedCount == 0,
                 modifier = Modifier.fillMaxSize().backdropSource(gridBackdrop, record = { routeVisible }),
@@ -508,22 +476,6 @@ private fun LibraryGridContent(
                                             }
                                         }
                                     },
-                                )
-                            }
-                            if (indexSections.size >= 2 &&
-                                state.loadedCount >= INDEX_MIN_ITEMS &&
-                                !screenReader &&
-                                !gridDensity.zooming &&
-                                !indexWaiting
-                            ) {
-                                GridIndexStrip(
-                                    sections = indexSections,
-                                    onJump = { gridState.requestScrollToItem(it) },
-                                    modifier =
-                                        Modifier.padding(
-                                            top = toolbarHeight + 8.dp,
-                                            bottom = bottomContentInset,
-                                        ),
                                 )
                             }
                         }

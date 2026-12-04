@@ -39,6 +39,8 @@ SEED_LIBRARY = "libycore_demux.so"
 OPTIONAL_SEED_LIBRARIES = ("libycore_gpu.so",)
 GPU_LIBRARY = "libycore_gpu.so"
 NEEDED_PATTERN = re.compile(r"Shared library: \[([^\]]+)]")
+VERSION_FILE_PATTERN = re.compile(r"\bFile:\s+(\S+)")
+VERSION_NAME_PATTERN = re.compile(r"\bName:\s+(\S+)")
 SAFE_SEGMENT_PATTERN = re.compile(r"[A-Za-z0-9_.+-]+")
 
 
@@ -48,6 +50,76 @@ class PackagingError(RuntimeError):
 
 def parse_needed(dynamic_section: str) -> tuple[str, ...]:
     return tuple(NEEDED_PATTERN.findall(dynamic_section))
+
+
+def parse_symbol_versions(version_section: str) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
+    """Parse defined symbol versions (.gnu.version_d) and required versions (.gnu.version_r)."""
+    defined: set[str] = set()
+    needed: dict[str, set[str]] = {}
+    mode: str | None = None
+    current_file: str | None = None
+    for line in version_section.splitlines():
+        if "Version definition section" in line:
+            mode = "def"
+            current_file = None
+            continue
+        if "Version needs section" in line:
+            mode = "need"
+            current_file = None
+            continue
+        if "Version symbols section" in line:
+            mode = None
+            current_file = None
+            continue
+        if mode == "def":
+            match = VERSION_NAME_PATTERN.search(line)
+            if match:
+                defined.add(match.group(1))
+        elif mode == "need":
+            file_match = VERSION_FILE_PATTERN.search(line)
+            if file_match:
+                current_file = file_match.group(1)
+                continue
+            if current_file is not None:
+                name_match = VERSION_NAME_PATTERN.search(line)
+                if name_match:
+                    needed.setdefault(current_file, set()).add(name_match.group(1))
+    return frozenset(defined), {k: frozenset(v) for k, v in needed.items()}
+
+
+def readelf_symbol_versions(
+    readelf: str,
+    library: pathlib.Path,
+) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
+    result = subprocess.run(
+        [readelf, "-V", str(library)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise PackagingError(f"readelf -V failed for {library.name}: {detail}")
+    return parse_symbol_versions(result.stdout)
+
+
+def verify_symbol_versions(
+    selected: Iterable[str],
+    versions_by_lib: Mapping[str, tuple[frozenset[str], Mapping[str, frozenset[str]]]],
+) -> None:
+    selected_set = set(selected)
+    for library in sorted(selected_set):
+        _, needed_map = versions_by_lib[library]
+        for dependency, required_versions in sorted(needed_map.items()):
+            if dependency not in selected_set:
+                continue
+            defined_versions, _ = versions_by_lib[dependency]
+            missing = sorted(required_versions - defined_versions)
+            if missing:
+                raise PackagingError(
+                    f"{library} requires {dependency} symbol version(s) {', '.join(missing)}, "
+                    f"but packaged {dependency} defines {', '.join(sorted(defined_versions)) or 'none'}",
+                )
 
 
 def dependency_closure(
@@ -169,6 +241,13 @@ def package_ycore_aar(
                     SEED_LIBRARY,
                     *(seed for seed in OPTIONAL_SEED_LIBRARIES if seed in entries),
                 ),
+            )
+            verify_symbol_versions(
+                selected,
+                {
+                    filename: readelf_symbol_versions(readelf, abi_dir / filename)
+                    for filename in selected
+                },
             )
             selected_by_abi[abi] = selected
             for filename in selected:
@@ -339,6 +418,39 @@ class SelfTest(unittest.TestCase):
             dependency_closure(graph, lambda name: graph[name], (SEED_LIBRARY, "libycore_gpu.so")),
             ("libavformat.so", SEED_LIBRARY, "libycore_gpu.so"),
         )
+
+    def test_verify_symbol_versions_accepts_matching_abi(self) -> None:
+        demux_v = parse_symbol_versions(
+            "Version needs section '.gnu.version_r' contains 1 entries:\n"
+            "  0x0000: Version: 1  File: libavformat.so  Cnt: 1\n"
+            "  0x0010:   Name: LIBAVFORMAT_63  Flags: none  Version: 5\n",
+        )
+        avformat_v = parse_symbol_versions(
+            "Version definition section '.gnu.version_d' contains 2 entries:\n"
+            "  0x0000: Rev: 1  Flags: BASE  Index: 1  Cnt: 1  Name: libavformat.so\n"
+            "  0x001c: Rev: 1  Flags: none  Index: 2  Cnt: 1  Name: LIBAVFORMAT_63\n",
+        )
+        verify_symbol_versions(
+            (SEED_LIBRARY, "libavformat.so"),
+            {SEED_LIBRARY: demux_v, "libavformat.so": avformat_v},
+        )
+
+    def test_verify_symbol_versions_rejects_mismatched_abi(self) -> None:
+        demux_v = parse_symbol_versions(
+            "Version needs section '.gnu.version_r' contains 1 entries:\n"
+            "  0x0000: Version: 1  File: libavformat.so  Cnt: 1\n"
+            "  0x0010:   Name: LIBAVFORMAT_62  Flags: none  Version: 5\n",
+        )
+        avformat_v = parse_symbol_versions(
+            "Version definition section '.gnu.version_d' contains 2 entries:\n"
+            "  0x0000: Rev: 1  Flags: BASE  Index: 1  Cnt: 1  Name: libavformat.so\n"
+            "  0x001c: Rev: 1  Flags: none  Index: 2  Cnt: 1  Name: LIBAVFORMAT_63\n",
+        )
+        with self.assertRaisesRegex(PackagingError, "LIBAVFORMAT_62"):
+            verify_symbol_versions(
+                (SEED_LIBRARY, "libavformat.so"),
+                {SEED_LIBRARY: demux_v, "libavformat.so": avformat_v},
+            )
 
 
 def main() -> int:

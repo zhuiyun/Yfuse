@@ -95,12 +95,12 @@ fun livingPosterHeroHeight(
     wideLayout: Boolean,
     hasIndicator: Boolean = true,
 ): Dp {
-    val floor = minOf(if (wideLayout) 380.dp else 360.dp, viewportHeight * 0.72f)
+    val floor = minOf(420.dp, viewportHeight * 0.76f)
     val height =
         if (wideLayout) {
-            (viewportHeight * 0.54f).coerceIn(floor, 560.dp)
+            (viewportHeight * 0.58f).coerceIn(floor, 620.dp)
         } else {
-            (viewportHeight * 0.52f).coerceIn(floor, 450.dp)
+            (viewportHeight * 0.58f).coerceIn(floor, 520.dp)
         }
     val indicatorAllowance = LivingPosterDefaults.captionBottom(true) - LivingPosterDefaults.captionBottom(false)
     return if (hasIndicator) height else (height - indicatorAllowance).coerceAtLeast(0.dp)
@@ -165,7 +165,7 @@ internal fun LivingPosterArtworkPlane(
         if (pageColor != null) {
             // Single-layer dissolve is owned by fadeIntoPage above; this restrained lower band
             // only stabilizes caption legibility without creating a double-opacity mid-band haze.
-            val captionGuardHeight = artwork.fadeHeight * 0.58f
+            val captionGuardHeight = artwork.fadeHeight * 0.45f
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -177,7 +177,7 @@ internal fun LivingPosterArtworkPlane(
                                 pageColor.value,
                                 this,
                                 height = captionGuardHeight,
-                                maxAlpha = 0.42f,
+                                maxAlpha = 0.34f,
                             ),
                         )
                     },

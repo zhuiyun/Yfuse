@@ -87,6 +87,7 @@ import com.yfuse.core.sync.WatchInvite
 import com.yfuse.core.sync.WatchTogetherState
 import com.yfuse.core.sync.parseEpisodeWatchKey
 import com.yfuse.core.sync.watchKey
+import com.yfuse.core.model.displayRatings
 import com.yfuse.core.sync.watchMatchKeys
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.core.util.rememberShareHandler
@@ -715,6 +716,7 @@ fun DetailScreen(component: DetailComponent) {
                                                 // the episode 继续观看 would open — which is the copy the badge
                                                 // would be describing anyway.
                                                 version = selectedVersion ?: state.playTarget?.versions?.firstOrNull(),
+                                                logoUrl = EmbyImages.logo(baseUrl, detail.id, accessToken = accessToken),
                                                 modifier =
                                                     Modifier.onSizeChanged {
                                                         captionLift = with(density) { it.height.toDp() } +
@@ -764,6 +766,24 @@ fun DetailScreen(component: DetailComponent) {
                                                 accent = { detailAccentState.value },
                                                 modifier = Modifier.sectionPadding(),
                                             )
+                                        }
+                                    }
+
+                                    val platformRatings = detail.displayRatings()
+                                    if (platformRatings.isNotEmpty()) {
+                                        motionItem(key = "ratings") {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = Dimens.pageHorizontal, vertical = 6.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                com.yfuse.core.designsystem.RatingBadges(
+                                                    ratings = platformRatings,
+                                                    onArtwork = true,
+                                                    centered = true,
+                                                )
+                                            }
                                         }
                                     }
 

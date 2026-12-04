@@ -3,7 +3,9 @@ package com.yfuse.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -34,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -417,6 +422,65 @@ fun Modifier.heroCaptionScrim(): Modifier =
  * Uses a smootherstep curve (zero derivative at both ends) across 13 stops so there is never
  * a Mach-band crease where the artwork meets the sampled page color.
  */
+/**
+ * Centered cinema ClearLogo when the server provides one, falling back cleanly to a centered
+ * display title so items without a logo never flash blank or clip.
+ *
+ * Uses a fixed vertical slot anchored to [Alignment.BottomCenter] so asynchronous ClearLogo
+ * decoding never changes layout height or pushes hero copy / detail sheets upward.
+ */
+@Composable
+fun CinemaClearLogoOrTitle(
+    logoUrl: String?,
+    title: String,
+    color: Color = Color.White,
+    shadow: Shadow? = HeroTextShadow,
+    slotHeight: Dp = 72.dp,
+    modifier: Modifier = Modifier,
+) {
+    var logoReady by androidx.compose.runtime.remember(logoUrl) { androidx.compose.runtime.mutableStateOf(false) }
+    var logoFailed by androidx.compose.runtime.remember(logoUrl) { androidx.compose.runtime.mutableStateOf(false) }
+    val showLogo = logoUrl != null && !logoFailed && logoReady
+    val logoAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showLogo) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "clearLogoAlpha",
+    )
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = slotHeight, max = slotHeight),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (logoAlpha < 0.99f) {
+            Text(
+                text = title,
+                style = AppTypography.display.strong.copy(shadow = shadow),
+                color = color,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = 1f - logoAlpha },
+            )
+        }
+        if (logoUrl != null && !logoFailed) {
+            coil3.compose.AsyncImage(
+                model = logoUrl,
+                contentDescription = title,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                alignment = Alignment.BottomCenter,
+                onSuccess = { logoReady = true },
+                onError = { logoFailed = true },
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.72f)
+                        .heightIn(max = slotHeight)
+                        .graphicsLayer { alpha = logoAlpha },
+            )
+        }
+    }
+}
+
 fun heroPanelBrush(
     surface: Color,
     density: Density,

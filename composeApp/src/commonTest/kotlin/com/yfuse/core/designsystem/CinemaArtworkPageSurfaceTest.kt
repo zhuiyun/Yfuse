@@ -15,7 +15,7 @@ class CinemaArtworkPageSurfaceTest {
         listOf(muddyBrown, brightBeige, deepTeal).forEach { sample ->
             val surface = cinemaArtworkPageSurface(sample)
             val lum = surface.luminance()
-            assertTrue(lum in 0.025f..0.105f, "expected rich poster-matched luminance for $sample but was $lum")
+            assertTrue(lum in 0.044f..0.115f, "expected rich poster-matched luminance for $sample but was $lum")
             val palette = resolveArtworkPagePalette(surface)
             assertTrue(palette.isDark, "cinema surface should always resolve dark high-contrast typography")
         }

@@ -326,9 +326,9 @@ internal fun CastRow(
 ) {
     val palette = LocalPalette.current
     Column(modifier) {
-        SectionHeader("主演", Modifier.padding(horizontal = Dimens.pageHorizontal))
+        SectionHeader("演职人员", Modifier.padding(horizontal = Dimens.pageHorizontal))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
         ) {
             motionItemsIndexed(
@@ -336,10 +336,10 @@ internal fun CastRow(
                 key = { index, person -> "person-${person.id}-$index" },
             ) { _, person ->
                 val sharedKey = serverId?.let { MediaSharedElementKey(it, "person:${person.id}") }
-                val open = sharedMediaOnClick(sharedKey, CircleShape) { onPersonClick?.invoke(person) }
+                val open = sharedMediaOnClick(sharedKey, AppShapes.thumb) { onPersonClick?.invoke(person) }
                 Column(
                     Modifier
-                        .width(66.dp)
+                        .width(76.dp)
                         .let { base ->
                             if (onPersonClick !=
                                 null
@@ -353,12 +353,12 @@ internal fun CastRow(
                 ) {
                     Poster(
                         url = EmbyImages.avatar(baseUrl, person, accessToken = accessToken),
-                        shape = CircleShape,
+                        shape = AppShapes.thumb,
                         modifier =
                             Modifier
-                                .size(52.dp)
-                                .sharedMediaArtwork(sharedKey, CircleShape)
-                                .border(1.dp, palette.border, CircleShape),
+                                .size(74.dp)
+                                .sharedMediaArtwork(sharedKey, AppShapes.thumb)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), AppShapes.thumb),
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(

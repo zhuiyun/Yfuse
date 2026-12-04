@@ -225,6 +225,37 @@ class AndroidMediaExtractorReadAheadNodeTest {
     }
 
     @Test
+    fun `seek timeout while blocked on remote read classifies as network failure`() {
+        val aborted = CountDownLatch(1)
+        val base = FakeExtractorSource(10, 100_000L)
+        val source =
+            object : YPlatformExtractorSource by base {
+                override fun blockedForegroundReadMs(): Long = 9_500L
+
+                override fun seekTo(positionUs: Long) {
+                    check(aborted.await(5, TimeUnit.SECONDS))
+                }
+
+                override fun abortPendingReads() {
+                    aborted.countDown()
+                }
+            }
+        val node = AndroidMediaExtractorReadAheadNode(source, seekTimeoutMs = 50L)
+        try {
+            node.open(SOURCE)
+            node.selectTracks(setOf(VIDEO_TRACK), startReadAhead = false)
+            val failure =
+                kotlin.test.assertFailsWith<com.yfuse.core2.api.YPlaybackException> {
+                    node.seekTo(60_000_000L)
+                }
+            assertEquals(com.yfuse.core2.api.YPlaybackFailureCategory.Network, failure.category)
+            assertEquals(com.yfuse.core2.api.YPlaybackFailureStage.Seek, failure.stage)
+        } finally {
+            node.close()
+        }
+    }
+
+    @Test
     fun `unresponsive seek cannot admit replacement before owner release barrier`() {
         val unblock = CountDownLatch(1)
         val base = FakeExtractorSource(10, 100_000L)

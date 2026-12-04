@@ -114,6 +114,8 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     @Volatile private var ownerFailure: Throwable? = null
 
+    @Volatile private var lastTimeoutDuringRemoteRead: Boolean = false
+
     @Volatile var readsAborted: Boolean = false
         private set
 
@@ -416,6 +418,14 @@ internal class AndroidMediaExtractorReadAheadNode(
                 }
             }
             if (failure.cause !is TimeoutException) throw failure
+            if (lastTimeoutDuringRemoteRead) {
+                throw YPlaybackException(
+                    category = YPlaybackFailureCategory.Network,
+                    stage = YPlaybackFailureStage.Seek,
+                    safeDetail = "Platform seek timed out during remote read",
+                    cause = failure,
+                )
+            }
             // This is an aggregate platform operation timeout, not proof of a network failure.
             // Let the router try enhanced demux rather than replaying the same platform seek.
             throw YPlaybackException(
@@ -788,8 +798,10 @@ internal class AndroidMediaExtractorReadAheadNode(
         timeoutMs: Long?,
     ): T {
         try {
+            lastTimeoutDuringRemoteRead = false
             return if (timeoutMs == null) future.get() else future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (timeout: TimeoutException) {
+            lastTimeoutDuringRemoteRead = delegate.blockedForegroundReadMs() > 0L
             val failure = IOException("Platform extractor operation exceeded ${timeoutMs}ms", timeout)
             ownerFailure = failure
             // Leave the owner task queued/running. Release is a barrier behind it; a replacement

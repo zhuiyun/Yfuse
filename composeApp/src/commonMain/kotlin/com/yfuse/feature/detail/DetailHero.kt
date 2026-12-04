@@ -612,6 +612,7 @@ internal fun TitleBlock(
     title: String,
     version: MediaVersion?,
     modifier: Modifier = Modifier,
+    logoUrl: String? = null,
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
@@ -627,29 +628,40 @@ internal fun TitleBlock(
         modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            title,
-            style = AppTypography.display.strong.copy(shadow = captionShadow),
+        com.yfuse.core.designsystem.CinemaClearLogoOrTitle(
+            logoUrl = logoUrl,
+            title = title,
             color = primaryInk,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            shadow = captionShadow,
             modifier = Modifier.oneTakeArrival(arrival, row++),
         )
+        val primaryScore =
+            detail.communityRating
+                ?.takeIf { it > 0.0 }
+                ?.let { com.yfuse.core.model.MediaRating(com.yfuse.core.model.RatingSource.Library, it) }
+        if (primaryScore != null) {
+            Spacer(Modifier.height(6.dp))
+            RatingBadges(
+                ratings = listOf(primaryScore),
+                onArtwork = darkArtwork,
+                centered = true,
+                modifier = Modifier.oneTakeArrival(arrival, row++),
+            )
+        }
         val metaParts =
             buildList {
-                detail.year?.toString()?.let(::add)
                 detail.runtimeMinutes?.let(::runtimeLabel)?.let(::add)
+                detail.year?.toString()?.let(::add)
                 detail.genres
-                    .take(2)
-                    .joinToString(" / ")
+                    .take(3)
+                    .joinToString(" · ")
                     .takeIf { it.isNotBlank() }
                     ?.let(::add)
             }
         if (metaParts.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                metaParts.joinToString(" · "),
+                metaParts.joinToString("  "),
                 style = AppTypography.caption.medium.copy(shadow = captionShadow),
                 color = subInk,
                 textAlign = TextAlign.Center,
@@ -658,19 +670,15 @@ internal fun TitleBlock(
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
         }
-        val ratings = detail.displayRatings()
         val dolbyVision = version?.isDolbyVision == true
         val dolbyAtmos = version?.hasDolbyAtmos == true
-        if (ratings.isNotEmpty() || detail.officialRating != null || dolbyVision || dolbyAtmos) {
-            Spacer(Modifier.height(8.dp))
+        if (detail.officialRating != null || dolbyVision || dolbyAtmos) {
+            Spacer(Modifier.height(6.dp))
             androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.oneTakeArrival(arrival, row),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                if (ratings.isNotEmpty()) {
-                    RatingBadges(ratings, onArtwork = darkArtwork)
-                }
                 detail.officialRating?.let { CertificationBadge(it, subInk) }
                 if (dolbyVision) DolbyBadge("VISION", primaryInk)
                 if (dolbyAtmos) DolbyBadge("ATMOS", primaryInk)

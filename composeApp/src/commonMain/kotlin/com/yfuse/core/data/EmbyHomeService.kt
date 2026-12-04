@@ -314,7 +314,7 @@ internal class EmbyHomeService(
                     parameter("Ids", ids.joinToString(","))
                     parameter(
                         "Fields",
-                        "BackdropImageTags,UserData,Overview,CommunityRating,ParentBackdropItemId," +
+                        "BackdropImageTags,UserData,Overview,CommunityRating,CriticRating,ParentBackdropItemId," +
                             "ParentBackdropImageTags,SeriesPrimaryImageTag,RunTimeTicks,ProviderIds",
                     )
                     parameter("EnableImageTypes", "Primary,Backdrop")
@@ -339,8 +339,8 @@ internal class EmbyHomeService(
                 // Overview feeds the carousel synopsis.
                 parameter(
                     "Fields",
-                    "BackdropImageTags,ProductionYear,Overview,CommunityRating,UserData,ParentBackdropItemId," +
-                        "ParentBackdropImageTags,SeriesPrimaryImageTag,RunTimeTicks",
+                    "BackdropImageTags,ProductionYear,Overview,CommunityRating,CriticRating,UserData,ParentBackdropItemId," +
+                        "ParentBackdropImageTags,SeriesPrimaryImageTag,RunTimeTicks,ProviderIds",
                 )
                 parameter("EnableImageTypes", "Primary,Backdrop")
                 parameter("ImageTypeLimit", 2)

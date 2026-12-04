@@ -76,7 +76,17 @@ internal class AndroidFfmpegDemuxer :
         budget: AndroidProbeBudget?,
     ): YDemuxOpenResult {
         close()
-        check(available) { "YCore FFmpeg enhanced demux is unavailable" }
+        if (!available) {
+            throw com.yfuse.core2.api.YPlaybackException(
+                category = com.yfuse.core2.api.YPlaybackFailureCategory.Container,
+                stage = com.yfuse.core2.api.YPlaybackFailureStage.SourceOpen,
+                safeDetail = "YCore FFmpeg enhanced demux is unavailable",
+                deterministic = true,
+                cause = IllegalStateException(
+                    FfmpegNativeBridge.loadFailureDescription ?: "YCore FFmpeg enhanced demux is unavailable",
+                ),
+            )
+        }
         cancellationToken = FfmpegNativeBridge.createCancellation()
         val cancellation = budget?.onCancel(::cancelPendingRead)
         var openedHandle = 0L

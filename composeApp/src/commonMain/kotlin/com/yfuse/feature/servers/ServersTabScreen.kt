@@ -194,7 +194,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     val serversBackdrop = rememberBackdropState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hasServers = state.servers.isNotEmpty()
-    val defaultHeaderReserve = if (hasServers) 94.dp else 48.dp
+    val defaultHeaderReserve = 52.dp
     var measuredHeaderHeightPx by remember { mutableStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val headerReserve =
@@ -337,6 +337,13 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             modifier = Modifier.align(Alignment.TopCenter),
             size = statusTop + headerReserve + 14.dp,
             blur = 16.dp,
+        )
+        GlassProgressiveBlur(
+            edge = GlassEdge.Bottom,
+            backdrop = null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            size = floatingNavigationContentInset(),
+            scrimColor = palette.background,
         )
         ServersHeader(
             hasServers = hasServers,

@@ -888,6 +888,7 @@ internal class AndroidTransportMediaDataSource(
                 diagnostics.status = response.statusCode
                 diagnostics.headersMs = (System.nanoTime() - startedNs) / TRANSPORT_NANOS_PER_MILLISECOND
                 diagnostics.phase = "reading"
+                watchdog.progressed()
                 if (response.statusCode != 206) {
                     if (representationSnapshot != null && response.statusCode in setOf(200, 412, 416)) {
                         representationChanged()
@@ -1262,7 +1263,19 @@ internal class AndroidTransportMediaDataSource(
                     throw CancellationException("Transport data source closed")
                 }
                 try {
-                    loadRemoteBlockWithRetries(blockIndex, prefetchTransport, knownSizeSnapshot, prefetch)
+                    val prefetchBudgetMs =
+                        if (rangeReadBudgetMs >= DEFAULT_RANGE_READ_BUDGET_MS) {
+                            maxOf(rangeReadBudgetMs, PREFETCH_RANGE_READ_BUDGET_MS)
+                        } else {
+                            rangeReadBudgetMs
+                        }
+                    loadRemoteBlockWithRetries(
+                        blockIndex = blockIndex,
+                        blockTransport = prefetchTransport,
+                        knownSizeSnapshot = knownSizeSnapshot,
+                        progress = prefetch,
+                        budget = YRangeReadBudget(prefetchBudgetMs, rangeReadClock),
+                    )
                 } finally {
                     prefetch.unbind(prefetchTransport)
                     synchronized(prefetchTransportLock) {
@@ -1344,7 +1357,10 @@ internal class AndroidTransportMediaDataSource(
             // A stalled range is promoted only after checking live byte progress and headroom.
             promotedPrefetchCount++
             prefetch.cancel("prefetch_stalled")
-            if (prefetch.prefixDelivered) {
+            // Only fail the extractor when the overall foreground read budget is exhausted.
+            // If budget remains, fall back to a validated foreground load instead of tearing
+            // down the entire MediaExtractor pipeline over a slow speculative socket.
+            if (prefetch.prefixDelivered && budget.remainingMs() == 0L) {
                 throw IOException(
                     "Media range stalled after its prefix was consumed",
                     failure,
@@ -1590,3 +1606,6 @@ internal class AndroidTransportMediaDataSource(
         return rate.takeIf { bandwidthMeter.hasEstimate }
     }
 }
+
+private const val DEFAULT_RANGE_READ_BUDGET_MS = 30_000L
+private const val PREFETCH_RANGE_READ_BUDGET_MS = 60_000L

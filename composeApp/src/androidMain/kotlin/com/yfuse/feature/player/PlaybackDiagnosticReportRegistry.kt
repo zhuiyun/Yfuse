@@ -323,6 +323,9 @@ internal object PlaybackDiagnosticReportRegistry {
             // failed open is the one observable that separates the current artifact from the
             // older one whose statuses this build cannot decode.
             appendLine("native.ycore.demux.loaded=${FfmpegNativeBridge.available}")
+            FfmpegNativeBridge.loadFailureDescription?.takeIf(String::isNotBlank)?.let { failure ->
+                appendLine("native.ycore.demux.loadFailure=$failure")
+            }
             appendLine(
                 "native.ycore.demux.openFailureDetail=" +
                     if (FfmpegNativeBridge.openFailureDetailAvailable) "available" else "legacy",

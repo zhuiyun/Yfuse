@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -42,8 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -145,6 +149,8 @@ import com.yfuse.core.model.HomeRow
 import com.yfuse.core.model.MediaContainer
 import com.yfuse.core.model.MediaContainerKind
 import com.yfuse.core.model.MediaItem
+import com.yfuse.core.model.displayRatings
+import com.yfuse.core.model.validRatings
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -320,6 +326,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
     val refreshArrival = rememberRefreshReveal(state.refreshing, revision = contentRevision)
 
     var serverMenuOpen by remember { mutableStateOf(false) }
+    var serverMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     val listState = component.listState
     // Opens a title from one of its copies on this page, and remembers which one: that copy alone
     // then carries the detail page's key — see [libraryHomeSharedKey].
@@ -451,9 +458,11 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                     // Without the reel this row is the page's title:
                                                     // 下拉刷新 lives here for someone who cannot pull.
                                                     modifier =
-                                                        Modifier.refreshAction(enabled = !state.refreshing) {
-                                                            store.accept(LibraryIntent.Retry)
-                                                        },
+                                                        Modifier
+                                                            .onGloballyPositioned { serverMenuAnchor = it.boundsInWindow() }
+                                                            .refreshAction(enabled = !state.refreshing) {
+                                                                store.accept(LibraryIntent.Retry)
+                                                            },
                                                 )
                                             }
                                         }
@@ -507,6 +516,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             HeroCarousel(
                                                 item = animatedItem,
                                                 urls = animatedUrls,
+                                                logoUrl = EmbyImages.logo(baseUrl, animatedItem.id, accessToken = accessToken),
                                                 accent = accent,
                                                 sharedKey =
                                                     libraryHomeSharedKey(
@@ -549,6 +559,9 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                 },
                                                 onToggleServerMenu = {
                                                     serverMenuOpen = !serverMenuOpen
+                                                },
+                                                onServerAnchorChanged = { bounds ->
+                                                    if (page.current) serverMenuAnchor = bounds
                                                 },
                                             )
                                         }
@@ -742,6 +755,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                         component.onOpenUnified()
                     },
                     onDismiss = { serverMenuOpen = false },
+                    anchorBounds = serverMenuAnchor,
                 )
             }
         }
@@ -837,6 +851,7 @@ private fun LibraryCountFooter(
 private fun HeroCarousel(
     item: MediaItem,
     urls: List<String?>,
+    logoUrl: String? = null,
     accent: Color,
     /** This slide's own key; the detail page's only while it is the copy last opened. */
     sharedKey: MediaSharedElementKey,
@@ -858,12 +873,47 @@ private fun HeroCarousel(
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleServerMenu: () -> Unit,
+    onServerAnchorChanged: (Rect) -> Unit = {},
 ) {
     val artworkShape = if (framed) AppShapes.sheet else androidx.compose.ui.graphics.RectangleShape
     val artworkBackdrop = if (current) rememberBackdropState() else null
     val openDetail = sharedMediaOnClick(detailKey, sourceShape = artworkShape, onClick = onClick)
-    val captionProgress = rememberCarouselCaptionProgress(settled)
     var resolvedArtworkUrl by remember(item.id, urls) { mutableStateOf<String?>(null) }
+    val baseRatings = remember(item.id, item.ratings, item.communityRating, item.criticRating) { item.displayRatings() }
+    val tmdbId =
+        remember(item.id, item.providerIds) {
+            item.providerIds.entries
+                .firstOrNull { it.key.equals("tmdb", ignoreCase = true) }
+                ?.value
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+        }
+    var extraTmdbRating by remember(item.id, tmdbId) { mutableStateOf<com.yfuse.core.model.MediaRating?>(null) }
+    LaunchedEffect(item.id, tmdbId, current) {
+        if (!current || tmdbId == null) return@LaunchedEffect
+        if (baseRatings.any { it.source == com.yfuse.core.model.RatingSource.Tmdb }) return@LaunchedEffect
+        val mediaType =
+            when (item.type) {
+                "Movie" -> "movie"
+                "Series" -> "tv"
+                else -> return@LaunchedEffect
+            }
+        val repo =
+            runCatching {
+                org.koin.core.context.GlobalContext
+                    .get()
+                    .get<com.yfuse.core.data.TmdbRepository>()
+            }.getOrNull() ?: return@LaunchedEffect
+        extraTmdbRating =
+            kotlinx.coroutines.withTimeoutOrNull(4_000) {
+                repo.rating(mediaType, tmdbId).getOrNull()
+            }
+    }
+    val slideRatings =
+        remember(baseRatings, extraTmdbRating) {
+            (baseRatings + listOfNotNull(extraTmdbRating)).validRatings()
+        }
+    val reserveRatingSlot = slideRatings.isNotEmpty() || tmdbId != null
     PublishLivingPosterPageColor(resolvedArtworkUrl, artwork, current, onPageColor, onSampledColor)
     Box(
         modifier
@@ -899,24 +949,9 @@ private fun HeroCarousel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "正在流行",
-                style = AppTypography.caption.strong,
-                color = Color.White,
-                modifier =
-                    Modifier
-                        .shadow(GlassLift.control, AppShapes.pill)
-                        .liquidGlass(
-                            shape = AppShapes.pill,
-                            fill = Color(0xFF141826).copy(alpha = 0.38f),
-                            border = Color.White.copy(alpha = 0.28f),
-                            over = HeroInk,
-                            sheen = 0.78f,
-                        ).padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-
             Row(
                 Modifier
+                    .onGloballyPositioned { onServerAnchorChanged(it.boundsInWindow()) }
                     .pressableTarget(AppShapes.pill, onClickLabel = "切换媒体服务器", onClick = onToggleServerMenu)
                     .shadow(GlassLift.control, AppShapes.pill)
                     .glassControlSurface(
@@ -924,13 +959,18 @@ private fun HeroCarousel(
                         AppShapes.pill,
                         artworkBackdrop,
                         darkSurface = true,
-                    ).padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ).padding(horizontal = 13.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Brand.Online))
+                Icon(
+                    AppIcons.Server,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp),
+                )
                 Text(
-                    serverName,
+                    serverName.ifBlank { "媒体库" },
                     style = AppTypography.body.strong,
                     color = Color.White,
                     maxLines = 1,
@@ -939,53 +979,54 @@ private fun HeroCarousel(
                 Icon(
                     AppIcons.ChevronDown,
                     null,
-                    tint = Color.White.copy(alpha = 0.7f),
+                    tint = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.size(10.dp),
+                )
+            }
+
+            Box(
+                Modifier
+                    .pressableTarget(
+                        CircleShape,
+                        onClickLabel = if (item.isFavorite) "取消收藏" else "收藏",
+                        onClick = onToggleFavorite,
+                    ).size(38.dp)
+                    .shadow(GlassLift.control, CircleShape)
+                    .glassControlSurface(
+                        GlassSurfaceRole.Clear,
+                        CircleShape,
+                        artworkBackdrop,
+                        darkSurface = true,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (item.isFavorite) AppIcons.StarFilled else AppIcons.Star,
+                    contentDescription = null,
+                    tint = if (item.isFavorite) Color(0xFFFF5A5F) else Color.White.copy(alpha = 0.90f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
 
         Column(
             Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .livingPosterCaptionPadding(hasIndicator)
                 .padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 24.dp,
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = 20.dp,
                 ).launchWaveItem(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                item.title,
-                modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 0),
-                style = AppTypography.display.strong.copy(shadow = HeroTextShadow),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            com.yfuse.core.designsystem.CinemaClearLogoOrTitle(
+                logoUrl = logoUrl,
+                title = item.title,
             )
-            val subtitle = item.subtitle?.trim()?.takeIf { it.isNotEmpty() && it != item.year?.toString() }
-            if (subtitle != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    subtitle,
-                    modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
-                    style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val ratingFact =
-                item.communityRating
-                    ?.takeIf { it > 0.0 }
-                    ?.let { rating ->
-                        val tenths = kotlin.math.round(rating * 10.0).toInt()
-                        "★ ${tenths / 10}.${tenths % 10}"
-                    }
             val facts =
                 listOfNotNull(
-                    ratingFact,
                     item.year?.toString(),
                     heroMediaTypeLabel(item.type),
                     heroDurationLabel(item.runtimeMinutes),
@@ -994,9 +1035,9 @@ private fun HeroCarousel(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = facts.joinToString(" · "),
-                    modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
                     style = AppTypography.caption.medium.copy(shadow = HeroTextShadow),
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.86f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1008,22 +1049,30 @@ private fun HeroCarousel(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = overview,
-                        modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
                         style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.88f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            Spacer(Modifier.height(14.dp))
-            HeroActionDock(
-                modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 2),
-                favorite = item.isFavorite,
-                playActionLabel = if ((item.playedPercentage ?: 0.0) > 0.0) "继续播放" else "播放",
-                backdrop = artworkBackdrop,
-                onPlay = playerArtworkOnClick(sharedKey, onPlay),
-                onFavorite = onToggleFavorite,
-            )
+            if (reserveRatingSlot) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (slideRatings.isNotEmpty()) {
+                        com.yfuse.core.designsystem.RatingBadges(
+                            ratings = slideRatings,
+                            onArtwork = true,
+                            centered = true,
+                        )
+                    }
+                }
+            }
         }
     }
 }
