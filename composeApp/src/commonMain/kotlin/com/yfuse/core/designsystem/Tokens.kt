@@ -363,18 +363,12 @@ val LightPalette =
         tabbarBorder = Color.White.copy(alpha = 0.82f),
         isDark = false,
         scrim = Color(0xFF0A0E16).copy(alpha = 0.30f),
-        // The grey glass used to be #878F9B at 0.52, which composited to roughly 3.3:1 under
-        // `body` — the dialog copy was the one place in the app still under 4.5:1. A paler,
-        // denser pane (5.0:1 over the page, 4.6:1 over a mid-grey backdrop) keeps the
-        // quiet-material read and gives the ink something to stand on.
-        dialogTint = Color(0xFFE4E9F0).copy(alpha = 0.82f),
-        // 5.3:1 / 5.0:1 on the composited light pane; see DesignSystemContractTest.
-        dialogBody = Color(0xFF58606E),
-        dialogSub2 = Color(0xFF5B6371),
-        // `sub` and `hint` were left at their page values and measured about 4.7:1 and 4.2:1 on
-        // this pane; 5.1:1 and 4.8:1 now.
-        dialogSub = Color(0xFF5A6270),
-        dialogHint = Color(0xFF5E6674),
+        // Keep the dialog tokens in step with the default material in both themes.
+        dialogTint = Color(0xFFF5F8FB).copy(alpha = 0.54f),
+        dialogBody = Color(0xFF505866),
+        dialogSub2 = Color(0xFF525B69),
+        dialogSub = Color(0xFF505968),
+        dialogHint = Color(0xFF545C6A),
         mutedControl = Color(0xFFBEC3CB),
         mist = Color(0xFFDCE7F4),
         depth = Color(0xFFC8D6E6),
@@ -424,7 +418,7 @@ val DarkPalette =
         tabbarBorder = Color.White.copy(alpha = 0.24f),
         isDark = true,
         scrim = Color(0xFF0A0E16).copy(alpha = 0.28f),
-        dialogTint = Color(0xFF191E27).copy(alpha = 0.72f),
+        dialogTint = Color(0xFF17222C).copy(alpha = 0.64f),
         dialogBody = Color(0xFFB7BFCB),
         dialogSub2 = Color(0xFF9199A8),
         dialogSub = Color(0xFF9AA4B4),

@@ -19,32 +19,23 @@ internal fun glassRim(
         1f to Color(0xFF41675D).copy(alpha = 0.18f * sheen),
     )
 
-/** Two quiet contour lines give the lens a reference even on a page without artwork. */
+/** A single, softly lit edge along the lower part of the ground. */
 internal fun Modifier.glassStrata(dark: Boolean): Modifier =
     drawWithCache {
         val w = size.width
         val h = size.height
-        val paths =
-            listOf(0.30f, 0.72f).map { level ->
-                Path().apply {
-                    moveTo(-0.12f * w, h * (level + 0.23f))
-                    cubicTo(
-                        w * 0.28f,
-                        h * (level + 0.25f),
-                        w * 0.57f,
-                        h * (level - 0.18f),
-                        w * 1.12f,
-                        h * (level - 0.16f),
-                    )
-                }
+        val edge =
+            Path().apply {
+                moveTo(-0.04f * w, 0.89f * h)
+                cubicTo(0.22f * w, 0.76f * h, 0.64f * w, 0.82f * h, 1.04f * w, 0.64f * h)
             }
-        val broad = Stroke(9.dp.toPx())
-        val fine = Stroke(0.9.dp.toPx())
-        val color = if (dark) Color(0xFFBDD4C9) else Color(0xFFBDAA84)
-        onDrawBehind {
-            paths.forEach {
-                drawPath(it, color.copy(alpha = if (dark) 0.025f else 0.06f), style = broad)
-                drawPath(it, color.copy(alpha = if (dark) 0.10f else 0.27f), style = fine)
-            }
-        }
+        val reflection =
+            Brush.horizontalGradient(
+                0f to Color.Transparent,
+                0.27f to Color.White.copy(alpha = if (dark) 0.09f else 0.60f),
+                0.68f to Color.White.copy(alpha = if (dark) 0.045f else 0.22f),
+                1f to Color.Transparent,
+            )
+        val stroke = Stroke(0.75.dp.toPx())
+        onDrawBehind { drawPath(edge, reflection, style = stroke) }
     }

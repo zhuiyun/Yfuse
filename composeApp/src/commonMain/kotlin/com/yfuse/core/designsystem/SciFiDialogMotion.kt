@@ -150,7 +150,11 @@ internal fun Modifier.dialogInteriorMotion(
     progress: () -> Float,
 ): Modifier {
     if (animation == DialogAnimation.Liquid) {
-        return graphicsLayer { alpha = dialogStage(progress(), 0.45f) }
+        return graphicsLayer {
+            val entered = dialogStage(progress(), 0.38f)
+            alpha = entered
+            translationY = 4.dp.toPx() * (1f - entered)
+        }
     }
     if (animation == DialogAnimation.Cascade) {
         return graphicsLayer { translationY = 10.dp.toPx() * (1f - dialogStage(progress(), 0.1f)) }
