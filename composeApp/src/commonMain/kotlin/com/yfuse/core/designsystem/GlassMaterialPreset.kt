@@ -27,7 +27,20 @@ enum class GlassMaterialPreset(
     private val lightTone: Float = 1f,
     private val tints: GlassTints = GlassTints.Cool,
 ) {
-    Default("default", "", "经典玻璃", "原有玻璃效果", 22f, 1.12f, 3f, 0.30f, 0.82f, 0.72f, tints = GlassTints.Classic),
+    Default(
+        id = "default",
+        number = "",
+        label = "经典玻璃",
+        description = "清透雾面 · 斜向细亮边",
+        blur = 18f,
+        saturation = 1.08f,
+        refraction = 4f,
+        rim = 0.45f,
+        lightOpacity = 0.54f,
+        darkOpacity = 0.64f,
+        rimWidth = 0.75f,
+        tints = GlassTints.Classic,
+    ),
     Clear("clear", "01", "清水薄璃", "低雾度 · 极薄亮边", 5f, 1.22f, 3f, 0.56f, 0.18f, 0.24f),
     Silver("silver", "02", "银雾磨砂", "柔和漫射 · 银灰雾面", 24f, 0.75f, 1f, 0.46f, 0.72f, 0.70f),
     Prism("prism", "03", "棱镜流光", "清透底色 · 彩色亮边", 9f, 1.55f, 5f, 0.65f, 0.24f, 0.24f, rimWidth = 1f, prism = 1f),
@@ -182,7 +195,7 @@ enum class GlassMaterialPreset(
             // 0.30 is the light scrim every dialog got in 1.0.69; a preset must not undo it.
             scrim = if (dark) 0.28f else 0.30f,
             preset = this,
-        ).let { if (this == Default) GlassMaterial.defaults(dark) else it }
+        )
 
     /** The colours the 色调 slider moves between: dark theme at 0, light theme at [lightTone]. */
     internal fun tintRange(dark: Boolean): Pair<Color, Color> = tints.range(dark)
@@ -201,7 +214,7 @@ internal enum class GlassTints(
     private val lightStart: Long,
     private val lightEnd: Long,
 ) {
-    Classic(0xFF191E27, 0xFF878F9B, 0xFF878F9B, 0xFFE4E9F0),
+    Classic(0xFF17222C, 0xFF878F9B, 0xFF878F9B, 0xFFF5F8FB),
     Cool(0xFF222D3A, 0xFF778998, 0xFFA5B5C3, 0xFFEFF4F6),
     Pearl(0xFF423C51, 0xFF746573, 0xFFBBBACB, 0xFFF2ECF0),
     Smoke(0xFF152330, 0xFF344856, 0xFF152330, 0xFF344856),

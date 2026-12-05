@@ -221,8 +221,7 @@ data class GlassMaterial(
 
         val PreviousLight = GlassMaterial(0f, 0.52f, 0.16f)
 
-        fun defaults(dark: Boolean): GlassMaterial =
-            if (dark) GlassMaterial(0f, 0.72f, 0.28f) else GlassMaterial(1f, 0.82f, 0.30f)
+        fun defaults(dark: Boolean): GlassMaterial = GlassMaterialPreset.Default.material(dark)
 
         fun decode(
             stored: String?,

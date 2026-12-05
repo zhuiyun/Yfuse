@@ -83,15 +83,14 @@ fun Modifier.mutedGlassPanel(
     val rimStart = (material.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
     val rimSide = (material.rim * (0.14f + material.prism * 0.40f)).coerceIn(0f, 0.45f)
     val rimEnd = (material.rim * (0.56f + material.prism * 0.34f)).coerceIn(0f, 0.72f)
-    // Directional top/bottom specular rim with softened lateral flanks (`optics.md` §4).
+    // The brightest edge faces the upper-left light source.
     val rim =
-        Brush.verticalGradient(
+        Brush.linearGradient(
             0f to lerp(Color.White, Color(0xFFBCF9EB), material.prism).copy(alpha = rimStart),
-            0.22f to Color.White.copy(alpha = rimSide),
-            0.78f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
+            0.31f to Color.White.copy(alpha = rimSide),
+            0.81f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
             1f to lerp(Color.White, Color(0xFFFFD9BC), material.prism).copy(alpha = rimEnd),
         )
-    val modalRefractionStrength = if (material.refraction > 0f) maxOf(material.refraction, 16f) else 16f
     return this
         .then(
             if (!opaque && backdrop != null) {
@@ -101,13 +100,17 @@ fun Modifier.mutedGlassPanel(
                     radius = material.blur.dp,
                     saturation = material.saturation,
                     refraction =
-                        BackdropRefraction(
-                            edgeX = 0.14f,
-                            edgeY = 0.18f,
-                            strength = modalRefractionStrength.dp,
-                            fluted = material.fluted,
-                            fluteWidth = material.fluteWidth.dp,
-                        ),
+                        if (material.refraction > 0f || material.fluted > 0f) {
+                            BackdropRefraction(
+                                edgeX = 0.10f,
+                                edgeY = 0.13f,
+                                strength = material.refraction.dp,
+                                fluted = material.fluted,
+                                fluteWidth = material.fluteWidth.dp,
+                            )
+                        } else {
+                            null
+                        },
                 )
             } else {
                 Modifier
@@ -126,49 +129,18 @@ fun Modifier.mutedGlassPanel(
                 Modifier
             },
         ).background(
-            // Upper-bevel inner diffuse glow + delicate lower bounce (`optics.md` §3–§4).
-            Brush.verticalGradient(
-                0f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.12f
-                            } else {
-                                0.24f
-                            },
-                    ),
-                0.24f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.03f
-                            } else {
-                                0.06f
-                            },
-                    ),
-                0.76f to Color.Transparent,
-                1f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.05f
-                            } else {
-                                0.09f
-                            },
-                    ),
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.065f else 0.14f),
+                0.32f to Color.Transparent,
+                0.82f to Color.Transparent,
+                1f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.025f else 0.05f),
             ),
         ).glassMaterialFinish(material, dark, opaque)
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)
             } else {
-                Modifier.border(maxOf(material.rimWidth, 0.9f).dp, rim, shape)
+                Modifier.border(material.rimWidth.dp, rim, shape)
             },
         )
 }
