@@ -3,6 +3,8 @@ package com.yfuse.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +66,55 @@ fun Modifier.mutedGlassPanel(
         }
     }
     val material = (materialOverride ?: LocalGlassMaterials.current.forTheme(dark)).normalized(dark)
+    return paintGlassPanel(shape, backdrop, material, dark, opaque)
+}
+
+/** The caller supplies a page layer recorded below the menu in the same window. */
+@Composable
+internal fun PageGlassMenu(
+    shape: Shape,
+    backdrop: BackdropState?,
+    modifier: Modifier,
+    inside: Modifier,
+    progress: () -> Float,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val page = LocalPalette.current
+    val dark = LocalGlassAppearance.current ?: page.isDark
+    val material = LocalGlassMaterials.current.forTheme(dark).normalized(dark)
+    val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
+    val colors = rememberPopupPalette(material, page, dark, opaque)
+    val liquid =
+        LocalDialogAnimation.current == DialogAnimation.Liquid && !LocalAccessibilityOptions.current.reduceMotion
+    val reveal = if (liquid) Modifier.dialogMotion(DialogAnimation.Liquid, progress = progress) else Modifier
+    val surface = modifier.then(reveal).paintGlassPanel(shape, backdrop, material, dark, opaque)
+    SurfaceContentTheme(colors) {
+        Column(surface.then(inside), content = content)
+    }
+}
+
+/** Palette for an overlay that floats over the page without the dialog window's dim layer. */
+@Composable
+internal fun rememberPopupPalette(
+    material: GlassMaterial,
+    page: Palette,
+    dark: Boolean,
+    opaque: Boolean,
+): Palette =
+    remember(material, page, dark, opaque) {
+        val theme = if (dark) DarkPalette else LightPalette
+        val background = theme.copy(background = page.background)
+        if (opaque) material.contentPalette(background, true) else material.copy(scrim = 0f).contentPalette(background)
+    }
+
+@Composable
+private fun Modifier.paintGlassPanel(
+    shape: Shape,
+    backdrop: BackdropState?,
+    material: GlassMaterial,
+    dark: Boolean,
+    opaque: Boolean,
+): Modifier {
     // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
     // the text colour is always chosen against the surface that is actually painted.
     val body = material.panelBody(dark, opaque)
@@ -91,6 +142,7 @@ fun Modifier.mutedGlassPanel(
             0.81f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
             1f to lerp(Color.White, Color(0xFFFFD9BC), material.prism).copy(alpha = rimEnd),
         )
+    val bevelAlpha = if (opaque) 0f else 1f
     return this
         .then(
             if (!opaque && backdrop != null) {
@@ -130,10 +182,10 @@ fun Modifier.mutedGlassPanel(
             },
         ).background(
             Brush.linearGradient(
-                0f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.065f else 0.14f),
+                0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.065f else 0.14f),
                 0.32f to Color.Transparent,
                 0.82f to Color.Transparent,
-                1f to Color.White.copy(alpha = if (opaque) 0f else if (dark) 0.025f else 0.05f),
+                1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.05f),
             ),
         ).glassMaterialFinish(material, dark, opaque)
         .then(

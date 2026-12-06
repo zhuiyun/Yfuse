@@ -76,21 +76,21 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PageGlassMenu
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.SKELETON_PHASE_STEP_MS
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
-import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.disclosureRotation
 import com.yfuse.core.designsystem.heroDurationLabel
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberDisclosureProgress
 import com.yfuse.core.designsystem.selectionColor
 import com.yfuse.core.designsystem.shadow
@@ -113,8 +113,6 @@ import com.yfuse.feature.library.playedLiftAction
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-/** 毛玻璃 for a floating list: diffuse enough that the episode strip under it reads as light and colour, not as rows. */
-private val SeasonPickerBlurRadius = 28.dp
 private val SeasonPickerMinWidth = 220.dp
 private val SeasonPickerMaxWidth = 300.dp
 private val SeasonPickerMaxHeight = 360.dp
@@ -315,7 +313,7 @@ private fun EpisodeHeaderActions(
 /**
  * The floating season list, drawn at the root of the detail page.
  *
- * It is glass in the literal sense: [backdropBlur] samples the page underneath and diffuses it
+ * [PageGlassMenu] samples the page underneath and diffuses it
  * before the translucent fill goes on, so the episode strip shows through as colour and light.
  * That is only possible from inside the page's own window — a `Popup` window has no access to
  * the pixels it floats over — so this is a sibling drawn after the list and the top bar, placed
@@ -337,7 +335,6 @@ internal fun SeasonPickerOverlay(
     onSelectSeason: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val palette = LocalPalette.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open, reduceMotion) {
@@ -362,17 +359,6 @@ internal fun SeasonPickerOverlay(
     if (anchor == null) return
 
     val shape = AppShapes.sheet
-    // With the page blurred beneath it the fill can be a fill; without the blur (older
-    // platforms) the alpha has to keep the rows underneath from reading through the list.
-    val blurred = backdrop.active
-    val fill =
-        when {
-            palette.isDark && blurred -> Color(0xFF111A29).copy(alpha = 0.56f)
-            palette.isDark -> Color(0xFF111A29).copy(alpha = 0.90f)
-            blurred -> Color.White.copy(alpha = 0.50f)
-            else -> Color.White.copy(alpha = 0.82f)
-        }
-    val border = if (palette.isDark) palette.border else Color.White.copy(alpha = 0.62f)
     val placement = remember { SeasonPickerPlacement() }
     var origin by remember { mutableStateOf(Offset.Zero) }
 
@@ -389,28 +375,33 @@ internal fun SeasonPickerOverlay(
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
-                    Column(
-                        Modifier
-                            .graphicsLayer {
-                                val entered = progress.value
-                                alpha = entered
-                                val scale =
-                                    SEASON_PICKER_SCALE_FROM + (1f - SEASON_PICKER_SCALE_FROM) * entered
-                                scaleX = scale
-                                scaleY = scale
-                                transformOrigin = TransformOrigin(0f, if (placement.above) 1f else 0f)
-                            }.shadow(Shadows.menu, shape)
-                            .backdropBlur(backdrop, shape, radius = SeasonPickerBlurRadius)
-                            .liquidGlass(shape = shape, fill = fill, border = border, sheen = 0.5f)
-                            .heightIn(max = SeasonPickerMaxHeight)
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
+                    PageGlassMenu(
+                        shape = shape,
+                        backdrop = backdrop,
+                        progress = { progress.value },
+                        modifier =
+                            Modifier
+                                .graphicsLayer {
+                                    val entered = progress.value
+                                    alpha = entered
+                                    val scale =
+                                        SEASON_PICKER_SCALE_FROM + (1f - SEASON_PICKER_SCALE_FROM) * entered
+                                    scaleX = scale
+                                    scaleY = scale
+                                    transformOrigin = TransformOrigin(0f, if (placement.above) 1f else 0f)
+                                }.shadow(Shadows.menu, shape),
+                        inside =
+                            Modifier
+                                .heightIn(max = SeasonPickerMaxHeight)
+                                .verticalScroll(rememberScrollState())
+                                .padding(10.dp),
                     ) {
+                        val selectedInk = readableSurfaceInk(accent, LocalPalette.current.background)
                         seasons.forEach { (id, name) ->
                             SeasonRow(
                                 name = name,
                                 selected = id == selectedSeasonId,
-                                accent = accent,
+                                accent = selectedInk,
                                 onClick = { onSelectSeason(id) },
                             )
                         }

@@ -305,49 +305,30 @@ private fun LiftLayer(
 
         val menuRect = placement.menu
         val menuShape = remember { ContinuousRoundedCornerShape(28.dp) }
-        val menuRefraction = remember { BackdropRefraction(edgeX = 0.16f, edgeY = 0.24f, strength = 16.dp) }
-        Column(
-            Modifier
-                .offset {
-                    IntOffset((menuRect.left - origin.x).roundToInt(), (menuRect.top - origin.y).roundToInt())
-                }.size(with(density) { menuRect.width.toDp() }, with(density) { menuRect.height.toDp() })
-                .graphicsLayer {
-                    val elapsed = reveal.value * revealMs
-                    alpha = presence.value * ((elapsed - LIFT_PANEL_DELAY_MS) / Motion.DISCLOSURE).coerceIn(0f, 1f)
-                }.shadow(Shadows.menu, menuShape)
-                .then(
-                    if (backdrop != null && backdrop.active) {
-                        Modifier.backdropBlur(
-                            state = backdrop,
-                            shape = menuShape,
-                            radius = 24.dp,
-                            refraction = menuRefraction,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).liquidGlass(
-                    shape = menuShape,
-                    fill =
-                        palette.glassStrong.copy(
-                            alpha =
-                                if (backdrop?.active ==
-                                    true
-                                ) {
-                                    0.72f
-                                } else {
-                                    palette.glassStrong.alpha
-                                },
-                        ),
-                    border = palette.border,
-                    over = palette.background,
-                ).then(
-                    if (placement.menuScrolls) {
-                        Modifier.verticalScroll(rememberScrollState(), enabled = !leaving)
-                    } else {
-                        Modifier
-                    },
-                ).padding(vertical = LiftMenuPadding),
+        PageGlassMenu(
+            shape = menuShape,
+            backdrop = backdrop,
+            progress = {
+                if (still) 1f else (reveal.value * revealMs / Motion.DISCLOSURE).coerceIn(0f, 1f) * presence.value
+            },
+            modifier =
+                Modifier
+                    .offset {
+                        IntOffset((menuRect.left - origin.x).roundToInt(), (menuRect.top - origin.y).roundToInt())
+                    }.size(with(density) { menuRect.width.toDp() }, with(density) { menuRect.height.toDp() })
+                    .graphicsLayer {
+                        val elapsed = reveal.value * revealMs
+                        alpha = presence.value * ((elapsed - LIFT_PANEL_DELAY_MS) / Motion.DISCLOSURE).coerceIn(0f, 1f)
+                    }.shadow(Shadows.menu, menuShape),
+            inside =
+                Modifier
+                    .then(
+                        if (placement.menuScrolls) {
+                            Modifier.verticalScroll(rememberScrollState(), enabled = !leaving)
+                        } else {
+                            Modifier
+                        },
+                    ).padding(vertical = LiftMenuPadding),
         ) {
             var index = 0
             menu.sections.forEachIndexed { section, actions ->

@@ -56,17 +56,22 @@ import com.yfuse.core.designsystem.DragProgress
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalDialogBackdrop
+import com.yfuse.core.designsystem.LocalGlassAppearance
+import com.yfuse.core.designsystem.LocalGlassMaterials
 import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.Shadows
+import com.yfuse.core.designsystem.SurfaceContentTheme
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.mutedGlassPanel
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.rememberPopupPalette
 import com.yfuse.core.designsystem.rubberBand
 import com.yfuse.core.designsystem.shadow
-import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.handoff.HandoffController
 import com.yfuse.core.handoff.HandoffElsewhere
 import com.yfuse.core.handoff.HandoffUiState
@@ -304,7 +309,14 @@ fun HandoffBanner(
                 fadeOut(Motion.tween(fade)) + slideOutVertically(Motion.tween(Motion.STANDARD)) { -it }
             },
     ) {
-        HandoffBannerCard(banner, shown, still)
+        val page = LocalPalette.current
+        val dark = LocalGlassAppearance.current ?: page.isDark
+        val material = LocalGlassMaterials.current.forTheme(dark)
+        val opaque = LocalAccessibilityOptions.current.opaqueGlass || LocalDialogBackdrop.current?.active != true
+        val surface = Modifier.mutedGlassPanel(AppShapes.card, dark = dark, materialOverride = material)
+        SurfaceContentTheme(rememberPopupPalette(material, page, dark, opaque)) {
+            HandoffBannerCard(banner, shown, still, surface)
+        }
     }
 }
 
@@ -319,6 +331,7 @@ private fun HandoffBannerCard(
     banner: HandoffBannerState,
     shown: HandoffBannerContent,
     still: Boolean,
+    surface: Modifier,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -419,7 +432,7 @@ private fun HandoffBannerCard(
                     true
                 }
             }.shadow(Shadows.tabBar, AppShapes.card)
-            .solidGlass(AppShapes.card, palette.card, palette.border),
+            .then(surface),
     ) {
         Row(
             Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp),

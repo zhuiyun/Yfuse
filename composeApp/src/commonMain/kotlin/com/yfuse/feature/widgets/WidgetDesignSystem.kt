@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSegmentedPill
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -69,7 +68,6 @@ internal fun WidgetSheet(
                     topEnd = com.yfuse.core.designsystem.Dimens.large,
                 ),
             maxWidth = 600.dp,
-            animation = DialogAnimation.Slide,
         ) {
             val close = overlayDismiss(onDismiss)
             Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {

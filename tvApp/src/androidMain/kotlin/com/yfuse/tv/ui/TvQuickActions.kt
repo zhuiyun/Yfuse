@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftMenu
@@ -134,8 +133,6 @@ internal fun TvQuickActionsPanel(
         windowPadding = PaddingValues(0.dp),
         shape = TvQuickActionsShape,
         maxWidth = TvQuickActionsWidth,
-        // Pinned to the edge, it rises in place whatever style the other dialogs use.
-        animation = DialogAnimation.Lift,
     ) {
         val dismiss = overlayDismiss(onDismiss)
         Column(

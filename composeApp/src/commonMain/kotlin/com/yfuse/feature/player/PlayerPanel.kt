@@ -96,15 +96,15 @@ private val PlayerPopupMaxHeight = 252.dp
 /** Rounded on the leading edge only; the panel is attached to the screen's right edge. */
 internal val PlayerPanelShape = RoundedCornerShape(topStart = Dimens.large, bottomStart = Dimens.large)
 
-private const val PlayerGlassRgb = 0x17222C
-private const val PlayerPopupOpacity = 0.72f
-private const val PlayerDrawerOpacity = 0.76f
+private const val PLAYER_GLASS_RGB = 0x17222C
+private const val PLAYER_POPUP_OPACITY = 0.72f
+private const val PLAYER_DRAWER_OPACITY = 0.76f
 
 // A white video frame plus the upper bevel is the brightest field the text can meet.
 private val playerPanelPalette =
     DarkPalette.run {
-        val tint = Color(PlayerGlassRgb or (0xFF shl 24))
-        val brightFrame = tint.copy(alpha = PlayerPopupOpacity).compositeOver(Color.White)
+        val tint = Color(PLAYER_GLASS_RGB or (0xFF shl 24))
+        val brightFrame = tint.copy(alpha = PLAYER_POPUP_OPACITY).compositeOver(Color.White)
         val surface = Color.White.copy(alpha = 0.065f).compositeOver(brightFrame)
         copy(
             background = tint,
@@ -116,7 +116,7 @@ private val playerPanelPalette =
     }
 
 @Composable
-private fun Modifier.playerPanelGlass(
+internal fun Modifier.playerPanelGlass(
     shape: Shape,
     opacity: Float,
 ): Modifier =
@@ -126,7 +126,7 @@ private fun Modifier.playerPanelGlass(
         dark = true,
         materialOverride =
             LocalGlassMaterials.current.dark.copy(
-                tintRgb = PlayerGlassRgb,
+                tintRgb = PLAYER_GLASS_RGB,
                 opacity = opacity,
                 rim = 0.38f,
                 rimWidth = 0.75f,
@@ -314,7 +314,7 @@ internal fun PlayerSidePanel(
                     animateDrawer(dismiss, velocity)
                 },
             ).shadow(Shadows.playerSheet, PlayerPanelShape)
-            .playerPanelGlass(PlayerPanelShape, opacity = PlayerDrawerOpacity)
+            .playerPanelGlass(PlayerPanelShape, opacity = PLAYER_DRAWER_OPACITY)
             .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the panel must not reach the catcher behind it.
             .pointerInput(Unit) { detectTapGestures { } }
@@ -506,7 +506,7 @@ internal fun PlayerPopupPanel(
                 min = (if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight) + handleHeight,
                 max = (if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight) + handleHeight,
             ).shadow(Shadows.playerSheet, AppShapes.sheet)
-            .playerPanelGlass(AppShapes.sheet, opacity = PlayerPopupOpacity)
+            .playerPanelGlass(AppShapes.sheet, opacity = PLAYER_POPUP_OPACITY)
             .dialogInteriorMotion(animation, progress)
             .graphicsLayer {
                 if (origin != null &&
