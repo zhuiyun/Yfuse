@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 agp = "9.5.3"
 compose = "1.12.2"
 androidx-activity = "1.13.0"
