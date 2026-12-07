@@ -70,7 +70,7 @@ internal fun ContentDrawScope.drawMaterialDialog(
                     addRoundRect(RoundRect(bounds, CornerRadius(roundness, roundness)))
                 }
             clipPath(aperture) { this@drawMaterialDialog.drawContent() }
-            drawPath(aperture, glow, style = Stroke(lineWidth))
+            if (lineWidth > 0f) drawPath(aperture, glow, style = Stroke(lineWidth * 0.5f))
         }
         DialogAnimation.Blinds -> {
             val stripWidth = size.width / 6f

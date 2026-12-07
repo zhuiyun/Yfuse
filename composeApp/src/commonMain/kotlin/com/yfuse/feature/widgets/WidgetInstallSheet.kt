@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.YfFormField
@@ -81,7 +80,6 @@ internal fun WidgetInstallSheet(
                 topStart = com.yfuse.core.designsystem.Dimens.large,
                 topEnd = com.yfuse.core.designsystem.Dimens.large,
             ),
-        animation = DialogAnimation.Lift,
         maxWidth = 560.dp,
         contentPadding = 16.dp,
         dismissEnabled = !installing,

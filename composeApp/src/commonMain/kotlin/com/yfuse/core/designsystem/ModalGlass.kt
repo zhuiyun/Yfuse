@@ -3,6 +3,8 @@ package com.yfuse.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +66,55 @@ fun Modifier.mutedGlassPanel(
         }
     }
     val material = (materialOverride ?: LocalGlassMaterials.current.forTheme(dark)).normalized(dark)
+    return paintGlassPanel(shape, backdrop, material, dark, opaque)
+}
+
+/** The caller supplies a page layer recorded below the menu in the same window. */
+@Composable
+internal fun PageGlassMenu(
+    shape: Shape,
+    backdrop: BackdropState?,
+    modifier: Modifier,
+    inside: Modifier,
+    progress: () -> Float,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val page = LocalPalette.current
+    val dark = LocalGlassAppearance.current ?: page.isDark
+    val material = LocalGlassMaterials.current.forTheme(dark).normalized(dark)
+    val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
+    val colors = rememberPopupPalette(material, page, dark, opaque)
+    val liquid =
+        LocalDialogAnimation.current == DialogAnimation.Liquid && !LocalAccessibilityOptions.current.reduceMotion
+    val reveal = if (liquid) Modifier.dialogMotion(DialogAnimation.Liquid, progress = progress) else Modifier
+    val surface = modifier.then(reveal).paintGlassPanel(shape, backdrop, material, dark, opaque)
+    SurfaceContentTheme(colors) {
+        Column(surface.then(inside), content = content)
+    }
+}
+
+/** Palette for an overlay that floats over the page without the dialog window's dim layer. */
+@Composable
+internal fun rememberPopupPalette(
+    material: GlassMaterial,
+    page: Palette,
+    dark: Boolean,
+    opaque: Boolean,
+): Palette =
+    remember(material, page, dark, opaque) {
+        val theme = if (dark) DarkPalette else LightPalette
+        val background = theme.copy(background = page.background)
+        if (opaque) material.contentPalette(background, true) else material.copy(scrim = 0f).contentPalette(background)
+    }
+
+@Composable
+private fun Modifier.paintGlassPanel(
+    shape: Shape,
+    backdrop: BackdropState?,
+    material: GlassMaterial,
+    dark: Boolean,
+    opaque: Boolean,
+): Modifier {
     // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
     // the text colour is always chosen against the surface that is actually painted.
     val body = material.panelBody(dark, opaque)
@@ -83,15 +134,15 @@ fun Modifier.mutedGlassPanel(
     val rimStart = (material.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
     val rimSide = (material.rim * (0.14f + material.prism * 0.40f)).coerceIn(0f, 0.45f)
     val rimEnd = (material.rim * (0.56f + material.prism * 0.34f)).coerceIn(0f, 0.72f)
-    // Directional top/bottom specular rim with softened lateral flanks (`optics.md` §4).
+    // The brightest edge faces the upper-left light source.
     val rim =
-        Brush.verticalGradient(
+        Brush.linearGradient(
             0f to lerp(Color.White, Color(0xFFBCF9EB), material.prism).copy(alpha = rimStart),
-            0.22f to Color.White.copy(alpha = rimSide),
-            0.78f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
+            0.31f to Color.White.copy(alpha = rimSide),
+            0.81f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
             1f to lerp(Color.White, Color(0xFFFFD9BC), material.prism).copy(alpha = rimEnd),
         )
-    val modalRefractionStrength = if (material.refraction > 0f) maxOf(material.refraction, 16f) else 16f
+    val bevelAlpha = if (opaque) 0f else 1f
     return this
         .then(
             if (!opaque && backdrop != null) {
@@ -101,13 +152,17 @@ fun Modifier.mutedGlassPanel(
                     radius = material.blur.dp,
                     saturation = material.saturation,
                     refraction =
-                        BackdropRefraction(
-                            edgeX = 0.14f,
-                            edgeY = 0.18f,
-                            strength = modalRefractionStrength.dp,
-                            fluted = material.fluted,
-                            fluteWidth = material.fluteWidth.dp,
-                        ),
+                        if (material.refraction > 0f || material.fluted > 0f) {
+                            BackdropRefraction(
+                                edgeX = 0.10f,
+                                edgeY = 0.13f,
+                                strength = material.refraction.dp,
+                                fluted = material.fluted,
+                                fluteWidth = material.fluteWidth.dp,
+                            )
+                        } else {
+                            null
+                        },
                 )
             } else {
                 Modifier
@@ -126,49 +181,18 @@ fun Modifier.mutedGlassPanel(
                 Modifier
             },
         ).background(
-            // Upper-bevel inner diffuse glow + delicate lower bounce (`optics.md` §3–§4).
-            Brush.verticalGradient(
-                0f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.12f
-                            } else {
-                                0.24f
-                            },
-                    ),
-                0.24f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.03f
-                            } else {
-                                0.06f
-                            },
-                    ),
-                0.76f to Color.Transparent,
-                1f to
-                    Color.White.copy(
-                        alpha =
-                            if (opaque) {
-                                0f
-                            } else if (dark) {
-                                0.05f
-                            } else {
-                                0.09f
-                            },
-                    ),
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.065f else 0.14f),
+                0.32f to Color.Transparent,
+                0.82f to Color.Transparent,
+                1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.05f),
             ),
         ).glassMaterialFinish(material, dark, opaque)
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)
             } else {
-                Modifier.border(maxOf(material.rimWidth, 0.9f).dp, rim, shape)
+                Modifier.border(material.rimWidth.dp, rim, shape)
             },
         )
 }

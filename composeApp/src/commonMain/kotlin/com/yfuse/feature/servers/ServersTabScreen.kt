@@ -4,7 +4,6 @@ package com.yfuse.feature.servers
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,6 +60,7 @@ import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.VisibleUiEffect
 import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.glassPageGround
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.model.SavedServer
@@ -203,7 +203,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         } else {
             defaultHeaderReserve
         }
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val gridColumns =
             when {
                 layout == ServerLayout.List || largeText || maxWidth < 300.dp -> GridCells.Fixed(1)
@@ -221,7 +221,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                     Modifier.align(Alignment.TopCenter).padding(top = statusTop + 8.dp),
                 )
             },
-            modifier = Modifier.fillMaxSize().backdropSource(serversBackdrop),
+            modifier = Modifier.fillMaxSize().backdropSource(serversBackdrop).glassPageGround(),
         ) {
             SkeletonHandoff(
                 loading = !state.initialized,

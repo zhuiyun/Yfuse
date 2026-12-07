@@ -43,7 +43,6 @@ import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassButtonEmphasis
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -110,7 +109,6 @@ internal fun ServerActionsDialog(
         windowPadding = PaddingValues(start = 12.dp, top = 24.dp, end = 12.dp, bottom = 12.dp),
         shape = sheetShape,
         maxWidth = 480.dp,
-        animation = DialogAnimation.Slide,
     ) {
         val sheetPalette = LocalPalette.current
         val accent = LocalAccentColors.current

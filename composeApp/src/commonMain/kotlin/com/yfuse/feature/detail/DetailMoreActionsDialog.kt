@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.HapticSignal
@@ -158,8 +157,6 @@ internal fun DetailMoreActionsDialog(
         alignment = Alignment.BottomCenter,
         windowPadding = PaddingValues(start = 12.dp, top = 72.dp, end = 12.dp, bottom = 0.dp),
         shape = AppShapes.sheet,
-        // Pinned to the bottom edge, so it rises from it whatever the chosen 弹窗动画.
-        animation = DialogAnimation.Slide,
     ) {
         val palette = LocalPalette.current
         val lavender = resolveAccentColors(LocalAccentColors.current.accent, palette.isDark)

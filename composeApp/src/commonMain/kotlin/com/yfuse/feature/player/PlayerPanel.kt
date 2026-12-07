@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,6 +70,7 @@ import com.yfuse.core.designsystem.SurfaceContentTheme
 import com.yfuse.core.designsystem.dialogInteriorMotion
 import com.yfuse.core.designsystem.dialogMotion
 import com.yfuse.core.designsystem.mutedGlassPanel
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberDialogDragState
 import com.yfuse.core.designsystem.rememberOverlayTransition
 import com.yfuse.core.designsystem.shadow
@@ -92,6 +95,45 @@ private val PlayerPopupMaxHeight = 252.dp
 
 /** Rounded on the leading edge only; the panel is attached to the screen's right edge. */
 internal val PlayerPanelShape = RoundedCornerShape(topStart = Dimens.large, bottomStart = Dimens.large)
+
+private const val PLAYER_GLASS_RGB = 0x17222C
+private const val PLAYER_POPUP_OPACITY = 0.72f
+private const val PLAYER_DRAWER_OPACITY = 0.76f
+
+// A white video frame plus the upper bevel is the brightest field the text can meet.
+private val playerPanelPalette =
+    DarkPalette.run {
+        val tint = Color(PLAYER_GLASS_RGB or (0xFF shl 24))
+        val brightFrame = tint.copy(alpha = PLAYER_POPUP_OPACITY).compositeOver(Color.White)
+        val surface = Color.White.copy(alpha = 0.065f).compositeOver(brightFrame)
+        copy(
+            background = tint,
+            body = readableSurfaceInk(body, surface),
+            sub = readableSurfaceInk(sub, surface),
+            sub2 = readableSurfaceInk(sub2, surface),
+            hint = readableSurfaceInk(hint, surface),
+        )
+    }
+
+@Composable
+internal fun Modifier.playerPanelGlass(
+    shape: Shape,
+    opacity: Float,
+): Modifier =
+    mutedGlassPanel(
+        shape,
+        samplePage = false,
+        dark = true,
+        materialOverride =
+            LocalGlassMaterials.current.dark.copy(
+                tintRgb = PLAYER_GLASS_RGB,
+                opacity = opacity,
+                rim = 0.38f,
+                rimWidth = 0.75f,
+                ink = GlassInk.Light,
+            ),
+        translucentOverVideo = !LocalMotionBudget.current.reduced,
+    )
 
 /**
  * The shared shell: a dismiss catcher over the picture, and the drawer itself.
@@ -272,20 +314,8 @@ internal fun PlayerSidePanel(
                     animateDrawer(dismiss, velocity)
                 },
             ).shadow(Shadows.playerSheet, PlayerPanelShape)
-            .mutedGlassPanel(
-                PlayerPanelShape,
-                samplePage = false,
-                dark = true,
-                materialOverride =
-                    LocalGlassMaterials.current.dark.copy(
-                        tintRgb = 0x191E27,
-                        opacity = 0.82f,
-                        rim = 0.46f,
-                        rimWidth = 0.75f,
-                        ink = GlassInk.Light,
-                    ),
-                translucentOverVideo = !LocalMotionBudget.current.reduced,
-            ).semantics { shownPaneTitle?.let { this.paneTitle = it } }
+            .playerPanelGlass(PlayerPanelShape, opacity = PLAYER_DRAWER_OPACITY)
+            .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the panel must not reach the catcher behind it.
             .pointerInput(Unit) { detectTapGestures { } }
             // Padding only; see [GlassDialog] for why the keyboard is not driven by scroll.
@@ -305,7 +335,7 @@ internal fun PlayerSidePanel(
                 },
                 LocalPanelPresence provides null,
                 LocalOverlayEntrance provides openFraction,
-            ) { SurfaceContentTheme(DarkPalette.copy(background = Color(0xFF191E27))) { content() } }
+            ) { SurfaceContentTheme(playerPanelPalette) { content() } }
         },
     )
 }
@@ -476,20 +506,8 @@ internal fun PlayerPopupPanel(
                 min = (if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight) + handleHeight,
                 max = (if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight) + handleHeight,
             ).shadow(Shadows.playerSheet, AppShapes.sheet)
-            .mutedGlassPanel(
-                AppShapes.sheet,
-                samplePage = false,
-                dark = true,
-                materialOverride =
-                    LocalGlassMaterials.current.dark.copy(
-                        tintRgb = 0x191E27,
-                        opacity = 0.82f,
-                        rim = 0.48f,
-                        rimWidth = 0.75f,
-                        ink = GlassInk.Light,
-                    ),
-                translucentOverVideo = !LocalMotionBudget.current.reduced,
-            ).dialogInteriorMotion(animation, progress)
+            .playerPanelGlass(AppShapes.sheet, opacity = PLAYER_POPUP_OPACITY)
+            .dialogInteriorMotion(animation, progress)
             .graphicsLayer {
                 if (origin != null &&
                     !reduceMotion &&
@@ -518,7 +536,7 @@ internal fun PlayerPopupPanel(
                 },
                 LocalPanelPresence provides null,
             ) {
-                SurfaceContentTheme(DarkPalette.copy(background = Color(0xFF191E27))) {
+                SurfaceContentTheme(playerPanelPalette) {
                     if (animation ==
                         DialogAnimation.MagneticDrag
                     ) {

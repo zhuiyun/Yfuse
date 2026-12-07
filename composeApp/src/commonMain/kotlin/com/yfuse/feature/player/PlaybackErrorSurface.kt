@@ -40,15 +40,11 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
-import com.yfuse.core.designsystem.GlassInk
 import com.yfuse.core.designsystem.InlineLoadingContent
-import com.yfuse.core.designsystem.LocalGlassMaterials
-import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
-import com.yfuse.core.designsystem.mutedGlassPanel
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
 import com.yfuse.core.designsystem.shadow
@@ -122,20 +118,8 @@ internal fun PlaybackErrorSurface(
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .shadow(Shadows.playerSheet, AppShapes.sheet)
-                    .mutedGlassPanel(
-                        shape = AppShapes.sheet,
-                        samplePage = false,
-                        dark = true,
-                        materialOverride =
-                            LocalGlassMaterials.current.dark.copy(
-                                tintRgb = 0x191E27,
-                                opacity = 0.84f,
-                                rim = 0.46f,
-                                rimWidth = 0.75f,
-                                ink = GlassInk.Light,
-                            ),
-                        translucentOverVideo = !LocalMotionBudget.current.reduced,
-                    ).padding(horizontal = 22.dp, vertical = 22.dp),
+                    .playerPanelGlass(shape = AppShapes.sheet, opacity = 0.84f)
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

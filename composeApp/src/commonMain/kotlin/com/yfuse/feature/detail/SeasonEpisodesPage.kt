@@ -67,6 +67,7 @@ import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.glassPageGround
 import com.yfuse.core.designsystem.heroScrim
 import com.yfuse.core.designsystem.motionAwareScrollToItem
 import com.yfuse.core.designsystem.motionItem
@@ -128,7 +129,6 @@ internal fun SeasonEpisodesPage(
     listedSeasonId: String? = selectedSeasonId,
     onSelectSeason: ((String) -> Unit)? = null,
 ) {
-    val palette = LocalPalette.current
     val style =
         EpisodeListStyle(
             seriesName = seriesName,
@@ -142,7 +142,7 @@ internal fun SeasonEpisodesPage(
         )
     val selectedIndex = seasons.indexOfFirst { it.first == selectedSeasonId }
     val select = onSelectSeason?.takeIf { seasons.size > 1 && selectedIndex >= 0 }
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    Box(Modifier.fillMaxSize().glassPageGround()) {
         if (select == null) {
             SeasonEpisodeList(label = seasonLabel, episodes = episodes, loading = false, style = style)
             SeasonTopBar(onDismiss = onDismiss)

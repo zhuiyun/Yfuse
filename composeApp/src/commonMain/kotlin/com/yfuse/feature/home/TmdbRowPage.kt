@@ -1,6 +1,5 @@
 package com.yfuse.feature.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +45,7 @@ import com.yfuse.core.designsystem.SelectionActionBar
 import com.yfuse.core.designsystem.SelectionMark
 import com.yfuse.core.designsystem.TabBarInset
 import com.yfuse.core.designsystem.coversAll
+import com.yfuse.core.designsystem.glassPageGround
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
@@ -264,7 +264,7 @@ private fun HomeRowPageFrame(
 ) {
     val palette = LocalPalette.current
 
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    Box(Modifier.fillMaxSize().glassPageGround()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 Modifier

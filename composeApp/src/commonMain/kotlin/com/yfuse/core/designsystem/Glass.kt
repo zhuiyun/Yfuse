@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -497,60 +496,37 @@ fun Modifier.glass(
     }
 }
 
-/**
- * The layers of the ambient field, bottom first.
- *
- * Exposed separately from [AppBackdrop] for surfaces that need the same ambient field.
- */
+/** A size-relative colour field with one reflection below the main reading area. */
 @Composable
-@ReadOnlyComposable
-fun appBackdropBrushes(): List<Brush> {
+internal fun Modifier.glassPageGround(): Modifier {
     val palette = LocalPalette.current
-    val base =
-        if (palette.isDark) {
+    val options = LocalAccessibilityOptions.current
+    val dark = palette.isDark
+    if (options.opaqueGlass || options.increaseContrast) return background(palette.background)
+    val reflection = !frostedGlass() && !LocalMotionBudget.current.reduced
+    return drawWithCache {
+        val base =
             cssLinearGradient(
                 155f,
-                0f to Color(0xFF172F30),
-                0.46f to palette.background,
-                1f to Color(0xFF102120),
+                0f to if (dark) Color(0xFF172430) else Color(0xFFFAFCFD),
+                0.50f to palette.background,
+                1f to if (dark) Color(0xFF101C25) else Color(0xFFE4EDF3),
             )
-        } else {
-            cssLinearGradient(
-                155f,
-                0f to Color(0xFFF5F0E5),
-                0.42f to palette.background,
-                0.72f to Color(0xFFE9EFE5),
-                1f to Color(0xFFDCECE7),
+        val lowerLight =
+            cssRadialGradient(
+                centerX = 0.10f,
+                centerY = 0.92f,
+                endStop = 0.62f,
+                inner = if (dark) Color(0xFF78ADB8).copy(alpha = 0.09f) else Color(0xFFBEDCD6).copy(alpha = 0.32f),
             )
+        onDrawBehind {
+            drawRect(base)
+            drawRect(lowerLight)
         }
-    val upperGlow =
-        cssRadialGradient(
-            centerX = 0.15f,
-            centerY = 0.08f,
-            endStop = 0.72f,
-            inner =
-                if (palette.isDark) {
-                    Color(0xFF649991).copy(alpha = 0.24f)
-                } else {
-                    Color.White.copy(alpha = 0.76f)
-                },
-        )
-    val lowerGlow =
-        cssRadialGradient(
-            centerX = 0.92f,
-            centerY = 0.76f,
-            endStop = 0.68f,
-            inner =
-                if (palette.isDark) {
-                    Color(0xFF807365).copy(alpha = 0.14f)
-                } else {
-                    Color(0xFF76A99B).copy(alpha = 0.17f)
-                },
-        )
-    return listOf(base, upperGlow, lowerGlow)
+    }.then(if (reflection) Modifier.glassStrata(dark) else Modifier)
 }
 
-/** Ambient colour field visible through every liquid-glass surface. */
+/** The default ground is painted directly at the size of the window. */
 @Composable
 fun AppBackdrop(
     modifier: Modifier = Modifier,
@@ -558,35 +534,20 @@ fun AppBackdrop(
     dim: Float = DEFAULT_BACKGROUND_DIM,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val layers = appBackdropBrushes()
     val options = LocalAccessibilityOptions.current
-    val etching = imageUri == null && !options.opaqueGlass && !frostedGlass() && !LocalMotionBudget.current.reduced
-    val ground = LocalPalette.current.background
-    Box(modifier.fillMaxSize().background(ground)) {
-        if (imageUri != null && !options.opaqueGlass) {
-            // Cropped to fill: a wallpaper chosen on a phone is portrait and the window is
-            // portrait, so the alternative is letterboxing the user's own picture.
-            AsyncImage(
-                model = imageUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        // The theme's own ground goes over the picture rather than under it. Every surface
-        // in the app is translucent and every text colour was chosen against this ramp, so
-        // the picture has to sit behind it at a strength the user controls — a photograph
-        // reaching the copy directly would decide the contrast of the whole app.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha =
-                        if (imageUri == null || options.opaqueGlass) 1f else dim.coerceIn(MIN_BACKGROUND_DIM, 1f)
-                }.drawBehind { layers.forEach { drawRect(it) } }
-                .cinemaDitherGrain(strength = if (LocalPalette.current.isDark) 0.014f else 0.008f)
-                .then(if (etching) Modifier.glassStrata(LocalPalette.current.isDark) else Modifier),
+    if (imageUri == null || options.opaqueGlass || options.increaseContrast) {
+        Box(modifier.fillMaxSize().glassPageGround(), content = content)
+        return
+    }
+    // A wallpaper explicitly selected in Appearance has its own dimming control.
+    Box(modifier.fillMaxSize().background(LocalPalette.current.background)) {
+        AsyncImage(
+            model = imageUri,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim.coerceIn(MIN_BACKGROUND_DIM, 1f) }.glassPageGround())
         content()
     }
 }
