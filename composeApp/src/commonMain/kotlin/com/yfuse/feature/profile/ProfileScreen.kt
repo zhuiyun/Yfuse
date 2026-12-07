@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -392,21 +393,24 @@ fun ProfileScreen(component: ProfileComponent) {
         if (wide) component.selectCategory(page) else component.openPage(page)
     }
     val settingsIndex: @Composable () -> Unit = {
-        SkeletonHandoff(
-            loading = !state.initialized,
-            modifier = Modifier.fillMaxSize(),
-            skeleton = { PageLoadingSkeleton() },
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
-                state = mainListState,
-                contentPadding =
-                    PaddingValues(
-                        top = Dimens.contentTop,
-                        bottom = rootBottomContentInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+        val indexPalette = LocalPalette.current
+        val indexStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        Box(Modifier.fillMaxSize()) {
+            SkeletonHandoff(
+                loading = !state.initialized,
+                modifier = Modifier.fillMaxSize(),
+                skeleton = { PageLoadingSkeleton() },
             ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().imePadding(),
+                    state = mainListState,
+                    contentPadding =
+                        PaddingValues(
+                            top = indexStatusTop + Dimens.contentTop,
+                            bottom = rootBottomContentInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                 // Every root item carries a stable key: the search results item above the
                 // sections comes and goes, and index keys would shift every section after it,
                 // dropping their state and replaying animateItem and skeleton arrival.
@@ -609,6 +613,21 @@ fun ProfileScreen(component: ProfileComponent) {
                     }
                 }
             }
+            }
+            GlassProgressiveBlur(
+                edge = GlassEdge.Top,
+                backdrop = null,
+                modifier = Modifier.align(Alignment.TopCenter),
+                size = indexStatusTop + 14.dp,
+                scrimColor = indexPalette.background,
+            )
+            GlassProgressiveBlur(
+                edge = GlassEdge.Bottom,
+                backdrop = null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                size = rootBottomContentInset,
+                scrimColor = indexPalette.background,
+            )
         }
     }
 
@@ -1311,9 +1330,12 @@ internal fun SettingsPage(
     state: LazyListState = rememberLazyListState(),
     showBackButton: Boolean = true,
     bottomContentInset: Dp? = null,
+    bottomBlur: Boolean = false,
+    headerActions: (@Composable RowScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
+    val palette = LocalPalette.current
     val effectiveBottomInset = bottomContentInset ?: systemNavigationContentInset()
     val locator = LocalSettingsLocator.current
     val visible = LocalRouteVisible.current
@@ -1364,12 +1386,22 @@ internal fun SettingsPage(
             size = statusTop + headerReserve + 10.dp,
             blur = 16.dp,
         )
+        if (bottomBlur) {
+            GlassProgressiveBlur(
+                edge = GlassEdge.Bottom,
+                backdrop = null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                size = effectiveBottomInset,
+                scrimColor = palette.background,
+            )
+        }
         SettingsPageHeader(
             title = title,
             subtitle = subtitle,
             onBack = onBack,
             showBackButton = effectiveShowBack,
             backdrop = settingsBackdrop,
+            actions = headerActions,
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -1387,6 +1419,7 @@ private fun SettingsPageHeader(
     onBack: () -> Unit,
     showBackButton: Boolean,
     backdrop: BackdropState? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -1409,6 +1442,11 @@ private fun SettingsPageHeader(
         Column(Modifier.weight(1f)) {
             Text(title, style = AppTypography.section.strong, color = palette.text)
             subtitle?.let { Text(it, style = AppTypography.caption.regular, color = palette.sub2) }
+        }
+        if (actions != null) {
+            GlassToolbarCluster(backdrop = backdrop) {
+                actions()
+            }
         }
     }
 }

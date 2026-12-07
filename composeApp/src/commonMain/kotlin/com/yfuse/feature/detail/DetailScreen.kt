@@ -769,24 +769,6 @@ fun DetailScreen(component: DetailComponent) {
                                         }
                                     }
 
-                                    val platformRatings = detail.displayRatings()
-                                    if (platformRatings.isNotEmpty()) {
-                                        motionItem(key = "ratings") {
-                                            Box(
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = Dimens.pageHorizontal, vertical = 6.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                com.yfuse.core.designsystem.RatingBadges(
-                                                    ratings = platformRatings,
-                                                    onArtwork = true,
-                                                    centered = true,
-                                                )
-                                            }
-                                        }
-                                    }
-
                                     // A season with no episodes still has a section so other seasons can be picked.
                                     if (detail.type.equals("Series", ignoreCase = true) ||
                                         state.episodes.isNotEmpty() ||

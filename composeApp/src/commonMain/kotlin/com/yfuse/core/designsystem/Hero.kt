@@ -434,6 +434,7 @@ fun CinemaClearLogoOrTitle(
     logoUrl: String?,
     title: String,
     color: Color = Color.White,
+    titleBrush: Brush? = null,
     shadow: Shadow? = HeroTextShadow,
     slotHeight: Dp = 72.dp,
     modifier: Modifier = Modifier,
@@ -455,8 +456,13 @@ fun CinemaClearLogoOrTitle(
         if (logoAlpha < 0.99f) {
             Text(
                 text = title,
-                style = AppTypography.display.strong.copy(shadow = shadow),
-                color = color,
+                style =
+                    if (titleBrush != null) {
+                        AppTypography.display.strong.copy(brush = titleBrush, shadow = shadow)
+                    } else {
+                        AppTypography.display.strong.copy(shadow = shadow)
+                    },
+                color = if (titleBrush != null) Color.Unspecified else color,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

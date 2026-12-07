@@ -732,6 +732,14 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                 )
             }
 
+            com.yfuse.core.designsystem.GlassProgressiveBlur(
+                edge = com.yfuse.core.designsystem.GlassEdge.Bottom,
+                backdrop = null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                size = bottomContentInset,
+                scrimColor = pageColor.value,
+            )
+
             // 播放记录's 标记为已看 and 移除 wait here for their 撤销; the card is already off the row.
             ActionToast(
                 message = state.actionMessage,

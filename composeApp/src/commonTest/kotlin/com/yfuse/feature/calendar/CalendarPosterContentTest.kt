@@ -1,6 +1,7 @@
 package com.yfuse.feature.calendar
 
 import com.yfuse.core.model.AiringEpisode
+import com.yfuse.core.model.CalendarDataIssue
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.model.LibraryStatus
@@ -46,6 +47,93 @@ class CalendarPosterContentTest {
     @Test
     fun date_only_releases_do_not_display_midnight_as_a_broadcast_time() {
         assertEquals("时间待定 · 未播出", calendarPosterStatus(entry))
+    }
+
+    @Test
+    fun calendar_episode_labels_use_consistent_chinese_formatting() {
+        assertEquals(
+            "第 2 集",
+            calendarEpisodeLabel(entry.episode.copy(seasonNumber = 1, episodeNumber = 2)),
+        )
+        assertEquals(
+            "第 3 季 · 第 10 集",
+            calendarEpisodeLabel(entry.episode.copy(seasonNumber = 3, episodeNumber = 10)),
+        )
+        assertEquals(
+            "2026年 · 第 237 集",
+            calendarEpisodeLabel(entry.episode.copy(seasonNumber = 2026, episodeNumber = 237)),
+        )
+    }
+
+    @Test
+    fun status_labels_explain_discovery_and_lookup_issues_instead_of_generic_unknown() {
+        val discoveryUnknown = entry.copy(status = LibraryStatus.Unknown, discoveryOnly = true, followed = false)
+        assertEquals("时间待定 · 未收录", calendarPosterStatus(discoveryUnknown))
+
+        val noServer = entry.copy(status = LibraryStatus.Unknown, dataIssue = CalendarDataIssue.NoServer)
+        assertEquals("时间待定 · 未连接媒体库", calendarPosterStatus(noServer))
+
+        val stale = entry.copy(status = LibraryStatus.Unknown, availabilityStale = true)
+        assertEquals("时间待定 · 查询中", calendarPosterStatus(stale))
+    }
+
+    @Test
+    fun unfollowed_foreign_daily_soaps_sort_after_regular_and_localized_shows() {
+        val soap =
+            entry.copy(
+                episode =
+                    AiringEpisode(
+                        showTmdbId = 100,
+                        showTitle = "The Bold and the Beautiful",
+                        posterPath = "/soap.jpg",
+                        seasonNumber = 2026,
+                        episodeNumber = 237,
+                        episodeTitle = null,
+                        airDate = "2026-12-04",
+                        origin = ShowOrigin.Foreign,
+                        airTime = "13:30",
+                        timeZoneId = "America/New_York",
+                    ),
+            )
+        val localized =
+            entry.copy(
+                episode =
+                    AiringEpisode(
+                        showTmdbId = 101,
+                        showTitle = "疾风劲草",
+                        posterPath = "/domestic.jpg",
+                        seasonNumber = 1,
+                        episodeNumber = 2,
+                        episodeTitle = null,
+                        airDate = "2026-12-04",
+                        origin = ShowOrigin.Domestic,
+                        airTime = "12:00",
+                        timeZoneId = "Asia/Shanghai",
+                    ),
+            )
+        val anime =
+            entry.copy(
+                episode =
+                    AiringEpisode(
+                        showTmdbId = 102,
+                        showTitle = "The Apothecary Diaries",
+                        posterPath = "/anime.jpg",
+                        seasonNumber = 3,
+                        episodeNumber = 10,
+                        episodeTitle = null,
+                        airDate = "2026-12-04",
+                        origin = ShowOrigin.Foreign,
+                        airTime = "22:30",
+                        timeZoneId = "Asia/Tokyo",
+                    ),
+            )
+
+        val rows = coalesceCalendarEntries(listOf(soap, anime, localized))
+        assertEquals(
+            listOf("疾风劲草", "The Apothecary Diaries", "The Bold and the Beautiful"),
+            rows.map { it.entry.episode.showTitle },
+        )
+        assertEquals("疾风劲草", calendarFeaturedEntry(rows)?.entry?.episode?.showTitle)
     }
 
     private val entry =

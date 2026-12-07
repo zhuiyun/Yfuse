@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -299,6 +301,7 @@ private fun SearchHomeScreen(
 
     // Page-level light, in order: the skeleton sweep while the first results load, then the
     // handoff's own pulse and arrival sweep. Each draws only while its clock is running.
+    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(
         Modifier
             .fillMaxSize()
@@ -312,9 +315,8 @@ private fun SearchHomeScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
                     .backdropSource(searchBackdrop, record = { showStickySearch && routeVisible }),
-            contentPadding = PaddingValues(top = Dimens.contentTop, bottom = bottomContentInset),
+            contentPadding = PaddingValues(top = statusTop + Dimens.contentTop, bottom = bottomContentInset),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             motionItem(key = "search-field") {
@@ -664,6 +666,22 @@ private fun SearchHomeScreen(
                 }
             }
         }
+
+        com.yfuse.core.designsystem.GlassProgressiveBlur(
+            edge = com.yfuse.core.designsystem.GlassEdge.Top,
+            backdrop = null,
+            modifier = Modifier.align(Alignment.TopCenter),
+            size = statusTop + 14.dp,
+            scrimColor = palette.background,
+        )
+
+        com.yfuse.core.designsystem.GlassProgressiveBlur(
+            edge = com.yfuse.core.designsystem.GlassEdge.Bottom,
+            backdrop = null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            size = bottomContentInset,
+            scrimColor = palette.background,
+        )
 
         ActionToast(
             message = fileNotice ?: actionMessage,

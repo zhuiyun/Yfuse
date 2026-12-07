@@ -130,8 +130,16 @@ fun PlaybackHistoryScreen(
     }
     var notice by remember { mutableStateOf<String?>(null) }
     var gridView by remember { mutableStateOf(false) }
+    var editMode by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(HistoryFilter.All) }
+    LaunchedEffect(rows.isEmpty()) {
+        if (rows.isEmpty()) {
+            editMode = false
+            confirmClear = false
+        }
+    }
     val filteredRows =
         remember(rows, searchQuery, activeFilter) {
             val needle = searchQuery.trim().lowercase()
@@ -170,30 +178,151 @@ fun PlaybackHistoryScreen(
                 maxWidth >= 600.dp -> 3
                 else -> 2
             }
+        var searchExpanded by remember { mutableStateOf(false) }
+        val showSearchField = searchExpanded || searchQuery.isNotBlank()
+        val subtitle =
+            if (personal.profiles.size > 1) {
+                "${personal.activeProfile.name} · ${rows.size} 部作品"
+            } else {
+                "${rows.size} 部作品 · 最近观看优先"
+            }
         SettingsPage(
             title = "播放记录",
-            subtitle = "${personal.activeProfile.name} · ${rows.size} 部作品 · 最近观看优先",
+            subtitle = subtitle,
             onBack = component.onBack,
             state = component.listState,
             showBackButton = !rootTab,
             bottomContentInset = if (rootTab) floatingNavigationContentInset() else systemNavigationContentInset(),
-        ) {
-            if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
-            if (rows.isNotEmpty()) {
-                item(key = "history-view-toggle") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HistoryViewModeSwitch(
-                            gridView = gridView,
-                            onSelectGrid = { gridView = it },
-                            modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
+            bottomBlur = rootTab,
+            headerActions =
+                if (rows.isNotEmpty()) {
+                    {
+                        val headerPalette = LocalPalette.current
+                        val headerAccent = LocalAccentColors.current.accent
+                        com.yfuse.core.designsystem.GlassToolbarIconButton(
+                            icon = AppIcons.Search,
+                            contentDescription = if (showSearchField) "收起搜索" else "搜索观看记录",
+                            onClick = {
+                                if (showSearchField) {
+                                    searchQuery = ""
+                                    searchExpanded = false
+                                } else {
+                                    searchExpanded = true
+                                }
+                            },
+                            tint = if (showSearchField) headerAccent else headerPalette.text,
+                            iconSize = 18.dp,
                         )
-                        HistorySearchAndFilterBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            filter = activeFilter,
-                            onFilterChange = { activeFilter = it },
+                        com.yfuse.core.designsystem.GlassToolbarIconButton(
+                            icon = if (gridView) AppIcons.EpisodeList else AppIcons.Grid,
+                            contentDescription = if (gridView) "切换为沉浸列表" else "切换为宫格视图",
+                            onClick = { gridView = !gridView },
+                            tint = headerPalette.text,
+                            iconSize = 18.dp,
+                        )
+                        com.yfuse.core.designsystem.GlassToolbarIconButton(
+                            icon = if (editMode) AppIcons.Check else AppIcons.Remove,
+                            contentDescription = if (editMode) "完成管理" else "管理或删除播放记录",
+                            onClick = {
+                                editMode = !editMode
+                                if (!editMode) confirmClear = false
+                            },
+                            tint = if (editMode) headerAccent else headerPalette.text,
+                            iconSize = 18.dp,
                         )
                     }
+                } else {
+                    null
+                },
+        ) {
+            if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
+            if (editMode && rows.isNotEmpty()) {
+                item(key = "history-manage-bar") {
+                    val barPalette = LocalPalette.current
+                    val barAccent = LocalAccentColors.current.accent
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.pageHorizontal)
+                            .clip(AppShapes.thumb)
+                            .background(
+                                if (confirmClear) {
+                                    barPalette.error.copy(alpha = if (barPalette.isDark) 0.18f else 0.10f)
+                                } else {
+                                    barPalette.text.copy(alpha = if (barPalette.isDark) 0.09f else 0.05f)
+                                },
+                            ).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            if (confirmClear) "确认清空全部 ${rows.size} 条播放记录？" else "点击卡片按钮删除单条，或长按任意记录删除",
+                            style = AppTypography.caption.medium,
+                            color = if (confirmClear) barPalette.error else barPalette.sub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (confirmClear) {
+                            Text(
+                                "取消",
+                                style = AppTypography.caption.strong,
+                                color = barPalette.sub,
+                                modifier =
+                                    Modifier
+                                        .pressable(role = Role.Button, onClickLabel = "取消清空") {
+                                            confirmClear = false
+                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                            Text(
+                                "确认清空",
+                                style = AppTypography.caption.strong,
+                                color = barPalette.error,
+                                modifier =
+                                    Modifier
+                                        .clip(AppShapes.pill)
+                                        .background(barPalette.error.copy(alpha = if (barPalette.isDark) 0.24f else 0.14f))
+                                        .pressable(role = Role.Button, onClickLabel = "确认清空播放记录") {
+                                            component.clearHistory()
+                                            confirmClear = false
+                                            editMode = false
+                                            notice = "已清空全部播放记录"
+                                        }.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        } else {
+                            Text(
+                                "清空全部",
+                                style = AppTypography.caption.strong,
+                                color = barPalette.error,
+                                modifier =
+                                    Modifier
+                                        .pressable(role = Role.Button, onClickLabel = "清空全部播放记录") {
+                                            confirmClear = true
+                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                            Text(
+                                "完成",
+                                style = AppTypography.caption.strong,
+                                color = barAccent,
+                                modifier =
+                                    Modifier
+                                        .pressable(role = Role.Button, onClickLabel = "退出管理模式") {
+                                            editMode = false
+                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (rows.isNotEmpty()) {
+                item(key = "history-view-toggle") {
+                    HistorySearchAndFilterBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        searchVisible = showSearchField,
+                        filter = activeFilter,
+                        onFilterChange = { activeFilter = it },
+                    )
                 }
             }
             if (rows.isEmpty()) {
@@ -279,6 +408,12 @@ fun PlaybackHistoryScreen(
                                     row = enriched,
                                     posterState = component.posterState(row),
                                     sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) },
+                                    editMode = editMode,
+                                    onDelete = {
+                                        if (component.removeRow(row)) {
+                                            notice = "已删除「${row.title}」的播放记录"
+                                        }
+                                    },
                                     onOpen = {
                                         if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
                                     },
@@ -310,6 +445,7 @@ fun PlaybackHistoryScreen(
                             row = enriched,
                             posterState = component.posterState(row),
                             sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) },
+                            editMode = editMode,
                             onContinue =
                                 if (component.canContinue(row)) {
                                     (
@@ -320,6 +456,11 @@ fun PlaybackHistoryScreen(
                                 } else {
                                     null
                                 },
+                            onDelete = {
+                                if (component.removeRow(row)) {
+                                    notice = "已删除「${row.title}」的播放记录"
+                                }
+                            },
                             onOpen = {
                                 if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
                             },
@@ -330,21 +471,6 @@ fun PlaybackHistoryScreen(
         }
         ActionToast(message = notice, onDismiss = { notice = null })
     }
-}
-
-/** Theme-adaptive segmented switcher for list/grid history modes, legible in both light and dark themes. */
-@Composable
-private fun HistoryViewModeSwitch(
-    gridView: Boolean,
-    onSelectGrid: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    com.yfuse.core.designsystem.GlassSegmentedPill(
-        options = listOf("沉浸列表", "宫格视图"),
-        selectedIndex = if (gridView) 1 else 0,
-        onSelect = { onSelectGrid(it == 1) },
-        modifier = modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
@@ -537,54 +663,57 @@ private enum class HistoryFilter(
 private fun HistorySearchAndFilterBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    searchVisible: Boolean,
     filter: HistoryFilter,
     onFilterChange: (HistoryFilter) -> Unit,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageHorizontal)
-                .heightIn(min = 48.dp)
-                .clip(AppShapes.pill)
-                .background(palette.text.copy(alpha = if (palette.isDark) 0.08f else 0.055f))
-                .border(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.5f else 0.7f), AppShapes.pill)
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(AppIcons.Search, contentDescription = null, tint = palette.sub2, modifier = Modifier.size(15.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) {
-                    Text("搜索观看记录或服务器…", style = AppTypography.caption.regular, color = palette.hint)
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = AppTypography.caption.medium.copy(color = palette.text),
-                    cursorBrush = SolidColor(accent),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .semantics { contentDescription = "搜索观看记录或服务器" },
-                )
-            }
-            if (query.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .pressable(focusShape = CircleShape, onClickLabel = "清除搜索") { onQueryChange("") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.Close,
-                        contentDescription = "清除搜索",
-                        tint = palette.sub,
-                        modifier = Modifier.size(16.dp),
+        if (searchVisible) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.pageHorizontal)
+                    .heightIn(min = 44.dp)
+                    .clip(AppShapes.pill)
+                    .background(palette.text.copy(alpha = if (palette.isDark) 0.08f else 0.055f))
+                    .border(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.5f else 0.7f), AppShapes.pill)
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(AppIcons.Search, contentDescription = null, tint = palette.sub2, modifier = Modifier.size(15.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text("搜索观看记录或服务器…", style = AppTypography.caption.regular, color = palette.hint)
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = AppTypography.caption.medium.copy(color = palette.text),
+                        cursorBrush = SolidColor(accent),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "搜索观看记录或服务器" },
                     )
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .pressable(focusShape = CircleShape, onClickLabel = "清除搜索") { onQueryChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            AppIcons.Close,
+                            contentDescription = "清除搜索",
+                            tint = palette.sub,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }

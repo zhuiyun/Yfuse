@@ -138,6 +138,16 @@ class HomeTabComponent(
 
     fun navigateBack() {
         (stack.value.active.configuration as? Config.Player)?.let(playerNavigation::complete)
+        val returningToOriginTab =
+            returnToLibraryOnRoot &&
+                stack.value.items.size == 2 &&
+                stack.value.backStack.lastOrNull()?.configuration == Config.Home
+        if (returningToOriginTab) {
+            returnToLibraryOnRoot = false
+            onOpenLibrary()
+            navigation.pop()
+            return
+        }
         navigation.pop { popped ->
             if (popped && stack.value.active.configuration == Config.Home && returnToLibraryOnRoot) {
                 returnToLibraryOnRoot = false
@@ -308,7 +318,10 @@ class HomeTabComponent(
                         onOpenSearch = onOpenSearch,
                         onOpenLibrary = onOpenLibrary,
                         onOpenProfile = onOpenProfile,
-                        onOpenCalendar = { navigation.openFrom(config, Config.Calendar) },
+                        onOpenCalendar = {
+                            returnToLibraryOnRoot = false
+                            navigation.openFrom(config, Config.Calendar)
+                        },
                     ),
                 )
             is Config.Detail ->

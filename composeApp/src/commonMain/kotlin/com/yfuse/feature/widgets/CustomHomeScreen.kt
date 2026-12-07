@@ -74,12 +74,13 @@ fun CustomHomeScreen(
     val palette = LocalPalette.current
     com.yfuse.core.designsystem
         .StatusBarIconStyle(darkIcons = !palette.isDark)
-    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val horizontalPadding = widgetHomeHorizontalPadding(maxWidth)
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(start = horizontalPadding, top = 12.dp, end = horizontalPadding, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -195,6 +196,13 @@ fun CustomHomeScreen(
                 }
             }
         }
+        com.yfuse.core.designsystem.GlassProgressiveBlur(
+            edge = com.yfuse.core.designsystem.GlassEdge.Bottom,
+            backdrop = null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            size = floatingNavigationContentInset(),
+            scrimColor = palette.background,
+        )
     }
     if (manager) WidgetWorkspaceScreen(repository, onClose = { manager = false })
     if (choosing) {

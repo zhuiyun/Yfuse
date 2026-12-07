@@ -157,4 +157,97 @@ class PlaybackHistoryComponentTest {
                 Dispatchers.resetMain()
             }
         }
+
+    @Test
+    fun deletingASeriesRowRemovesAllMergedEpisodesAndClearHistoryEmptiesAll() =
+        runTest {
+            val registry = testRegistry().apply { addOrUpdate(first) }
+            val personal = PersonalLibraryRepository(MapSettings())
+            val ep1 = PersonalMediaRef("tmdb:7/s1e1", "遮天", "Episode", serverId = "first", serverItemId = "ep-1")
+            val ep2 = PersonalMediaRef("tmdb:7/s1e2", "遮天", "Episode", serverId = "first", serverItemId = "ep-2")
+            val movie = PersonalMediaRef("tmdb:99", "流浪地球", "Movie", serverId = "first", serverItemId = "mov-1")
+            personal.recordHistory(ep1, 60_000, 1_200_000, false)
+            personal.recordHistory(ep2, 90_000, 1_200_000, false)
+            personal.recordHistory(movie, 120_000, 7_200_000, false)
+
+            val lifecycle = LifecycleRegistry()
+            try {
+                val component =
+                    PlaybackHistoryComponent(
+                        DefaultComponentContext(lifecycle),
+                        registry,
+                        testRepo { error("unused") },
+                        onBack = {},
+                        onOpenItem = { _, _ -> },
+                        onOpenMetadata = {},
+                        personal = personal,
+                        viewing = LocalViewingStore(MapSettings(), personal),
+                    )
+                val rowsBefore =
+                    playbackHistoryRows(
+                        personal.state.value.history,
+                        emptyList(),
+                        registry.data.value.servers,
+                        personal.policy.value,
+                    )
+                assertEquals(2, rowsBefore.size)
+                val seriesRow = rowsBefore.first { it.title == "遮天" }
+                assertEquals(2, seriesRow.mergedEntries.size)
+
+                assertTrue(component.removeRow(seriesRow))
+                val rowsAfterDelete =
+                    playbackHistoryRows(
+                        personal.state.value.history,
+                        emptyList(),
+                        registry.data.value.servers,
+                        personal.policy.value,
+                    )
+                assertEquals(listOf("流浪地球"), rowsAfterDelete.map(PlaybackHistoryRow::title))
+
+                component.clearHistory()
+                val rowsAfterClear =
+                    playbackHistoryRows(
+                        personal.state.value.history,
+                        emptyList(),
+                        registry.data.value.servers,
+                        personal.policy.value,
+                    )
+                assertTrue(rowsAfterClear.isEmpty())
+            } finally {
+                lifecycle.destroy()
+            }
+        }
+
+    @Test
+    fun historyRecencyUsesCalendarDaysAndFormatsWatchedTime() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val now = java.time.ZonedDateTime.of(2026, 12, 4, 17, 30, 0, 0, zone).toInstant().toEpochMilli()
+        val justNow = now - 20_000L
+        val fifteenMinAgo = now - 15 * 60_000L
+        val earlierToday = java.time.ZonedDateTime.of(2026, 12, 4, 9, 5, 0, 0, zone).toInstant().toEpochMilli()
+        val yesterdayLate = java.time.ZonedDateTime.of(2026, 12, 3, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
+        val threeDaysAgo = java.time.ZonedDateTime.of(2026, 12, 1, 20, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        assertEquals("刚刚", historyWatchedTimeLabel(justNow, now, zone))
+        assertEquals("15 分钟前", historyWatchedTimeLabel(fifteenMinAgo, now, zone))
+        assertEquals("今天 09:05", historyWatchedTimeLabel(earlierToday, now, zone))
+        assertEquals("昨天 23:50", historyWatchedTimeLabel(yesterdayLate, now, zone))
+        assertEquals("12月1日", historyWatchedTimeLabel(threeDaysAgo, now, zone))
+
+        val personal = PersonalLibraryRepository(MapSettings())
+        val e1 = PersonalMediaRef("tmdb:1", "A", "Movie", serverId = "first", serverItemId = "1")
+        personal.recordHistory(e1, 1000, 10000, false)
+        val base = personal.state.value.history.single()
+        val rows =
+            listOf(
+                PlaybackHistoryRow(base.copy(watchedAtEpochMs = earlierToday), null, first),
+                PlaybackHistoryRow(base.copy(watchedAtEpochMs = yesterdayLate), null, first),
+                PlaybackHistoryRow(base.copy(watchedAtEpochMs = threeDaysAgo), null, first),
+            )
+        val grouped = groupHistoryRowsByRecency(rows, now, zone)
+        assertEquals(
+            listOf(HistoryTimeBucket.Today, HistoryTimeBucket.Yesterday, HistoryTimeBucket.ThisWeek),
+            grouped.map { it.first },
+        )
+    }
 }

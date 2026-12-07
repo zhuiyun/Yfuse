@@ -31,6 +31,7 @@ internal data class PlaybackHistoryRow(
     val server: SavedServer?,
     val metadata: PlaybackHistoryMetadata? = null,
     val metadataLoaded: Boolean = false,
+    val mergedEntries: List<PersonalEntry> = listOf(entry),
 ) {
     val title: String get() =
         session?.seriesTitle?.takeIf(String::isNotBlank)
@@ -144,7 +145,17 @@ internal fun playbackHistoryRows(
             parents[maxOf(a, b)] = minOf(a, b)
         }
     }
-    return rows.filterIndexed { index, _ -> root(index) == index }
+    val groups = mutableMapOf<Int, MutableList<PersonalEntry>>()
+    rows.forEachIndexed { index, row ->
+        groups.getOrPut(root(index)) { mutableListOf() }.add(row.entry)
+    }
+    return rows.mapIndexedNotNull { index, row ->
+        if (root(index) == index) {
+            row.copy(mergedEntries = groups[index].orEmpty().ifEmpty { listOf(row.entry) })
+        } else {
+            null
+        }
+    }
 }
 
 private fun PlaybackHistoryRow.workKeys(): Set<String> {

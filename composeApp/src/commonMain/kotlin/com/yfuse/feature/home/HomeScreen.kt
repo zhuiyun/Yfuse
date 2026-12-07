@@ -864,6 +864,14 @@ internal fun HomeContentBody(
             OrbProgress(size = OrbProgressDefaults.Page)
         }
 
+        com.yfuse.core.designsystem.GlassProgressiveBlur(
+            edge = com.yfuse.core.designsystem.GlassEdge.Bottom,
+            backdrop = null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            size = bottomContentInset,
+            scrimColor = LocalPalette.current.background,
+        )
+
         // Floats over the page rather than sitting in it: as a list item this pushed the
         // whole feed down and then let it snap back, and it never cleared itself. Drawn over the
         // 全部 pages too, whose 移除 and 标记为已看 it holds for 撤销 as it does the shelves'.

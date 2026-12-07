@@ -77,6 +77,7 @@ import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
@@ -622,6 +623,20 @@ internal fun TitleBlock(
     val subInk = if (darkArtwork) ArtworkInkSub else LightArtworkInkSub
     val faintInk = if (darkArtwork) ArtworkInkFaint else LightArtworkInkFaint
     val captionShadow = if (darkArtwork) HeroTextShadow else HeroLightTextShadow
+    val accent = LocalAccentColors.current.accent
+    val titleBrush =
+        remember(accent, darkArtwork) {
+            if (darkArtwork) {
+                val brightAccent = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.32f)
+                val warmGold = Color(0xFFFFD88A)
+                val softCyan = androidx.compose.ui.graphics.lerp(accent, Color(0xFF9BE7FF), 0.35f)
+                Brush.horizontalGradient(listOf(warmGold, brightAccent, softCyan))
+            } else {
+                val deepAccent = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.18f)
+                val richGold = Color(0xFFC27803)
+                Brush.horizontalGradient(listOf(richGold, deepAccent))
+            }
+        }
     val arrival = rememberOneTakeArrival(detail.id)
     var row = 0
     Column(
@@ -632,17 +647,15 @@ internal fun TitleBlock(
             logoUrl = logoUrl,
             title = title,
             color = primaryInk,
+            titleBrush = titleBrush,
             shadow = captionShadow,
             modifier = Modifier.oneTakeArrival(arrival, row++),
         )
-        val primaryScore =
-            detail.communityRating
-                ?.takeIf { it > 0.0 }
-                ?.let { com.yfuse.core.model.MediaRating(com.yfuse.core.model.RatingSource.Library, it) }
-        if (primaryScore != null) {
+        val platformRatings = remember(detail) { detail.displayRatings() }
+        if (platformRatings.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             RatingBadges(
-                ratings = listOf(primaryScore),
+                ratings = platformRatings,
                 onArtwork = darkArtwork,
                 centered = true,
                 modifier = Modifier.oneTakeArrival(arrival, row++),

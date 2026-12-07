@@ -20,9 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
@@ -31,16 +35,21 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroTextShadow
+import com.yfuse.core.designsystem.ItemAction
+import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
-import kotlin.math.roundToInt
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -48,6 +57,7 @@ internal enum class HistoryTimeBucket(
     val label: String,
 ) {
     Today("今天"),
+    Yesterday("昨天"),
     ThisWeek("本周"),
     Earlier("更早"),
 }
@@ -55,23 +65,52 @@ internal enum class HistoryTimeBucket(
 internal fun groupHistoryRowsByRecency(
     rows: List<PlaybackHistoryRow>,
     nowEpochMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
 ): List<Pair<HistoryTimeBucket, List<PlaybackHistoryRow>>> {
     if (rows.isEmpty()) return emptyList()
-    val dayMs = 86_400_000L
-    val weekMs = dayMs * 7L
+    val today = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
     val buckets = linkedMapOf<HistoryTimeBucket, MutableList<PlaybackHistoryRow>>()
     rows.forEach { row ->
-        val age = (nowEpochMs - row.entry.watchedAtEpochMs).coerceAtLeast(0L)
+        val watchedAt = row.entry.watchedAtEpochMs
         val bucket =
-            when {
-                row.entry.watchedAtEpochMs <= 0L -> HistoryTimeBucket.Earlier
-                age < dayMs -> HistoryTimeBucket.Today
-                age < weekMs -> HistoryTimeBucket.ThisWeek
-                else -> HistoryTimeBucket.Earlier
+            if (watchedAt <= 0L) {
+                HistoryTimeBucket.Earlier
+            } else {
+                val watchedDate = Instant.ofEpochMilli(watchedAt).atZone(zoneId).toLocalDate()
+                val daysAgo = ChronoUnit.DAYS.between(watchedDate, today)
+                when {
+                    daysAgo <= 0L -> HistoryTimeBucket.Today
+                    daysAgo == 1L -> HistoryTimeBucket.Yesterday
+                    daysAgo < 7L -> HistoryTimeBucket.ThisWeek
+                    else -> HistoryTimeBucket.Earlier
+                }
             }
         buckets.getOrPut(bucket) { mutableListOf() }.add(row)
     }
     return buckets.entries.map { it.key to it.value }
+}
+
+internal fun historyWatchedTimeLabel(
+    watchedAtEpochMs: Long,
+    nowEpochMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String? {
+    if (watchedAtEpochMs <= 0L) return null
+    val deltaMs = (nowEpochMs - watchedAtEpochMs).coerceAtLeast(0L)
+    val minutes = deltaMs / 60_000L
+    if (minutes < 1L) return "刚刚"
+    if (minutes < 60L) return "${minutes} 分钟前"
+    val nowZoned = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId)
+    val watchedZoned = Instant.ofEpochMilli(watchedAtEpochMs).atZone(zoneId)
+    val daysAgo = ChronoUnit.DAYS.between(watchedZoned.toLocalDate(), nowZoned.toLocalDate())
+    val hh = watchedZoned.hour.toString().padStart(2, '0')
+    val mm = watchedZoned.minute.toString().padStart(2, '0')
+    return when {
+        daysAgo <= 0L -> "今天 $hh:$mm"
+        daysAgo == 1L -> "昨天 $hh:$mm"
+        watchedZoned.year == nowZoned.year -> "${watchedZoned.monthValue}月${watchedZoned.dayOfMonth}日"
+        else -> "${watchedZoned.year}/${watchedZoned.monthValue}/${watchedZoned.dayOfMonth}"
+    }
 }
 
 /**
@@ -85,7 +124,9 @@ internal fun PlaybackHistoryRichRowCard(
     row: PlaybackHistoryRow,
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
+    editMode: Boolean = false,
     onContinue: (() -> Unit)?,
+    onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -96,42 +137,78 @@ internal fun PlaybackHistoryRichRowCard(
     val cardSurface = palette.card.compositeOver(palette.background)
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
     val progressFraction = if (entry.completed) 1f else row.progress.coerceIn(0f, 1f)
-    val progressPercent = (progressFraction * 100f).roundToInt().coerceIn(0, 100)
     val progressFillColor = if (entry.completed) palette.success else accent
     val trackColor = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.09f)
+    val watchedLabel = remember(entry.watchedAtEpochMs) { historyWatchedTimeLabel(entry.watchedAtEpochMs) }
+    val rowMenu =
+        if (!editMode && onDelete != null) {
+            {
+                LiftMenu(
+                    title = row.title,
+                    meta = row.episodeLabel ?: row.server?.serverName,
+                    onOpen = onOpen,
+                    sections =
+                        listOf(
+                            listOfNotNull(
+                                onContinue?.let {
+                                    ItemAction(
+                                        label = if (entry.completed) "重新播放" else "继续播放",
+                                        icon = AppIcons.Play,
+                                        leavesPage = true,
+                                        onSelect = it,
+                                    )
+                                },
+                                ItemAction(label = "查看详情", icon = AppIcons.ChevronRight, onSelect = onOpen),
+                            ),
+                            listOf(
+                                ItemAction(label = "删除播放记录", icon = AppIcons.Remove, onSelect = onDelete),
+                            ),
+                        ),
+                ).withArtwork(urls.filterNotNull())
+            }
+        } else {
+            null
+        }
 
     Box(
         Modifier
             .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
-            .heightIn(min = 114.dp)
+            .heightIn(min = 110.dp)
             .glass(AppShapes.card, palette.card, cardBorder)
-            .pressable(
+            .then(
+                if (rowMenu != null) {
+                    Modifier.liftable(menu = rowMenu, onOpen = onOpen)
+                } else {
+                    Modifier
+                },
+            ).pressable(
                 onClickLabel = "查看${row.title}的详情",
                 focusShape = AppShapes.card,
                 onClick = sharedMediaOnClick(sharedKey, posterShape, onOpen),
             ),
     ) {
-        // Subtle atmospheric echo confined to the right edge so text always sits on clean surface.
+        // Seamless alpha-masked poster echo on the right edge — avoids any hard seam over translucent glass.
         Box(
             Modifier
-                .fillMaxWidth(0.42f)
-                .height(114.dp)
-                .align(Alignment.CenterEnd),
+                .fillMaxWidth(0.46f)
+                .height(110.dp)
+                .align(Alignment.CenterEnd)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush =
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.36f to Color.Black.copy(alpha = if (palette.isDark) 0.12f else 0.06f),
+                                1f to Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.18f),
+                            ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
         ) {
             PlaybackHistoryPoster(urls, posterState)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            0f to cardSurface,
-                            0.28f to cardSurface.copy(alpha = if (palette.isDark) 0.94f else 0.96f),
-                            0.62f to cardSurface.copy(alpha = if (palette.isDark) 0.78f else 0.86f),
-                            1f to cardSurface.copy(alpha = if (palette.isDark) 0.56f else 0.74f),
-                        ),
-                    ),
-            )
         }
         Row(
             Modifier
@@ -216,10 +293,10 @@ internal fun PlaybackHistoryRichRowCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (!entry.completed && row.durationMs > 0L) {
+                        if (watchedLabel != null) {
                             Text(
-                                "$progressPercent%",
-                                style = AppTypography.caption.medium,
+                                watchedLabel,
+                                style = AppTypography.caption.regular,
                                 color = palette.sub2,
                                 maxLines = 1,
                             )
@@ -227,9 +304,24 @@ internal fun PlaybackHistoryRichRowCard(
                     }
                 }
             }
-            if (onContinue != null) {
-                val playFill = accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
-                val playBorder = accent.copy(alpha = if (palette.isDark) 0.42f else 0.28f)
+            if (editMode && onDelete != null) {
+                Box(
+                    Modifier
+                        .pressableTarget(
+                            shape = CircleShape,
+                            onClickLabel = "删除${row.title}的播放记录",
+                            onClick = onDelete,
+                        ).size(36.dp)
+                        .clip(CircleShape)
+                        .background(palette.error.copy(alpha = if (palette.isDark) 0.24f else 0.14f))
+                        .border(0.75.dp, palette.error.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(AppIcons.Close, null, tint = palette.error, modifier = Modifier.size(15.dp))
+                }
+            } else if (onContinue != null) {
+                val playFill = accent.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
+                val playBorder = accent.copy(alpha = if (palette.isDark) 0.48f else 0.34f)
                 Box(
                     Modifier
                         .pressableTarget(
@@ -259,6 +351,8 @@ internal fun PlaybackHistoryGridTile(
     row: PlaybackHistoryRow,
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
+    editMode: Boolean = false,
+    onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -269,6 +363,23 @@ internal fun PlaybackHistoryGridTile(
     val shape = AppShapes.card
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
     val progressFraction = if (entry.completed) 1f else row.progress.coerceIn(0f, 1f)
+    val tileMenu =
+        if (!editMode && onDelete != null) {
+            {
+                LiftMenu(
+                    title = row.title,
+                    meta = row.episodeLabel ?: row.server?.serverName,
+                    onOpen = onOpen,
+                    sections =
+                        listOf(
+                            listOf(ItemAction(label = "查看详情", icon = AppIcons.ChevronRight, onSelect = onOpen)),
+                            listOf(ItemAction(label = "删除播放记录", icon = AppIcons.Remove, onSelect = onDelete)),
+                        ),
+                ).withArtwork(urls.filterNotNull())
+            }
+        } else {
+            null
+        }
     Box(
         modifier
             .fillMaxWidth()
@@ -276,7 +387,13 @@ internal fun PlaybackHistoryGridTile(
             .clip(shape)
             .background(palette.card3)
             .border(0.75.dp, cardBorder, shape)
-            .pressable(
+            .then(
+                if (tileMenu != null) {
+                    Modifier.liftable(menu = tileMenu, onOpen = onOpen)
+                } else {
+                    Modifier
+                },
+            ).pressable(
                 onClickLabel = "查看${row.title}的详情",
                 focusShape = shape,
                 onClick = sharedMediaOnClick(sharedKey, shape, onOpen),
@@ -295,10 +412,10 @@ internal fun PlaybackHistoryGridTile(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.36f to Color.Transparent,
-                        0.62f to HeroInk.copy(alpha = 0.42f),
-                        0.84f to HeroInk.copy(alpha = 0.78f),
-                        1f to HeroInk.copy(alpha = 0.90f),
+                        0.28f to Color.Transparent,
+                        0.58f to HeroInk.copy(alpha = 0.56f),
+                        0.82f to HeroInk.copy(alpha = 0.86f),
+                        1f to HeroInk.copy(alpha = 0.94f),
                     ),
                 ),
         )
@@ -306,8 +423,8 @@ internal fun PlaybackHistoryGridTile(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 row.title,
@@ -323,17 +440,18 @@ internal fun PlaybackHistoryGridTile(
                 ).joinToString(" · ")
             Text(
                 meta,
-                style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.88f),
+                style = AppTypography.caption.medium.copy(shadow = HeroTextShadow),
+                color = Color.White.copy(alpha = 0.90f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .padding(top = 2.dp)
+                    .height(3.5.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
+                    .background(Color.White.copy(alpha = 0.30f)),
             ) {
                 if (progressFraction > 0f) {
                     Box(
@@ -344,6 +462,24 @@ internal fun PlaybackHistoryGridTile(
                             .background(if (entry.completed) palette.success else accent),
                     )
                 }
+            }
+        }
+        if (editMode && onDelete != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .pressableTarget(
+                        shape = CircleShape,
+                        onClickLabel = "删除${row.title}的播放记录",
+                        onClick = onDelete,
+                    ).size(28.dp)
+                    .clip(CircleShape)
+                    .background(HeroInk.copy(alpha = 0.72f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.Close, null, tint = Color.White, modifier = Modifier.size(13.dp))
             }
         }
     }

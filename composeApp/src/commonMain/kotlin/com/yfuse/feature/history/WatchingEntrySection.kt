@@ -46,7 +46,7 @@ internal fun WatchingEntrySection(
         WatchingEntry(
             title = "发现",
             subtitle = "探索推荐",
-            icon = AppIcons.Search,
+            icon = AppIcons.Star,
             tint = SettingTint.servers,
             onClick = onOpenDiscovery,
             modifier = Modifier.weight(1f),
@@ -85,14 +85,14 @@ private fun WatchingEntry(
             .background(cardSurface)
             .border(0.75.dp, cardBorder, AppShapes.card)
             .pressable(role = Role.Button, onClickLabel = "打开$title", focusShape = AppShapes.card, onClick = onClick)
-            .heightIn(min = 58.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Box(
             Modifier
-                .size(34.dp)
+                .size(30.dp)
                 .clip(badgeShape)
                 .background(
                     Brush.linearGradient(
@@ -104,7 +104,7 @@ private fun WatchingEntry(
                 ).border(0.75.dp, badgeInk.copy(alpha = 0.18f), badgeShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = badgeInk, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = badgeInk, modifier = Modifier.size(16.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(

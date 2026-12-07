@@ -32,11 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,11 +56,14 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.model.CalendarDataIssue
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.model.LibraryStatus
+import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.network.TmdbImages
 import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
@@ -69,6 +74,13 @@ import com.yfuse.core.designsystem.ThemeText as Text
 internal fun calendarFeaturedEntry(entries: List<CalendarDisplayEntry>): CalendarDisplayEntry? =
     entries.firstOrNull { it.entry.canOpenCalendarPlayback() }
         ?: entries.firstOrNull { it.entry.followed }
+        ?: entries.firstOrNull { it.entry.inLibrary }
+        ?: entries.firstOrNull {
+            !isForeignDailySoap(it.entry) &&
+                (it.entry.episode.showTitle.containsCjk() || it.entry.episode.origin == ShowOrigin.Domestic) &&
+                (it.entry.episode.posterPath != null || it.entry.posterUrls.isNotEmpty())
+        }
+        ?: entries.firstOrNull { !isForeignDailySoap(it.entry) }
         ?: entries.firstOrNull()
 
 internal fun CalendarEntry.canOpenCalendarPlayback(): Boolean =
@@ -92,6 +104,9 @@ internal fun CalendarPosterResults(
     today: String,
     selectedDate: String,
     onSelectDate: (String) -> Unit,
+    scheduleChangesCount: Int = 0,
+    changesExpanded: Boolean = false,
+    onToggleChanges: () -> Unit = {},
     bottomContentInset: Dp,
     onOpen: (CalendarEntry) -> Unit,
     onPlay: (CalendarEntry) -> Unit,
@@ -133,45 +148,53 @@ internal fun CalendarPosterResults(
                     .toIntOrNull()
                     ?.toString()
                     .orEmpty()
-            "${month}月${day}日 · ${isoWeekdayLabel(selectedDate)} · ${dayLabel(selectedDate, today)} · ${entries.size}部"
+            "${month}月${day}日 ${isoWeekdayLabel(selectedDate)} · ${entries.size}部"
         }
 
     Column(Modifier.fillMaxSize()) {
-        // Compact single-line week control + date readout (replaces two stacked legacy bars).
+        // Unified compact date + changes + week switcher bar (eliminates stacked date & changes rows).
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Dimens.pageHorizontal),
+                .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                Modifier
-                    .pressableTarget(
-                        shape = CircleShape,
-                        enabled = week.first().date > firstWeek,
-                        onClickLabel = "上一周",
-                    ) {
-                        onSelectDate(shiftIsoDate(selectedDate, -7))
-                    }.size(30.dp)
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppIcons.ChevronLeft,
-                    "上一周",
-                    tint = if (week.first().date > firstWeek) palette.sub else palette.hint.copy(alpha = 0.4f),
-                    modifier = Modifier.size(15.dp),
-                )
-            }
             Text(
                 dateSummary,
-                style = AppTypography.caption.strong,
+                style = AppTypography.body.strong,
                 color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (scheduleChangesCount > 0) {
+                Row(
+                    Modifier
+                        .pressableTarget(
+                            shape = AppShapes.pill,
+                            onClickLabel = if (changesExpanded) "收起排期调整" else "查看 $scheduleChangesCount 条排期调整",
+                            onClick = onToggleChanges,
+                        ).clip(AppShapes.pill)
+                        .background(accent.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "${scheduleChangesCount}条调整",
+                        style = AppTypography.caption.medium,
+                        color = accent.accent,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        if (changesExpanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = accent.accent,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+            }
             if (selectedDate != today) {
                 Text(
                     "今天",
@@ -182,30 +205,61 @@ internal fun CalendarPosterResults(
                             .pressableTarget(shape = AppShapes.pill, onClickLabel = "回到今天") { onSelectDate(today) }
                             .clip(AppShapes.pill)
                             .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            Box(
-                Modifier
-                    .pressableTarget(
-                        shape = CircleShape,
-                        enabled = week.first().date < lastWeek,
-                        onClickLabel = "下一周",
-                    ) {
-                        onSelectDate(shiftIsoDate(selectedDate, 7))
-                    }.size(30.dp)
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    AppIcons.ChevronRight,
-                    "下一周",
-                    tint = if (week.first().date < lastWeek) palette.sub else palette.hint.copy(alpha = 0.4f),
-                    modifier = Modifier.size(15.dp),
-                )
+                Box(
+                    Modifier
+                        .pressableTarget(
+                            shape = CircleShape,
+                            enabled = week.first().date > firstWeek,
+                            onClickLabel = "上一周",
+                        ) {
+                            onSelectDate(shiftIsoDate(selectedDate, -7))
+                        }.size(28.dp)
+                        .clip(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        AppIcons.ChevronLeft,
+                        "上一周",
+                        tint = if (week.first().date > firstWeek) palette.sub else palette.hint.copy(alpha = 0.35f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Box(
+                    Modifier
+                        .pressableTarget(
+                            shape = CircleShape,
+                            enabled = week.first().date < lastWeek,
+                            onClickLabel = "下一周",
+                        ) {
+                            onSelectDate(shiftIsoDate(selectedDate, 7))
+                        }.size(28.dp)
+                        .clip(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        AppIcons.ChevronRight,
+                        "下一周",
+                        tint = if (week.first().date < lastWeek) palette.sub else palette.hint.copy(alpha = 0.35f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
         CalendarWeekNavigator(week, today, selectedDate) { selectDateWithHaptic(it.date) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .height(0.5.dp)
+                .background(palette.border.copy(alpha = 0.6f)),
+        )
         val dragOffset =
             remember {
                 androidx.compose.animation.core
@@ -221,6 +275,7 @@ internal fun CalendarPosterResults(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .clipToBounds()
                     .graphicsLayer {
                         val dx = dragOffset.value
                         if (dx != 0f && !reduceMotion) {
@@ -313,7 +368,16 @@ internal fun CalendarPosterResults(
                 remember(daysByDate, activeDate) {
                     coalesceCalendarEntries(daysByDate[activeDate]?.entries.orEmpty())
                 }
-            val featured = remember(dayEntries) { calendarFeaturedEntry(dayEntries) }
+            val isPastDate = activeDate < today
+            val featuredCandidate = remember(dayEntries) { calendarFeaturedEntry(dayEntries) }
+            // Only promote a Hero banner when the user actually has a playable, followed, or in-library show;
+            // otherwise render a unified vertical poster list so 5-6 shows fit cleanly above the fold.
+            val featured =
+                remember(featuredCandidate) {
+                    featuredCandidate?.takeIf {
+                        it.entry.canOpenCalendarPlayback() || it.entry.followed || it.entry.inLibrary
+                    }
+                }
             val rest = remember(dayEntries, featured) { dayEntries.filterNot { it === featured } }
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wideCalendar = maxWidth >= 600.dp
@@ -335,6 +399,7 @@ internal fun CalendarPosterResults(
                                 resolveBackdrop = backdrop,
                                 onOpen = { onOpen(featured.entry) },
                                 onPlay = { onPlay(featured.entry) },
+                                onFollow = { onFollow(featured.entry) },
                             )
                         }
                         LazyColumn(
@@ -363,7 +428,9 @@ internal fun CalendarPosterResults(
                                 ) { display ->
                                     CalendarPosterRow(
                                         display = display,
+                                        isPastDate = isPastDate,
                                         onOpen = { onOpen(display.entry) },
+                                        onPlay = { onPlay(display.entry) },
                                         onFollow = { onFollow(display.entry) },
                                     )
                                 }
@@ -386,7 +453,7 @@ internal fun CalendarPosterResults(
                             PaddingValues(
                                 start = Dimens.pageHorizontal,
                                 end = Dimens.pageHorizontal,
-                                top = 4.dp,
+                                top = 10.dp,
                                 bottom = bottomContentInset + 16.dp,
                             ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -401,9 +468,10 @@ internal fun CalendarPosterResults(
                                     resolveBackdrop = backdrop,
                                     onOpen = { onOpen(featured.entry) },
                                     onPlay = { onPlay(featured.entry) },
+                                    onFollow = { onFollow(featured.entry) },
                                 )
                             }
-                        } else {
+                        } else if (rest.isEmpty()) {
                             item(key = "calendar-empty", contentType = "calendar-empty") {
                                 Text(
                                     "这一天没有排期，左右滑动或点选其他日期。",
@@ -414,14 +482,20 @@ internal fun CalendarPosterResults(
                             }
                         }
                         if (rest.isNotEmpty()) {
-                            item(key = "remaining-heading", contentType = "calendar-heading") {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text("当日更多", style = AppTypography.body.strong, color = palette.text)
-                                    Text("${rest.size} 部", style = AppTypography.caption.medium, color = palette.sub)
+                            if (featured != null) {
+                                item(key = "remaining-heading", contentType = "calendar-heading") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("当日更多", style = AppTypography.body.strong, color = palette.text)
+                                        Text(
+                                            "${rest.size} 部",
+                                            style = AppTypography.caption.medium,
+                                            color = palette.sub,
+                                        )
+                                    }
                                 }
                             }
                             items(
@@ -431,7 +505,9 @@ internal fun CalendarPosterResults(
                             ) { display ->
                                 CalendarPosterRow(
                                     display = display,
+                                    isPastDate = isPastDate,
                                     onOpen = { onOpen(display.entry) },
+                                    onPlay = { onPlay(display.entry) },
                                     onFollow = { onFollow(display.entry) },
                                 )
                             }
@@ -449,6 +525,7 @@ private fun CalendarFeaturedPoster(
     resolveBackdrop: suspend (CalendarEntry) -> String?,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
+    onFollow: () -> Unit,
 ) {
     val entry = display.entry
     val palette = LocalPalette.current
@@ -464,12 +541,24 @@ private fun CalendarFeaturedPoster(
             ) + entry.posterUrls
         }
     val statusText = remember(entry) { calendarPosterStatus(entry) }
+    val heroBadge =
+        remember(entry) {
+            when {
+                entry.canOpenCalendarPlayback() -> "可播放"
+                entry.followed -> "正在追"
+                entry.inLibrary -> "媒体库"
+                entry.episode.platforms.isNotEmpty() -> entry.episode.platforms.first()
+                entry.episode.origin == ShowOrigin.Domestic -> "国产"
+                entry.episode.origin == ShowOrigin.Foreign -> "海外"
+                else -> null
+            }
+        }
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
 
     Box(
         Modifier
             .fillMaxWidth()
-            .height(156.dp)
+            .height(144.dp)
             .clip(AppShapes.card)
             .background(palette.card3)
             .border(0.75.dp, cardBorder, AppShapes.card)
@@ -492,6 +581,21 @@ private fun CalendarFeaturedPoster(
                 ),
             ),
         )
+        if (heroBadge != null) {
+            Text(
+                heroBadge,
+                style = AppTypography.caption.strong,
+                color = Color.White,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 10.dp)
+                        .clip(AppShapes.pill)
+                        .background(HeroInk.copy(alpha = 0.52f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -520,12 +624,44 @@ private fun CalendarFeaturedPoster(
                 Box(
                     Modifier
                         .pressableTarget(shape = CircleShape, onClickLabel = "打开可播放内容", onClick = onPlay)
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(accent.accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(AppIcons.Play, null, tint = accent.onAccent, modifier = Modifier.size(16.dp))
+                }
+            } else if (entry.episode.canFollow) {
+                Row(
+                    Modifier
+                        .pressableTarget(
+                            shape = AppShapes.pill,
+                            haptic = HapticSignal.Confirm,
+                            onClickLabel = if (entry.followed) "取消追剧" else "追剧",
+                            onClick = onFollow,
+                        ).clip(AppShapes.pill)
+                        .background(
+                            if (entry.followed) {
+                                accent.accent.copy(alpha = 0.90f)
+                            } else {
+                                Color.White.copy(alpha = 0.22f)
+                            },
+                        ).padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (entry.followed) AppIcons.Check else AppIcons.Bell,
+                        null,
+                        tint = if (entry.followed) accent.onAccent else Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        if (entry.followed) "已追" else "追剧",
+                        style = AppTypography.caption.strong,
+                        color = if (entry.followed) accent.onAccent else Color.White,
+                        maxLines = 1,
+                    )
                 }
             } else {
                 Icon(
@@ -542,14 +678,17 @@ private fun CalendarFeaturedPoster(
 @Composable
 private fun CalendarPosterRow(
     display: CalendarDisplayEntry,
+    isPastDate: Boolean,
     onOpen: () -> Unit,
+    onPlay: () -> Unit,
     onFollow: () -> Unit,
 ) {
     val entry = display.entry
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val cardSurface = palette.card.compositeOver(palette.background)
-    val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.11f else 0.07f)
+    val cardBorder =
+        if (palette.isDark) palette.border.copy(alpha = 0.65f) else palette.border.copy(alpha = 0.90f)
     val posters =
         remember(entry.episode.posterPath, entry.posterUrls) {
             listOf(
@@ -557,7 +696,13 @@ private fun CalendarPosterRow(
                 TmdbImages.media(entry.episode.posterPath, "w185"),
             ) + entry.posterUrls
         }
-    val statusText = remember(entry) { calendarPosterStatus(entry) }
+    val statusText = remember(entry, isPastDate) { calendarPosterStatus(entry, isPastDate) }
+    val statusColor =
+        when (entry.status) {
+            LibraryStatus.Available, LibraryStatus.InProgress -> palette.statusText(Semantic.Success)
+            LibraryStatus.Missing -> palette.statusText(Semantic.Warning)
+            else -> palette.sub2
+        }
     val playable = entry.canOpenCalendarPlayback()
 
     Row(
@@ -565,7 +710,7 @@ private fun CalendarPosterRow(
             .fillMaxWidth()
             .clip(AppShapes.card)
             .background(cardSurface)
-            .border(0.75.dp, cardBorder, AppShapes.card)
+            .border(1.dp, cardBorder, AppShapes.card)
             .pressable(focusShape = AppShapes.card, onClickLabel = "查看${entry.episode.showTitle}排期", onClick = onOpen)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -580,6 +725,17 @@ private fun CalendarPosterRow(
                 .clip(AppShapes.thumb)
                 .background(palette.card3),
         )
+        val episodeMeta =
+            remember(display.episodeLabel, entry.episode.platforms, entry.episode.origin) {
+                val sourceTag =
+                    entry.episode.platforms.firstOrNull()?.takeIf(String::isNotBlank)
+                        ?: when (entry.episode.origin) {
+                            ShowOrigin.Domestic -> "国产"
+                            ShowOrigin.Foreign -> "海外"
+                            ShowOrigin.Unknown -> null
+                        }
+                listOfNotNull(display.episodeLabel, sourceTag).joinToString(" · ")
+            }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 entry.episode.showTitle,
@@ -589,7 +745,7 @@ private fun CalendarPosterRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                display.episodeLabel,
+                episodeMeta,
                 style = AppTypography.caption.medium,
                 color = if (playable) accent.accent else palette.sub,
                 maxLines = 1,
@@ -598,12 +754,26 @@ private fun CalendarPosterRow(
             Text(
                 statusText,
                 style = AppTypography.caption.regular,
-                color = palette.sub2,
+                color = statusColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (entry.episode.canFollow) {
+        if (playable) {
+            Box(
+                Modifier
+                    .pressableTarget(
+                        shape = CircleShape,
+                        onClickLabel = "播放${entry.episode.showTitle}",
+                        onClick = onPlay,
+                    ).size(34.dp)
+                    .clip(CircleShape)
+                    .background(accent.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.Play, null, tint = accent.onAccent, modifier = Modifier.size(14.dp))
+            }
+        } else if (entry.episode.canFollow) {
             val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
             val followBg by androidx.compose.animation.animateColorAsState(
                 targetValue =
@@ -620,40 +790,84 @@ private fun CalendarPosterRow(
                 animationSpec = Motion.settle(reduceMotion),
                 label = "calendarFollowTint",
             )
-            Box(
-                Modifier
-                    .pressableTarget(
-                        shape = CircleShape,
-                        haptic = HapticSignal.Confirm,
-                        onClickLabel = if (entry.followed) "取消追剧" else "追剧",
-                        onClick = onFollow,
-                    ).size(34.dp)
-                    .clip(CircleShape)
-                    .background(followBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.yfuse.core.designsystem.BurstIcon(
-                    icon = if (entry.followed) AppIcons.Check else AppIcons.Bell,
-                    active = entry.followed,
-                    contentDescription = null,
-                    tint = followTint,
-                    burstColor = accent.accent,
-                    iconSize = 16.dp,
-                )
+            if (entry.followed) {
+                Row(
+                    Modifier
+                        .pressableTarget(
+                            shape = AppShapes.pill,
+                            haptic = HapticSignal.Confirm,
+                            onClickLabel = "取消追剧",
+                            onClick = onFollow,
+                        ).clip(AppShapes.pill)
+                        .background(followBg)
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.Check, null, tint = followTint, modifier = Modifier.size(12.dp))
+                    Text("已追", style = AppTypography.caption.strong, color = followTint, maxLines = 1)
+                }
+            } else {
+                Row(
+                    Modifier
+                        .pressableTarget(
+                            shape = AppShapes.pill,
+                            haptic = HapticSignal.Confirm,
+                            onClickLabel = "追剧",
+                            onClick = onFollow,
+                        ).clip(AppShapes.pill)
+                        .background(followBg)
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.yfuse.core.designsystem.BurstIcon(
+                        icon = AppIcons.Bell,
+                        active = false,
+                        contentDescription = null,
+                        tint = followTint,
+                        burstColor = accent.accent,
+                        iconSize = 13.dp,
+                    )
+                    Text("追剧", style = AppTypography.caption.medium, color = followTint, maxLines = 1)
+                }
             }
         }
     }
 }
 
-internal fun calendarPosterStatus(entry: CalendarEntry): String =
-    listOfNotNull(
-        broadcastTimeLabel(entry.episode) ?: "时间待定",
-        when (entry.status) {
-            LibraryStatus.Available -> "可播放"
-            LibraryStatus.InProgress -> "继续观看"
-            LibraryStatus.Watched -> "已看"
-            LibraryStatus.Unaired -> "未播出"
-            LibraryStatus.Missing -> "待入库"
-            LibraryStatus.Unknown -> "待确认"
-        },
-    ).joinToString(" · ")
+internal fun calendarPosterStatus(
+    entry: CalendarEntry,
+    isPastDate: Boolean = false,
+): String {
+    val rawTime = broadcastTimeLabel(entry.episode)
+    val timeLabel =
+        when {
+            rawTime != null -> if (isPastDate) rawTime.removePrefix("次日 ") else rawTime
+            isPastDate && entry.status != LibraryStatus.Unaired -> null
+            else -> "时间待定"
+        }
+    val stateLabel =
+        if (entry.discoveryOnly && !entry.followed) {
+            when (entry.status) {
+                LibraryStatus.Unaired -> "未播出"
+                else -> "未收录"
+            }
+        } else {
+            when (entry.status) {
+                LibraryStatus.Available -> "可播放"
+                LibraryStatus.InProgress -> "继续观看"
+                LibraryStatus.Watched -> "已看"
+                LibraryStatus.Unaired -> "未播出"
+                LibraryStatus.Missing -> "待入库"
+                LibraryStatus.Unknown ->
+                    when (entry.dataIssue) {
+                        CalendarDataIssue.NoServer -> "未连接媒体库"
+                        CalendarDataIssue.LibraryLookupFailed -> "查询失败"
+                        CalendarDataIssue.IdentityUnmatched -> "待匹配"
+                        null -> if (entry.availabilityStale) "查询中" else "待确认"
+                    }
+            }
+        }
+    return listOfNotNull(timeLabel, stateLabel).joinToString(" · ")
+}

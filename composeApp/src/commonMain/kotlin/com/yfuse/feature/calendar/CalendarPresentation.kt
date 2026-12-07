@@ -16,11 +16,13 @@ import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.model.AiringAccessTier
+import com.yfuse.core.model.AiringEpisode
 import com.yfuse.core.model.AiringScheduleAuthority
 import com.yfuse.core.model.CalendarDataIssue
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.model.LibraryStatus
+import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.util.daysBetweenIso
 import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
@@ -109,6 +111,38 @@ internal data class CalendarDisplayEntry(
     val statusLine: String? = null,
 )
 
+internal fun calendarSeasonPrefix(seasonNumber: Int): String? =
+    when {
+        seasonNumber <= 1 -> null
+        seasonNumber >= 1900 -> "${seasonNumber}年"
+        else -> "第 $seasonNumber 季"
+    }
+
+/** Unified Chinese episode coordinate for calendar cards (avoids mixing `第 2 集` with `S3 E10` / `S2026 E237`). */
+internal fun calendarEpisodeLabel(episode: AiringEpisode): String {
+    if (episode.isMovie) return "电影上映"
+    val coordinate =
+        listOfNotNull(
+            calendarSeasonPrefix(episode.seasonNumber),
+            "第 ${episode.episodeNumber} 集",
+        ).joinToString(" · ")
+    val title =
+        episode.episodeTitle?.takeIf {
+            it.isNotBlank() && it != "第 ${episode.episodeNumber} 集"
+        }
+    return listOfNotNull(coordinate, title).joinToString(" · ")
+}
+
+internal fun isForeignDailySoap(entry: CalendarEntry): Boolean {
+    val ep = entry.episode
+    return ep.origin == ShowOrigin.Foreign &&
+        !entry.followed &&
+        !entry.inLibrary &&
+        (ep.seasonNumber >= 1900 || ep.episodeNumber >= 100)
+}
+
+internal fun String.containsCjk(): Boolean = any { ch -> ch in '\u4e00'..'\u9fff' }
+
 /** Collapses a same-day multi-episode drop into one card without losing per-episode counts. */
 internal fun coalesceCalendarEntries(entries: List<CalendarEntry>): List<CalendarDisplayEntry> =
     entries
@@ -123,16 +157,21 @@ internal fun coalesceCalendarEntries(entries: List<CalendarEntry>): List<Calenda
         .map { group ->
             if (group.size == 1 || group.first().episode.isMovie) {
                 val entry = group.first()
-                return@map CalendarDisplayEntry(entry, entry.episode.episodeLabel)
+                return@map CalendarDisplayEntry(entry, calendarEpisodeLabel(entry.episode))
             }
             val sorted = group.sortedBy { it.episode.episodeNumber }
             val numbers = sorted.map { it.episode.episodeNumber }
-            val label =
+            val rangeLabel =
                 if (numbers.zipWithNext().all { (a, b) -> b == a + 1 }) {
                     "第 ${numbers.first()}～${numbers.last()} 集"
                 } else {
                     numbers.joinToString("、", prefix = "第 ", postfix = " 集")
                 }
+            val label =
+                listOfNotNull(
+                    calendarSeasonPrefix(sorted.first().episode.seasonNumber),
+                    rangeLabel,
+                ).joinToString(" · ")
             val representative =
                 sorted.maxBy { entry ->
                     val open = if (entry.openItemId != null) 10 else 0
@@ -162,8 +201,18 @@ internal fun coalesceCalendarEntries(entries: List<CalendarEntry>): List<Calenda
                     },
             )
         }.sortedWith(
-            // By the time each row shows, not the published one: a Seoul 20:00 is 19:00 here.
-            compareBy<CalendarDisplayEntry> { localAirMinutes(it.entry.episode) }
+            // User-tracked/library shows first, then regular shows, then unfollowed foreign daily soaps;
+            // within each tier sort by local broadcast time so a Seoul 20:00 is 19:00 here.
+            compareBy<CalendarDisplayEntry> { display ->
+                val e = display.entry
+                when {
+                    e.canOpenCalendarPlayback() -> 0
+                    e.followed || e.inLibrary -> 1
+                    isForeignDailySoap(e) -> 4
+                    e.episode.showTitle.containsCjk() || e.episode.origin == ShowOrigin.Domestic -> 2
+                    else -> 3
+                }
+            }.thenBy { localAirMinutes(it.entry.episode) }
                 .thenBy { it.entry.episode.showTitle },
         )
 

@@ -212,6 +212,9 @@ internal fun AdaptiveCalendarResults(
     today: String,
     selectedDate: String,
     onSelectDate: (String) -> Unit,
+    scheduleChangesCount: Int = 0,
+    changesExpanded: Boolean = false,
+    onToggleChanges: () -> Unit = {},
     bottomContentInset: androidx.compose.ui.unit.Dp,
     onOpen: (CalendarEntry) -> Unit,
     onPlay: (CalendarEntry) -> Unit,
@@ -234,6 +237,9 @@ internal fun AdaptiveCalendarResults(
                 today = today,
                 selectedDate = selectedDate,
                 onSelectDate = onSelectDate,
+                scheduleChangesCount = scheduleChangesCount,
+                changesExpanded = changesExpanded,
+                onToggleChanges = onToggleChanges,
                 bottomContentInset = bottomContentInset,
                 onOpen = onOpen,
                 onPlay = onPlay,
@@ -255,10 +261,14 @@ internal fun CalendarWeekNavigator(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
+    val anyTrackedInWeek =
+        remember(days) {
+            days.any { d -> d.entries.any { it.followed || it.inLibrary || it.canOpenCalendarPlayback() } }
+        }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.pageHorizontal, vertical = 4.dp)
+            .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -266,6 +276,8 @@ internal fun CalendarWeekNavigator(
             val active = day.date == selectedDate
             val isToday = day.date == today
             val hasEntries = day.entries.isNotEmpty()
+            val hasTracked =
+                day.entries.any { it.followed || it.inLibrary || it.canOpenCalendarPlayback() }
             val weekday =
                 remember(day.date, isToday) {
                     if (isToday) "今" else isoWeekdayLabel(day.date).removePrefix("周")
@@ -274,20 +286,20 @@ internal fun CalendarWeekNavigator(
             Column(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 52.dp)
+                    .heightIn(min = 46.dp)
                     .clip(AppShapes.thumb)
                     .then(
                         when {
                             active ->
                                 Modifier
-                                    .background(accent.accent)
+                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f))
+                                    .border(1.dp, accent.accent.copy(alpha = 0.50f), AppShapes.thumb)
                             isToday ->
                                 Modifier
-                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
-                                    .border(0.75.dp, accent.accent.copy(alpha = 0.35f), AppShapes.thumb)
+                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.12f else 0.07f))
                             else ->
                                 Modifier.background(
-                                    palette.text.copy(alpha = if (palette.isDark) 0.05f else 0.035f),
+                                    palette.text.copy(alpha = if (palette.isDark) 0.04f else 0.025f),
                                 )
                         },
                     ).pressable(
@@ -297,7 +309,7 @@ internal fun CalendarWeekNavigator(
                         onClickLabel = "查看${day.date}排期",
                     ) { onSelect(day) }
                     .semantics { selected = active }
-                    .padding(vertical = 5.dp),
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -305,9 +317,7 @@ internal fun CalendarWeekNavigator(
                     weekday,
                     style = AppTypography.caption.medium,
                     color =
-                        if (active) {
-                            accent.onAccent.copy(alpha = 0.86f)
-                        } else if (isToday) {
+                        if (active || isToday) {
                             accent.accent
                         } else {
                             palette.sub2
@@ -318,7 +328,7 @@ internal fun CalendarWeekNavigator(
                 Text(
                     dayNumber,
                     style = if (active) AppTypography.body.strong else AppTypography.body.medium,
-                    color = if (active) accent.onAccent else palette.text,
+                    color = if (active) accent.accent else palette.text,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
@@ -329,8 +339,10 @@ internal fun CalendarWeekNavigator(
                         .background(
                             when {
                                 !hasEntries -> androidx.compose.ui.graphics.Color.Transparent
-                                active -> accent.onAccent.copy(alpha = 0.90f)
-                                else -> accent.accent.copy(alpha = 0.72f)
+                                anyTrackedInWeek && !hasTracked -> androidx.compose.ui.graphics.Color.Transparent
+                                hasTracked -> accent.accent
+                                active -> accent.accent.copy(alpha = 0.75f)
+                                else -> palette.sub2.copy(alpha = 0.32f)
                             },
                         ),
                 )

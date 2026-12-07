@@ -219,6 +219,18 @@ class PlaybackHistoryComponent(
 
     internal fun canContinue(row: PlaybackHistoryRow): Boolean = onContinue != null && metadataKey(row) != null
 
+    /** Deletes every history entry collapsed into this work row so older episodes never resurface. */
+    internal fun removeRow(row: PlaybackHistoryRow): Boolean {
+        if (row.entry.profileId != personal.activeProfileId) return false
+        val targets = row.mergedEntries.ifEmpty { listOf(row.entry) }
+        targets.forEach { personal.removeHistory(it.media) }
+        return true
+    }
+
+    internal fun clearHistory() {
+        personal.clearHistory()
+    }
+
     /** Resolve again at the click, so a removed source or switched profile cannot launch old media. */
     internal fun continuePlayback(row: PlaybackHistoryRow): Boolean {
         val play = onContinue ?: return false
