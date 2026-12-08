@@ -45,7 +45,6 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                         "动效主题" -> AppIcons.Movie to SettingTint.components
                         "搜索与导航动效" -> AppIcons.SearchTab to SettingTint.components
                         "粒子光效" -> AppIcons.StarFilled to SettingTint.components
-                        "弹窗动画" -> AppIcons.Expand to SettingTint.components
                         "加载动画" -> AppIcons.Refresh to SettingTint.components
                         "播放器进出场" -> AppIcons.Play to SettingTint.components
                         "大号文字" -> AppIcons.Subtitle to SettingTint.language
@@ -126,7 +125,6 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
             2,
             "搜索与导航动效",
             "粒子光效",
-            "弹窗动画",
             "加载动画",
             "播放器进出场",
         )
