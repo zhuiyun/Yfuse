@@ -19,13 +19,10 @@ import java.util.LinkedHashMap
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** Adapts protocol transports to MediaExtractor without ever materializing the full remote file. */
@@ -140,22 +137,7 @@ internal class AndroidTransportMediaDataSource(
                         .coerceAtLeast(0L) / blockSize
                 ).toInt().coerceAtMost(MAX_TRANSPORT_PREFETCH_DEPTH_BLOCKS)
             }
-    private val prefetchThreadIndex = AtomicInteger()
-    private val prefetchExecutor: ExecutorService =
-        ThreadPoolExecutor(
-            2,
-            MAX_TRANSPORT_PREFETCH_CONCURRENCY,
-            15L,
-            TimeUnit.SECONDS,
-            LinkedBlockingQueue(),
-        ) { runnable ->
-            Thread(
-                runnable,
-                "$TRANSPORT_PREFETCH_THREAD_NAME-${prefetchThreadIndex.incrementAndGet()}",
-            ).apply { isDaemon = true }
-        }.apply {
-            allowCoreThreadTimeOut(true)
-        }
+    private val prefetchExecutor = createTransportPrefetchExecutor()
     private val prefetchTransportLock = Any()
     private val bandwidthMeter = YAggregateBandwidthMeter()
     private var cachedBytes = 0L

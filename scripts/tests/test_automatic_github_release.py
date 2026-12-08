@@ -62,6 +62,20 @@ class AutomaticMetadataTest(unittest.TestCase):
         next_commit = self.commit("A change without a manual version bump")
         self.assertEqual((401, "2.0.1"), metadata.automatic_version(self.root, next_commit, self.baseline))
 
+    def test_fix_of_pending_release_reuses_configured_identity_and_product_notes(self):
+        self.write_version(400, "2.0.0")
+        pending = self.commit("Prepare a new delivery")
+        retry = self.commit(f"Fix failing build\n\nRelease-Retry-Of: {pending}")
+        output = self.root / "request"
+        request = metadata.prepare(self.root, output, retry, "automatic", self.environment)
+        self.assertEqual((400, "2.0.0"), (request["versionCode"], request["versionName"]))
+        self.assertEqual((self.root / "release-notes.txt").read_bytes(), (output / "release-notes.txt").read_bytes())
+        fresh = self.commit("A separate delivery")
+        self.assertEqual((401, "2.0.1"), metadata.automatic_version(self.root, fresh, self.baseline))
+        wrong = self.commit(f"Invalid retry\n\nRelease-Retry-Of: {pending}")
+        with self.assertRaisesRegex(ValueError, "immediate parent"):
+            metadata.automatic_version(self.root, wrong, self.baseline)
+
     def test_single_digit_carry_and_exhaustion(self):
         self.assertEqual("2.0.0", metadata.version_name(200))
         with self.assertRaises(ValueError):

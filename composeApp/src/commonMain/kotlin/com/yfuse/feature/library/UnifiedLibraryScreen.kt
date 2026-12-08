@@ -168,108 +168,119 @@ fun UnifiedLibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-            if (servers.servers.isEmpty() && state.groups.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    PageHint(
-                        "当前资料没有可访问的服务器，请在服务器页添加或由家长关联媒体用户。",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            if (state.failures.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ErrorState(
-                            message = state.failures.entries.joinToString("\n") { (source, error) -> "$source：$error" },
-                            // A server that failed before its libraries were even listed has nothing
-                            // to retry one library at a time; only rediscovering it helps.
-                            onRetry = {
-                                if (state.libraryCount == 0) {
-                                    scope.launch { pager.refresh(servers.servers, query) }
-                                } else {
-                                    scope.launch { pager.loadMore(retryFailures = true) }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            retryLabel = "重试失败的库",
-                        )
-                        Text("连接失败的服务器可使用顶部刷新重新发现。", style = AppTypography.caption.regular, color = palette.sub2)
-                    }
-                }
-            }
-            motionItems(state.groups, key = { it.identity }) { group ->
-                // A server's copy draws the card when there is one; it has the richer page.
-                val hit =
-                    group.recommended.takeIf { it.fileSourceId == null }
-                        ?: group.copies.firstOrNull { it.fileSourceId == null }
-                        ?: group.recommended
-                val server = registry.serverById(hit.serverId)
-                if (server == null && hit.fileSourceId != null && shelf != null) {
-                    Column {
-                        FileSourcePosterCard(title = shelf.title(hit), hit = hit, onClick = { openCopy(group, hit) })
-                        LibraryAction("${group.copies.size} 个片源 · 选择") { sources = group }
-                    }
-                } else if (server != null) {
-                    Column {
-                        PosterCard(
-                            baseUrl = server.baseUrl,
-                            accessToken = server.accessToken,
-                            serverId = server.id,
-                            item = hit.item,
-                            showProgress = true,
-                            onClick = { onOpenItem(server.id, hit.item.id) },
-                            // The long press used to open the 片源 sheet; the lift lists the same
-                            // copies, so holding and sliding to a server opens its copy in one move.
-                            liftMenu = {
-                                mediaItemLiftMenu(
-                                    item = hit.item,
-                                    backdropUrl =
-                                        EmbyImages.backdrop(server.baseUrl, hit.item, accessToken = server.accessToken),
-                                    onOpen = { onOpenItem(server.id, hit.item.id) },
-                                    actions =
-                                        listOf(
-                                            group.copies.map { copy ->
-                                                ItemAction(
-                                                    label = "在 ${copy.serverName} 打开",
-                                                    icon = AppIcons.Server,
-                                                    detail = if (copy == group.recommended) "推荐" else null,
-                                                    leavesPage = true,
-                                                    onSelect = { openCopy(group, copy) },
-                                                )
-                                            },
-                                        ),
-                                )
-                            },
-                        )
-                        LibraryAction("${group.copies.size} 个片源 · 选择") { sources = group }
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                when {
-                    state.loading ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OrbProgress(size = OrbProgressDefaults.Inline, contentDescription = null)
-                            Text("正在读取媒体库…", color = palette.sub2)
-                        }
-                    state.hasMore -> LibraryAction("加载更多", onClick = { scope.launch { pager.loadMore() } })
-                    // The hint above already says why a page with no servers is empty.
-                    servers.servers.isEmpty() -> {}
-                    state.groups.isEmpty() && state.failures.isEmpty() ->
+                if (servers.servers.isEmpty() && state.groups.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         PageHint(
-                            "当前筛选没有内容",
+                            "当前资料没有可访问的服务器，请在服务器页添加或由家长关联媒体用户。",
                             modifier = Modifier.fillMaxWidth(),
-                            actionLabel = if (query != UnifiedLibraryQuery()) "清除筛选" else null,
-                            onAction = { query = UnifiedLibraryQuery() },
                         )
-                    else -> Text("已读完可用媒体库", style = AppTypography.caption.regular, color = palette.sub2)
+                    }
+                }
+                if (state.failures.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ErrorState(
+                                message =
+                                    state.failures.entries.joinToString(
+                                        "\n",
+                                    ) { (source, error) -> "$source：$error" },
+                                // A server that failed before its libraries were even listed has nothing
+                                // to retry one library at a time; only rediscovering it helps.
+                                onRetry = {
+                                    if (state.libraryCount == 0) {
+                                        scope.launch { pager.refresh(servers.servers, query) }
+                                    } else {
+                                        scope.launch { pager.loadMore(retryFailures = true) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                retryLabel = "重试失败的库",
+                            )
+                            Text("连接失败的服务器可使用顶部刷新重新发现。", style = AppTypography.caption.regular, color = palette.sub2)
+                        }
+                    }
+                }
+                motionItems(state.groups, key = { it.identity }) { group ->
+                    // A server's copy draws the card when there is one; it has the richer page.
+                    val hit =
+                        group.recommended.takeIf { it.fileSourceId == null }
+                            ?: group.copies.firstOrNull { it.fileSourceId == null }
+                            ?: group.recommended
+                    val server = registry.serverById(hit.serverId)
+                    if (server == null && hit.fileSourceId != null && shelf != null) {
+                        Column {
+                            FileSourcePosterCard(
+                                title = shelf.title(hit),
+                                hit = hit,
+                                onClick = { openCopy(group, hit) },
+                            )
+                            LibraryAction("${group.copies.size} 个片源 · 选择") { sources = group }
+                        }
+                    } else if (server != null) {
+                        Column {
+                            PosterCard(
+                                baseUrl = server.baseUrl,
+                                accessToken = server.accessToken,
+                                serverId = server.id,
+                                item = hit.item,
+                                showProgress = true,
+                                onClick = { onOpenItem(server.id, hit.item.id) },
+                                // The long press used to open the 片源 sheet; the lift lists the same
+                                // copies, so holding and sliding to a server opens its copy in one move.
+                                liftMenu = {
+                                    mediaItemLiftMenu(
+                                        item = hit.item,
+                                        backdropUrl =
+                                            EmbyImages.backdrop(
+                                                server.baseUrl,
+                                                hit.item,
+                                                accessToken = server.accessToken,
+                                            ),
+                                        onOpen = { onOpenItem(server.id, hit.item.id) },
+                                        actions =
+                                            listOf(
+                                                group.copies.map { copy ->
+                                                    ItemAction(
+                                                        label = "在 ${copy.serverName} 打开",
+                                                        icon = AppIcons.Server,
+                                                        detail = if (copy == group.recommended) "推荐" else null,
+                                                        leavesPage = true,
+                                                        onSelect = { openCopy(group, copy) },
+                                                    )
+                                                },
+                                            ),
+                                    )
+                                },
+                            )
+                            LibraryAction("${group.copies.size} 个片源 · 选择") { sources = group }
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    when {
+                        state.loading ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OrbProgress(size = OrbProgressDefaults.Inline, contentDescription = null)
+                                Text("正在读取媒体库…", color = palette.sub2)
+                            }
+                        state.hasMore -> LibraryAction("加载更多", onClick = { scope.launch { pager.loadMore() } })
+                        // The hint above already says why a page with no servers is empty.
+                        servers.servers.isEmpty() -> {}
+                        state.groups.isEmpty() && state.failures.isEmpty() ->
+                            PageHint(
+                                "当前筛选没有内容",
+                                modifier = Modifier.fillMaxWidth(),
+                                actionLabel = if (query != UnifiedLibraryQuery()) "清除筛选" else null,
+                                onAction = { query = UnifiedLibraryQuery() },
+                            )
+                        else -> Text("已读完可用媒体库", style = AppTypography.caption.regular, color = palette.sub2)
+                    }
                 }
             }
-        }
         }
         com.yfuse.core.designsystem.GlassProgressiveBlur(
             edge = com.yfuse.core.designsystem.GlassEdge.Bottom,
@@ -291,7 +302,9 @@ fun UnifiedLibraryScreen(
             onDismiss = { sources = null },
             shape = AppShapes.sheet,
             scrimless = true,
-            anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f),
+            anchorOrigin =
+                androidx.compose.ui.graphics
+                    .TransformOrigin(0.5f, 0.5f),
         ) {
             OverlayHeader(group.recommended.item.title, onClose = { sources = null })
             group.copies.forEach { hit ->

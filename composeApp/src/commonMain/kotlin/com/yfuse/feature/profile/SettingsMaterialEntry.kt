@@ -17,10 +17,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.scaledBlur
-import com.yfuse.core.designsystem.scaledRefraction
-import com.yfuse.core.designsystem.BackdropRefraction
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
@@ -28,10 +24,13 @@ import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.glassStrata
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.scaledBlur
+import com.yfuse.core.designsystem.scaledRefraction
 
 @Composable
 internal fun SettingsMaterialEntry(

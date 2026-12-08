@@ -11,8 +11,13 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 internal data class YTransportPrefetchQoeSnapshot(
@@ -352,3 +357,21 @@ internal fun transportPrefetchConcurrency(
 /** Enough blocking loads to show a cold start's access pattern; playback then falls silent. */
 internal const val MAX_REPORTED_SYNCHRONOUS_LOADS = 8L
 private const val MAX_SAFE_EXCEPTION_CHAIN_DEPTH = 4
+
+internal fun createTransportPrefetchExecutor(): ExecutorService {
+    val prefetchThreadIndex = AtomicInteger()
+    return ThreadPoolExecutor(
+        2,
+        MAX_TRANSPORT_PREFETCH_CONCURRENCY,
+        15L,
+        TimeUnit.SECONDS,
+        LinkedBlockingQueue(),
+    ) { runnable ->
+        Thread(
+            runnable,
+            "$TRANSPORT_PREFETCH_THREAD_NAME-${prefetchThreadIndex.incrementAndGet()}",
+        ).apply { isDaemon = true }
+    }.apply {
+        allowCoreThreadTimeOut(true)
+    }
+}

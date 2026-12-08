@@ -218,7 +218,7 @@ private fun frostedSurfaceBrush(
 ): Brush {
     val tones = resolveFrostedMaterialTones(fill, palette, density)
     return cssLinearGradient(
-        GlassLight.Direction,
+        GlassLight.DIRECTION,
         0f to tones.top,
         0.46f to tones.body,
         1f to tones.bottom,
@@ -260,7 +260,7 @@ private fun liquidSurfaceBrush(
             alpha = (fill.alpha * 0.96f).coerceIn(0f, 1f),
         )
     return cssLinearGradient(
-        GlassLight.Direction,
+        GlassLight.DIRECTION,
         0f to top,
         0.34f to fill,
         0.76f to fill.copy(alpha = (fill.alpha * 0.98f).coerceIn(0f, 1f)),
@@ -533,15 +533,15 @@ internal fun Modifier.glassPageGround(): Modifier {
     return drawWithCache {
         val base =
             cssLinearGradient(
-                GlassLight.Direction,
+                GlassLight.DIRECTION,
                 0f to if (dark) Color(0xFF172430) else Color(0xFFFAFCFD),
                 0.50f to palette.background,
                 1f to if (dark) Color(0xFF101C25) else Color(0xFFE4EDF3),
             )
         val lowerLight =
             cssRadialGradient(
-                centerX = GlassLight.OriginX,
-                centerY = GlassLight.OriginY,
+                centerX = GlassLight.ORIGIN_X,
+                centerY = GlassLight.ORIGIN_Y,
                 endStop = 0.62f,
                 inner = if (dark) Color(0xFF78ADB8).copy(alpha = 0.09f) else Color(0xFFBEDCD6).copy(alpha = 0.32f),
             )
@@ -764,7 +764,7 @@ private fun liquidGlassBrushes(
     val depth = tonesFor(pale).controlDepth
     val body =
         cssLinearGradient(
-            GlassLight.Direction,
+            GlassLight.DIRECTION,
             0f to
                 lerp(fill, Color.White, if (pale) 0.42f else 0.18f)
                     .copy(alpha = (fill.alpha * 1.16f).coerceAtMost(1f)),
@@ -776,7 +776,7 @@ private fun liquidGlassBrushes(
     // Soft inner diffuse glow concentrated along the lit bevel + faint bounce from the far side.
     val gloss =
         cssLinearGradient(
-            GlassLight.Direction,
+            GlassLight.DIRECTION,
             0f to Color.White.copy(alpha = (if (pale) 0.44f else 0.24f) * sheen),
             0.26f to Color.White.copy(alpha = (if (pale) 0.10f else 0.05f) * sheen),
             0.78f to Color.Transparent,

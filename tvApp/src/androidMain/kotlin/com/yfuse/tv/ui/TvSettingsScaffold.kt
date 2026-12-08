@@ -71,7 +71,10 @@ internal enum class TvSettingsPage(
 internal val TvSettingsPage.parentPage: TvSettingsPage
     get() = if (this == TvSettingsPage.AccountSessions) TvSettingsPage.Account else TvSettingsPage.Root
 
-internal data class TvSettingsNotice(val message: String, val isError: Boolean = false)
+internal data class TvSettingsNotice(
+    val message: String,
+    val isError: Boolean = false,
+)
 
 /**
  * Shared page chrome. The navigation rail stays visible on a sub-page, so the header carries the
@@ -117,7 +120,13 @@ internal fun TvSettingsPageScaffold(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (status.isError) AppIcons.Info else AppIcons.Check, null, Modifier.size(22.dp), tint)
-                Text(status.message, color = tint, fontSize = TvType.caption, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(
+                    status.message,
+                    color = tint,
+                    fontSize = TvType.caption,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -195,7 +204,9 @@ internal fun TvSettingRow(
         scaleWhenFocused = TvFocusMotion.ROW_SCALE,
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (subtitle == null) 72.dp else 88.dp)
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (subtitle == null) 72.dp else 88.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

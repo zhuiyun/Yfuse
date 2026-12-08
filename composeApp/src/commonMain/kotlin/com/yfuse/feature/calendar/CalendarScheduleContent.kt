@@ -262,7 +262,9 @@ internal fun CalendarWeekNavigator(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val selectionStyle = com.yfuse.core.designsystem.rememberGlassSelectionStyle()
+    val selectionStyle =
+        com.yfuse.core.designsystem
+            .rememberGlassSelectionStyle()
     val anyTrackedInWeek =
         remember(days) {
             days.any { d -> d.entries.any { it.followed || it.inLibrary || it.canOpenCalendarPlayback() } }

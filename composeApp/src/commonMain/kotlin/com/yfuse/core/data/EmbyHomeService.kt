@@ -339,7 +339,8 @@ internal class EmbyHomeService(
                 // Overview feeds the carousel synopsis.
                 parameter(
                     "Fields",
-                    "BackdropImageTags,ProductionYear,Overview,CommunityRating,CriticRating,UserData,ParentBackdropItemId," +
+                    "BackdropImageTags,ProductionYear,Overview,CommunityRating,CriticRating," +
+                        "UserData,ParentBackdropItemId," +
                         "ParentBackdropImageTags,SeriesPrimaryImageTag,RunTimeTicks,ProviderIds",
                 )
                 parameter("EnableImageTypes", "Primary,Backdrop")

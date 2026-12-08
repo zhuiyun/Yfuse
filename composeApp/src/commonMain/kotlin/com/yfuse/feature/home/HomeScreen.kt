@@ -59,7 +59,6 @@ import com.yfuse.core.data.HomeShelfLayout
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.data.SmartPlaylist
 import com.yfuse.core.data.SmartShelfQuery
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -92,9 +91,11 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MediaSizing
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.OverlayPage
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.PosterCaption
 import com.yfuse.core.designsystem.PrimaryGradient
@@ -850,15 +851,15 @@ internal fun HomeContentBody(
             enter =
                 androidx.compose.animation.fadeIn(
                     androidx.compose.animation.core.tween(
-                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
-                        easing = com.yfuse.core.designsystem.Motion.Curve,
+                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else Motion.QUICK,
+                        easing = Motion.Curve,
                     ),
                 ),
             exit =
                 androidx.compose.animation.fadeOut(
                     androidx.compose.animation.core.tween(
-                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
-                        easing = com.yfuse.core.designsystem.Motion.Curve,
+                        if (LocalAccessibilityOptions.current.reduceMotion) 0 else Motion.QUICK,
+                        easing = Motion.Curve,
                     ),
                 ),
         ) {
@@ -1495,7 +1496,8 @@ private fun ContinueWatchingCard(
                 fitNarrow = true,
                 rating = item.communityRating,
                 progress = item.playedPercentage?.let { (it / 100.0).toFloat() },
-                played = item.played, unplayedCount = item.unplayedCount,
+                played = item.played,
+                unplayedCount = item.unplayedCount,
                 blurHash = if (backdropUrl != null) item.backdropBlurHash else item.posterBlurHash,
                 contentDescription = "$shelfTitle ${item.title}${item.subtitle?.let { "，$it" }.orEmpty()}",
                 sharedTransitionKey = sourceKey,

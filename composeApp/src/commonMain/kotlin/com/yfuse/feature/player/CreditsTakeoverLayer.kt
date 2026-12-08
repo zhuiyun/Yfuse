@@ -35,10 +35,8 @@ import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liveStatus
-import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.shadow
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.PlaybackSegment
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -123,7 +121,9 @@ internal fun CreditsTakeoverCard(
                             onClick = onWatchCredits,
                         ).glass(
                             shape = AppShapes.pill,
-                            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.48f),
+                            fill =
+                                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
+                                    .copy(alpha = 0.48f),
                             border = Color.White.copy(alpha = 0.22f),
                         ).padding(horizontal = 12.dp, vertical = 7.dp),
             )

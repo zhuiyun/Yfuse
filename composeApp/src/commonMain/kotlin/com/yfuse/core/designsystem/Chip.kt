@@ -71,7 +71,7 @@ fun YfChip(
                     } else {
                         Modifier.glass(AppShapes.pill, palette.controlSurface, palette.controlBorder)
                     },
-                ).alpha(if (enabled) 1f else DisabledAlpha.Content)
+                ).alpha(if (enabled) 1f else DisabledAlpha.CONTENT)
                 .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
         horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
         verticalAlignment = Alignment.CenterVertically,

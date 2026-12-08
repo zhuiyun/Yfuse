@@ -53,7 +53,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +63,6 @@ import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.Dimens
@@ -72,6 +70,7 @@ import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
@@ -296,7 +295,10 @@ private fun SearchHomeScreen(
 
     // Page-level light, in order: the skeleton sweep while the first results load, then the
     // handoff's own pulse and arrival sweep. Each draws only while its clock is running.
-    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop =
+        androidx.compose.foundation.layout.WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding()
     Box(
         Modifier
             .fillMaxSize()
@@ -572,17 +574,25 @@ private fun SearchHomeScreen(
             modifier = Modifier.align(Alignment.TopCenter),
             enter =
                 androidx.compose.animation.fadeIn(
-                    androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                    androidx.compose.animation.core
+                        .tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
                 ) +
                     androidx.compose.animation.slideInVertically(
-                        androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                        androidx.compose.animation.core.tween(
+                            if (reduceMotion) 0 else Motion.QUICK,
+                            easing = Motion.Curve,
+                        ),
                     ) { -it / 2 },
             exit =
                 androidx.compose.animation.fadeOut(
-                    androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                    androidx.compose.animation.core
+                        .tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
                 ) +
                     androidx.compose.animation.slideOutVertically(
-                        androidx.compose.animation.core.tween(if (reduceMotion) 0 else Motion.QUICK, easing = Motion.Curve),
+                        androidx.compose.animation.core.tween(
+                            if (reduceMotion) 0 else Motion.QUICK,
+                            easing = Motion.Curve,
+                        ),
                     ) { -it / 2 },
         ) {
             Row(
@@ -941,11 +951,12 @@ internal fun SearchField(
             onSubmit()
             keyboard?.hide()
         },
-        modifier = Modifier
-            .padding(horizontal = Dimens.pageHorizontal)
-            .searchFieldArrival()
-            .then(motion)
-            .focusRequester(focusRequester),
+        modifier =
+            Modifier
+                .padding(horizontal = Dimens.pageHorizontal)
+                .searchFieldArrival()
+                .then(motion)
+                .focusRequester(focusRequester),
         iconModifier = iconMotion,
     ) {
         val reduce = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current

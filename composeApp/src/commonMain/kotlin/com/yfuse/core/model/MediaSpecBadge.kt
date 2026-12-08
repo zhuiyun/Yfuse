@@ -293,7 +293,12 @@ private fun AudioTrackInfo.effectiveChannelCount(): Int? {
     return when {
         "7.1" in layout -> 8
         "5.1" in layout -> 6
-        else -> layout.removeSuffix("声道").trim().toIntOrNull()?.takeIf { it > 0 }
+        else ->
+            layout
+                .removeSuffix("声道")
+                .trim()
+                .toIntOrNull()
+                ?.takeIf { it > 0 }
     }
 }
 
@@ -307,6 +312,11 @@ private fun resolveChannelBadge(channelCount: Int?): MediaSpecBadge? {
 }
 
 private fun parseFrameRate(label: String?): Double? {
-    val raw = label?.trim()?.lowercase()?.removeSuffix("fps")?.trim() ?: return null
+    val raw =
+        label
+            ?.trim()
+            ?.lowercase()
+            ?.removeSuffix("fps")
+            ?.trim() ?: return null
     return raw.toDoubleOrNull()
 }

@@ -61,13 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -455,16 +454,22 @@ fun GlassDialog(
                         } else {
                             contentPadding
                         }
-                    val effectiveWindowPadding = when {
-                        windowPadding != null && anchorOrigin != null -> {
-                            val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
-                            val usable = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
-                            popoverWindowPadding(windowPadding, usable, LocalLayoutDirection.current, effectiveContentPadding)
+                    val effectiveWindowPadding =
+                        when {
+                            windowPadding != null && anchorOrigin != null -> {
+                                val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
+                                val usable = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                                popoverWindowPadding(
+                                    windowPadding,
+                                    usable,
+                                    LocalLayoutDirection.current,
+                                    effectiveContentPadding,
+                                )
+                            }
+                            windowPadding != null -> windowPadding
+                            shortViewport -> PaddingValues(horizontal = Dimens.space.xl, vertical = Dimens.space.md)
+                            else -> PaddingValues(horizontal = Dimens.space.xxl, vertical = Dimens.space.xl)
                         }
-                        windowPadding != null -> windowPadding
-                        shortViewport -> PaddingValues(horizontal = Dimens.space.xl, vertical = Dimens.space.md)
-                        else -> PaddingValues(horizontal = Dimens.space.xxl, vertical = Dimens.space.xl)
-                    }
                     val effectiveMaxWidth =
                         if (maxWidth == OverlayMaxWidth && this.maxWidth >= WindowWidthBreakpoints.expanded) {
                             600.dp

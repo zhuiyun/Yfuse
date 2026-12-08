@@ -46,9 +46,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -764,7 +762,9 @@ internal fun GlassTabBar(
                     drawRoundRect(
                         color = selection.copy(alpha = selection.alpha * alpha),
                         topLeft = Offset(left, top),
-                        size = androidx.compose.ui.geometry.Size(pillWidth, pillHeight),
+                        size =
+                            androidx.compose.ui.geometry
+                                .Size(pillWidth, pillHeight),
                         cornerRadius = CornerRadius(pillHeight / 2f),
                     )
                 }

@@ -672,8 +672,16 @@ private fun rememberGlassDriftSeconds(refracting: Boolean): Float {
     LaunchedEffect(Unit) {
         while (true) {
             withFrameNanos { }
-            step = ((kotlin.time.TimeSource.Monotonic.markNow().elapsedNow().inWholeMilliseconds) /
-                (DRIFT_STEP_SECONDS * 1000f).toLong()).toInt()
+            step =
+                (
+                    (
+                        kotlin.time.TimeSource.Monotonic
+                            .markNow()
+                            .elapsedNow()
+                            .inWholeMilliseconds
+                    ) /
+                        (DRIFT_STEP_SECONDS * 1000f).toLong()
+                ).toInt()
         }
     }
     return step * DRIFT_STEP_SECONDS

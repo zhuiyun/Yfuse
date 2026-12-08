@@ -58,7 +58,6 @@ import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.FAVORITES_COLLECTION_ID
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.WATCH_LATER_COLLECTION_ID
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -71,8 +70,6 @@ import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.HeroActionDock
-import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.LaunchWaveState
 import com.yfuse.core.designsystem.LiftAnchor
@@ -88,8 +85,10 @@ import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalSkeletonArrival
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MediaSizing
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionSwap
 import com.yfuse.core.designsystem.PageHint
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.PublishLivingPosterPageColor
 import com.yfuse.core.designsystem.RefreshIndicator
@@ -105,7 +104,6 @@ import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.arrivalSweep
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.carouselArtworkMotion
-import com.yfuse.core.designsystem.carouselCaptionEntry
 import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.heroDurationLabel
@@ -118,7 +116,6 @@ import com.yfuse.core.designsystem.launchWaveItem
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liftedCardOpen
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.livingPosterArtwork
 import com.yfuse.core.designsystem.livingPosterCaptionPadding
 import com.yfuse.core.designsystem.livingPosterHeroHeight
@@ -126,14 +123,12 @@ import com.yfuse.core.designsystem.mediaLazyItemKey
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.motionItemsIndexed
-import com.yfuse.core.designsystem.playerArtworkOnClick
 import com.yfuse.core.designsystem.playerArtworkSource
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.rememberArtworkAccentTarget
 import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.rememberCarouselCaptionProgress
 import com.yfuse.core.designsystem.rememberLaunchWave
 import com.yfuse.core.designsystem.rememberLivingPosterHeroState
 import com.yfuse.core.designsystem.rememberRefreshReveal
@@ -177,54 +172,6 @@ internal fun libraryHeroHeight(
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth
-
-private const val MINUTE_MS = 60_000L
-private const val HOUR_MS = 60 * MINUTE_MS
-private const val DAY_MS = 24 * HOUR_MS
-private const val CLOCK_SKEW_GRACE_MS = 5 * MINUTE_MS
-
-/**
- * Stable freshness copy with no clock or locale dependency, so boundary behavior is testable.
- * Older snapshots use an explicit UTC date rather than a device-locale string that can change
- * between recompositions.
- */
-internal fun formatLibraryUpdatedAt(
-    updatedAtEpochMs: Long?,
-    nowEpochMs: Long,
-): String {
-    val updatedAt = updatedAtEpochMs?.takeIf { it > 0L } ?: return "时间未知"
-    val ageMs = nowEpochMs - updatedAt
-    return when {
-        ageMs in -CLOCK_SKEW_GRACE_MS until MINUTE_MS -> "刚刚"
-        ageMs in MINUTE_MS until HOUR_MS -> "${ageMs / MINUTE_MS} 分钟前"
-        ageMs in HOUR_MS until DAY_MS -> "${ageMs / HOUR_MS} 小时前"
-        else -> "${utcDate(updatedAt)} UTC"
-    }
-}
-
-/** Gregorian civil date conversion for a non-negative Unix timestamp. */
-private fun utcDate(epochMs: Long): String {
-    var days = epochMs / DAY_MS + 719_468L
-    val era = days / 146_097L
-    val dayOfEra = days - era * 146_097L
-    val yearOfEra =
-        (
-            dayOfEra - dayOfEra / 1_460L + dayOfEra / 36_524L - dayOfEra / 146_096L
-        ) / 365L
-    var year = yearOfEra + era * 400L
-    val dayOfYear = dayOfEra - (365L * yearOfEra + yearOfEra / 4L - yearOfEra / 100L)
-    val monthPrime = (5L * dayOfYear + 2L) / 153L
-    val day = dayOfYear - (153L * monthPrime + 2L) / 5L + 1L
-    val month = monthPrime + if (monthPrime < 10L) 3L else -9L
-    if (month <= 2L) year++
-    return buildString {
-        append(year.toString().padStart(4, '0'))
-        append('-')
-        append(month.toString().padStart(2, '0'))
-        append('-')
-        append(day.toString().padStart(2, '0'))
-    }
-}
 
 @Composable
 fun LibraryFeaturedRefreshEffect(
@@ -305,7 +252,8 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             val nextIdx = (((curIdx + step) % count) + count) % count
             val from = slideSurfaces[slides[curIdx].id] ?: fallback ?: return@derivedStateOf null
             val to = slideSurfaces[slides[nextIdx].id] ?: return@derivedStateOf from
-            androidx.compose.ui.graphics.lerp(from, to, kotlin.math.abs(offset).coerceIn(0f, 1f))
+            androidx.compose.ui.graphics
+                .lerp(from, to, kotlin.math.abs(offset).coerceIn(0f, 1f))
         }
     }
     val showSmartPlaylists =
@@ -460,8 +408,10 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                     // 下拉刷新 lives here for someone who cannot pull.
                                                     modifier =
                                                         Modifier
-                                                            .onGloballyPositioned { serverMenuAnchor = it.boundsInWindow() }
-                                                            .refreshAction(enabled = !state.refreshing) {
+                                                            .onGloballyPositioned {
+                                                                serverMenuAnchor =
+                                                                    it.boundsInWindow()
+                                                            }.refreshAction(enabled = !state.refreshing) {
                                                                 store.accept(LibraryIntent.Retry)
                                                             },
                                                 )
@@ -517,7 +467,12 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             HeroCarousel(
                                                 item = animatedItem,
                                                 urls = animatedUrls,
-                                                logoUrl = EmbyImages.logo(baseUrl, animatedItem.id, accessToken = accessToken),
+                                                logoUrl =
+                                                    EmbyImages.logo(
+                                                        baseUrl,
+                                                        animatedItem.id,
+                                                        accessToken = accessToken,
+                                                    ),
                                                 accent = accent,
                                                 sharedKey =
                                                     libraryHomeSharedKey(
@@ -536,7 +491,8 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                 onPageColor = retainedPageColor::update,
                                                 onSampledColor = { raw ->
                                                     slideSurfaces[animatedItem.id] =
-                                                        com.yfuse.core.designsystem.cinemaArtworkPageSurface(raw)
+                                                        com.yfuse.core.designsystem
+                                                            .cinemaArtworkPageSurface(raw)
                                                 },
                                                 onResolvedUrl = { url -> if (page.current) resolvedSlideUrl = url },
                                                 framed = showSidePreview,
@@ -713,15 +669,15 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                 enter =
                     androidx.compose.animation.fadeIn(
                         androidx.compose.animation.core.tween(
-                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
-                            easing = com.yfuse.core.designsystem.Motion.Curve,
+                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else Motion.QUICK,
+                            easing = Motion.Curve,
                         ),
                     ),
                 exit =
                     androidx.compose.animation.fadeOut(
                         androidx.compose.animation.core.tween(
-                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK,
-                            easing = com.yfuse.core.designsystem.Motion.Curve,
+                            if (LocalAccessibilityOptions.current.reduceMotion) 0 else Motion.QUICK,
+                            easing = Motion.Curve,
                         ),
                     ),
             ) {
@@ -1012,7 +968,14 @@ private fun HeroCarousel(
                 Icon(
                     if (item.isFavorite) AppIcons.StarFilled else AppIcons.Star,
                     contentDescription = null,
-                    tint = if (item.isFavorite) com.yfuse.core.designsystem.Brand.Danger else Color.White.copy(alpha = 0.90f),
+                    tint =
+                        if (item.isFavorite) {
+                            LocalPalette.current.error
+                        } else {
+                            Color.White.copy(
+                                alpha = 0.90f,
+                            )
+                        },
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1408,7 +1371,9 @@ private fun PlaybackHistoryCard(
             fallbackUrl = posterUrl,
             fallbackUrls = listOfNotNull(primaryUrl),
             rating = item.communityRating,
-            progress = null, played = item.played, unplayedCount = item.unplayedCount,
+            progress = null,
+            played = item.played,
+            unplayedCount = item.unplayedCount,
             blurHash = if (backdropUrl != null) item.backdropBlurHash else item.posterBlurHash,
             contentDescription = item.title,
             sharedTransitionKey = sharedKey,
@@ -1526,7 +1491,8 @@ private fun CategorySection(
                     rating = item.communityRating,
                     year = item.year?.toString(),
                     progress = item.playedPercentage?.let { (it / 100.0).toFloat() },
-                    played = item.played, unplayedCount = item.unplayedCount,
+                    played = item.played,
+                    unplayedCount = item.unplayedCount,
                     // A shared-element key has to be unique within a screen; scope it to this rail
                     // and give the tapped copy the detail key ([libraryHomeSharedKey]).
                     onClick = sharedMediaOnClick(MediaSharedElementKey(serverId, item.id)) { onOpen(place, item) },

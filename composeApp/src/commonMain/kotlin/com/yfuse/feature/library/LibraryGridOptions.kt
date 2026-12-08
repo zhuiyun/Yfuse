@@ -27,7 +27,6 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
-import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -35,7 +34,6 @@ import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.YfChip
-import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.LibraryResolution
@@ -46,7 +44,11 @@ import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-internal fun LibraryPageHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
+internal fun LibraryPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -155,12 +157,20 @@ internal fun LibraryGridSortDialog(
     GlassDialog(
         onDismiss = onDismiss,
         alignment = Alignment.TopEnd,
-        windowPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 86.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
+        windowPadding =
+            androidx.compose.foundation.layout.PaddingValues(
+                start = 24.dp,
+                top = 86.dp,
+                end = Dimens.pageHorizontal,
+                bottom = 24.dp,
+            ),
         contentPadding = 12.dp,
         maxWidth = 248.dp,
         shape = AppShapes.sheet,
         scrimless = true,
-        anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+        anchorOrigin =
+            androidx.compose.ui.graphics
+                .TransformOrigin(1f, 0f),
     ) {
         OverlayHeader(title = "排序", onClose = onDismiss)
         LibrarySort.entries.forEach { option ->
@@ -183,12 +193,20 @@ internal fun LibraryGridOptionsDialog(
     GlassDialog(
         onDismiss = onDismiss,
         alignment = Alignment.TopEnd,
-        windowPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 56.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
+        windowPadding =
+            androidx.compose.foundation.layout.PaddingValues(
+                start = 24.dp,
+                top = 56.dp,
+                end = Dimens.pageHorizontal,
+                bottom = 24.dp,
+            ),
         contentPadding = 14.dp,
         maxWidth = 300.dp,
         shape = AppShapes.sheet,
         scrimless = true,
-        anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+        anchorOrigin =
+            androidx.compose.ui.graphics
+                .TransformOrigin(1f, 0f),
     ) {
         OverlayHeader(title = "列表选项", onClose = onDismiss)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

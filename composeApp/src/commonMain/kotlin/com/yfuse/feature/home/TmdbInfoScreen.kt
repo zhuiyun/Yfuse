@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -46,8 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yfuse.core.designsystem.GlassActionPill
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AnimatedColorContent
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -57,6 +55,7 @@ import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
+import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroPageFade
@@ -66,6 +65,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.Shadows
@@ -538,7 +538,11 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                     edge = com.yfuse.core.designsystem.GlassEdge.Top,
                     backdrop = null,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    size = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 58.dp,
+                    size =
+                        androidx.compose.foundation.layout.WindowInsets.statusBars
+                            .asPaddingValues()
+                            .calculateTopPadding() +
+                            58.dp,
                     scrimColor = pageColor ?: palette.background,
                 )
             }
@@ -562,7 +566,14 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             .shadow(GlassLift.control, CircleShape)
                             .liquidGlass(
                                 shape = CircleShape,
-                                fill = if (lightPageReached) palette.card2 else PlayerSurfaceColors.HeroFill.copy(alpha = 0.34f),
+                                fill =
+                                    if (lightPageReached) {
+                                        palette.card2
+                                    } else {
+                                        PlayerSurfaceColors.HeroFill.copy(
+                                            alpha = 0.34f,
+                                        )
+                                    },
                                 border = if (lightPageReached) palette.border else Color.White.copy(alpha = 0.34f),
                                 over = if (lightPageReached) palette.background else HeroInk,
                                 sheen = 0.62f,
@@ -685,11 +696,12 @@ private fun TmdbPlayDock(
     val palette = LocalPalette.current
     if (playable) {
         val blendedFill =
-            androidx.compose.ui.graphics.lerp(
-                accent,
-                if (palette.isDark) Color(0xFF141822) else Color.White,
-                if (palette.isDark) 0.16f else 0.12f,
-            ).copy(alpha = if (palette.isDark) 0.88f else 0.92f)
+            androidx.compose.ui.graphics
+                .lerp(
+                    accent,
+                    if (palette.isDark) Color(0xFF141822) else Color.White,
+                    if (palette.isDark) 0.16f else 0.12f,
+                ).copy(alpha = if (palette.isDark) 0.88f else 0.92f)
         val ink = contentColorForSurface(blendedFill.compositeOver(palette.background))
         Row(
             Modifier

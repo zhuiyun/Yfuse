@@ -624,7 +624,12 @@ private fun WidgetDecadeShelf(
             LazyRow(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // A decade is chunked into several cards, so the decade alone repeats; the first
                 // title in the chunk tells the cards apart.
-                itemsIndexed(groups, key = { _, (decade, titles) -> decade to titles.firstOrNull()?.id }) { _, (decade, titles) ->
+                itemsIndexed(groups, key = {
+                        _,
+                        (decade, titles),
+                    ->
+                    decade to titles.firstOrNull()?.id
+                }) { _, (decade, titles) ->
                     Column(
                         Modifier
                             .width(width)

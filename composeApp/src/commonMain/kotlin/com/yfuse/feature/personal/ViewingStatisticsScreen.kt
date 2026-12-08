@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.ServerRegistry
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -49,9 +48,9 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.SettingSegmentControl
 import com.yfuse.core.designsystem.contentHandoff
-import com.yfuse.core.designsystem.cssShadow
 import com.yfuse.core.designsystem.directionalHandoff
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
@@ -354,7 +353,8 @@ private fun ViewingSummaryCard(
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal)
             .shadow(
-                com.yfuse.core.designsystem.Shadows.card.copy(color = accent.accent.copy(alpha = 0.07f)),
+                com.yfuse.core.designsystem.Shadows.card
+                    .copy(color = accent.accent.copy(alpha = 0.07f)),
                 AppShapes.sheet,
             ).glass(AppShapes.sheet, palette.card2, Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.75f))
             .background(Brush.verticalGradient(listOf(accent.accent.copy(alpha = 0.055f), Color.Transparent)))

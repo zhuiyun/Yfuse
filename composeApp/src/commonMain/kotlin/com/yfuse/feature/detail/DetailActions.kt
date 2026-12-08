@@ -50,21 +50,21 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.BurstIcon
+import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.InlineLoadingContent
@@ -147,22 +147,44 @@ internal fun DetailActionDock(
             val density = LocalDensity.current
             val title = measurer.measure(label, AppTypography.body.strong, softWrap = false).size
             val detail = detailLine?.let { measurer.measure(it, AppTypography.caption.medium, softWrap = false).size }
-            val time = resumeTimeLabel?.let { measurer.measure(it, AppTypography.caption.strong, softWrap = false).size }
+            val time =
+                resumeTimeLabel?.let {
+                    measurer
+                        .measure(
+                            it,
+                            AppTypography.caption.strong,
+                            softWrap = false,
+                        ).size
+                }
             // Insets, play well, gap and chevron in the single-line key below.
-            val fixedWidth = 13.dp * 2 + 32.dp + 11.dp + 14.dp +
-                (if (time != null) 27.dp else 0.dp) +
-                (if (canPlayFromStart) (DETAIL_FROM_START_WIDTH + DETAIL_KEY_GAP).dp else 0.dp)
+            val fixedWidth =
+                13.dp * 2 + 32.dp + 11.dp + 14.dp +
+                    (if (time != null) 27.dp else 0.dp) +
+                    (if (canPlayFromStart) (DETAIL_FROM_START_WIDTH + DETAIL_KEY_GAP).dp else 0.dp)
             val restart = if (canPlayFromStart) measurer.measure("从头", AppTypography.caption.strong).size else null
-            val fits = with(density) {
-                fixedWidth + (maxOf(title.width, detail?.width ?: 0) + (time?.width ?: 0)).toDp() <= maxWidth &&
-                    (title.height + (detail?.height ?: 0)).toDp() + 4.dp <= DetailPlayButtonHeight &&
-                    (time?.height ?: 0).toDp() + 6.dp <= DetailPlayButtonHeight &&
-                    (restart == null || (restart.width.toDp() <= DETAIL_FROM_START_WIDTH.dp &&
-                        restart.height.toDp() + 16.dp <= DetailPlayButtonHeight))
-            }
+            val fits =
+                with(density) {
+                    fixedWidth + (maxOf(title.width, detail?.width ?: 0) + (time?.width ?: 0)).toDp() <= maxWidth &&
+                        (title.height + (detail?.height ?: 0)).toDp() + 4.dp <= DetailPlayButtonHeight &&
+                        (time?.height ?: 0).toDp() + 6.dp <= DetailPlayButtonHeight &&
+                        (
+                            restart == null ||
+                                (
+                                    restart.width.toDp() <= DETAIL_FROM_START_WIDTH.dp &&
+                                        restart.height.toDp() + 16.dp <= DetailPlayButtonHeight
+                                )
+                        )
+                }
             DetailPlayKeys(
-                accent, label, detailLine, resumeTimeLabel, resolving, canPlayFromStart,
-                onPlay, onPlayFromStart, stacked = !fits,
+                accent,
+                label,
+                detailLine,
+                resumeTimeLabel,
+                resolving,
+                canPlayFromStart,
+                onPlay,
+                onPlayFromStart,
+                stacked = !fits,
             )
         }
         DetailActionKeyRow(keys, keyAccent)
@@ -198,7 +220,8 @@ private fun DetailPlayKeys(
     if (stacked) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.fillMaxWidth()
+                Modifier
+                    .fillMaxWidth()
                     .playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk)
                     .liquidGlass(AppShapes.control, renderedPlayFill, playBorder, over = palette.background)
                     .pressable(enabled = !resolving, focusShape = AppShapes.control, onClick = onPlay)

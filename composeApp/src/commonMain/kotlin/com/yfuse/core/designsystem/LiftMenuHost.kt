@@ -591,8 +591,7 @@ private fun LiftRow(
                 translationY = (shown - 1f) * travel
             }.drawBehind {
                 if (isHighlighted()) drawRect(hotColor)
-            }
-            .then(
+            }.then(
                 if (enabled) {
                     Modifier.pressable(pressedScale = 1f, tintOnPress = true, onClick = onClick)
                 } else {

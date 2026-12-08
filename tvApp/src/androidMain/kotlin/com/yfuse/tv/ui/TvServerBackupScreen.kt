@@ -238,7 +238,12 @@ internal fun TvServerBackupPage(
                                         selectedFile = null
                                         TvSettingsNotice("已导入 $count 台服务器")
                                     },
-                                    onFailure = { TvSettingsNotice("导入失败：${it.message ?: "请检查口令或迁移码"}", isError = true) },
+                                    onFailure = {
+                                        TvSettingsNotice(
+                                            "导入失败：${it.message ?: "请检查口令或迁移码"}",
+                                            isError = true,
+                                        )
+                                    },
                                 )
                         }
                     },

@@ -845,7 +845,8 @@ private fun SignedInAccountCard(
         }
         GlassDialog(onDismiss = dismissDelete) {
             val palette = LocalPalette.current
-            com.yfuse.core.designsystem.OverlayHeader("永久删除账号？", onClose = dismissDelete)
+            com.yfuse.core.designsystem
+                .OverlayHeader("永久删除账号？", onClose = dismissDelete)
             Spacer(Modifier.height(Dimens.space.sm))
             Text(
                 "账号、所有登录会话及云端加密数据将永久删除。此操作不能撤销。",

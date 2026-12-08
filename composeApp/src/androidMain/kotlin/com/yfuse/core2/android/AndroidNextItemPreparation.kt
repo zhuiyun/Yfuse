@@ -367,3 +367,27 @@ internal fun nextItemSourceEligible(item: YMediaItem): Boolean {
         !mime.contains("mpegurl") &&
         !mime.contains("dash+xml")
 }
+
+internal data class PreloadedNextRoute(
+    val index: Int,
+    val sourceItem: YMediaItem,
+    val preferTunnel: Boolean,
+    val allowAudioPassthrough: Boolean,
+    val decision: YCore2RouteDecision,
+    val sources: AndroidNextItemSources,
+    val preparedAtNs: Long = System.nanoTime(),
+) {
+    fun matches(
+        index: Int,
+        item: YMediaItem,
+        preferTunnel: Boolean,
+        allowAudioPassthrough: Boolean,
+    ): Boolean =
+        this.index == index &&
+            System.nanoTime() - preparedAtNs < 30_000_000_000L &&
+            sourceItem.matchesPreparedSource(item) &&
+            sourceItem.sourceHints == item.sourceHints &&
+            sourceItem.allExternalSubtitles == item.allExternalSubtitles &&
+            this.preferTunnel == preferTunnel &&
+            this.allowAudioPassthrough == allowAudioPassthrough
+}

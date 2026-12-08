@@ -78,7 +78,7 @@ fun PrimaryToolbarPill(
     enabled: Boolean = true,
 ) {
     val accent = LocalAccentColors.current
-    val fill = if (enabled) accent.accent else accent.accent.copy(alpha = DisabledAlpha.Solid)
+    val fill = if (enabled) accent.accent else accent.accent.copy(alpha = DisabledAlpha.SOLID)
     val contentTint = if (enabled) accent.onAccent else accent.onAccent.copy(alpha = 0.72f)
     Row(
         modifier =
@@ -156,7 +156,7 @@ fun GlassActionPill(
             ).padding(
                 horizontal = if (compact) Dimens.space.md else Dimens.space.lg,
                 vertical = if (compact) Dimens.space.sm else 10.dp,
-            ).graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Solid },
+            ).graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.SOLID },
         horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -238,7 +238,7 @@ fun GlassSegmentedPill(
         )
     Row(
         modifier
-            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
+            .alpha(if (enabled) 1f else DisabledAlpha.SOLID)
             .selectableGroup()
             .shadow(GlassLift.control, AppShapes.pill)
             .glassControlSurface(

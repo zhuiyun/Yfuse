@@ -177,7 +177,7 @@ internal fun ServerFormInput(
                     .then(
                         if (outlined) {
                             Modifier
-                                .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Field }
+                                .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
                                 .flatGlass(
                                     shape = AppShapes.control,
                                     fill =
@@ -259,7 +259,7 @@ internal fun ServerProtocolSegment(
     val segmentFocus = rememberTouchTargetFocus(AppShapes.thumb)
     Box(
         modifier
-            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Field }
+            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
             .pressable(enabled = enabled, role = Role.RadioButton, focusShape = segmentFocus, onClick = onClick)
             .semantics { this.selected = selected }
             .touchTarget(focus = segmentFocus)

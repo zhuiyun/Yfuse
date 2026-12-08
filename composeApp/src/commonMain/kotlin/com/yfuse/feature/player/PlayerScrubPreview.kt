@@ -64,18 +64,22 @@ internal fun PictureScrubPreview(
         visible = visible,
         enter =
             androidx.compose.animation.fadeIn(
-                androidx.compose.animation.core.tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                androidx.compose.animation.core
+                    .tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
             ) +
                 androidx.compose.animation.scaleIn(
-                    androidx.compose.animation.core.tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                    androidx.compose.animation.core
+                        .tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
                     initialScale = 0.94f,
                 ),
         exit =
             androidx.compose.animation.fadeOut(
-                androidx.compose.animation.core.tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                androidx.compose.animation.core
+                    .tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
             ) +
                 androidx.compose.animation.scaleOut(
-                    androidx.compose.animation.core.tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
+                    androidx.compose.animation.core
+                        .tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
                     targetScale = 0.96f,
                 ),
     ) {

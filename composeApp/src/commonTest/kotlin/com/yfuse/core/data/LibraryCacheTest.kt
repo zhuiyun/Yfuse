@@ -196,7 +196,11 @@ class LibraryCacheTest {
         settings.putString("library.cache.server1", legacyItemJson)
 
         val restored = requireNotNull(LibraryCache(settings).readSnapshot("server1"))
-        val show = restored.content.rows.single().items.single()
+        val show =
+            restored.content.rows
+                .single()
+                .items
+                .single()
         assertEquals("show-1", show.id)
         assertNull(show.unplayedCount)
         assertNull(show.childCount)
@@ -208,7 +212,12 @@ class LibraryCacheTest {
         val series = item("series-1").copy(type = "Series", unplayedCount = 5, childCount = 2)
         cache.write("server1", HomeContent(rows = listOf(HomeRow("tv", "剧集", listOf(series)))), 999L)
 
-        val restored = requireNotNull(cache.readSnapshot("server1")).content.rows.single().items.single()
+        val restored =
+            requireNotNull(cache.readSnapshot("server1"))
+                .content.rows
+                .single()
+                .items
+                .single()
         assertEquals(5, restored.unplayedCount)
         assertEquals(2, restored.childCount)
     }

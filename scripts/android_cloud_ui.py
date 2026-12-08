@@ -254,14 +254,15 @@ class Session:
                 # After rotation the active-window shortcut can return a null root while the
                 # app still owns the focused window. Ask the platform for that window directly.
                 flags = ("--windows",) if attempt % 2 else ()
-                result = self.adb("shell", "uiautomator", "dump", "--compressed", *flags, path, timeout=30)
-                if "dumped to:" not in result:
-                    raise RuntimeError(f"UI Automator did not produce a hierarchy: {result}")
+                # Some system images write status to stderr. Validate the freshly created XML itself.
+                self.adb("shell", "uiautomator", "dump", "--compressed", *flags, path, timeout=30)
                 value = self.adb("shell", "cat", path)
                 root = ET.fromstring(value)
                 if flags:
-                    root = root.find("./display[@id='0']//window[@focused='true']/hierarchy")
-                    if root is None or not any(n.get("package") == self.ui_package for n in root.iter("node")):
+                    windows = root.findall("./display[@id='0']//window[@focused='true']/hierarchy")
+                    root = next((window for window in windows
+                                 if any(n.get("package") == self.ui_package for n in window.iter("node"))), None)
+                    if root is None:
                         raise RuntimeError("The focused app window has no accessible hierarchy")
                     value = ET.tostring(root, encoding="unicode")
                 return root, value
@@ -271,15 +272,15 @@ class Session:
         (self.output / "hierarchy-capture-errors.txt").write_text("\n".join(errors))
         raise EnvironmentBlocked("UI hierarchy capture failed after five attempts; see screenshots/logs")
 
-    def wait_label(self, label, timeout=45):
+    def wait_label(self, label, timeout=45, *, include_tree=False):
         end = time.monotonic() + timeout
         last = ""
         while time.monotonic() < end:
             try:
-                root, _ = self.tree()
+                root, value = self.tree()
                 targets = nodes_for(root, label)
                 if targets:
-                    return targets
+                    return (root, value) if include_tree else targets
                 # Notification prompts may appear on an otherwise clean API 33+ install.
                 for node in root.iter("node"):
                     if node.get("resource-id", "").endswith(":id/permission_allow_button"):
@@ -297,12 +298,12 @@ class Session:
         self.adb("shell", "input", "tap", *map(str, point))
         time.sleep(2)
 
-    def capture(self, name):
+    def capture(self, name, hierarchy=None):
         png = self.adb("exec-out", "screencap", "-p", binary=True)
         if png[:8] != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError("Invalid screenshot output")
         (self.output / f"{name}.png").write_bytes(png)
-        root, value = self.tree()
+        root, value = hierarchy if hierarchy is not None else self.tree()
         if not any(node.get("package") == self.ui_package for node in root.iter("node")):
             raise RuntimeError("Yfuse is not represented in the foreground UI hierarchy")
         windows = self.adb("shell", "dumpsys", "window")
@@ -322,8 +323,8 @@ class Session:
         (self.output / "launch.txt").write_text(result)
         if "Status: ok" not in result:
             raise RuntimeError("Launch did not report Status: ok")
-        self.wait_label("我的", timeout=60)
-        return self.capture("01-launch")
+        hierarchy = self.wait_label("我的", timeout=60, include_tree=True)
+        return self.capture("01-launch", hierarchy)
 
     def navigate(self, label, marker, name):
         self.tap(label)

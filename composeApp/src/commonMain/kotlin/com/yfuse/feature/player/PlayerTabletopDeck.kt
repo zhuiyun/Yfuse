@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -235,13 +236,12 @@ internal fun PlayerTabletopDeck(
                 Modifier
                     .fillMaxWidth()
                     .clip(AppShapes.card)
-                    .background(com.yfuse.core.designsystem.Brand.Danger.copy(alpha = 0.20f))
+                    .background(DarkPalette.error.copy(alpha = 0.20f))
                     .border(
-                        com.yfuse.core.designsystem.Dimens.hairline,
-                        com.yfuse.core.designsystem.Brand.Danger.copy(alpha = 0.40f),
+                        Dimens.hairline,
+                        DarkPalette.error.copy(alpha = 0.40f),
                         AppShapes.card,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

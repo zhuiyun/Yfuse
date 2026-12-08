@@ -221,12 +221,28 @@ class PlaybackHistoryComponentTest {
     @Test
     fun historyRecencyUsesCalendarDaysAndFormatsWatchedTime() {
         val zone = java.time.ZoneId.of("Asia/Shanghai")
-        val now = java.time.ZonedDateTime.of(2026, 12, 4, 17, 30, 0, 0, zone).toInstant().toEpochMilli()
+        val now =
+            java.time.ZonedDateTime
+                .of(2026, 12, 4, 17, 30, 0, 0, zone)
+                .toInstant()
+                .toEpochMilli()
         val justNow = now - 20_000L
         val fifteenMinAgo = now - 15 * 60_000L
-        val earlierToday = java.time.ZonedDateTime.of(2026, 12, 4, 9, 5, 0, 0, zone).toInstant().toEpochMilli()
-        val yesterdayLate = java.time.ZonedDateTime.of(2026, 12, 3, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
-        val threeDaysAgo = java.time.ZonedDateTime.of(2026, 12, 1, 20, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val earlierToday =
+            java.time.ZonedDateTime
+                .of(2026, 12, 4, 9, 5, 0, 0, zone)
+                .toInstant()
+                .toEpochMilli()
+        val yesterdayLate =
+            java.time.ZonedDateTime
+                .of(2026, 12, 3, 23, 50, 0, 0, zone)
+                .toInstant()
+                .toEpochMilli()
+        val threeDaysAgo =
+            java.time.ZonedDateTime
+                .of(2026, 12, 1, 20, 0, 0, 0, zone)
+                .toInstant()
+                .toEpochMilli()
 
         assertEquals("刚刚", historyWatchedTimeLabel(justNow, now, zone))
         assertEquals("15 分钟前", historyWatchedTimeLabel(fifteenMinAgo, now, zone))
@@ -237,7 +253,9 @@ class PlaybackHistoryComponentTest {
         val personal = PersonalLibraryRepository(MapSettings())
         val e1 = PersonalMediaRef("tmdb:1", "A", "Movie", serverId = "first", serverItemId = "1")
         personal.recordHistory(e1, 1000, 10000, false)
-        val base = personal.state.value.history.single()
+        val base =
+            personal.state.value.history
+                .single()
         val rows =
             listOf(
                 PlaybackHistoryRow(base.copy(watchedAtEpochMs = earlierToday), null, first),

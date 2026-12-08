@@ -82,9 +82,10 @@ internal class AndroidFfmpegDemuxer :
                 stage = com.yfuse.core2.api.YPlaybackFailureStage.SourceOpen,
                 safeDetail = "YCore FFmpeg enhanced demux is unavailable",
                 deterministic = true,
-                cause = IllegalStateException(
-                    FfmpegNativeBridge.loadFailureDescription ?: "YCore FFmpeg enhanced demux is unavailable",
-                ),
+                cause =
+                    IllegalStateException(
+                        FfmpegNativeBridge.loadFailureDescription ?: "YCore FFmpeg enhanced demux is unavailable",
+                    ),
             )
         }
         cancellationToken = FfmpegNativeBridge.createCancellation()

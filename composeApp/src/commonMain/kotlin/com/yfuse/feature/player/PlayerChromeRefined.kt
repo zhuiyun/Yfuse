@@ -87,7 +87,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AMBIENT_SCRIM_TINT
 import com.yfuse.core.designsystem.AmbientLight
 import com.yfuse.core.designsystem.AppIcons
@@ -102,6 +101,7 @@ import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.Tips
@@ -1465,7 +1465,7 @@ internal fun StandardSeekBar(
                         y = 0,
                     )
                 }.graphicsLayer {
-                    alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.Solid
+                    alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.SOLID
                     val lift = interaction.value
                     val baseScale =
                         (SeekThumbRestingDiameter + SeekThumbGrowth * lift) / SeekThumbPressedDiameter
@@ -1564,7 +1564,9 @@ internal fun StandardSeekBar(
                             )
                         }.liquidGlass(
                             shape = AppShapes.pill,
-                            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.62f),
+                            fill =
+                                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
+                                    .copy(alpha = 0.62f),
                             border = Color.White.copy(alpha = 0.28f),
                             over = Color.Black,
                             sheen = 0.80f,

@@ -1,10 +1,5 @@
 package com.yfuse.feature.player
 
-import androidx.compose.ui.semantics.Role
-import com.yfuse.core.designsystem.PlayerSurfaceColors
-import com.yfuse.core.designsystem.HapticSignal
-import com.yfuse.core.designsystem.pressableTarget
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -77,6 +72,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -90,11 +86,13 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisabledAlpha
+import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.VisibleUiEffect
@@ -105,6 +103,7 @@ import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liquidGlassInteractive
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberLightFeedback
@@ -222,7 +221,7 @@ internal fun TransportRow(
     val keySize = chromeKeySize(TransportKeySize)
 
     Row(
-        modifier.graphicsLayer { alpha = if (locked) DisabledAlpha.Solid else 1f },
+        modifier.graphicsLayer { alpha = if (locked) DisabledAlpha.SOLID else 1f },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -506,7 +505,9 @@ internal fun SkipPill(
                     onClick = onClick,
                 ).liquidGlass(
                     shape = AppShapes.pill,
-                    fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.56f),
+                    fill =
+                        com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
+                            .copy(alpha = 0.56f),
                     border = Color.White.copy(alpha = 0.30f),
                     over = Color.Black,
                     sheen = 0.65f,
@@ -534,7 +535,9 @@ internal fun CastSessionPill(
     Row(
         modifier.liquidGlass(
             shape = AppShapes.pill,
-            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.54f),
+            fill =
+                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
+                    .copy(alpha = 0.54f),
             border = Color.White.copy(alpha = 0.28f),
             over = Color.Black,
             sheen = 0.82f,
@@ -837,7 +840,7 @@ internal fun CircleControl(
     // the middle of the picture is 48dp of picture you cannot see.
     Box(
         modifier
-            .graphicsLayer { alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.Content }
+            .graphicsLayer { alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.CONTENT }
             .let {
                 if (interactive) {
                     it

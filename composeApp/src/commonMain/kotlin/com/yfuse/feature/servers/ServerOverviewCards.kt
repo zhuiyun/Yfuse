@@ -43,11 +43,11 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
-import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
+import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.glass
@@ -199,7 +199,15 @@ internal fun ServerCard(
     val ambientBrush =
         Brush.horizontalGradient(
             listOf(
-                if (isCurrent) lerp(palette.card, accent.accent, if (palette.isDark) 0.10f else 0.05f) else palette.card,
+                if (isCurrent) {
+                    lerp(
+                        palette.card,
+                        accent.accent,
+                        if (palette.isDark) 0.10f else 0.05f,
+                    )
+                } else {
+                    palette.card
+                },
                 lerp(palette.card, ambientTint, if (palette.isDark) 0.16f else 0.11f),
             ),
         )

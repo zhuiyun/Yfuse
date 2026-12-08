@@ -59,9 +59,9 @@ object Semantic {
 
 /** Canonical disabled-state opacities (solid controls, icon/text controls, and form fields). */
 object DisabledAlpha {
-    const val Solid = 0.44f
-    const val Content = 0.42f
-    const val Field = 0.52f
+    const val SOLID = 0.44f
+    const val CONTENT = 0.42f
+    const val FIELD = 0.52f
 }
 
 /** Shared dark surface tones for the video player chrome so feature files never repeat raw hexes. */
@@ -1109,11 +1109,11 @@ object GlassLight {
      * angles advance clockwise, so 155° runs from the upper left down to the lower right. Every
      * body ramp, sheen and rim in the app derives from this.
      */
-    const val Direction = 155f
+    const val DIRECTION = 155f
 
     /** Where the key light sits inside a surface, as fractions of its width and height. */
-    const val OriginX = 0.14f
-    const val OriginY = 0.06f
+    const val ORIGIN_X = 0.14f
+    const val ORIGIN_Y = 0.06f
 }
 
 /**

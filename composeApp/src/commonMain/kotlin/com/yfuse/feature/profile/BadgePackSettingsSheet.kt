@@ -345,7 +345,9 @@ private fun BadgeGroupToggleList(
 ) {
     val filterCounts =
         remember(pack.id, pack.document.filters) {
-            pack.document.filters.groupingBy { it.groupId }.eachCount()
+            pack.document.filters
+                .groupingBy { it.groupId }
+                .eachCount()
         }
     Column(modifier = Modifier.fillMaxWidth()) {
         pack.document.groups.forEachIndexed { index, group ->

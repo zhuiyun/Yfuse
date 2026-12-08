@@ -92,7 +92,11 @@ internal class TvAccountSessionsController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(status = TvSettingsNotice("撤销失败：${error.message ?: "请稍后重试"}", isError = true)) }
+                mutableState.update {
+                    it.copy(
+                        status = TvSettingsNotice("撤销失败：${error.message ?: "请稍后重试"}", isError = true),
+                    )
+                }
             } finally {
                 mutableState.update { it.copy(busy = false, loading = false) }
             }
@@ -117,7 +121,12 @@ internal class TvAccountSessionsController(
                 }
             },
             onFailure = { error ->
-                mutableState.update { it.copy(loadFailed = true, status = TvSettingsNotice("读取设备会话失败：${error.message ?: "请稍后重试"}", isError = true)) }
+                mutableState.update {
+                    it.copy(
+                        loadFailed = true,
+                        status = TvSettingsNotice("读取设备会话失败：${error.message ?: "请稍后重试"}", isError = true),
+                    )
+                }
             },
         )
     }

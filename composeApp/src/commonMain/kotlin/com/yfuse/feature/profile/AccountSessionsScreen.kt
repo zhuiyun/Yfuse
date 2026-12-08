@@ -556,7 +556,7 @@ private fun BulkSessionActionRow(
                     onClickLabel = title,
                     onClick = onClick,
                 ).touchTarget()
-                .alpha(if (enabled) 1f else DisabledAlpha.Solid)
+                .alpha(if (enabled) 1f else DisabledAlpha.SOLID)
                 .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

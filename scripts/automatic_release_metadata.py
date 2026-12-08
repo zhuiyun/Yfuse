@@ -58,10 +58,18 @@ def automatic_version(root, commit, baseline):
     code, number = max(code, committed_code), max(number, committed_number)
     newer = list(reversed(history[:history.index(anchor)]))
     require(newer, "The baseline itself is already delivered; automatic packaging needs a newer commit")
+    parent = anchor
     for revision in newer:
         committed_code, committed_number = properties(git(root, "show", f"{revision}:version.properties"))
-        code = max(code + 1, committed_code)
-        number = max(number + 1, committed_number)
+        retry_of = git(root, "show", "-s", "--format=%(trailers:key=Release-Retry-Of,valueonly)", revision)
+        if retry_of:
+            # Publication's atomic tag claims refuse reuse of a version already delivered from another commit.
+            require(retry_of == parent and parent != anchor and (committed_code, committed_number) == (code, number),
+                    "Release retry must match its immediate parent and its configured release version")
+        else:
+            code = max(code + 1, committed_code)
+            number = max(number + 1, committed_number)
+        parent = revision
     require(code <= 2_100_000_000, "Android versionCode space exhausted")
     return code, version_name(number)
 
@@ -74,8 +82,11 @@ def prepare(root, output, commit, mode, environment=os.environ):
     current = read_release(root)
     if mode == "automatic":
         code, name = automatic_version(root, commit, baseline)
-        subject = git(root, "log", "-1", "--format=%s", commit)
-        notes = f"• 自动构建：{subject}\n• 源码提交：{commit}"
+        if (code, name) == (current["versionCode"], current["versionName"]):
+            notes = current["releaseNotes"]
+        else:
+            subject = git(root, "log", "-1", "--format=%s", commit)
+            notes = f"• 自动构建：{subject}\n• 源码提交：{commit}"
     else:
         code, name = properties(f"VERSION_CODE={environment.get('VERSION_CODE', '')}\n"
                                 f"VERSION_NAME={environment.get('VERSION_NAME', '')}\n")
@@ -90,7 +101,10 @@ def prepare(root, output, commit, mode, environment=os.environ):
     output.mkdir(parents=True, exist_ok=True)
     props = f"# Effective metadata for source commit {commit}\nVERSION_CODE={code}\nVERSION_NAME={name}\n"
     historical_notes = (root / "release-notes.txt").read_text(encoding="utf-8-sig").strip()
-    all_notes = f"{name}\n\n{notes}\n\n{historical_notes}\n"
+    if name == current["versionName"] and notes == current["releaseNotes"]:
+        all_notes = historical_notes + "\n"
+    else:
+        all_notes = f"{name}\n\n{notes}\n\n{historical_notes}\n"
     (output / "version.properties").write_text(props, encoding="utf-8")
     (output / "release-notes.txt").write_text(all_notes, encoding="utf-8")
     request = {"sourceCommit": commit, "sourceBranch": "master", "mode": mode,

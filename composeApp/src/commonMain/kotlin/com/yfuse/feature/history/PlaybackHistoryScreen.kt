@@ -40,9 +40,9 @@ import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -285,8 +285,9 @@ fun PlaybackHistoryScreen(
                                 modifier =
                                     Modifier
                                         .clip(AppShapes.pill)
-                                        .background(barPalette.error.copy(alpha = if (barPalette.isDark) 0.24f else 0.14f))
-                                        .pressable(role = Role.Button, onClickLabel = "确认清空播放记录") {
+                                        .background(
+                                            barPalette.error.copy(alpha = if (barPalette.isDark) 0.24f else 0.14f),
+                                        ).pressable(role = Role.Button, onClickLabel = "确认清空播放记录") {
                                             component.clearHistory()
                                             confirmClear = false
                                             editMode = false

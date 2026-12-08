@@ -200,7 +200,8 @@ internal fun DanmakuTab(
         targetState = displaySettingsVisible,
         transitionSpec = {
             val ms = if (reduceMotion) 0 else Motion.STANDARD
-            fadeIn(tween(ms, easing = Motion.Curve)) togetherWith fadeOut(tween(ms, easing = Motion.Curve))
+            val transition = fadeIn(Motion.tween(ms)) togetherWith fadeOut(Motion.tween(ms))
+            transition using Motion.sizeTransform(reduceMotion)
         },
         label = "danmakuTabPage",
     ) { showDisplay ->
@@ -303,7 +304,9 @@ internal fun DanmakuTab(
                     onClick = { advancedVisible = !advancedVisible },
                 )
 
-                val advancedProgress = com.yfuse.core.designsystem.rememberDisclosureProgress(advancedVisible)
+                val advancedProgress =
+                    com.yfuse.core.designsystem
+                        .rememberDisclosureProgress(advancedVisible)
                 com.yfuse.core.designsystem.DisclosureContent(
                     expanded = advancedVisible,
                     progress = advancedProgress,

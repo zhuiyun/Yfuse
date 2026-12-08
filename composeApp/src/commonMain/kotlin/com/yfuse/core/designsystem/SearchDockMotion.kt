@@ -83,7 +83,12 @@ internal fun Modifier.searchFieldArrival(): Modifier {
         val destination = target
         if (moving && origin != null && destination == null && progress.value < 1f) {
             alpha = 0f
-        } else if (moving && origin != null && destination != null && destination.width > 0f && destination.height > 0f) {
+        } else if (moving &&
+            origin != null &&
+            destination != null &&
+            destination.width > 0f &&
+            destination.height > 0f
+        ) {
             val p = progress.value
             val remaining = 1f - p
             translationX = (origin.center.x - destination.center.x) * remaining

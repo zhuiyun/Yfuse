@@ -110,6 +110,7 @@ class BadgePackMatcherTest {
 
     @Test
     fun `matches BetterFormatter v2 invisible Unicode marker protocol including combined badges`() {
+        val modernBadges = "https://raw.githubusercontent.com/9mousaa/BetterFormatter/main/assets/badges/modern"
         val m4k = BadgePackMatcher.encodeMarker(12) // Resolution4K
         val mDv = BadgePackMatcher.encodeMarker(19) // DV
         val mAtmos = BadgePackMatcher.encodeMarker(22) // Atmos
@@ -130,7 +131,7 @@ class BadgePackMatcherTest {
                             groupId = "gr",
                             name = "4K",
                             pattern = "(?s)^(?=.*$m4k)",
-                            imageURL = "https://raw.githubusercontent.com/9mousaa/BetterFormatter/main/assets/badges/modern/resolution/4k.png",
+                            imageURL = "$modernBadges/resolution/4k.png",
                             tagColor = "#33FFFFFF",
                             borderColor = "#FF858283",
                             textColor = "#FFFFFF",
@@ -141,7 +142,7 @@ class BadgePackMatcherTest {
                             groupId = "gv",
                             name = "HDR10",
                             pattern = "(?s)^(?=.*$mHdr10)(?!.*$mDv)",
-                            imageURL = "https://raw.githubusercontent.com/9mousaa/BetterFormatter/main/assets/badges/modern/visual/hdr10.png",
+                            imageURL = "$modernBadges/visual/hdr10.png",
                         ),
                         // Combined Atmos + DV badge
                         BadgeFilter(
@@ -149,7 +150,7 @@ class BadgePackMatcherTest {
                             groupId = "ga",
                             name = "Atmos + DV",
                             pattern = "(?s)^(?=.*$mAtmos)(?=.*$mDv)",
-                            imageURL = "https://raw.githubusercontent.com/9mousaa/BetterFormatter/main/assets/badges/modern/combined/dolby-vision-atmos.png",
+                            imageURL = "$modernBadges/combined/dolby-vision-atmos.png",
                         ),
                         // Text-only badge (no imageURL)
                         BadgeFilter(

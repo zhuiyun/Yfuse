@@ -1,7 +1,7 @@
 {
   "branch": "master",
-  "commit": "d34ef8083c14cf6f507bdafb02aa0260ba4553bd",
-  "versionCode": 347,
-  "versionName": "1.9.5",
-  "reason": "The privately delivered 1.9.5 (347) is newer than this commit's 1.9.4 (346). Automatic deliveries must start above both."
+  "commit": "b989b1d9c48d7a9f068f3645740e1e4911f37418",
+  "versionCode": 422,
+  "versionName": "2.7.0",
+  "reason": "Verified private YCore delivery from this base, APK SHA-256 936acd361ef3061e80efc571d66a723349838087fc99e14cb7b3a07b8e2cff2a. The committed version at the base was 2.6.8 (420)."
 }

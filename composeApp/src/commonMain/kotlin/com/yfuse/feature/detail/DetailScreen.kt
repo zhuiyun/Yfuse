@@ -87,7 +87,6 @@ import com.yfuse.core.sync.WatchInvite
 import com.yfuse.core.sync.WatchTogetherState
 import com.yfuse.core.sync.parseEpisodeWatchKey
 import com.yfuse.core.sync.watchKey
-import com.yfuse.core.model.displayRatings
 import com.yfuse.core.sync.watchMatchKeys
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.core.util.rememberShareHandler
@@ -716,7 +715,12 @@ fun DetailScreen(component: DetailComponent) {
                                                 // the episode 继续观看 would open — which is the copy the badge
                                                 // would be describing anyway.
                                                 version = selectedVersion ?: state.playTarget?.versions?.firstOrNull(),
-                                                logoUrl = EmbyImages.logo(baseUrl, detail.id, accessToken = accessToken),
+                                                logoUrl =
+                                                    EmbyImages.logo(
+                                                        baseUrl,
+                                                        detail.id,
+                                                        accessToken = accessToken,
+                                                    ),
                                                 modifier =
                                                     Modifier.onSizeChanged {
                                                         captionLift = with(density) { it.height.toDp() } +

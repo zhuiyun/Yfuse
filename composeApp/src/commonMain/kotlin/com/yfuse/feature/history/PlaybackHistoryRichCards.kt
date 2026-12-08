@@ -99,7 +99,7 @@ internal fun historyWatchedTimeLabel(
     val deltaMs = (nowEpochMs - watchedAtEpochMs).coerceAtLeast(0L)
     val minutes = deltaMs / 60_000L
     if (minutes < 1L) return "刚刚"
-    if (minutes < 60L) return "${minutes} 分钟前"
+    if (minutes < 60L) return "$minutes 分钟前"
     val nowZoned = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId)
     val watchedZoned = Instant.ofEpochMilli(watchedAtEpochMs).atZone(zoneId)
     val daysAgo = ChronoUnit.DAYS.between(watchedZoned.toLocalDate(), nowZoned.toLocalDate())

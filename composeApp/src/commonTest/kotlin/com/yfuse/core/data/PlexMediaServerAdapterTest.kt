@@ -523,8 +523,10 @@ class PlexMediaServerAdapterTest {
                         "/library/sections/2/all" ->
                             json(
                                 """{"MediaContainer":{"totalSize":2,"Metadata":[""" +
-                                    """{"ratingKey":"201","type":"show","title":"三体","leafCount":30,"viewedLeafCount":12,"childCount":1},""" +
-                                    """{"ratingKey":"202","type":"show","title":"看完的剧","leafCount":10,"viewedLeafCount":12,"childCount":1}""" +
+                                    """{"ratingKey":"201","type":"show","title":"三体",""" +
+                                    """"leafCount":30,"viewedLeafCount":12,"childCount":1},""" +
+                                    """{"ratingKey":"202","type":"show","title":"看完的剧",""" +
+                                    """"leafCount":10,"viewedLeafCount":12,"childCount":1}""" +
                                     """]}}""",
                             )
                         "/library/metadata/100" -> json(movieMetadata())

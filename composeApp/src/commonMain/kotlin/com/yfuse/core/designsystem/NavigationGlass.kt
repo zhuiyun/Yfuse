@@ -83,7 +83,7 @@ fun Modifier.navigationGlass(
                 Brush.radialGradient(
                     0f to Color.White.copy(alpha = ink.sheenAlpha),
                     1f to Color.Transparent,
-                    center = Offset(size.width * GlassLight.OriginX, 0f),
+                    center = Offset(size.width * GlassLight.ORIGIN_X, 0f),
                     radius = (size.width * 0.65f).coerceAtLeast(1f),
                 )
             val rimBrush =

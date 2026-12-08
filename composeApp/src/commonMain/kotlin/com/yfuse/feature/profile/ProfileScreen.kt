@@ -77,7 +77,6 @@ import com.yfuse.core.designsystem.AppIconPreview
 import com.yfuse.core.designsystem.AppIconVariant
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.ConfirmDialog
@@ -85,10 +84,10 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassEdge
 import com.yfuse.core.designsystem.GlassProgressiveBlur
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.GlassSlider
 import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.GlassToolbarCluster
-import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -400,208 +399,208 @@ fun ProfileScreen(component: ProfileComponent) {
                         ),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                // Every root item carries a stable key: the search results item above the
-                // sections comes and goes, and index keys would shift every section after it,
-                // dropping their state and replaying animateItem and skeleton arrival.
-                motionItem(key = "settings-search", contentType = "settings-search") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            "设置",
-                            style = AppTypography.display.medium,
-                            color = LocalPalette.current.text,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        SettingsSearchField(
-                            value = settingsQuery,
-                            onValueChange = { settingsQuery = it.take(60) },
-                        )
+                    // Every root item carries a stable key: the search results item above the
+                    // sections comes and goes, and index keys would shift every section after it,
+                    // dropping their state and replaying animateItem and skeleton arrival.
+                    motionItem(key = "settings-search", contentType = "settings-search") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                "设置",
+                                style = AppTypography.display.medium,
+                                color = LocalPalette.current.text,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            SettingsSearchField(
+                                value = settingsQuery,
+                                onValueChange = { settingsQuery = it.take(60) },
+                            )
+                        }
                     }
-                }
-                if (settingsQuery.isNotBlank()) {
-                    motionItem(
-                        key = "settings-search-results",
-                        contentType = "settings-search-results",
-                    ) {
-                        SettingsSearchResults(
-                            query = settingsQuery,
-                            onOpen = { page, anchor ->
-                                focusManager.clearFocus()
-                                settingsLocatorPage = page
-                                settingsLocator =
-                                    anchor?.let {
-                                        SettingsLocatorRequest(
-                                            it.pageTitle,
-                                            it.itemIndex,
-                                            it.label,
-                                        )
-                                    }
-                                selectCategory(page)
-                            },
-                            onOpenServers = {
-                                focusManager.clearFocus()
-                                component.onOpenServers()
-                            },
-                        )
+                    if (settingsQuery.isNotBlank()) {
+                        motionItem(
+                            key = "settings-search-results",
+                            contentType = "settings-search-results",
+                        ) {
+                            SettingsSearchResults(
+                                query = settingsQuery,
+                                onOpen = { page, anchor ->
+                                    focusManager.clearFocus()
+                                    settingsLocatorPage = page
+                                    settingsLocator =
+                                        anchor?.let {
+                                            SettingsLocatorRequest(
+                                                it.pageTitle,
+                                                it.itemIndex,
+                                                it.label,
+                                            )
+                                        }
+                                    selectCategory(page)
+                                },
+                                onOpenServers = {
+                                    focusManager.clearFocus()
+                                    component.onOpenServers()
+                                },
+                            )
+                        }
                     }
-                }
-                if (settingsQuery.isBlank()) {
-                    motionItem(key = "appearance", contentType = "settings-section") {
-                        SettingsMaterialEntry(
-                            subtitle = if (palette.isDark) "深色外观" else "浅色外观",
-                            onClick = { selectCategory(ProfilePage.Appearance) },
-                        )
-                    }
+                    if (settingsQuery.isBlank()) {
+                        motionItem(key = "appearance", contentType = "settings-section") {
+                            SettingsMaterialEntry(
+                                subtitle = if (palette.isDark) "深色外观" else "浅色外观",
+                                onClick = { selectCategory(ProfilePage.Appearance) },
+                            )
+                        }
 
-                    motionItem(key = "servers-and-account", contentType = "settings-section") {
-                        Section(title = "服务器与账号") {
-                            SettingsCard {
-                                if (BackendAccess.Default.enabled) {
+                        motionItem(key = "servers-and-account", contentType = "settings-section") {
+                            Section(title = "服务器与账号") {
+                                SettingsCard {
+                                    if (BackendAccess.Default.enabled) {
+                                        SettingRow(
+                                            icon = AppIcons.SettingsAccount,
+                                            iconTint = SettingTint.account,
+                                            title = "账号与同步",
+                                            value =
+                                                when (val account = accountState) {
+                                                    AccountState.Restoring -> "正在恢复"
+                                                    is AccountState.RestoreFailed -> "连接失败 · 点此重试"
+                                                    AccountState.SignedOut -> "未登录"
+                                                    is AccountState.SignedIn -> account.session.user.nickname
+                                                },
+                                            embedded = true,
+                                            onClick = { selectCategory(ProfilePage.Account) },
+                                        )
+                                        SettingsDivider()
+                                    }
                                     SettingRow(
-                                        icon = AppIcons.SettingsAccount,
-                                        iconTint = SettingTint.account,
-                                        title = "账号与同步",
+                                        icon = AppIcons.SettingsServer,
+                                        iconTint = SettingTint.servers,
+                                        title = "服务器",
                                         value =
-                                            when (val account = accountState) {
-                                                AccountState.Restoring -> "正在恢复"
-                                                is AccountState.RestoreFailed -> "连接失败 · 点此重试"
-                                                AccountState.SignedOut -> "未登录"
-                                                is AccountState.SignedIn -> account.session.user.nickname
+                                            if (state.servers.isEmpty()) {
+                                                "尚未连接"
+                                            } else {
+                                                val current = state.currentServer?.serverName
+                                                "${state.servers.size} 台 · ${current ?: "未选择"}"
                                             },
                                         embedded = true,
-                                        onClick = { selectCategory(ProfilePage.Account) },
+                                        onClick = component.onOpenServers,
                                     )
-                                    SettingsDivider()
                                 }
-                                SettingRow(
-                                    icon = AppIcons.SettingsServer,
-                                    iconTint = SettingTint.servers,
-                                    title = "服务器",
-                                    value =
-                                        if (state.servers.isEmpty()) {
-                                            "尚未连接"
-                                        } else {
-                                            val current = state.currentServer?.serverName
-                                            "${state.servers.size} 台 · ${current ?: "未选择"}"
-                                        },
-                                    embedded = true,
-                                    onClick = component.onOpenServers,
-                                )
                             }
                         }
-                    }
 
-                    motionItem(key = "personal-settings", contentType = "personal-settings") {
-                        PersonalSettingsSection(
-                            personal = component.personal,
-                            onOpenContent = { selectCategory(ProfilePage.Personal) },
-                            onOpenStatistics = { selectCategory(ProfilePage.ViewingStatistics) },
-                            onOpenFamily = { selectCategory(ProfilePage.Family) },
-                            onOpenHandoff = { selectCategory(ProfilePage.Handoff) },
-                            onOpenTrakt = { selectCategory(ProfilePage.Trakt) },
-                        )
-                    }
+                        motionItem(key = "personal-settings", contentType = "personal-settings") {
+                            PersonalSettingsSection(
+                                personal = component.personal,
+                                onOpenContent = { selectCategory(ProfilePage.Personal) },
+                                onOpenStatistics = { selectCategory(ProfilePage.ViewingStatistics) },
+                                onOpenFamily = { selectCategory(ProfilePage.Family) },
+                                onOpenHandoff = { selectCategory(ProfilePage.Handoff) },
+                                onOpenTrakt = { selectCategory(ProfilePage.Trakt) },
+                            )
+                        }
 
-                    motionItem(key = "playback", contentType = "settings-section") {
-                        Section(title = "播放") {
-                            SettingsCard {
-                                SettingRow(
-                                    "播放设置",
-                                    "${playbackSettingsSummary(optimizationMode, decoder)}",
-                                    embedded = true,
-                                    onClick = { selectCategory(ProfilePage.Playback) },
-                                    icon = AppIcons.SettingsPlayback,
-                                    iconTint = SettingTint.playback,
-                                )
-                                if (BackendAccess.Default.enabled) {
+                        motionItem(key = "playback", contentType = "settings-section") {
+                            Section(title = "播放") {
+                                SettingsCard {
+                                    SettingRow(
+                                        "播放设置",
+                                        "${playbackSettingsSummary(optimizationMode, decoder)}",
+                                        embedded = true,
+                                        onClick = { selectCategory(ProfilePage.Playback) },
+                                        icon = AppIcons.SettingsPlayback,
+                                        iconTint = SettingTint.playback,
+                                    )
+                                    if (BackendAccess.Default.enabled) {
+                                        SettingsDivider()
+                                        SettingRow(
+                                            "一起看",
+                                            when {
+                                                !watchAvailable -> "登录后使用"
+                                                watchState.connected ->
+                                                    "房间 ${watchState.roomCode.orEmpty()}"
+                                                else -> "$watchNickname"
+                                            },
+                                            embedded = true,
+                                            onClick = {
+                                                selectCategory(
+                                                    if (watchAvailable) {
+                                                        ProfilePage.WatchTogether
+                                                    } else {
+                                                        ProfilePage.Account
+                                                    },
+                                                )
+                                            },
+                                            icon = AppIcons.SettingsWatchTogether,
+                                            iconTint = SettingTint.watchTogether,
+                                        )
+                                    }
                                     SettingsDivider()
                                     SettingRow(
-                                        "一起看",
-                                        when {
-                                            !watchAvailable -> "登录后使用"
-                                            watchState.connected ->
-                                                "房间 ${watchState.roomCode.orEmpty()}"
-                                            else -> "$watchNickname"
+                                        "打开链接",
+                                        if (personalPolicy.child) "儿童资料不可用" else "",
+                                        embedded = true,
+                                        onClick = { openLinkDialog = true },
+                                        icon = AppIcons.SettingsLink,
+                                        iconTint = SettingTint.subtitle,
+                                        enabled = !personalPolicy.child,
+                                    )
+                                    SettingsDivider()
+                                    SettingRow(
+                                        "弹幕设置",
+                                        when (danmakuSources.size) {
+                                            0 -> "未添加来源"
+                                            else -> "${danmakuSources.size} 个来源"
                                         },
                                         embedded = true,
-                                        onClick = {
-                                            selectCategory(
-                                                if (watchAvailable) {
-                                                    ProfilePage.WatchTogether
-                                                } else {
-                                                    ProfilePage.Account
-                                                },
-                                            )
-                                        },
-                                        icon = AppIcons.SettingsWatchTogether,
-                                        iconTint = SettingTint.watchTogether,
+                                        onClick = { selectCategory(ProfilePage.Danmaku) },
+                                        icon = AppIcons.SettingsDanmaku,
+                                        iconTint = SettingTint.danmaku,
+                                    )
+                                    SettingsDivider()
+                                    DownloadRow(
+                                        value =
+                                            when (offlineIndexStatus) {
+                                                OfflineIndexStatus.Loading -> "正在读取…"
+                                                OfflineIndexStatus.Failed -> "暂不可用"
+                                                OfflineIndexStatus.Ready -> "${offlineItems.size} 项"
+                                            },
+                                        embedded = true,
+                                        onClick = { selectCategory(ProfilePage.Downloads) },
                                     )
                                 }
-                                SettingsDivider()
-                                SettingRow(
-                                    "打开链接",
-                                    if (personalPolicy.child) "儿童资料不可用" else "",
-                                    embedded = true,
-                                    onClick = { openLinkDialog = true },
-                                    icon = AppIcons.SettingsLink,
-                                    iconTint = SettingTint.subtitle,
-                                    enabled = !personalPolicy.child,
-                                )
-                                SettingsDivider()
-                                SettingRow(
-                                    "弹幕设置",
-                                    when (danmakuSources.size) {
-                                        0 -> "未添加来源"
-                                        else -> "${danmakuSources.size} 个来源"
-                                    },
-                                    embedded = true,
-                                    onClick = { selectCategory(ProfilePage.Danmaku) },
-                                    icon = AppIcons.SettingsDanmaku,
-                                    iconTint = SettingTint.danmaku,
-                                )
-                                SettingsDivider()
-                                DownloadRow(
-                                    value =
-                                        when (offlineIndexStatus) {
-                                            OfflineIndexStatus.Loading -> "正在读取…"
-                                            OfflineIndexStatus.Failed -> "暂不可用"
-                                            OfflineIndexStatus.Ready -> "${offlineItems.size} 项"
-                                        },
-                                    embedded = true,
-                                    onClick = { selectCategory(ProfilePage.Downloads) },
-                                )
                             }
                         }
-                    }
 
-                    motionItem(key = "sync-and-data", contentType = "settings-section") {
-                        Section(title = "同步与数据") {
-                            SettingsCard {
-                                SettingRow("同步状态与恢复", embedded = true, onClick = {
-                                    selectCategory(ProfilePage.Sync)
-                                }, icon = AppIcons.SettingsSync, iconTint = SettingTint.sync)
-                                SettingsDivider()
-                                SettingRow(
-                                    "数据与诊断",
-                                    embedded = true,
-                                    onClick = { selectCategory(ProfilePage.DataAndDiagnostics) },
-                                    icon = AppIcons.SettingsDiagnostics,
-                                    iconTint = SettingTint.advanced,
-                                )
+                        motionItem(key = "sync-and-data", contentType = "settings-section") {
+                            Section(title = "同步与数据") {
+                                SettingsCard {
+                                    SettingRow("同步状态与恢复", embedded = true, onClick = {
+                                        selectCategory(ProfilePage.Sync)
+                                    }, icon = AppIcons.SettingsSync, iconTint = SettingTint.sync)
+                                    SettingsDivider()
+                                    SettingRow(
+                                        "数据与诊断",
+                                        embedded = true,
+                                        onClick = { selectCategory(ProfilePage.DataAndDiagnostics) },
+                                        icon = AppIcons.SettingsDiagnostics,
+                                        iconTint = SettingTint.advanced,
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    motionItem(key = "about", contentType = "settings-about") {
-                        Section(title = "关于") {
-                            AppUpdateTools()
-                            AppVersionFooter()
+                        motionItem(key = "about", contentType = "settings-about") {
+                            Section(title = "关于") {
+                                AppUpdateTools()
+                                AppVersionFooter()
+                            }
                         }
                     }
                 }
-            }
             }
             GlassProgressiveBlur(
                 edge = GlassEdge.Top,

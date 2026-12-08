@@ -468,7 +468,9 @@ private fun PersonalContentTools(
             maxWidth = 264.dp,
             shape = AppShapes.sheet,
             scrimless = true,
-            anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+            anchorOrigin =
+                androidx.compose.ui.graphics
+                    .TransformOrigin(1f, 0f),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("片单工具", style = AppTypography.section.strong)

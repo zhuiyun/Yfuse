@@ -159,7 +159,12 @@ internal fun TvAccountSettingsPage(
                                             password = ""
                                             TvSettingsNotice("登录成功")
                                         },
-                                        onFailure = { TvSettingsNotice("登录失败：${it.message ?: "请稍后重试"}", isError = true) },
+                                        onFailure = {
+                                            TvSettingsNotice(
+                                                "登录失败：${it.message ?: "请稍后重试"}",
+                                                isError = true,
+                                            )
+                                        },
                                     )
                             }
                         },
@@ -218,7 +223,12 @@ internal fun TvAccountSettingsPage(
                                 status =
                                     result.fold(
                                         onSuccess = { TvSettingsNotice("本机数据已上传") },
-                                        onFailure = { TvSettingsNotice("上传失败：${it.message ?: "请稍后重试"}", isError = true) },
+                                        onFailure = {
+                                            TvSettingsNotice(
+                                                "上传失败：${it.message ?: "请稍后重试"}",
+                                                isError = true,
+                                            )
+                                        },
                                     )
                             }
                         },
@@ -244,7 +254,12 @@ internal fun TvAccountSettingsPage(
                                 status =
                                     result.fold(
                                         onSuccess = { TvSettingsNotice("云端数据已应用到本机") },
-                                        onFailure = { TvSettingsNotice("下载失败：${it.message ?: "请稍后重试"}", isError = true) },
+                                        onFailure = {
+                                            TvSettingsNotice(
+                                                "下载失败：${it.message ?: "请稍后重试"}",
+                                                isError = true,
+                                            )
+                                        },
                                     )
                             }
                         },
@@ -284,7 +299,12 @@ internal fun TvAccountSettingsPage(
                                 status =
                                     result.fold(
                                         onSuccess = { TvSettingsNotice("已退出登录") },
-                                        onFailure = { TvSettingsNotice("退出失败：${it.message ?: "请稍后重试"}", isError = true) },
+                                        onFailure = {
+                                            TvSettingsNotice(
+                                                "退出失败：${it.message ?: "请稍后重试"}",
+                                                isError = true,
+                                            )
+                                        },
                                     )
                             }
                         },

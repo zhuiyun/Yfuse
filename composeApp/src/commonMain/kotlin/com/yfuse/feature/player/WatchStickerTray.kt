@@ -283,7 +283,7 @@ internal fun WatchStickerTray(
                     Box(
                         Modifier
                             .sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
-                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Content }
+                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.CONTENT }
                             .pressable(
                                 enabled = enabled,
                                 haptic = HapticSignal.Select,
@@ -343,7 +343,7 @@ internal fun WatchStickerTray(
                     Box(
                         Modifier
                             .size(MinTouchTarget)
-                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Content }
+                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.CONTENT }
                             .pressable(
                                 enabled = enabled,
                                 haptic = HapticSignal.Confirm,

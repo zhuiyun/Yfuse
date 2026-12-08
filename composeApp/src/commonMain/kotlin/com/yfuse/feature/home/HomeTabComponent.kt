@@ -141,7 +141,9 @@ class HomeTabComponent(
         val returningToOriginTab =
             returnToLibraryOnRoot &&
                 stack.value.items.size == 2 &&
-                stack.value.backStack.lastOrNull()?.configuration == Config.Home
+                stack.value.backStack
+                    .lastOrNull()
+                    ?.configuration == Config.Home
         if (returningToOriginTab) {
             returnToLibraryOnRoot = false
             onOpenLibrary()

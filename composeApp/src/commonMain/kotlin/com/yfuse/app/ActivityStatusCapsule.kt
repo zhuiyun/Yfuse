@@ -25,9 +25,6 @@ import com.yfuse.core.cast.CastManager
 import com.yfuse.core.cast.CastPlaybackStatus
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.scaledRefraction
-import com.yfuse.core.designsystem.BackdropRefraction
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -35,11 +32,13 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.backdropBlur
+import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.offline.DownloadStatus
 import com.yfuse.core.offline.summarizeDownloads
 import kotlinx.coroutines.CancellationException
@@ -155,7 +154,9 @@ internal fun ActivityStatusCapsule(
         // Zero once it has gone rather than as it starts to leave: sliding away, it is still over
         // the page and still takes a tap.
         DisposableEffect(Unit) { onDispose { reportHeight(0.dp) } }
-        val material = com.yfuse.core.designsystem.glassMaterialFor()
+        val material =
+            com.yfuse.core.designsystem
+                .glassMaterialFor()
         val capsuleRefraction =
             remember(material) {
                 material.scaledRefraction(edgeX = 0.18f, edgeY = 0.34f, baseStrength = 14.dp)

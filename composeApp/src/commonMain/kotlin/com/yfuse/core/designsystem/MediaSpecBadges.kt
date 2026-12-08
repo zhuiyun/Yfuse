@@ -59,7 +59,7 @@ val LocalBadgePack = compositionLocalOf<ImportedBadgePack?> { null }
 
 private val SpecBadgeHeight = 20.dp
 private val SpecBadgeEdgeFade = 16.dp
-private const val SpecBadgeMaxFontScale = 1.15f
+private const val SPEC_BADGE_MAX_FONT_SCALE = 1.15f
 
 /**
  * Monochrome cinema/AV specification emblem rendered purely in Compose vector & typography.
@@ -76,8 +76,8 @@ fun MediaSpecBadgeIcon(
 ) {
     val density = LocalDensity.current
     val clampedDensity =
-        if (density.fontScale > SpecBadgeMaxFontScale) {
-            Density(density.density, SpecBadgeMaxFontScale)
+        if (density.fontScale > SPEC_BADGE_MAX_FONT_SCALE) {
+            Density(density.density, SPEC_BADGE_MAX_FONT_SCALE)
         } else {
             density
         }
@@ -305,8 +305,8 @@ private fun ExternalTextSpecBadge(
 ) {
     val density = LocalDensity.current
     val clampedDensity =
-        if (density.fontScale > SpecBadgeMaxFontScale) {
-            Density(density.density, SpecBadgeMaxFontScale)
+        if (density.fontScale > SPEC_BADGE_MAX_FONT_SCALE) {
+            Density(density.density, SPEC_BADGE_MAX_FONT_SCALE)
         } else {
             density
         }

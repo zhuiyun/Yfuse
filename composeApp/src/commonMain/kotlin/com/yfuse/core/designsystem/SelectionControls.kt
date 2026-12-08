@@ -112,7 +112,7 @@ fun SwitchRow(
             ).semantics { toggleableState = ToggleableState(checked) }
             .heightIn(min = MinTouchTarget)
             .padding(horizontal = 16.dp, vertical = 11.dp)
-            .alpha(if (enabled) 1f else DisabledAlpha.Solid),
+            .alpha(if (enabled) 1f else DisabledAlpha.SOLID),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

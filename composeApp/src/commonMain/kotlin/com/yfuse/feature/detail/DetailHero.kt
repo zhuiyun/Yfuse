@@ -63,11 +63,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
@@ -79,18 +76,20 @@ import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LightPalette
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MediaSpecBadgeIcon
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cssLinearGradient
 import com.yfuse.core.designsystem.fadeIntoPage
+import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.heroPanelBrush
 import com.yfuse.core.designsystem.heroTopScrim
 import com.yfuse.core.designsystem.isSharedMediaArtworkActive
@@ -103,6 +102,7 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberLiftExpansion
 import com.yfuse.core.designsystem.rememberOneTakeArrival
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
@@ -536,7 +536,9 @@ private fun DetailTopBarIcon(
     val litInk = lit?.let(::primaryActionContentColor)
     val heroFill = PlayerSurfaceColors.HeroFill.copy(alpha = 0.28f)
     val heroEdge = Color.White.copy(alpha = 0.34f)
-    val material = com.yfuse.core.designsystem.glassMaterialFor()
+    val material =
+        com.yfuse.core.designsystem
+            .glassMaterialFor()
     val keyRefraction =
         remember(material) {
             material.scaledRefraction(edgeX = 0.24f, edgeY = 0.24f, baseStrength = 12.dp)
@@ -633,12 +635,18 @@ internal fun TitleBlock(
     val titleBrush =
         remember(accent, darkArtwork) {
             if (darkArtwork) {
-                val brightAccent = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.32f)
+                val brightAccent =
+                    androidx.compose.ui.graphics
+                        .lerp(accent, Color.White, 0.32f)
                 val warmGold = Color(0xFFFFD88A)
-                val softCyan = androidx.compose.ui.graphics.lerp(accent, Color(0xFF9BE7FF), 0.35f)
+                val softCyan =
+                    androidx.compose.ui.graphics
+                        .lerp(accent, Color(0xFF9BE7FF), 0.35f)
                 Brush.horizontalGradient(listOf(warmGold, brightAccent, softCyan))
             } else {
-                val deepAccent = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.18f)
+                val deepAccent =
+                    androidx.compose.ui.graphics
+                        .lerp(accent, Color.Black, 0.18f)
                 val richGold = Color(0xFFC27803)
                 Brush.horizontalGradient(listOf(richGold, deepAccent))
             }

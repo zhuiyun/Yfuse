@@ -1,13 +1,13 @@
 package com.yfuse.feature.widgets
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -29,8 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,9 +44,9 @@ import com.yfuse.core.designsystem.GlassButtonEmphasis
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalMutedGlass
+import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.ThemeIcon
 import com.yfuse.core.designsystem.controlBorder
@@ -78,7 +78,7 @@ internal fun WidgetIconButton(
 ) {
     Box(
         Modifier
-            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
+            .alpha(if (enabled) 1f else DisabledAlpha.SOLID)
             .pressableTarget(CircleShape, enabled = enabled, onClick = onClick)
             .size(36.dp)
             .glass(CircleShape, LocalPalette.current.card, LocalPalette.current.border),
@@ -128,7 +128,7 @@ private fun WidgetAction(
     Row(
         modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
+            .alpha(if (enabled) 1f else DisabledAlpha.SOLID)
             .pressable(enabled = enabled, role = Role.Button, focusShape = CircleShape, onClick = onClick)
             .then(
                 if (visuals ==

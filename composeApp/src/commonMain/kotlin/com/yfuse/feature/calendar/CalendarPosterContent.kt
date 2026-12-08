@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,7 +76,11 @@ internal fun calendarFeaturedEntry(entries: List<CalendarDisplayEntry>): Calenda
         ?: entries.firstOrNull { it.entry.inLibrary }
         ?: entries.firstOrNull {
             !isForeignDailySoap(it.entry) &&
-                (it.entry.episode.showTitle.containsCjk() || it.entry.episode.origin == ShowOrigin.Domestic) &&
+                (
+                    it.entry.episode.showTitle
+                        .containsCjk() ||
+                        it.entry.episode.origin == ShowOrigin.Domestic
+                ) &&
                 (it.entry.episode.posterPath != null || it.entry.posterUrls.isNotEmpty())
         }
         ?: entries.firstOrNull { !isForeignDailySoap(it.entry) }
@@ -728,7 +731,9 @@ private fun CalendarPosterRow(
         val episodeMeta =
             remember(display.episodeLabel, entry.episode.platforms, entry.episode.origin) {
                 val sourceTag =
-                    entry.episode.platforms.firstOrNull()?.takeIf(String::isNotBlank)
+                    entry.episode.platforms
+                        .firstOrNull()
+                        ?.takeIf(String::isNotBlank)
                         ?: when (entry.episode.origin) {
                             ShowOrigin.Domestic -> "国产"
                             ShowOrigin.Foreign -> "海外"

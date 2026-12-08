@@ -38,9 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.glass
@@ -282,7 +282,14 @@ private fun PlaybackErrorActionPill(
     enabled: Boolean = true,
 ) {
     val focus = rememberTouchTargetFocus(AppShapes.pill)
-    val ink = if (primary) com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated else Color.White.copy(alpha = 0.92f)
+    val ink =
+        if (primary) {
+            com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated
+        } else {
+            Color.White.copy(
+                alpha = 0.92f,
+            )
+        }
     Row(
         modifier =
             modifier

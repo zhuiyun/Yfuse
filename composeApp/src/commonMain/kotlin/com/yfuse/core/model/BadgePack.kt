@@ -169,13 +169,15 @@ fun MediaVersion.toBadgeMatchInput(title: String? = null): BadgeMatchInput {
             video?.profile,
             video?.videoRange,
             video?.bitDepth?.let { "${it}bit" },
-            audioTracks.joinToString(" ") { track ->
-                listOfNotNull(track.displayTitle, track.codec, track.profile, track.channels, track.language)
-                    .joinToString(" ")
-            }.takeIf(String::isNotBlank),
-            subtitleTracks.joinToString(" ") { track ->
-                listOfNotNull(track.title, track.language, track.codec).joinToString(" ")
-            }.takeIf(String::isNotBlank),
+            audioTracks
+                .joinToString(" ") { track ->
+                    listOfNotNull(track.displayTitle, track.codec, track.profile, track.channels, track.language)
+                        .joinToString(" ")
+                }.takeIf(String::isNotBlank),
+            subtitleTracks
+                .joinToString(" ") { track ->
+                    listOfNotNull(track.title, track.language, track.codec).joinToString(" ")
+                }.takeIf(String::isNotBlank),
         ).joinToString(" ")
     return BadgeMatchInput(badges = badges, rawText = raw)
 }

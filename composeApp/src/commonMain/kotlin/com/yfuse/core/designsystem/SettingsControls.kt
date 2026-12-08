@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -147,7 +146,7 @@ fun SettingRow(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val alpha = if (enabled) 1f else DisabledAlpha.Solid
+    val alpha = if (enabled) 1f else DisabledAlpha.SOLID
     val titleColor = (if (destructive) palette.error else palette.text).copy(alpha = alpha)
     val chevronColor = (if (destructive) palette.error else palette.sub2).copy(alpha = alpha)
     // The account-page reading (title + one-line description + trailing label) never wore its

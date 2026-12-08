@@ -20,7 +20,10 @@ import com.yfuse.core.model.SavedServer
 import org.koin.core.context.GlobalContext
 
 @Composable
-internal fun ServerAvatar(server: SavedServer, modifier: Modifier = Modifier) {
+internal fun ServerAvatar(
+    server: SavedServer,
+    modifier: Modifier = Modifier,
+) {
     val tint = serverTintColor(server.id, server.iconTint)
     Box(modifier.clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
         ServerBadgeArtwork(server) {

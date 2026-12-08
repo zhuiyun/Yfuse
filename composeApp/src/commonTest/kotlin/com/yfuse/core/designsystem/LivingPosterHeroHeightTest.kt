@@ -8,11 +8,11 @@ import kotlin.test.assertTrue
 class LivingPosterHeroHeightTest {
     @Test
     fun upright_phones_and_tablets_leave_room_for_the_first_shelf() {
-        assertEquals(384f, livingPosterHeroHeight(640.dp, wideLayout = false).value, 0.01f)
-        assertEquals(384f, livingPosterHeroHeight(560.dp, wideLayout = false).value, 0.01f)
-        assertEquals(488f, livingPosterHeroHeight(915.dp, wideLayout = false).value, 0.01f)
+        assertEquals(420f, livingPosterHeroHeight(640.dp, wideLayout = false).value, 0.01f)
+        assertEquals(420f, livingPosterHeroHeight(560.dp, wideLayout = false).value, 0.01f)
+        assertEquals(520f, livingPosterHeroHeight(915.dp, wideLayout = false).value, 0.01f)
         assertEquals(464f, livingPosterHeroHeight(800.dp, wideLayout = true).value, 0.01f)
-        assertEquals(640f, livingPosterHeroHeight(1_500.dp, wideLayout = true).value, 0.01f)
+        assertEquals(620f, livingPosterHeroHeight(1_500.dp, wideLayout = true).value, 0.01f)
     }
 
     @Test

@@ -303,7 +303,8 @@ private fun FactChip(label: String) {
                     if (palette.isDark) {
                         Color.White.copy(alpha = 0.08f)
                     } else {
-                        com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated.copy(alpha = 0.05f)
+                        com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated
+                            .copy(alpha = 0.05f)
                     },
                 ).padding(horizontal = 6.dp, vertical = 2.dp),
     )

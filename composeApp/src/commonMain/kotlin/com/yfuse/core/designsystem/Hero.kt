@@ -417,12 +417,6 @@ fun Modifier.heroCaptionScrim(): Modifier =
     }
 
 /**
- * Smooth multi-stop blend band drawn behind the lifted sheet or over the lower hero dissolve.
- *
- * Uses a smootherstep curve (zero derivative at both ends) across 13 stops so there is never
- * a Mach-band crease where the artwork meets the sampled page color.
- */
-/**
  * Centered cinema ClearLogo when the server provides one, falling back cleanly to a centered
  * display title so items without a logo never flash blank or clip.
  *
@@ -444,7 +438,7 @@ fun CinemaClearLogoOrTitle(
     val showLogo = logoUrl != null && !logoFailed && logoReady
     val logoAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (showLogo) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        animationSpec = Motion.tween(if (LocalAccessibilityOptions.current.reduceMotion) 0 else Motion.POSTER_FADE),
         label = "clearLogoAlpha",
     )
     Box(
