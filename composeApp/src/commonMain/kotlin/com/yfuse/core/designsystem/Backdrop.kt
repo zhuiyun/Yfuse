@@ -167,21 +167,17 @@ internal fun dispersionForPrism(prism: Float): Float =
     DEFAULT_DISPERSION + (MAX_DISPERSION - DEFAULT_DISPERSION) * prism.coerceIn(0f, 1f)
 
 /**
- * The user's material recipe, for a surface that is not a [mutedGlassPanel].
+ * The recipe, for a surface that is not a [mutedGlassPanel].
  *
- * Before this, [GlassMaterial] had exactly one consumer — the modal panel — so the 雾化半径 /
- * 边缘折射 / 棱镜彩光 sliders moved nothing on the dock, the hero buttons, the status capsule
- * or the toolbar, and the settings page read as broken. Every other glass surface now scales
- * its own tuned constants by the recipe instead of replacing them: each surface keeps the
- * proportions it was designed with, and the sliders move all of them together.
- *
- * [share] is how much of that surface's own constant the recipe is allowed to override —
- * 1 lets the recipe decide outright, 0 keeps the surface exactly as designed.
+ * There is one recipe now — [GlassMaterialPreset.Default] — so this reads the same value on every
+ * surface. The `scaled*` helpers below keep the shape they had when the recipe was a setting:
+ * a surface tuned at its own `base` still gets `base` back, which is what makes them no-ops
+ * rather than something to delete.
  */
 @Composable
 @ReadOnlyComposable
 fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial =
-    LocalGlassMaterials.current.forTheme(dark)
+    glassMaterialsFor(dark)
 
 /**
  * A surface's blur radius as a fraction of the recipe's, clamped to the range the surface
@@ -462,7 +458,7 @@ fun Modifier.backdropBlur(
     val refractionPx = refraction?.let { with(density) { it.strength.toPx() } } ?: 0f
     // The material's 棱镜彩光 is the shader's dispersion, so the slider the user drags changes
     // the actual R/G/B separation at the rim instead of only tinting the rim gradient.
-    val material = LocalGlassMaterials.current.forTheme(LocalPalette.current.isDark)
+    val material = glassMaterialsFor(LocalPalette.current.isDark)
     val dispersion = remember(material.prism) { dispersionForPrism(material.prism) }
     val movingRim =
         refraction != null && !LocalAccessibilityOptions.current.reduceMotion && !LocalMotionBudget.current.reduced

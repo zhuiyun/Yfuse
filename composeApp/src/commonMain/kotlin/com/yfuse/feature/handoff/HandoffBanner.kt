@@ -59,8 +59,8 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogBackdrop
 import com.yfuse.core.designsystem.LocalGlassAppearance
-import com.yfuse.core.designsystem.LocalGlassMaterials
 import com.yfuse.core.designsystem.LocalHaptics
+import com.yfuse.core.designsystem.glassMaterialsFor
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.Shadows
@@ -309,7 +309,7 @@ fun HandoffBanner(
     ) {
         val page = LocalPalette.current
         val dark = LocalGlassAppearance.current ?: page.isDark
-        val material = LocalGlassMaterials.current.forTheme(dark)
+        val material = glassMaterialsFor(dark)
         val opaque = LocalAccessibilityOptions.current.opaqueGlass || LocalDialogBackdrop.current?.active != true
         val surface = Modifier.mutedGlassPanel(AppShapes.card, dark = dark, materialOverride = material)
         SurfaceContentTheme(rememberPopupPalette(material, page, dark, opaque)) {

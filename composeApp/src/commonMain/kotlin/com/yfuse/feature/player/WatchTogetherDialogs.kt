@@ -103,7 +103,7 @@ internal fun WatchTogetherDialog(
     val canEditPlaylist =
         isHost || participants.firstOrNull { it.isSelf }?.isModerator == true
 
-    GlassDialog(liquidButtons = false, onDismiss = onDismiss) {
+    GlassDialog(onDismiss = onDismiss) {
         OverlayHeader(
             title = "一起看",
             subtitle =
@@ -424,7 +424,6 @@ internal fun WatchTogetherDialog(
 
     kickCandidate?.let { participant ->
         ConfirmDialog(
-            liquidButtons = false,
             title = "移出成员",
             message = "确定将 ${participant.name} 移出房间吗？对方将无法再次加入当前房间。",
             confirmLabel = "移出",
@@ -442,7 +441,6 @@ internal fun WatchTogetherDialog(
     // whoever is still in it, and sweeps an empty room a few minutes later.
     if (leaveConfirmOpen) {
         ConfirmDialog(
-            liquidButtons = false,
             title = "退出房间",
             message =
                 if (isHost) {
@@ -499,7 +497,7 @@ internal fun ControlRequestDialog(
     onGrant: () -> Unit,
     onDeny: () -> Unit,
 ) {
-    GlassDialog(liquidButtons = false, onDismiss = onDeny) {
+    GlassDialog(onDismiss = onDeny) {
         OverlayHeader(
             title = "控制权请求",
             subtitle = "$requesterName 想要控制这个房间。交出后由对方掌握播放、暂停、进度和集数，你会跟随他们。",

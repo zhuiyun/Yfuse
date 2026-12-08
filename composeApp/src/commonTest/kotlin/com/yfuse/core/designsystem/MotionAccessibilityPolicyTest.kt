@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 class MotionAccessibilityPolicyTest {
     @Test
     fun overlays_leave_faster_and_reduce_motion_is_instant() {
-        assertEquals(DialogAnimation.Lift.enterMillis, overlayDurationMillis(leaving = false, reduceMotion = false))
+        assertEquals(Motion.Dialog.ENTER_STANDARD, overlayDurationMillis(leaving = false, reduceMotion = false))
         assertEquals(Motion.Dialog.EXIT_QUICK, overlayDurationMillis(leaving = true, reduceMotion = false))
         assertEquals(0, overlayDurationMillis(leaving = false, reduceMotion = true))
         assertEquals(0, overlayDurationMillis(leaving = true, reduceMotion = true))

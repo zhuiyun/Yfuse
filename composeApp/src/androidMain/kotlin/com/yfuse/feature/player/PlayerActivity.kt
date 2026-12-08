@@ -56,8 +56,6 @@ import com.yfuse.core.data.UserAgentPreferences
 import com.yfuse.core.data.WatchTogetherPreferences
 import com.yfuse.core.data.dto.toMediaVersion
 import com.yfuse.core.data.preferredVersion
-import com.yfuse.core.designsystem.DialogAnimation
-import com.yfuse.core.designsystem.GlassMaterials
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LoadingAnimation
 import com.yfuse.core.designsystem.LocalPulseSweepEnabled
@@ -549,9 +547,7 @@ class PlayerActivity :
         val preferences = runCatching { GlobalContext.get().get<ThemePreferences>() }.getOrNull()
         setContent {
             val state by pending.store.states.collectAsState(pending.store.state)
-            val dialogAnimation = preferences?.dialogAnimation?.collectAsState()?.value ?: DialogAnimation.Lift
             val loadingAnimation = preferences?.loadingAnimation?.collectAsState()?.value ?: LoadingAnimation.Orbit
-            val glassMaterials = GlassMaterials()
             val accessibility = rememberAppAccessibilityOptions(preferences)
             val glassStyle = GlassStyle.Liquid
             val particleLight = preferences?.particleLight?.collectAsState()?.value ?: ParticleLight.Gentle
@@ -560,9 +556,7 @@ class PlayerActivity :
             val pulseSweep = preferences?.pulseSweep?.collectAsState()?.value ?: true
             YfuseTheme(
                 dark = true,
-                dialogAnimation = dialogAnimation,
                 loadingAnimation = loadingAnimation,
-                glassMaterials = glassMaterials,
                 accessibility = accessibility,
                 glassStyle = effectiveGlassStyle(glassStyle, accessibility.reduceTransparency),
                 particleLight = particleLight,
@@ -866,9 +860,7 @@ class PlayerActivity :
             val refreshedResume by queueResume.collectAsState()
             val refreshedRevision by queueRevision.collectAsState()
             // Always the dark palette: the controls float over the picture.
-            val dialogAnimation = preferences?.dialogAnimation?.collectAsState()?.value ?: DialogAnimation.Lift
             val loadingAnimation = preferences?.loadingAnimation?.collectAsState()?.value ?: LoadingAnimation.Orbit
-            val glassMaterials = GlassMaterials()
             val accessibility = rememberAppAccessibilityOptions(preferences)
             val glassStyle = GlassStyle.Liquid
             val particleLight = preferences?.particleLight?.collectAsState()?.value ?: ParticleLight.Gentle
@@ -880,9 +872,7 @@ class PlayerActivity :
             val posture = rememberAndroidWindowPosture(this)
             YfuseTheme(
                 dark = true,
-                dialogAnimation = dialogAnimation,
                 loadingAnimation = loadingAnimation,
-                glassMaterials = glassMaterials,
                 accessibility = accessibility,
                 glassStyle = effectiveGlassStyle(glassStyle, accessibility.reduceTransparency),
                 particleLight = particleLight,

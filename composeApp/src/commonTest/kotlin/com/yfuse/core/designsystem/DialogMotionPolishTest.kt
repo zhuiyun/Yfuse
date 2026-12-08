@@ -3,7 +3,6 @@ package com.yfuse.core.designsystem
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
@@ -55,37 +54,7 @@ class DialogMotionPolishTest {
             advanceUntilIdle()
         }
 
-    @Test
-    fun capsule_expands_monotonically_in_portrait_landscape_and_tiny_panels() {
-        for ((width, height) in listOf(320f to 540f, 561f to 201f, 1f to 1f)) {
-            var previous = capsuleDialogBounds(width, height, 0f)
-            assertEquals(0f, previous.width)
-            assertEquals(0f, previous.height)
-            for (step in 1..100) {
-                val bounds = capsuleDialogBounds(width, height, step / 100f)
-                assertTrue(bounds.width >= previous.width && bounds.height >= previous.height)
-                assertTrue(bounds.left >= 0f && bounds.top >= 0f && bounds.right <= width && bounds.bottom <= height)
-                previous = bounds
-            }
-            assertEquals(Rect(0f, 0f, width, height), previous)
-        }
-    }
 
-    @Test
-    fun poster_morph_preserves_both_endpoints_and_reverses_without_position_jump() {
-        val source = Rect(-120f, 500f, 30f, 720f)
-        val target = Rect(0f, 0f, 560f, 300f)
-        assertEquals(source, posterDialogBounds(source, target, 0f))
-        assertEquals(target, posterDialogBounds(source, target, 1f))
-        for (step in 0..100) {
-            val p = step / 100f
-            val forward = posterDialogBounds(source, target, p)
-            val reverse = posterDialogBounds(target, source, 1f - p)
-            assertEquals(forward.left, reverse.left, 0.001f)
-            assertEquals(forward.bottom, reverse.bottom, 0.001f)
-            assertTrue(forward.width > 0f && forward.height > 0f)
-        }
-    }
 
     @Test
     fun early_dismissal_does_not_wait_for_a_full_exit() {

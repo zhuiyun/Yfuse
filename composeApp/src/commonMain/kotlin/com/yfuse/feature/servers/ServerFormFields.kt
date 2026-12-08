@@ -53,7 +53,7 @@ import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.awaitOverlayEntered
 import com.yfuse.core.designsystem.controlBorder
 import com.yfuse.core.designsystem.controlSurface
-import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.mutedGlassControl
 import com.yfuse.core.designsystem.formDivider
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
@@ -142,7 +142,7 @@ internal fun ServerFormInput(
             runCatching { focusRequester.requestFocus() }
         }
     }
-    ServerFormRow(label = label, divider = divider && !outlined, labelBottomPadding = if (outlined) 6.dp else 3.dp) {
+    ServerFormRow(label = label, divider = divider, labelBottomPadding = if (outlined) 6.dp else 3.dp) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -178,7 +178,7 @@ internal fun ServerFormInput(
                         if (outlined) {
                             Modifier
                                 .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
-                                .flatGlass(
+                                .mutedGlassControl(
                                     shape = AppShapes.control,
                                     fill =
                                         if (focused) {
@@ -267,7 +267,10 @@ internal fun ServerProtocolSegment(
                 if (selected) {
                     Modifier.glassSelection(AppShapes.thumb, selection)
                 } else {
-                    Modifier.glass(
+                    // The unselected half of a segment is a control like any other in a dialog:
+                    // the same fill and edge the fields and the buttons use, so the form reads
+                    // as one surface instead of four.
+                    Modifier.mutedGlassControl(
                         shape = AppShapes.thumb,
                         fill = if (outlined) palette.card3 else palette.card2,
                         border = palette.border,

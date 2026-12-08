@@ -301,7 +301,6 @@ fun UnifiedLibraryScreen(
         GlassDialog(
             onDismiss = { sources = null },
             shape = AppShapes.sheet,
-            scrimless = true,
             anchorOrigin =
                 androidx.compose.ui.graphics
                     .TransformOrigin(0.5f, 0.5f),

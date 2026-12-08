@@ -247,7 +247,7 @@ fun WatchInviteShareSheet(
     onStartPlayback: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassDialog(onDismiss = onDismiss, liquidButtons = false) {
+    GlassDialog(onDismiss = onDismiss) {
         val palette = LocalPalette.current
         val accent = LocalAccentColors.current
         OverlayHeader(

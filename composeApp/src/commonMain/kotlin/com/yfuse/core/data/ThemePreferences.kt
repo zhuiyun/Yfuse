@@ -4,9 +4,6 @@ import androidx.compose.ui.graphics.Color
 import com.russhwolf.settings.Settings
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.DEFAULT_BACKGROUND_DIM
-import com.yfuse.core.designsystem.DialogAnimation
-import com.yfuse.core.designsystem.GlassMaterial
-import com.yfuse.core.designsystem.GlassMaterials
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LoadingAnimation
 import com.yfuse.core.designsystem.MIN_BACKGROUND_DIM
@@ -57,10 +54,7 @@ class ThemePreferences(
         const val KEY_STARTUP_TAB = "appearance.startupTab"
         const val KEY_RESUME_CUSTOM_HOME = "appearance.resumeCustomHome"
         const val KEY_CUSTOM_HOME_PAGE = "appearance.customHomePage"
-        const val KEY_DIALOG_ANIMATION = "appearance.dialogAnimation"
         const val KEY_GLASS_STYLE = "appearance.glassStyle"
-        const val KEY_GLASS_LIGHT = "appearance.glassMaterial.light"
-        const val KEY_GLASS_DARK = "appearance.glassMaterial.dark"
         const val KEY_LOADING_ANIMATION = "appearance.loadingAnimation"
         const val KEY_PLAYER_TRANSITION = "appearance.playerTransition"
         const val KEY_MOTION_THEME = "appearance.motionTheme"
@@ -74,7 +68,12 @@ class ThemePreferences(
             listOf(
                 "appearance.particleStyle",
                 "appearance.splashVariant.v2",
+                // 弹窗动画 and 玻璃材质 used to be pickers of their own. Both are gone — every
+                // dialog has one entrance and one recipe — so scrub what an older build wrote.
                 "appearance.dialogAnimationLab",
+                "appearance.dialogAnimation",
+                "appearance.glassMaterial.light",
+                "appearance.glassMaterial.dark",
             )
     }
 
@@ -248,37 +247,8 @@ class ThemePreferences(
             }
         }
 
-    // A name from a retired style falls back to Lift inside [load]; nothing here can throw.
-    private val _dialogAnimation =
-        MutableStateFlow(load(KEY_DIALOG_ANIMATION, DialogAnimation.entries, DialogAnimation.Liquid))
-    val dialogAnimation: StateFlow<DialogAnimation> = _dialogAnimation.asStateFlow()
-
-    fun setDialogAnimation(animation: DialogAnimation) {
-        _dialogAnimation.value = animation
-        settings.putString(KEY_DIALOG_ANIMATION, animation.name)
-    }
-
     private val _glassStyle = MutableStateFlow(load(KEY_GLASS_STYLE, GlassStyle.entries, GlassStyle.Liquid))
     val glassStyle: StateFlow<GlassStyle> = _glassStyle.asStateFlow()
-
-    private val _glassMaterials =
-        MutableStateFlow(
-            GlassMaterials(
-                light = GlassMaterial.decode(settings.getStringOrNull(KEY_GLASS_LIGHT), dark = false),
-                dark = GlassMaterial.decode(settings.getStringOrNull(KEY_GLASS_DARK), dark = true),
-            ),
-        )
-    val glassMaterials: StateFlow<GlassMaterials> = _glassMaterials.asStateFlow()
-
-    fun setGlassMaterial(
-        dark: Boolean,
-        material: GlassMaterial,
-    ) {
-        val value = material.normalized(dark)
-        settings.putString(if (dark) KEY_GLASS_DARK else KEY_GLASS_LIGHT, value.encode())
-        _glassMaterials.value =
-            if (dark) _glassMaterials.value.copy(dark = value) else _glassMaterials.value.copy(light = value)
-    }
 
     private val _loadingAnimation =
         MutableStateFlow(load(KEY_LOADING_ANIMATION, LoadingAnimation.entries, LoadingAnimation.Orbit))

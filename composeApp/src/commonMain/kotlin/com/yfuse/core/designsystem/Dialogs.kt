@@ -47,7 +47,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +58,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -238,7 +236,6 @@ fun GlassDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
-    liquidButtons: Boolean = true,
     contentPadding: Dp = Dimens.space.xl,
     alignment: Alignment = Alignment.Center,
     windowPadding: PaddingValues? = null,
@@ -252,25 +249,10 @@ fun GlassDialog(
      */
     confirmDismiss: (() -> Boolean)? = null,
     /**
-     * A fixed entrance for a panel whose shape already says how it arrives — a sheet pinned to
-     * the bottom edge rises from it. Null follows the person's 弹窗动画 choice.
-     */
-    animation: DialogAnimation? = null,
-    /** Reading and entry surfaces can use a stable body with no sampled backdrop. */
-    opaqueSurface: Boolean = false,
-    /**
-     * Skip the full-screen dim scrim, so the page's colour reaches the glass instead of being
-     * greyed out under it. This is the default: a scrim is what a panel hides the page behind,
-     * and a panel that does not hide the page — which is nearly all of them — was only losing
-     * the refraction and saturation the material exists for. Set false for a panel that must
-     * read as blocking: a confirmation whose answer cannot be deferred.
-     */
-    scrimless: Boolean = true,
-    /**
      * Where the panel grows from, as a fraction of its own box. Null derives one from
-     * [alignment]: a panel docked to a corner grows from that corner, a centred one from its
-     * centre. Every 弹窗动画 style keeps its own mask, frame and content staging; the anchor only
-     * decides the origin.
+     * [alignment]: a panel docked to a corner grows from that corner, a centred one from the
+     * touch that opened it. See [Modifier.dialogMotion] — there is one entrance, and this only
+     * decides which point it grows out of.
      */
     anchorOrigin: TransformOrigin? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -333,82 +315,39 @@ fun GlassDialog(
         DialogTouchPassThrough(enabled = leaving)
         val palette = LocalPalette.current
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
-        val recipePalette = if (materialDark) DarkPalette else LightPalette
-        val material = LocalGlassMaterials.current.forTheme(materialDark).normalized(materialDark)
+        val material = glassMaterialsFor(materialDark)
         // With no scrim behind it, the panel is the only thing separating its text from the page,
         // so it thins out — less glass over the artwork, which is the point. Both modes thin by
         // the same factor and clamp into their own band: the dark recipe is already far more
         // opaque, and a dark panel that thinned to the light band would lose its ink.
         val popoverMaterial =
-            if (scrimless && !opaqueSurface) {
-                material.copy(
-                    opacity =
-                        if (materialDark) {
-                            (material.opacity * 0.88f).coerceIn(0.62f, 0.86f)
-                        } else {
-                            (material.opacity * 0.80f).coerceIn(0.46f, 0.76f)
-                        },
-                    scrim = 0f,
-                )
-            } else if (scrimless) {
-                material.copy(scrim = 0f)
-            } else {
-                material
-            }
-        val scrimAlpha =
-            when {
-                scrimless -> 0f
-                opaqueSurface -> maxOf(material.scrim, 0.54f)
-                else -> material.scrim
-            }
-        val scrimColor = palette.scrim.copy(alpha = scrimAlpha)
+            material.copy(
+                opacity =
+                    if (materialDark) {
+                        (material.opacity * 0.88f).coerceIn(0.62f, 0.86f)
+                    } else {
+                        (material.opacity * 0.80f).coerceIn(0.46f, 0.76f)
+                    },
+                scrim = 0f,
+            )
         // The grey pane is not the page: `body` and `sub2` were measured against `background`
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
         // from here, so the 48 call sites keep writing `palette.body` and get the right ink.
-        val opaqueGlass =
-            opaqueSurface || !backdropBlurAvailable()
-        val dialogPalette =
-            if (scrimless) {
-                rememberPopupPalette(popoverMaterial, palette, materialDark, opaqueGlass)
-            } else {
-                remember(palette, popoverMaterial, opaqueGlass) {
-                    popoverMaterial.contentPalette(recipePalette.copy(background = palette.background), opaqueGlass)
-                }
-            }
-        val selectedAnimation = LocalDialogAnimation.current
-        val chosenAnimation = remember { animation ?: selectedAnimation }
+        val opaqueGlass = !backdropBlurAvailable()
+        val dialogPalette = rememberPopupPalette(popoverMaterial, palette, materialDark, opaqueGlass)
         // A panel docked somewhere grows from where it is docked: the eye is already there. Only
         // a panel that sits in the middle of the screen grows from its own centre, which is what
         // the styles already do.
         val resolvedAnchor =
             anchorOrigin ?: remember(alignment) { alignment.dialogAnchorOrigin() }
-        val liquidOrigin =
-            remember {
-                if (chosenAnimation == DialogAnimation.Liquid &&
-                    !properties.usePlatformDefaultWidth &&
-                    !properties.decorFitsSystemWindows
-                ) {
-                    parentMotionHost.recentControlBounds ?: parentMotionHost.recentTouch?.let {
-                        androidx.compose.ui.geometry
-                            .Rect(it, androidx.compose.ui.geometry.Size.Zero)
-                    }
-                } else {
-                    null
-                }
-            }
         val modalMotionHost =
             remember {
                 DialogMotionHost().apply {
                     touch = parentMotionHost.recentTouch
-                    poster = parentMotionHost.poster
                 }
             }
         val progress =
-            rememberOverlayTransition(
-                leaving = leaving,
-                animation = chosenAnimation,
-                bouncy = resolvedAnchor != null,
-            ) {
+            rememberOverlayTransition(leaving = leaving) {
                 val owner = currentPresence
                 if (owner != null && !owner.visible) {
                     // The owner has already let go; the exit was all that was left to do — apart
@@ -442,22 +381,11 @@ fun GlassDialog(
             closedByOwner = false
             leaving = false
         }
-        val contentMotion = remember(chosenAnimation, progress) { DialogContentMotion(chosenAnimation, progress) }
-        val lightMoving by remember(progress) { derivedStateOf { progress() > 0f && progress() < 1f } }
-        // The edge light rides a plate that moves as one piece; 磁吸归位 and 内容接力 move
-        // their parts separately and would tear it.
-        val simpleLightStyle =
-            chosenAnimation == DialogAnimation.Lift ||
-                chosenAnimation == DialogAnimation.Slide ||
-                chosenAnimation == DialogAnimation.Touch
-        val phaseLights = rememberPhaseLightCount(lightMoving && simpleLightStyle)
         CompositionLocalProvider(
             LocalGlassAppearance provides materialDark,
             LocalOverlayDismiss provides requestDismiss,
-            LocalOverlayLiquidButtons provides liquidButtons,
             LocalMutedGlass provides true,
             LocalOverlayComplete provides complete,
-            LocalDialogContentMotion provides contentMotion,
             LocalDialogMotionHost provides modalMotionHost,
             LocalDialogPaneTitle provides paneTitle,
             LocalOverlayEntrance provides progress,
@@ -501,30 +429,12 @@ fun GlassDialog(
                         } else {
                             maxWidth
                         }
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .drawBehind {
-                                // The theme carries the user's per-mode glass scrim.
-                                drawRect(scrimColor, alpha = progress().coerceIn(0f, 1f))
-                            },
-                    )
                     val panelScrollState = rememberScrollState()
-                    // An anchored popover keeps every style's mask, frame and content staging; the
-                    // anchor only decides where the panel grows from. See [Modifier.dialogMotion].
                     val panelMotionModifier =
                         Modifier.dialogMotion(
-                            chosenAnimation,
-                            controlBounds = liquidOrigin,
                             anchorOrigin = resolvedAnchor,
                             progress = progress,
                         )
-                    val panelShadowModifier =
-                        if (scrimless) {
-                            Modifier.shadow(Shadows.popover, shape)
-                        } else {
-                            Modifier.shadow(Shadows.sheet, shape)
-                        }
                     Column(
                         Modifier
                             .safeDrawingPadding()
@@ -539,15 +449,13 @@ fun GlassDialog(
                             // TalkBack announces the pane by the title its [OverlayHeader] publishes.
                             .semantics { paneTitle.value?.let { this.paneTitle = it } }
                             .then(panelMotionModifier)
-                            .then(panelShadowModifier)
+                            .shadow(Shadows.popover, shape)
                             .mutedGlassPanel(
                                 shape,
-                                samplePage = !opaqueSurface,
+                                samplePage = true,
                                 dark = materialDark,
                                 materialOverride = popoverMaterial,
-                            ).dialogInteriorMotion(chosenAnimation, progress)
-                            .phaseLightEdge(progress, phaseLights)
-                            .pointerInput(Unit) { detectTapGestures { } }
+                            ).pointerInput(Unit) { detectTapGestures { } }
                             .padding(effectiveContentPadding)
                             .then(
                                 if (scrollable) {
@@ -606,9 +514,7 @@ internal val LocalDialogPaneTitle = staticCompositionLocalOf<MutableState<String
  */
 private const val DISMISS_DECLINED_AFTER_MS = 250L
 
-private val LocalOverlayLiquidButtons = staticCompositionLocalOf { true }
 internal val LocalOverlayComplete = staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
-
 @Composable
 fun overlayDismiss(fallback: () -> Unit): () -> Unit = LocalOverlayDismiss.current ?: fallback
 
@@ -649,16 +555,11 @@ private fun rememberOverlayAction(
 @Composable
 internal fun rememberOverlayTransition(
     leaving: Boolean,
-    animation: DialogAnimation = LocalDialogAnimation.current,
-    enterMillis: Int = animation.enterMillis,
-    exitMillis: Int = animation.exitMillis,
-    bouncy: Boolean = false,
     onLeft: () -> Unit,
 ): () -> Float {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val calm = calmMotion()
-    // 静息 keeps the dialog's fade and short rise, at 60% of the length.
-    val scale = if (calm) CALM_DURATION_SCALE else 1f
+    // 静息 keeps the same shape at 60% of the length.
+    val scale = if (calmMotion()) CALM_DURATION_SCALE else 1f
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val finish by rememberUpdatedState(onLeft)
     // LaunchedEffect cancels an interrupted entrance. Exit also completes when dismissed
@@ -667,33 +568,27 @@ internal fun rememberOverlayTransition(
         val target = if (leaving) 0f else 1f
         if (reduceMotion) {
             progress.snapTo(target)
-        } else {
+        } else if (leaving) {
+            // The exit is a fixed curve: the person is waiting on it, and the panel has nothing
+            // to say about how it leaves.
             progress.animateTo(
                 target,
-                when {
-                    leaving ->
-                        tween(
-                            overlayRemainingDurationMillis(scaled(exitMillis, scale), progress.value, target),
-                            easing = Motion.Dialog.ExitCurve,
-                        )
-                    calm ->
-                        tween(
-                            overlayRemainingDurationMillis(scaled(enterMillis, scale), progress.value, target),
-                            easing = Motion.Dialog.EnterCurve,
-                        )
-                    bouncy ->
-                        spring(
-                            dampingRatio = 0.62f,
-                            stiffness = 420f,
-                            visibilityThreshold = 0.001f,
-                        )
-                    else ->
-                        spring(
-                            dampingRatio = 0.68f,
-                            stiffness = 400f,
-                            visibilityThreshold = 0.001f,
-                        )
-                },
+                tween(
+                    overlayRemainingDurationMillis(scaled(Motion.Dialog.EXIT_QUICK, scale), progress.value, target),
+                    easing = Motion.Dialog.ExitCurve,
+                ),
+            )
+        } else {
+            // The entrance is a spring, so a dialog reopened mid-exit carries its velocity in
+            // rather than restarting. It is underdamped on purpose: the slight overshoot is what
+            // makes a panel read as settling into place rather than stopping.
+            progress.animateTo(
+                target,
+                spring(
+                    dampingRatio = 0.62f,
+                    stiffness = 420f,
+                    visibilityThreshold = 0.001f,
+                ),
             )
         }
         if (leaving) finish()
@@ -715,12 +610,11 @@ internal fun overlayRemainingDurationMillis(
 internal fun overlayDurationMillis(
     leaving: Boolean,
     reduceMotion: Boolean,
-    animation: DialogAnimation = DialogAnimation.Lift,
 ): Int =
     when {
         reduceMotion -> 0
-        leaving -> animation.exitMillis
-        else -> animation.enterMillis
+        leaving -> Motion.Dialog.EXIT_QUICK
+        else -> Motion.Dialog.ENTER_STANDARD
     }
 
 @Composable
@@ -733,7 +627,7 @@ fun OverlayHeader(
     val paneTitle = LocalDialogPaneTitle.current
     if (paneTitle != null) SideEffect { paneTitle.value = title }
     Row(
-        Modifier.fillMaxWidth().dialogHeaderMotion().padding(bottom = Dimens.cardGap),
+        Modifier.fillMaxWidth().padding(bottom = Dimens.cardGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -764,19 +658,8 @@ fun OverlayHeader(
                         .pressable(focusShape = CloseKeyFocusShape, onClick = close)
                         .touchTarget()
                         .size(CloseKeySize)
-                        .then(
-                            if (LocalOverlayLiquidButtons.current) {
-                                Modifier.liquidGlass(
-                                    shape = CircleShape,
-                                    fill = palette.card2,
-                                    border = palette.border,
-                                    over = palette.background,
-                                    sheen = 0.62f,
-                                )
-                            } else {
-                                Modifier.flatGlass(CircleShape, palette.card2, palette.border)
-                            },
-                        ).padding(6.dp),
+                        .mutedGlassControl(CircleShape, palette.card2, palette.border)
+                        .padding(6.dp),
             )
         }
     }
@@ -808,7 +691,6 @@ fun OverlayButton(
     val visuals = resolveGlassButtonVisuals(emphasis, palette, accent)
     Row(
         modifier
-            .dialogElementMotion(DialogElementRole.Action)
             .defaultMinSize(minHeight = MinTouchTarget)
             .graphicsLayer { alpha = glassButtonAlpha(enabled) }
             .pressable(
@@ -820,13 +702,8 @@ fun OverlayButton(
                 onClickLabel = label,
                 onClick = onClick,
             ).shadow(glassButtonLift(palette), AppShapes.control)
-            .liquidGlass(
-                shape = AppShapes.control,
-                fill = visuals.fill,
-                border = visuals.border,
-                over = palette.background,
-                sheen = visuals.sheen,
-            ).waitingPulse(
+            .mutedGlassControl(AppShapes.control, visuals.fill, visuals.border)
+            .waitingPulse(
                 active = loading,
                 shape = AppShapes.control,
                 color = if (emphasis == GlassButtonEmphasis.Neutral) accent.accent else visuals.content,
@@ -885,9 +762,8 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     dismissLabel: String = "取消",
     destructive: Boolean = false,
-    liquidButtons: Boolean = true,
 ) {
-    GlassDialog(onDismiss = onDismiss, liquidButtons = liquidButtons) {
+    GlassDialog(onDismiss = onDismiss) {
         val palette = LocalPalette.current
         // Named for TalkBack the way [OverlayHeader] names its dialog; confirmations opened untitled.
         val paneTitle = LocalDialogPaneTitle.current
@@ -956,7 +832,6 @@ fun OverlayOptionRow(
         }
     Row(
         modifier
-            .dialogElementMotion(DialogElementRole.Option)
             .fillMaxWidth()
             .pressable(
                 haptic = if (destructive) HapticSignal.Tap else HapticSignal.Select,
@@ -968,16 +843,8 @@ fun OverlayOptionRow(
             .then(
                 if (selection != null) {
                     Modifier.glassSelection(style = selection)
-                } else if (LocalOverlayLiquidButtons.current) {
-                    Modifier.liquidGlass(
-                        shape = AppShapes.chip,
-                        fill = fill,
-                        border = materialBorder,
-                        over = palette.background,
-                        sheen = if (selected || destructive) 0.72f else 0.62f,
-                    )
                 } else {
-                    Modifier.flatGlass(AppShapes.chip, fill, materialBorder)
+                    Modifier.mutedGlassControl(AppShapes.chip, fill, materialBorder)
                 },
             ).then(
                 if (selected && selection == null) {

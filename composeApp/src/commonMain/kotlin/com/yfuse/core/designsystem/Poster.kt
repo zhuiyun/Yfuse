@@ -432,7 +432,6 @@ fun Poster(
     val lift = liftMenu?.let { build -> { build().withArtwork(candidates) } }
     Box(
         modifier
-            .dialogPosterSource()
             // Outside the press, so the lift can take the stream over from the click; see [liftable].
             .liftable(menu = lift, onOpen = resolvedOnClick)
             .let {

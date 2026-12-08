@@ -393,7 +393,7 @@ internal fun DetailCastSheet(
         }
     }
     val searching = cast.discovering || scanStarting
-    GlassDialog(onDismiss = cast::close, liquidButtons = false) {
+    GlassDialog(onDismiss = cast::close) {
         val palette = LocalPalette.current
         OverlayHeader(title = "投屏", subtitle = detailCastSubtitle(resumeTicks, detailLine), onClose = cast::close)
         cast.targets.forEach { target ->

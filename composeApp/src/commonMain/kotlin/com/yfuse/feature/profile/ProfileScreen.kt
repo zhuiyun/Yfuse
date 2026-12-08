@@ -149,7 +149,6 @@ import com.yfuse.core.designsystem.ThemeText as Text
 private enum class Sheet {
     StartupTab,
     MotionTheme,
-    DialogAnimation,
     LoadingAnimation,
     PlayerTransition,
     ParticleLight,
@@ -300,7 +299,6 @@ fun ProfileScreen(component: ProfileComponent) {
     val autoNext by prefs.autoNext.collectAsState()
     val splashAnimation by prefs.splashAnimation.collectAsState()
     val startupTab by prefs.startupTab.collectAsState()
-    val dialogAnimation by prefs.dialogAnimation.collectAsState()
     val loadingAnimation by prefs.loadingAnimation.collectAsState()
     val playerTransition by prefs.playerTransition.collectAsState()
     val backgroundImage by prefs.backgroundImage.collectAsState()
@@ -750,7 +748,6 @@ fun ProfileScreen(component: ProfileComponent) {
                                             AppearanceAction.Background -> Sheet.Background
                                             AppearanceAction.Startup -> Sheet.StartupTab
                                             AppearanceAction.MotionTheme -> Sheet.MotionTheme
-                                            AppearanceAction.DialogAnimation -> Sheet.DialogAnimation
                                             AppearanceAction.LoadingAnimation -> Sheet.LoadingAnimation
                                             AppearanceAction.PlayerTransition -> Sheet.PlayerTransition
                                             AppearanceAction.ParticleLight -> Sheet.ParticleLight
@@ -944,13 +941,6 @@ fun ProfileScreen(component: ProfileComponent) {
                 ParticleLightSheet(
                     selected = particleLight,
                     onSelect = prefs::setParticleLight,
-                    onDismiss = { sheet = null },
-                )
-
-            Sheet.DialogAnimation ->
-                DialogAnimationSheet(
-                    selected = dialogAnimation,
-                    onSelect = prefs::setDialogAnimation,
                     onDismiss = { sheet = null },
                 )
 

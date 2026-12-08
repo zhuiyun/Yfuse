@@ -112,45 +112,37 @@ internal fun ServersHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassToolbarCluster(backdrop = backdrop) {
-                    // The refresh key used to be a hand-written Box with no liquidGlassInteractive,
-                    // so the two buttons in one capsule answered a press differently — one glowed,
-                    // one only scaled. It also spun only for refreshingFromKey, so a pull-to-refresh
-                    // left a still glyph beside the header.
-                    GlassToolbarIconButton(
-                        icon = AppIcons.Refresh,
-                        contentDescription = "刷新全部服务器",
-                        onClick = onRefreshAll,
-                        enabled = !refreshing,
-                        tint = palette.text,
-                        loading = refreshing,
-                        loadingColor = accent.accent,
-                    )
-                    val activeFilters = filter.activeCount()
-                    GlassToolbarIconButton(
-                        // 筛选, not 更多: the key opens the sort/filter sheet, and the three dots
-                        // promised a menu it never showed.
-                        icon = AppIcons.Filter,
-                        contentDescription =
-                            if (activeFilters > 0) {
-                                "筛选与排序，已启用 $activeFilters 项"
-                            } else {
-                                "筛选与排序"
-                            },
-                        onClick = onFilter,
-                        modifier =
-                            if (filterOpen) {
-                                Modifier.background(
-                                    palette.text.copy(alpha = if (palette.isDark) 0.16f else 0.09f),
-                                    CircleShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        tint = if (filterOpen || activeFilters > 0) accent.accent else palette.text,
-                        badge = activeFilters,
-                    )
-                }
+                // One key, not a capsule of two. The capsule was 106dp wide and held two 11dp
+                // glyphs, so 38.6dp of it was empty glass between them — and the 刷新 key beside
+                // the filter had nothing to say that the list's own pull-to-refresh, with its
+                // indicator, does not say better. What is left is a 48dp disc whose glyph is
+                // concentric with its rim.
+                val activeFilters = filter.activeCount()
+                GlassToolbarIconButton(
+                    // 筛选, not 更多: the key opens the sort/filter sheet, and the three dots
+                    // promised a menu it never showed.
+                    icon = AppIcons.Filter,
+                    contentDescription =
+                        if (activeFilters > 0) {
+                            "筛选与排序，已启用 $activeFilters 项"
+                        } else {
+                            "筛选与排序"
+                        },
+                    onClick = onFilter,
+                    modifier =
+                        if (filterOpen) {
+                            Modifier.background(
+                                palette.text.copy(alpha = if (palette.isDark) 0.16f else 0.09f),
+                                CircleShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    tint = if (filterOpen || activeFilters > 0) accent.accent else palette.text,
+                    standalone = true,
+                    backdrop = backdrop,
+                    badge = activeFilters,
+                )
                 if (onAdd != null) {
                     PrimaryToolbarPill(
                         icon = AppIcons.Add,

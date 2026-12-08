@@ -127,7 +127,7 @@ private fun IptvDialog(onDismiss: () -> Unit) {
             }
         }
     var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
-    GlassDialog(onDismiss = onDismiss, scrollable = false, opaqueSurface = false) {
+    GlassDialog(onDismiss = onDismiss, scrollable = false) {
         OverlayHeader(title = "IPTV · 电视直播", subtitle = "支持 HTTP / HTTPS 频道；刷新失败会保留旧列表", onClose = onDismiss)
         Row(
             Modifier.fillMaxWidth().padding(bottom = 10.dp),

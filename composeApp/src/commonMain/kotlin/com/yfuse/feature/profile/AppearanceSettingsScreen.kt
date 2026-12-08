@@ -12,7 +12,6 @@ import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.MotionTheme
 import com.yfuse.core.designsystem.Section
 import com.yfuse.core.designsystem.SettingRow
@@ -33,7 +32,6 @@ internal enum class AppearanceAction {
     Background,
     Startup,
     MotionTheme,
-    DialogAnimation,
     LoadingAnimation,
     PlayerTransition,
     ParticleLight,
@@ -312,7 +310,6 @@ private fun MotionDetailRows(
 ) {
     val pulse by prefs.pulseSweep.collectAsState()
     val particles by prefs.particleLight.collectAsState()
-    val dialog by prefs.dialogAnimation.collectAsState()
     val loading by prefs.loadingAnimation.collectAsState()
     val transition by prefs.playerTransition.collectAsState()
     val enabled = !reduced && theme != MotionTheme.Calm
@@ -340,16 +337,6 @@ private fun MotionDetailRows(
             true,
             { onAction(AppearanceAction.ParticleLight) },
             AppIcons.StarFilled,
-            SettingTint.components,
-            enabled = enabled,
-        )
-        SettingsDivider()
-        SettingRow(
-            "弹窗动画",
-            reason ?: dialog.label,
-            true,
-            { onAction(AppearanceAction.DialogAnimation) },
-            AppIcons.Expand,
             SettingTint.components,
             enabled = enabled,
         )

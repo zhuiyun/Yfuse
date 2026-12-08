@@ -1,7 +1,6 @@
 package com.yfuse.core.data
 
 import com.russhwolf.settings.MapSettings
-import com.yfuse.core.designsystem.DialogAnimation
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LoadingAnimation
 import com.yfuse.core.designsystem.MotionTheme
@@ -186,16 +185,6 @@ class SettingsRoundTripTest {
         }
     }
 
-    @Test
-    fun ThemePreferences_dialogAnimation_saves_every_selection_and_restores_it() {
-        val settings = MapSettings()
-        val prefs = ThemePreferences(settings)
-        for (value in DialogAnimation.entries) {
-            prefs.setDialogAnimation(value)
-            assertEquals(value, prefs.dialogAnimation.value)
-            assertEquals(value, ThemePreferences(settings).dialogAnimation.value)
-        }
-    }
 
     @Test
     fun ThemePreferences_loadingAnimation_saves_every_selection_and_restores_it() {

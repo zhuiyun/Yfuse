@@ -467,7 +467,6 @@ private fun PersonalContentTools(
             contentPadding = 14.dp,
             maxWidth = 264.dp,
             shape = AppShapes.sheet,
-            scrimless = true,
             anchorOrigin =
                 androidx.compose.ui.graphics
                     .TransformOrigin(1f, 0f),

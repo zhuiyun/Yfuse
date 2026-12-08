@@ -105,7 +105,7 @@ internal fun OfflineDownloadDialog(
             selection = selection,
         )
 
-    GlassDialog(liquidButtons = false, onDismiss = onDismiss) {
+    GlassDialog(onDismiss = onDismiss) {
         val palette = LocalPalette.current
         OverlayHeader(
             title = "智能离线",

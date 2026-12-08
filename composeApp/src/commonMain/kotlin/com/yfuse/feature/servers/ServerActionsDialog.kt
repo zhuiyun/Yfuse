@@ -103,7 +103,6 @@ internal fun ServerActionsDialog(
             Modifier
                 .semantics { paneTitle = "${server.serverName}服务器操作" },
         scrollable = false,
-        liquidButtons = false,
         contentPadding = 0.dp,
         alignment = Alignment.BottomCenter,
         windowPadding = PaddingValues(start = 12.dp, top = 24.dp, end = 12.dp, bottom = 12.dp),

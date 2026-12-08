@@ -169,7 +169,6 @@ internal fun LibraryGridSortDialog(
         contentPadding = 12.dp,
         maxWidth = 248.dp,
         shape = AppShapes.sheet,
-        scrimless = true,
         anchorOrigin =
             androidx.compose.ui.graphics
                 .TransformOrigin(1f, 0f),
@@ -205,7 +204,6 @@ internal fun LibraryGridOptionsDialog(
         contentPadding = 14.dp,
         maxWidth = 300.dp,
         shape = AppShapes.sheet,
-        scrimless = true,
         anchorOrigin =
             androidx.compose.ui.graphics
                 .TransformOrigin(1f, 0f),

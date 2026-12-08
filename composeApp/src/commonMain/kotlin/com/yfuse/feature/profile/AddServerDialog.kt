@@ -37,9 +37,8 @@ import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.YfButton
 import com.yfuse.core.designsystem.YfButtonTone
 import com.yfuse.core.designsystem.contentHandoff
-import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glassButtonLift
-import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.mutedGlassControl
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.pressableTarget
@@ -86,8 +85,6 @@ fun AddServerDialog(
     GlassDialog(
         onDismiss = onDismiss,
         scrollable = false,
-        opaqueSurface = false,
-        liquidButtons = false,
         // Once anything is entered, closing asks before discarding the form.
         confirmDismiss = {
             if (holdsInput) confirmDiscard = true
@@ -123,7 +120,7 @@ fun AddServerDialog(
         ) {
             FieldLabel("服务器信息")
             ServerFormSection {
-                ServerFormRow(label = "服务类型", divider = false, labelBottomPadding = 6.dp) {
+                ServerFormRow(label = "服务类型", divider = true, labelBottomPadding = 6.dp) {
                     Row(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -160,7 +157,7 @@ fun AddServerDialog(
                         }
                     }
                 }
-                ServerFormRow(label = "协议", divider = false, labelBottomPadding = 6.dp) {
+                ServerFormRow(label = "协议", divider = true, labelBottomPadding = 6.dp) {
                     Row(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -197,7 +194,7 @@ fun AddServerDialog(
                             placeholder = "emby.example.com",
                             enabled = !form.submitting,
                             keyboardType = KeyboardType.Uri,
-                            divider = false,
+                            divider = true,
                         ) { sendIntent(ServersIntent.HostChanged(it)) }
                     }
                     androidx.compose.foundation.layout.Box(Modifier.weight(0.32f)) {
@@ -207,7 +204,7 @@ fun AddServerDialog(
                             value = form.port,
                             enabled = !form.submitting,
                             keyboardType = KeyboardType.Number,
-                            divider = false,
+                            divider = true,
                         ) { sendIntent(ServersIntent.PortChanged(it)) }
                     }
                 }
@@ -228,7 +225,7 @@ fun AddServerDialog(
                     value = form.serverName,
                     placeholder = if (editing) "输入服务器名称" else "选填，留空跟随服务器名",
                     enabled = !form.submitting,
-                    divider = false,
+                    divider = true,
                 ) { sendIntent(ServersIntent.ServerNameChanged(it)) }
                 if (editing && form.serverName.isBlank()) {
                     Text(
@@ -242,7 +239,7 @@ fun AddServerDialog(
             FieldLabel("账号")
             ServerFormSection {
                 if (form.kind == MediaServerKind.Plex) {
-                    ServerFormRow(label = "Plex 云账号", divider = false) {
+                    ServerFormRow(label = "Plex 云账号", divider = true) {
                         Column(
                             Modifier.motionAwareAnimateContentSize().contentHandoff(state.plexAccount::class),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -334,7 +331,7 @@ fun AddServerDialog(
                                             outlined = true,
                                             label = "Home PIN（受保护用户）",
                                             value = state.plexHomePin,
-                                            divider = false,
+                                            divider = true,
                                             password = true,
                                             keyboardType = KeyboardType.Number,
                                         ) { sendIntent(ServersIntent.PlexHomePinChanged(it)) }
@@ -382,7 +379,7 @@ fun AddServerDialog(
                             },
                         enabled = !form.submitting,
                         password = true,
-                        divider = false,
+                        divider = true,
                         onSubmit = submit,
                     ) { sendIntent(ServersIntent.PasswordChanged(it)) }
                 } else {
@@ -392,7 +389,7 @@ fun AddServerDialog(
                         value = form.username,
                         placeholder = "输入用户名",
                         enabled = !form.submitting,
-                        divider = false,
+                        divider = true,
                         autofillType = ContentType.Username,
                     ) { sendIntent(ServersIntent.UsernameChanged(it)) }
                     ServerFormInput(
@@ -407,7 +404,7 @@ fun AddServerDialog(
                             },
                         enabled = !form.submitting,
                         password = true,
-                        divider = false,
+                        divider = true,
                         autofillType = ContentType.Password,
                         onSubmit = submit,
                         autoFocus = state.reauthenticating,
@@ -498,7 +495,7 @@ private fun PlexChoiceRow(
             .fillMaxWidth()
             .pressableTarget(AppShapes.control, role = Role.Button, onClick = onClick)
             .shadow(glassButtonLift(palette), AppShapes.control)
-            .liquidGlass(AppShapes.control, palette.card2, palette.border)
+            .mutedGlassControl(AppShapes.control, palette.card2, palette.border)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -529,15 +526,18 @@ private fun FieldLabel(text: String) {
     Text(text, style = AppTypography.body.strong, color = LocalPalette.current.text)
 }
 
+/**
+ * A group of rows on the dialog's own glass.
+ *
+ * This used to wrap the rows in a `flatGlass` card, which put a second sheet of glass on top of
+ * the panel's — the two sampled the same page and the inner one only ever read as a grey box
+ * that flattened the refraction the material exists for. The rows separate themselves with a
+ * hairline now, and the panel stays the one surface.
+ */
 @Composable
 private fun ServerFormSection(content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalPalette.current
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .flatGlass(AppShapes.card, palette.card2, palette.border)
-                .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         content = content,
     )
 }

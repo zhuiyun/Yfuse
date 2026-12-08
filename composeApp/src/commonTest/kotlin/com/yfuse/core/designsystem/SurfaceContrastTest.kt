@@ -32,7 +32,7 @@ class SurfaceContrastTest {
     fun custom_modal_recipes_keep_content_and_actions_readable_in_both_modes() {
         for (palette in listOf(LightPalette, DarkPalette)) {
             for (opaque in listOf(false, true)) {
-                for (preset in GlassMaterialPreset.selectable) {
+                for (preset in GlassMaterialPreset.entries) {
                     val material = preset.material(palette.isDark)
                     val content = material.contentPalette(palette, opaque)
                     for (ink in listOf(

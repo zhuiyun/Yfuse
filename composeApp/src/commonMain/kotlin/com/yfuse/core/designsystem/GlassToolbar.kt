@@ -192,6 +192,9 @@ fun GlassActionPill(
  * [loading] swaps the glyph for the busy orb, and [badge] draws a count on the corner. Both exist
  * because the states they carry used to be signalled by tint alone, which a 3dp mark in a 48dp
  * slot cannot do.
+ *
+ * [backdrop] is the page's sampled backdrop, for a [standalone] key that sits over artwork. A
+ * [GlassToolbarCluster] takes it for the capsule; a lone key outside one has to be told.
  */
 @Composable
 fun GlassToolbarIconButton(
@@ -203,6 +206,7 @@ fun GlassToolbarIconButton(
     enabled: Boolean = true,
     iconSize: Dp = Dimens.iconToolbar,
     standalone: Boolean = false,
+    backdrop: BackdropState? = null,
     loading: Boolean = false,
     loadingColor: Color = LocalAccentColors.current.accent,
     badge: Int = 0,
@@ -219,6 +223,7 @@ fun GlassToolbarIconButton(
                     Modifier.glassControlSurface(
                         role = GlassSurfaceRole.Regular,
                         shape = CircleShape,
+                        backdrop = backdrop,
                         darkSurface = palette.isDark,
                     )
                 } else {

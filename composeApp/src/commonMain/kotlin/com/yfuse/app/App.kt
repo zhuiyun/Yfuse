@@ -758,7 +758,6 @@ internal fun AppTheme(
     // [AccessibilityOptions.reduceMotionByUser]. Built in one place for every window.
     val accessibility = rememberAppAccessibilityOptions(preferences)
     val particleLight by preferences.particleLight.collectAsState()
-    val dialogAnimation by preferences.dialogAnimation.collectAsState()
     val loadingAnimation by preferences.loadingAnimation.collectAsState()
     val motionTheme by preferences.motionTheme.collectAsState()
     val dark = mode.resolveDark(isSystemInDarkTheme())
@@ -767,11 +766,7 @@ internal fun AppTheme(
         dark = dark,
         accessibility = accessibility,
         glassStyle = effectiveGlassStyle(GlassStyle.Liquid, accessibility.reduceTransparency),
-        dialogAnimation = dialogAnimation,
         loadingAnimation = loadingAnimation,
-        glassMaterials =
-            com.yfuse.core.designsystem
-                .GlassMaterials(),
         particleLight = particleLight,
         motionTheme = motionTheme,
     ) {

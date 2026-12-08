@@ -47,18 +47,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.DarkPalette
-import com.yfuse.core.designsystem.DialogAnimation
-import com.yfuse.core.designsystem.DialogContentMotion
-import com.yfuse.core.designsystem.DialogDragHandle
-import com.yfuse.core.designsystem.DialogDragHandleHeight
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassInk
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
-import com.yfuse.core.designsystem.LocalDialogAnimation
-import com.yfuse.core.designsystem.LocalDialogContentMotion
 import com.yfuse.core.designsystem.LocalDialogMotionHost
-import com.yfuse.core.designsystem.LocalGlassMaterials
 import com.yfuse.core.designsystem.LocalMotionBudget
+import com.yfuse.core.designsystem.glassMaterialsFor
 import com.yfuse.core.designsystem.LocalMutedGlass
 import com.yfuse.core.designsystem.LocalOverlayComplete
 import com.yfuse.core.designsystem.LocalOverlayDismiss
@@ -67,7 +61,6 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformPredictiveBackHandler
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SurfaceContentTheme
-import com.yfuse.core.designsystem.dialogInteriorMotion
 import com.yfuse.core.designsystem.dialogMotion
 import com.yfuse.core.designsystem.mutedGlassPanel
 import com.yfuse.core.designsystem.readableSurfaceInk
@@ -125,7 +118,7 @@ internal fun Modifier.playerPanelGlass(
         samplePage = false,
         dark = true,
         materialOverride =
-            LocalGlassMaterials.current.dark.copy(
+            glassMaterialsFor(true).copy(
                 tintRgb = PLAYER_GLASS_RGB,
                 opacity = opacity,
                 rim = 0.38f,
@@ -400,18 +393,11 @@ internal fun PlayerPopupPanel(
     val ownerClosed = presence?.visible == false
     var closedByOwner by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf(false) }
-    val selectedAnimation = LocalDialogAnimation.current
-    val animation = remember { selectedAnimation }
     val host = LocalDialogMotionHost.current
-    val fromKey = animation == DialogAnimation.Touch || animation == DialogAnimation.Liquid
-    val origin = remember(paneTitle, host) { host.recentControlBounds.takeIf { fromKey } }
+    // The popup answers a bar key that stays on screen, so it grows out of that key.
+    val origin = remember(paneTitle, host) { host.recentControlBounds }
     val progress =
-        rememberOverlayTransition(
-            leaving,
-            animation,
-            enterMillis = if (origin == null) animation.enterMillis else 220,
-            exitMillis = if (origin == null) animation.exitMillis else 160,
-        ) {
+        rememberOverlayTransition(leaving) {
             val owner = currentPresence
             if (owner != null && !owner.visible) {
                 // The owner has already let go; the way out was all that was left.
@@ -479,8 +465,6 @@ internal fun PlayerPopupPanel(
             drag.stopSettling()
         }
     }
-    val contentMotion = remember(animation, progress) { DialogContentMotion(animation, progress) }
-    val handleHeight = if (animation == DialogAnimation.MagneticDrag) DialogDragHandleHeight else 0.dp
     PlatformPredictiveBackHandler(
         enabled = !leaving,
         onProgress = { if (!leaving && !reduceMotion) backProgress = it.coerceIn(0f, 1f) },
@@ -500,22 +484,17 @@ internal fun PlayerPopupPanel(
     Column(
         modifier
             .width(playerPanelWidth(PlayerPopupWidth))
-            .dialogMotion(animation, drag.takeIf { !reduceMotionByUser }, controlBounds = origin) {
+            .dialogMotion(
+                drag = drag.takeIf { !reduceMotionByUser },
+                controlBounds = origin,
+            ) {
                 progress() * (1f - backOffset * 0.25f)
             }.heightIn(
-                min = (if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight) + handleHeight,
-                max = (if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight) + handleHeight,
+                min = if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight,
+                max = if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight,
             ).shadow(Shadows.playerSheet, AppShapes.sheet)
             .playerPanelGlass(AppShapes.sheet, opacity = PLAYER_POPUP_OPACITY)
-            .dialogInteriorMotion(animation, progress)
-            .graphicsLayer {
-                if (origin != null &&
-                    !reduceMotion &&
-                    animation != DialogAnimation.Liquid
-                ) {
-                    alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f)
-                }
-            }.semantics { shownPaneTitle?.let { this.paneTitle = it } }
+            .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the popup must not reach the dismiss catcher behind it.
             .pointerInput(Unit) { detectTapGestures { } }
             // Padding only; see [GlassDialog] for why the keyboard is not driven by scroll.
@@ -526,7 +505,6 @@ internal fun PlayerPopupPanel(
         content = {
             CompositionLocalProvider(
                 LocalMutedGlass provides true,
-                LocalDialogContentMotion provides contentMotion,
                 LocalOverlayDismiss provides requestDismiss,
                 LocalOverlayComplete provides { action ->
                     if (!leaving) {
@@ -537,11 +515,6 @@ internal fun PlayerPopupPanel(
                 LocalPanelPresence provides null,
             ) {
                 SurfaceContentTheme(playerPanelPalette) {
-                    if (animation ==
-                        DialogAnimation.MagneticDrag
-                    ) {
-                        DialogDragHandle(drag, !reduceMotionByUser && !leaving)
-                    }
                     content()
                 }
             }

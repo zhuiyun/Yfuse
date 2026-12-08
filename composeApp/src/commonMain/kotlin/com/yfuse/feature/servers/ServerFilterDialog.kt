@@ -60,7 +60,6 @@ internal fun ServerFilterDialog(
         contentPadding = 10.dp,
         maxWidth = 236.dp,
         shape = com.yfuse.core.designsystem.AppShapes.sheet,
-        scrimless = true,
         anchorOrigin = TransformOrigin(1f, 0f),
     ) {
         val palette = LocalPalette.current

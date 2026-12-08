@@ -103,7 +103,6 @@ internal fun ServerSheet(
             ),
         maxWidth = 340.dp,
         shape = AppShapes.sheet,
-        scrimless = true,
         anchorOrigin = TransformOrigin(0f, 0f),
     ) {
         val palette = LocalPalette.current

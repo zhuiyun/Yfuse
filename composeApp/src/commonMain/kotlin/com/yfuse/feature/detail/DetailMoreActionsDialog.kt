@@ -152,7 +152,6 @@ internal fun DetailMoreActionsDialog(
         onDismiss = onDismiss,
         modifier = Modifier.fillMaxHeight(0.74f),
         scrollable = false,
-        liquidButtons = false,
         contentPadding = 0.dp,
         alignment = Alignment.BottomCenter,
         windowPadding = PaddingValues(start = 12.dp, top = 72.dp, end = 12.dp, bottom = 0.dp),

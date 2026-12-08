@@ -308,13 +308,11 @@ fun YfuseTheme(
     dark: Boolean,
     accessibility: AccessibilityOptions = AccessibilityOptions(),
     glassStyle: GlassStyle = GlassStyle.Liquid,
-    dialogAnimation: DialogAnimation = DialogAnimation.Lift,
     particleLight: ParticleLight = ParticleLight.Gentle,
     particleStyle: ParticleStyle = ParticleStyle.Stardust,
     particleLimit: Int = 64,
     particleActive: Boolean = true,
     loadingAnimation: LoadingAnimation = LoadingAnimation.Orbit,
-    glassMaterials: GlassMaterials = GlassMaterials(),
     motionTheme: MotionTheme = MotionTheme.Classic,
     content: @Composable () -> Unit,
 ) {
@@ -340,10 +338,7 @@ fun YfuseTheme(
     CompositionLocalProvider(
         LocalAccessibilityOptions provides resolvedAccessibility,
         LocalGlassStyle provides resolvedGlassStyle,
-        LocalGlassMaterials provides glassMaterials,
         LocalGlassAppearance provides dark,
-        // Under 静息 柔和浮起 draws as a fade and a short rise, not its own scale: see [dialogMotion].
-        LocalDialogAnimation provides if (calm) DialogAnimation.Lift else dialogAnimation,
         LocalLoadingAnimation provides if (calm) CalmLoadingAnimation else loadingAnimation,
         LocalParticleLight provides if (calm) ParticleLight.Off else particleLight,
         LocalMotionTheme provides theme,

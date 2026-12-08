@@ -65,7 +65,7 @@ fun Modifier.mutedGlassPanel(
             onDispose { backdrop.frames.closeModal() }
         }
     }
-    val material = (materialOverride ?: LocalGlassMaterials.current.forTheme(dark)).normalized(dark)
+    val material = materialOverride ?: glassMaterialsFor(dark)
     return paintGlassPanel(shape, backdrop, material, dark, opaque)
 }
 
@@ -81,12 +81,10 @@ internal fun PageGlassMenu(
 ) {
     val page = LocalPalette.current
     val dark = LocalGlassAppearance.current ?: page.isDark
-    val material = LocalGlassMaterials.current.forTheme(dark).normalized(dark)
+    val material = glassMaterialsFor(dark)
     val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
     val colors = rememberPopupPalette(material, page, dark, opaque)
-    val liquid =
-        LocalDialogAnimation.current == DialogAnimation.Liquid && !LocalAccessibilityOptions.current.reduceMotion
-    val reveal = if (liquid) Modifier.dialogMotion(DialogAnimation.Liquid, progress = progress) else Modifier
+    val reveal = Modifier.dialogMotion(progress = progress)
     val surface = modifier.then(reveal).paintGlassPanel(shape, backdrop, material, dark, opaque)
     SurfaceContentTheme(colors) {
         Column(surface.then(inside), content = content)
