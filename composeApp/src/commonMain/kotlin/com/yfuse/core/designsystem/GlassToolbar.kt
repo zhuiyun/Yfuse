@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,7 +52,6 @@ fun GlassToolbarCluster(
     val borderColor = palette.text.copy(alpha = if (darkSurface) 0.14f else 0.08f)
     Row(
         modifier
-            .heightIn(min = MinTouchTarget)
             .shadow(GlassLift.toolbar, shape)
             .glassControlSurface(
                 role = if (clear) GlassSurfaceRole.Clear else GlassSurfaceRole.Regular,
@@ -57,7 +59,13 @@ fun GlassToolbarCluster(
                 backdrop = backdrop,
                 darkSurface = darkSurface,
             ).border(Dimens.hairline, borderColor, shape)
-            .padding(horizontal = Dimens.space.xs, vertical = 2.dp),
+            // A capsule that must be exactly MinTouchTarget tall, holding MinTouchTarget children,
+            // has no room for a vertical inset: 48 + 2×2 was 52dp, 4dp taller than the
+            // PrimaryToolbarPill beside it, so the two controls in one header row never lined up
+            // top or bottom. The children are borderless circles that paint nothing at rest, so
+            // the capsule rim can sit flush on them; the horizontal inset stays for the glass.
+            .padding(horizontal = Dimens.space.xs)
+            .heightIn(min = MinTouchTarget),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -174,8 +182,16 @@ fun GlassActionPill(
 }
 
 /**
- * Borderless icon button designed to live inside a [GlassToolbarCluster] without glass-on-glass
- * stacking, with elastic press & touch glow feedback.
+ * Icon button for the toolbar, with elastic press & touch glow feedback.
+ *
+ * Borderless by default, because inside a [GlassToolbarCluster] the capsule already supplies the
+ * surface and a second one would stack glass on glass. Pass [standalone] where the button sits
+ * outside a cluster — a list row, a card corner — and it paints its own glass disc, so the
+ * control keeps a visible edge instead of floating as a bare glyph over the row.
+ *
+ * [loading] swaps the glyph for the busy orb, and [badge] draws a count on the corner. Both exist
+ * because the states they carry used to be signalled by tint alone, which a 3dp mark in a 48dp
+ * slot cannot do.
  */
 @Composable
 fun GlassToolbarIconButton(
@@ -185,14 +201,30 @@ fun GlassToolbarIconButton(
     modifier: Modifier = Modifier,
     tint: Color = LocalPalette.current.text,
     enabled: Boolean = true,
-    iconSize: Dp = 18.dp,
+    iconSize: Dp = Dimens.iconToolbar,
+    standalone: Boolean = false,
+    loading: Boolean = false,
+    loadingColor: Color = LocalAccentColors.current.accent,
+    badge: Int = 0,
 ) {
+    val palette = LocalPalette.current
+    val accent = LocalAccentColors.current
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(MinTouchTarget)
             .clip(CircleShape)
-            .liquidGlassInteractive(CircleShape, interactionSource, enabled = enabled)
+            .then(
+                if (standalone) {
+                    Modifier.glassControlSurface(
+                        role = GlassSurfaceRole.Regular,
+                        shape = CircleShape,
+                        darkSurface = palette.isDark,
+                    )
+                } else {
+                    Modifier
+                },
+            ).liquidGlassInteractive(CircleShape, interactionSource, enabled = enabled)
             .pressable(
                 enabled = enabled,
                 pressedScale = 1f,
@@ -201,14 +233,48 @@ fun GlassToolbarIconButton(
                 onClickLabel = contentDescription,
                 interactionSource = interactionSource,
                 onClick = onClick,
-            ),
+            ).semantics { if (loading) stateDescription = "正在刷新" },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else tint.copy(alpha = 0.42f),
-            modifier = Modifier.size(iconSize),
+        InlineLoadingContent(loading = loading, slotSize = iconSize, color = loadingColor) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) tint else tint.copy(alpha = 0.42f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+        if (badge > 0) {
+            ToolbarCountBadge(badge, Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+/**
+ * The count on a toolbar key's corner — a filled accent disc with a numeral, so an applied filter
+ * reads as a number and not only as a colour.
+ */
+@Composable
+private fun ToolbarCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    val accent = LocalAccentColors.current
+    Box(
+        modifier
+            .offset(x = (-4).dp, y = 4.dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .clip(CircleShape)
+            .background(accent.accent)
+            .border(Dimens.hairline, accent.onAccent, CircleShape)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 9) "9+" else "$count",
+            style = AppTypography.caption.strong,
+            color = accent.onAccent,
+            maxLines = 1,
         )
     }
 }

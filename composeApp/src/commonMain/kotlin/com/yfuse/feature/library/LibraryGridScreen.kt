@@ -483,7 +483,6 @@ private fun LibraryGridContent(
                 hasOptions = hasOptions,
                 filterCount = filterCount,
                 pending = refilterShown,
-                backdrop = gridBackdrop,
                 onBack = component.onBack,
                 onPick = { randomPickOpen = true },
                 onSort = { sortOpen = true },

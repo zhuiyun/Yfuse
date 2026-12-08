@@ -174,6 +174,13 @@ internal class DialogMotionFrameCache(
 private const val CALM_DIALOG_RISE = 8f
 
 /**
+ * How fast an anchored popover reaches full opacity against its entrance. The panel is growing
+ * out of a control that stays on screen, so it must be readable before the growth has finished
+ * — otherwise a short list spends its whole entrance invisible. 1.6 puts it there by ~62%.
+ */
+private const val ANCHORED_FADE_GAIN = 1.6f
+
+/**
  * 静息's dialog — see [MotionTheme.Calm]: a fade over a [CALM_DIALOG_RISE] rise, nothing scaled
  * and nothing wiped. The theme hands dialogs [DialogAnimation.Lift], whose own frame grows the
  * panel from 0.92 out of a slit at its centre.
@@ -287,6 +294,13 @@ internal fun Modifier.dialogMotion(
     animation: DialogAnimation,
     drag: DialogDragState? = null,
     controlBounds: Rect? = null,
+    /**
+     * Where the panel grows from, as a fraction of its own box. A popover anchored beside the
+     * control that opened it grows from that control, so the eye never leaves it; every style
+     * keeps its own mask, frame and content staging, and only the origin is this caller's.
+     * Null leaves each style its own origin (see the `when` below).
+     */
+    anchorOrigin: TransformOrigin? = null,
     progress: () -> Float,
 ): Modifier {
     val host = LocalDialogMotionHost.current
@@ -322,15 +336,21 @@ internal fun Modifier.dialogMotion(
                 // Binary endpoint visibility requires no translucent offscreen layer during motion.
                 // The flight is the exception: it is a fade, so that the panel is gone before the
                 // travel would have to be long enough to clear the screen on its own. 静息's frame is
-                // the other, being a fade throughout.
+                // the other, being a fade throughout. An anchored popover is the third: it grows
+                // out of a control that is still on screen, so a panel that arrived opaque would
+                // pop into being over the page it is meant to float above.
                 alpha =
                     when {
                         flung -> entered
                         layerOnly && entered <= 0f -> 0f
+                        anchorOrigin != null -> (entered * ANCHORED_FADE_GAIN).coerceIn(0f, 1f)
                         else -> frame.alpha
                     }
                 transformOrigin =
                     when {
+                        // A popover's anchor wins: it is where the panel is *from*, and the style
+                        // only decides how it arrives.
+                        anchorOrigin != null -> anchorOrigin
                         animation == DialogAnimation.Touch && anchor != null ->
                             TransformOrigin(
                                 (anchor.x - position.origin.x) / size.width.coerceAtLeast(1f),

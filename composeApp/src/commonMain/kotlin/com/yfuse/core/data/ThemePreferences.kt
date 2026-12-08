@@ -16,6 +16,7 @@ import com.yfuse.core.designsystem.ParticleStyle
 import com.yfuse.core.designsystem.PlayerTransitionStyle
 import com.yfuse.core.designsystem.SplashAnimation
 import com.yfuse.core.designsystem.ThemeMode
+import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.DecoderMode
 import com.yfuse.core.model.PlayerEngine
 import com.yfuse.core.model.ServerLayout
@@ -47,6 +48,7 @@ class ThemePreferences(
         const val KEY_POSTER_NAMES = "appearance.posterNames"
         const val KEY_POSTER_RATING_BADGE = "appearance.posterRatingBadge"
         const val KEY_POSTER_WATCHED_BADGE = "appearance.posterWatchedBadge"
+        const val KEY_BUILT_IN_BADGE_STYLE = "appearance.builtInBadgeStyle"
         const val KEY_LIBRARY_CAROUSEL = "appearance.libraryCarousel"
         const val KEY_NAV_COLLAPSE_ON_SCROLL = "appearance.navCollapseOnScroll"
         const val KEY_SPLASH_ANIMATION = "appearance.splashAnimation"
@@ -175,6 +177,21 @@ class ThemePreferences(
     fun setPosterWatchedBadge(enabled: Boolean) {
         settings.putBoolean(KEY_POSTER_WATCHED_BADGE, enabled)
         _posterWatchedBadge.value = enabled
+    }
+
+    private val _builtInBadgeStyle = MutableStateFlow(readBuiltInBadgeStyle())
+    val builtInBadgeStyle: StateFlow<BuiltInBadgeStyle> = _builtInBadgeStyle.asStateFlow()
+
+    fun setBuiltInBadgeStyle(style: BuiltInBadgeStyle) {
+        settings.putString(KEY_BUILT_IN_BADGE_STYLE, style.key)
+        _builtInBadgeStyle.value = style
+    }
+
+    private fun readBuiltInBadgeStyle(): BuiltInBadgeStyle {
+        val stored = settings.getStringOrNull(KEY_BUILT_IN_BADGE_STYLE) ?: return BuiltInBadgeStyle.Colorful
+        return BuiltInBadgeStyle.entries.firstOrNull {
+            it.key.equals(stored, ignoreCase = true) || it.name.equals(stored, ignoreCase = true)
+        } ?: BuiltInBadgeStyle.Colorful
     }
 
     private val _libraryCarousel = MutableStateFlow(settings.getBoolean(KEY_LIBRARY_CAROUSEL, true))

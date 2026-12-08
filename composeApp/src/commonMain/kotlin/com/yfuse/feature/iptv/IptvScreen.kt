@@ -325,7 +325,9 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                             icon = if (favorited) AppIcons.StarFilled else AppIcons.Star,
                             contentDescription = if (favorited) "取消收藏${channel.name}" else "收藏${channel.name}",
                             tint = if (favorited) LocalAccentColors.current.accent else palette.sub,
-                            iconSize = 18.dp,
+                            // Outside a cluster, so it paints its own disc — the key used to be a
+                            // bare glyph over the row with no edge to tell it was pressable.
+                            standalone = true,
                             enabled = !busy,
                             onClick = { perform { repository.toggleFavorite(selected.id, channel.id) } },
                         )

@@ -67,6 +67,7 @@ import com.yfuse.core.designsystem.LiftMenuHost
 import com.yfuse.core.designsystem.LiftMenuState
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
+import com.yfuse.core.designsystem.LocalBuiltInBadgeStyle
 import com.yfuse.core.designsystem.LocalLiftMenu
 import com.yfuse.core.designsystem.LocalOverlayVisibility
 import com.yfuse.core.designsystem.LocalPosterBadgeConfig
@@ -741,6 +742,7 @@ internal fun AppTheme(
     val posterNames by preferences.posterNames.collectAsState()
     val posterRatingBadge by preferences.posterRatingBadge.collectAsState()
     val posterWatchedBadge by preferences.posterWatchedBadge.collectAsState()
+    val builtInBadgeStyle by preferences.builtInBadgeStyle.collectAsState()
     val posterBadgeConfig =
         remember(posterRatingBadge, posterWatchedBadge) {
             PosterBadgeConfig(showRating = posterRatingBadge, showWatched = posterWatchedBadge)
@@ -778,6 +780,7 @@ internal fun AppTheme(
             LocalPosterCaptionsVisible provides posterNames,
             LocalPosterBadgeConfig provides posterBadgeConfig,
             LocalBadgePack provides activeBadgePack,
+            LocalBuiltInBadgeStyle provides builtInBadgeStyle,
             content = content,
         )
     }

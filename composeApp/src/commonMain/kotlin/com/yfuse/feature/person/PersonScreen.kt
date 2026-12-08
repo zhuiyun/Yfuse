@@ -192,7 +192,6 @@ fun PersonScreen(component: PersonComponent) {
             )
             PersonTopBar(
                 title = state.displayName,
-                backdrop = personBackdrop,
                 onBack = component.onBack,
                 modifier =
                     Modifier
@@ -207,7 +206,6 @@ fun PersonScreen(component: PersonComponent) {
 @Composable
 private fun PersonTopBar(
     title: String,
-    backdrop: com.yfuse.core.designsystem.BackdropState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -220,15 +218,10 @@ private fun PersonTopBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.yfuse.core.designsystem.GlassToolbarCluster(backdrop = backdrop) {
-            com.yfuse.core.designsystem.GlassToolbarIconButton(
-                icon = AppIcons.ChevronLeft,
-                contentDescription = "返回上一页",
-                onClick = onBack,
-                tint = palette.text,
-                iconSize = 16.dp,
-            )
-        }
+        // SettingsBackButton, the same back key every other pushed page uses — this one wrapped a
+        // lone chevron in a whole toolbar capsule, so the app had two different back buttons.
+        com.yfuse.feature.profile
+            .SettingsBackButton(onBack)
         Text(
             title,
             style = AppTypography.display.strong,

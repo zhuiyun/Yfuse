@@ -37,6 +37,7 @@ import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.ServerAvatar
@@ -124,6 +125,9 @@ internal fun ServerSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        // The 34dp avatar plus its padding came to about 34dp tall, which is under
+                        // the 44dp a thumb needs; [OverlayOptionRow] holds this line for the rest.
+                        .heightIn(min = MinTouchTarget)
                         .pressable(
                             enabled = !isCurrent,
                             role = Role.RadioButton,

@@ -258,9 +258,20 @@ fun GlassDialog(
     animation: DialogAnimation? = null,
     /** Reading and entry surfaces can use a stable body with no sampled backdrop. */
     opaqueSurface: Boolean = false,
-    /** Floating popover menus skip the full-screen dim scrim so underlying color glows through frost. */
-    scrimless: Boolean = false,
-    /** When set, expands and collapses smoothly from this pivot (e.g. top-right trigger button). */
+    /**
+     * Skip the full-screen dim scrim, so the page's colour reaches the glass instead of being
+     * greyed out under it. This is the default: a scrim is what a panel hides the page behind,
+     * and a panel that does not hide the page — which is nearly all of them — was only losing
+     * the refraction and saturation the material exists for. Set false for a panel that must
+     * read as blocking: a confirmation whose answer cannot be deferred.
+     */
+    scrimless: Boolean = true,
+    /**
+     * Where the panel grows from, as a fraction of its own box. Null derives one from
+     * [alignment]: a panel docked to a corner grows from that corner, a centred one from its
+     * centre. Every 弹窗动画 style keeps its own mask, frame and content staging; the anchor only
+     * decides the origin.
+     */
     anchorOrigin: TransformOrigin? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -324,10 +335,19 @@ fun GlassDialog(
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
         val recipePalette = if (materialDark) DarkPalette else LightPalette
         val material = LocalGlassMaterials.current.forTheme(materialDark).normalized(materialDark)
+        // With no scrim behind it, the panel is the only thing separating its text from the page,
+        // so it thins out — less glass over the artwork, which is the point. Both modes thin by
+        // the same factor and clamp into their own band: the dark recipe is already far more
+        // opaque, and a dark panel that thinned to the light band would lose its ink.
         val popoverMaterial =
-            if (scrimless && !materialDark && !opaqueSurface) {
+            if (scrimless && !opaqueSurface) {
                 material.copy(
-                    opacity = (material.opacity * 0.80f).coerceIn(0.46f, 0.76f),
+                    opacity =
+                        if (materialDark) {
+                            (material.opacity * 0.88f).coerceIn(0.62f, 0.86f)
+                        } else {
+                            (material.opacity * 0.80f).coerceIn(0.46f, 0.76f)
+                        },
                     scrim = 0f,
                 )
             } else if (scrimless) {
@@ -357,6 +377,11 @@ fun GlassDialog(
             }
         val selectedAnimation = LocalDialogAnimation.current
         val chosenAnimation = remember { animation ?: selectedAnimation }
+        // A panel docked somewhere grows from where it is docked: the eye is already there. Only
+        // a panel that sits in the middle of the screen grows from its own centre, which is what
+        // the styles already do.
+        val resolvedAnchor =
+            anchorOrigin ?: remember(alignment) { alignment.dialogAnchorOrigin() }
         val liquidOrigin =
             remember {
                 if (chosenAnimation == DialogAnimation.Liquid &&
@@ -382,7 +407,7 @@ fun GlassDialog(
             rememberOverlayTransition(
                 leaving = leaving,
                 animation = chosenAnimation,
-                bouncy = anchorOrigin != null,
+                bouncy = resolvedAnchor != null,
             ) {
                 val owner = currentPresence
                 if (owner != null && !owner.visible) {
@@ -456,7 +481,7 @@ fun GlassDialog(
                         }
                     val effectiveWindowPadding =
                         when {
-                            windowPadding != null && anchorOrigin != null -> {
+                            windowPadding != null && resolvedAnchor != null -> {
                                 val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
                                 val usable = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
                                 popoverWindowPadding(
@@ -485,28 +510,15 @@ fun GlassDialog(
                             },
                     )
                     val panelScrollState = rememberScrollState()
-                    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+                    // An anchored popover keeps every style's mask, frame and content staging; the
+                    // anchor only decides where the panel grows from. See [Modifier.dialogMotion].
                     val panelMotionModifier =
-                        if (anchorOrigin != null) {
-                            Modifier.graphicsLayer {
-                                val p = progress().coerceIn(0f, 1.14f)
-                                val clamped = p.coerceIn(0f, 1f)
-                                transformOrigin = anchorOrigin
-                                if (!reduceMotion) {
-                                    val s = 0.84f + 0.16f * p
-                                    scaleX = s
-                                    scaleY = s
-                                    translationY = (-10.dp).toPx() * (1f - clamped)
-                                }
-                                alpha = (clamped * 1.6f).coerceIn(0f, 1f)
-                            }
-                        } else {
-                            Modifier.dialogMotion(
-                                chosenAnimation,
-                                controlBounds = liquidOrigin,
-                                progress = progress,
-                            )
-                        }
+                        Modifier.dialogMotion(
+                            chosenAnimation,
+                            controlBounds = liquidOrigin,
+                            anchorOrigin = resolvedAnchor,
+                            progress = progress,
+                        )
                     val panelShadowModifier =
                         if (scrimless) {
                             Modifier.shadow(Shadows.popover, shape)
@@ -533,13 +545,8 @@ fun GlassDialog(
                                 samplePage = !opaqueSurface,
                                 dark = materialDark,
                                 materialOverride = popoverMaterial,
-                            ).then(
-                                if (anchorOrigin != null) {
-                                    Modifier
-                                } else {
-                                    Modifier.dialogInteriorMotion(chosenAnimation, progress)
-                                },
-                            ).phaseLightEdge(progress, phaseLights)
+                            ).dialogInteriorMotion(chosenAnimation, progress)
+                            .phaseLightEdge(progress, phaseLights)
                             .pointerInput(Unit) { detectTapGestures { } }
                             .padding(effectiveContentPadding)
                             .then(
@@ -559,6 +566,24 @@ fun GlassDialog(
 }
 
 internal val LocalOverlayDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * Where a panel docked to [this] edge grows from, as a fraction of its own box. [Alignment.Center]
+ * has no edge to grow against, so it yields null and each style keeps the origin it was authored
+ * with — a hexagon iris and a bottom sheet both want their own.
+ */
+private fun Alignment.dialogAnchorOrigin(): TransformOrigin? =
+    when (this) {
+        Alignment.TopStart -> TransformOrigin(0f, 0f)
+        Alignment.TopEnd -> TransformOrigin(1f, 0f)
+        Alignment.BottomStart -> TransformOrigin(0f, 1f)
+        Alignment.BottomEnd -> TransformOrigin(1f, 1f)
+        Alignment.TopCenter -> TransformOrigin(0.5f, 0f)
+        Alignment.BottomCenter -> TransformOrigin(0.5f, 1f)
+        Alignment.CenterStart -> TransformOrigin(0f, 0.5f)
+        Alignment.CenterEnd -> TransformOrigin(1f, 0.5f)
+        else -> null
+    }
 
 /**
  * How far the dialog or drawer this is composed in has come in, 0..1; null outside one. Content

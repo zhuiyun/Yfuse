@@ -679,7 +679,33 @@ object AppIcons {
 
     // ------------------------------------------------------------ controls
 
-    val More = dotVector("more", 5.9f to 12f, 12f to 12f, 18.1f to 12f)
+    /**
+     * Three dots — the overflow affordance, and nothing else.
+     *
+     * The dot radius was 1.65 in a 24 viewport, which is a 2.3dp mark at the toolbar's 17dp size:
+     * next to a 13dp stroked glyph in the same capsule it read as a speck, and a filter that had
+     * been applied announced itself only by tinting that speck. 2.1 keeps the dots from merging
+     * (1.9 units of air between them) while lifting the ink to 3dp.
+     */
+    val More = dotVector("more", 5.9f to 12f, 12f to 12f, 18.1f to 12f, radius = 2.1f)
+
+    /**
+     * 筛选 — the funnel, for the list pages that sort and narrow rather than overflow.
+     *
+     * These pages used [More], which promises a menu and opens a filter sheet. The funnel is
+     * drawn in the same 24-viewport [STROKE] language as the rest of the set, and spans the full
+     * 4.4–19.6 box so it carries the same weight as [Refresh] beside it.
+     */
+    val Filter =
+        strokeVector("filter") {
+            moveTo(4.4f, 5.6f)
+            lineTo(19.6f, 5.6f)
+            lineTo(13.8f, 12.4f)
+            verticalLineTo(18.8f)
+            lineTo(10.2f, 20.2f)
+            verticalLineTo(12.4f)
+            close()
+        }.build()
 
     /** Pencil — 编辑服务器, and anything else that renames rather than replaces. */
     val Edit =
@@ -1249,10 +1275,11 @@ private fun solidVector(
 private fun dotVector(
     name: String,
     vararg centres: Pair<Float, Float>,
+    radius: Float = 1.65f,
 ): ImageVector =
     newBuilder(name)
         .path(fill = SolidColor(Color.Black)) {
-            centres.forEach { (x, y) -> circle(x, y, 1.65f) }
+            centres.forEach { (x, y) -> circle(x, y, radius) }
         }.build()
 
 /** 搜索 — one drawing, used by both the tab bar and the pages. */

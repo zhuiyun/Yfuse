@@ -272,7 +272,9 @@ private fun FileSourceCard(
             contentDescription = "打开${source.name}操作",
             onClick = onMore,
             tint = palette.sub2,
-            iconSize = 18.dp,
+            // Outside a cluster, so it paints its own disc. The key used to be a bare 18dp glyph
+            // in palette.sub2 over the row — no edge, and the lowest-contrast ink on the page.
+            standalone = true,
         )
     }
 }

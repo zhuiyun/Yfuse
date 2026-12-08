@@ -736,6 +736,7 @@ fun ProfileScreen(component: ProfileComponent) {
                         ProfilePage.AppearanceLayout,
                         ProfilePage.AppearanceMotion,
                         ProfilePage.AppearanceAccessibility,
+                        ProfilePage.AppearanceBadges,
                         ->
                             AppearanceSettingsScreen(
                                 page = activePage,

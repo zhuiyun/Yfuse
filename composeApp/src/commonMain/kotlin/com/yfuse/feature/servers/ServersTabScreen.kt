@@ -349,7 +349,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             hasServers = hasServers,
             onAdd = { component.store.accept(ServersIntent.OpenAddDialog) }.takeIf { canManage },
             refreshing = refreshing,
-            refreshingFromKey = refreshing && !refreshByPull,
             onRefreshAll = { requestRefresh(false) },
             filter = listFilter,
             filterOpen = filterVisible,

@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassToolbarIconButton
@@ -76,7 +75,6 @@ internal fun LibraryGridHeader(
     hasOptions: Boolean,
     filterCount: Int,
     pending: Boolean,
-    backdrop: BackdropState,
     onBack: () -> Unit,
     onPick: () -> Unit,
     onSort: () -> Unit,
@@ -88,15 +86,19 @@ internal fun LibraryGridHeader(
     Column(modifier.fillMaxWidth().background(palette.background).statusBarsPadding()) {
         LibraryPageHeader(title, onBack) {
             if (hasOptions) {
-                com.yfuse.core.designsystem.GlassToolbarCluster(backdrop = backdrop) {
-                    GlassToolbarIconButton(
-                        AppIcons.More,
-                        if (filterCount > 0) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项",
-                        onOptions,
-                        tint = if (filterCount > 0) accent.accent else palette.text,
-                        modifier = Modifier.waitingPulse(active = pending, shape = AppShapes.pill),
-                    )
-                }
+                // A capsule around a single key is 56×48dp of glass holding one 18dp glyph. The key
+                // stands alone, so it paints its own disc. It is also 筛选 rather than 更多 — the
+                // sheet it opens sorts and narrows the list, and the applied count is on the badge
+                // instead of only in the tint.
+                GlassToolbarIconButton(
+                    AppIcons.Filter,
+                    if (filterCount > 0) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项",
+                    onOptions,
+                    tint = if (filterCount > 0) accent.accent else palette.text,
+                    modifier = Modifier.waitingPulse(active = pending, shape = AppShapes.pill),
+                    standalone = true,
+                    badge = filterCount,
+                )
             }
             if (state.items.size >= 2 && state.directoryKind == null) {
                 com.yfuse.core.designsystem.PrimaryToolbarPill(

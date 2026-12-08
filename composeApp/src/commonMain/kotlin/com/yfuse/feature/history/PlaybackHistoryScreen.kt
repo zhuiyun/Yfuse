@@ -209,14 +209,12 @@ fun PlaybackHistoryScreen(
                                 }
                             },
                             tint = if (showSearchField) headerAccent else headerPalette.text,
-                            iconSize = 17.dp,
                         )
                         com.yfuse.core.designsystem.GlassToolbarIconButton(
                             icon = if (gridView) AppIcons.EpisodeList else AppIcons.Grid,
                             contentDescription = if (gridView) "切换为沉浸列表" else "切换为宫格视图",
                             onClick = { gridView = !gridView },
                             tint = headerPalette.text,
-                            iconSize = 17.dp,
                         )
                     }
                 } else {

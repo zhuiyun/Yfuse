@@ -9,6 +9,7 @@ import com.yfuse.core.designsystem.GlassMaterials
 import com.yfuse.core.designsystem.LoadingAnimation
 import com.yfuse.core.designsystem.ParticleLight
 import com.yfuse.core.designsystem.ThemeMode
+import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.DecoderMode
 import com.yfuse.core.model.PlayerEngine
 import com.yfuse.core.model.ServerLayout
@@ -267,5 +268,25 @@ class ThemePreferencesTest {
         val restored = ThemePreferences(settings)
         assertFalse(restored.posterRatingBadge.value)
         assertFalse(restored.posterWatchedBadge.value)
+    }
+
+    @Test
+    fun built_in_badge_style_defaults_to_colorful_and_persists_under_expected_key() {
+        val settings = MapSettings()
+        val prefs = ThemePreferences(settings)
+
+        assertEquals(BuiltInBadgeStyle.Colorful, prefs.builtInBadgeStyle.value)
+
+        prefs.setBuiltInBadgeStyle(BuiltInBadgeStyle.Monochrome)
+        assertEquals(BuiltInBadgeStyle.Monochrome, prefs.builtInBadgeStyle.value)
+        assertEquals("monochrome", settings.getStringOrNull("appearance.builtInBadgeStyle"))
+        assertEquals(BuiltInBadgeStyle.Monochrome, ThemePreferences(settings).builtInBadgeStyle.value)
+
+        prefs.setBuiltInBadgeStyle(BuiltInBadgeStyle.Colorful)
+        assertEquals("colorful", settings.getStringOrNull("appearance.builtInBadgeStyle"))
+        assertEquals(BuiltInBadgeStyle.Colorful, ThemePreferences(settings).builtInBadgeStyle.value)
+
+        settings.putString("appearance.builtInBadgeStyle", "unknown-value")
+        assertEquals(BuiltInBadgeStyle.Colorful, ThemePreferences(settings).builtInBadgeStyle.value)
     }
 }

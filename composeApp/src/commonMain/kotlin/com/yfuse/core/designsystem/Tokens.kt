@@ -625,6 +625,16 @@ object Dimens {
 
     /** 卡片描边 */
     val hairline = 1.dp
+
+    /**
+     * The glyph box for an icon-only control sitting in a [MinTouchTarget] slot — the toolbar
+     * cluster, the tab bar, the card overflow key.
+     *
+     * These call sites had drifted to 16 / 17 / 18dp with no reason given for the difference, so
+     * two capsules on adjacent pages did not match. 18dp leaves 15dp of air around the glyph in a
+     * 48dp slot, which is the ratio the stroked 24-viewport icons are drawn for.
+     */
+    val iconToolbar = 18.dp
 }
 
 /** The 4dp ladder behind [Dimens.space]. */

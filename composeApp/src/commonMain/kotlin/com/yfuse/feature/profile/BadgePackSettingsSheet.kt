@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +22,9 @@ import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
@@ -29,7 +33,9 @@ import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.YfFormField
 import com.yfuse.core.model.BadgePackSummary
+import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.ImportedBadgePack
+import com.yfuse.core.model.MediaSpecBadge
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -40,6 +46,16 @@ private enum class BadgeImportMode(
     Json("粘贴 JSON"),
 }
 
+private val PreviewSpecBadges =
+    listOf(
+        MediaSpecBadge.UHD_4K,
+        MediaSpecBadge.DOLBY_VISION,
+        MediaSpecBadge.DOLBY_ATMOS,
+        MediaSpecBadge.HEVC_H265,
+        MediaSpecBadge.DTS_X,
+        MediaSpecBadge.CH_7_1,
+    )
+
 /**
  * Appearance sheet for selecting, importing, refreshing, toggling groups on, and deleting
  * external Fusion Filters / BetterFormatter / CapyPlayer badge packs.
@@ -47,6 +63,8 @@ private enum class BadgeImportMode(
 @Composable
 internal fun BadgePackSettingsSheet(
     repository: BadgePackRepository,
+    builtInStyle: BuiltInBadgeStyle = BuiltInBadgeStyle.Colorful,
+    onSelectBuiltInStyle: (BuiltInBadgeStyle) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val packs by repository.packs.collectAsState()
@@ -72,16 +90,47 @@ internal fun BadgePackSettingsSheet(
         )
 
         OverlayOptionRow(
-            label = "内置矢量徽章（默认）",
-            selected = activePackId == null,
-            description = "26 项影院规格图标，随明暗主题自动适配",
+            label = "内置流光（彩色 · 默认）",
+            selected = activePackId == null && builtInStyle == BuiltInBadgeStyle.Colorful,
+            description = "Cinema Chroma 影院流光配色，26 项规格自动适配明暗主题",
             onClick = {
                 repository.selectPack(null)
+                onSelectBuiltInStyle(BuiltInBadgeStyle.Colorful)
                 showGroups = false
                 feedback = null
                 isError = false
             },
         )
+        CompositionLocalProvider(LocalBadgePack provides null) {
+            MediaSpecBadgeRow(
+                badges = PreviewSpecBadges,
+                tint = palette.sub,
+                style = BuiltInBadgeStyle.Colorful,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.space.sm, vertical = Dimens.space.xs),
+            )
+        }
+
+        Spacer(Modifier.height(Dimens.space.xs))
+        OverlayOptionRow(
+            label = "内置极简（单色）",
+            selected = activePackId == null && builtInStyle == BuiltInBadgeStyle.Monochrome,
+            description = "单色极简矢量图标，随界面文字颜色统一呈现",
+            onClick = {
+                repository.selectPack(null)
+                onSelectBuiltInStyle(BuiltInBadgeStyle.Monochrome)
+                showGroups = false
+                feedback = null
+                isError = false
+            },
+        )
+        CompositionLocalProvider(LocalBadgePack provides null) {
+            MediaSpecBadgeRow(
+                badges = PreviewSpecBadges,
+                tint = palette.sub,
+                style = BuiltInBadgeStyle.Monochrome,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.space.sm, vertical = Dimens.space.xs),
+            )
+        }
 
         packs.forEach { summary ->
             Spacer(Modifier.height(Dimens.space.xs))
@@ -276,7 +325,7 @@ internal fun BadgePackSettingsSheet(
 }
 
 @Composable
-private fun BadgePackOptionItem(
+internal fun BadgePackOptionItem(
     summary: BadgePackSummary,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -297,7 +346,7 @@ private fun BadgePackOptionItem(
 }
 
 @Composable
-private fun ActivePackActionBar(
+internal fun ActivePackActionBar(
     pack: ImportedBadgePack,
     showGroups: Boolean,
     busy: Boolean,
@@ -339,7 +388,7 @@ private fun ActivePackActionBar(
 }
 
 @Composable
-private fun BadgeGroupToggleList(
+internal fun BadgeGroupToggleList(
     pack: ImportedBadgePack,
     onToggle: (groupId: String, enabled: Boolean) -> Unit,
 ) {

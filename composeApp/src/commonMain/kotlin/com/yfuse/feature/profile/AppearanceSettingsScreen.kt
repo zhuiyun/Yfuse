@@ -23,6 +23,7 @@ import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.ThemeMode
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.platformAnimationsDisabled
+import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.widget.widgetRepository
 import com.yfuse.feature.widgets.WidgetWorkspaceScreen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,7 @@ internal fun AppearanceSettingsScreen(
         ProfilePage.AppearanceLayout -> LayoutSettingsPage(preferences, onBack, onAction)
         ProfilePage.AppearanceMotion -> MotionSettingsPage(preferences, onBack, onAction)
         ProfilePage.AppearanceAccessibility -> AccessibilitySettingsPage(preferences, onBack)
+        ProfilePage.AppearanceBadges -> BadgeCenterScreen(preferences = preferences, onBack = onBack)
         else -> AppearanceOverview(preferences, brandSummary, onBack, onOpenPage, onAction)
     }
 }
@@ -67,18 +69,12 @@ private fun AppearanceOverview(
     val posterNames by prefs.posterNames.collectAsState()
     val posterRatingBadge by prefs.posterRatingBadge.collectAsState()
     val posterWatchedBadge by prefs.posterWatchedBadge.collectAsState()
+    val builtInBadgeStyle by prefs.builtInBadgeStyle.collectAsState()
     val badgePackRepository =
         remember { runCatching { GlobalContext.get().getOrNull<BadgePackRepository>() }.getOrNull() }
     val activeBadgePack by remember(badgePackRepository) {
         badgePackRepository?.activePack ?: MutableStateFlow(null)
     }.collectAsState()
-    var badgePackOpen by remember { mutableStateOf(false) }
-    if (badgePackOpen && badgePackRepository != null) {
-        BadgePackSettingsSheet(
-            repository = badgePackRepository,
-            onDismiss = { badgePackOpen = false },
-        )
-    }
     val mode by prefs.mode.collectAsState()
     val background by prefs.backgroundImage.collectAsState()
     val motion by prefs.motionTheme.collectAsState()
@@ -153,17 +149,19 @@ private fun AppearanceOverview(
                         description = "在海报右上角显示已看完标记或未看集数",
                         onChange = prefs::setPosterWatchedBadge,
                     )
-                    if (badgePackRepository != null) {
-                        SettingsDivider()
-                        SettingRow(
-                            "影音徽章包",
-                            activeBadgePack?.name ?: "内置矢量",
-                            true,
-                            { badgePackOpen = true },
-                            AppIcons.Movie,
-                            SettingTint.appearance,
-                        )
-                    }
+                    SettingsDivider()
+                    SettingRow(
+                        "影音徽章",
+                        activeBadgePack?.name
+                            ?: when (builtInBadgeStyle) {
+                                BuiltInBadgeStyle.Colorful -> "内置影院铭牌"
+                                BuiltInBadgeStyle.Monochrome -> "内置极简矢量"
+                            },
+                        true,
+                        { onOpenPage(ProfilePage.AppearanceBadges) },
+                        AppIcons.Movie,
+                        SettingTint.appearance,
+                    )
                     SettingsDivider()
                     SettingRow(
                         "首页与导航",

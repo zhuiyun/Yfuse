@@ -33,6 +33,17 @@ data class ServerListFilter(
     val latency: ServerLatencyFilter = ServerLatencyFilter.All,
 )
 
+/**
+ * How many of the three controls are off their default.
+ *
+ * The toolbar key used to announce an applied filter only by tinting its glyph, which a 3dp mark
+ * cannot carry. The count is what the badge draws and what the accessibility label reads.
+ */
+fun ServerListFilter.activeCount(): Int =
+    (if (sort != ServerSortOrder.Saved) 1 else 0) +
+        (if (account != null) 1 else 0) +
+        (if (latency != ServerLatencyFilter.All) 1 else 0)
+
 fun ServerListFilter.displayLabel(): String {
     val parts =
         listOfNotNull(

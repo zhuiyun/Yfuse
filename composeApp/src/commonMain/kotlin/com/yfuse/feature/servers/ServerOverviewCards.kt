@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.LatencySeverity
@@ -43,7 +42,6 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
-import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
@@ -82,10 +80,8 @@ internal fun ServersHeader(
     hasServers: Boolean,
     /** Null for a profile that cannot add servers; the key is then left out. */
     onAdd: (() -> Unit)?,
-    /** A refresh is under way, however it was started; the key waits for it. */
+    /** A refresh is under way, however it was started; the key waits for it and shows the orb. */
     refreshing: Boolean,
-    /** The refresh under way came from the key, so the key carries its indicator. */
-    refreshingFromKey: Boolean,
     onRefreshAll: () -> Unit,
     filter: ServerListFilter,
     filterOpen: Boolean = false,
@@ -117,26 +113,31 @@ internal fun ServersHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassToolbarCluster(backdrop = backdrop) {
-                    Box(
-                        Modifier
-                            .size(MinTouchTarget)
-                            .clip(CircleShape)
-                            .pressable(
-                                focusShape = CircleShape,
-                                enabled = !refreshing,
-                                label = "刷新全部服务器",
-                                onClick = onRefreshAll,
-                            ).semantics { if (refreshing) stateDescription = "正在刷新" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        InlineLoadingContent(loading = refreshingFromKey, slotSize = 17.dp, color = accent.accent) {
-                            Icon(AppIcons.Refresh, null, tint = palette.text, modifier = Modifier.size(17.dp))
-                        }
-                    }
+                    // The refresh key used to be a hand-written Box with no liquidGlassInteractive,
+                    // so the two buttons in one capsule answered a press differently — one glowed,
+                    // one only scaled. It also spun only for refreshingFromKey, so a pull-to-refresh
+                    // left a still glyph beside the header.
                     GlassToolbarIconButton(
-                        AppIcons.More,
-                        "服务器选项，${filter.displayLabel()}",
-                        onFilter,
+                        icon = AppIcons.Refresh,
+                        contentDescription = "刷新全部服务器",
+                        onClick = onRefreshAll,
+                        enabled = !refreshing,
+                        tint = palette.text,
+                        loading = refreshing,
+                        loadingColor = accent.accent,
+                    )
+                    val activeFilters = filter.activeCount()
+                    GlassToolbarIconButton(
+                        // 筛选, not 更多: the key opens the sort/filter sheet, and the three dots
+                        // promised a menu it never showed.
+                        icon = AppIcons.Filter,
+                        contentDescription =
+                            if (activeFilters > 0) {
+                                "筛选与排序，已启用 $activeFilters 项"
+                            } else {
+                                "筛选与排序"
+                            },
+                        onClick = onFilter,
                         modifier =
                             if (filterOpen) {
                                 Modifier.background(
@@ -146,8 +147,8 @@ internal fun ServersHeader(
                             } else {
                                 Modifier
                             },
-                        tint = if (filterOpen || filter != ServerListFilter()) accent.accent else palette.text,
-                        iconSize = 17.dp,
+                        tint = if (filterOpen || activeFilters > 0) accent.accent else palette.text,
+                        badge = activeFilters,
                     )
                 }
                 if (onAdd != null) {

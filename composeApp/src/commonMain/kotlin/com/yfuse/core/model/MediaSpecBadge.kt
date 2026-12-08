@@ -1,5 +1,13 @@
 package com.yfuse.core.model
 
+/** Built-in vector badge rendering style when no external badge pack is active. */
+enum class BuiltInBadgeStyle(
+    val key: String,
+) {
+    Colorful("colorful"),
+    Monochrome("monochrome"),
+}
+
 /**
  * Standardized media technical specification badges, ordered by display priority:
  * resolution -> dynamic range -> video codec -> audio format -> extras.

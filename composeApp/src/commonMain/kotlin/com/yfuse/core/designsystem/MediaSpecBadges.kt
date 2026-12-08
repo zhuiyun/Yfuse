@@ -1,5 +1,6 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -7,12 +8,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -25,13 +29,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.yfuse.core.model.BadgePackMatcher
+import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.ImportedBadgePack
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ResolvedSpecBadge
@@ -53,26 +62,36 @@ import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
  * Active external badge pack (BetterFormatter / CapyPlayer Fusion Filters), or `null` when using
- * the built-in monochrome vector emblems.
+ * built-in vector emblems.
  */
 val LocalBadgePack = compositionLocalOf<ImportedBadgePack?> { null }
 
-private val SpecBadgeHeight = 20.dp
+/**
+ * Built-in vector badge visual style when no external badge pack is active (or as fallback):
+ * [BuiltInBadgeStyle.Colorful] ("Cinema Emblem · 影院铭牌") or [BuiltInBadgeStyle.Monochrome].
+ */
+val LocalBuiltInBadgeStyle = compositionLocalOf { BuiltInBadgeStyle.Colorful }
+
+internal val SpecBadgeHeight = 22.dp
 private val SpecBadgeEdgeFade = 16.dp
+private val EmblemShape = RoundedCornerShape(5.dp)
+private val EmblemSubBlockShape = RoundedCornerShape(3.dp)
+private val EmblemBorderWidth = 0.8.dp
 private const val SPEC_BADGE_MAX_FONT_SCALE = 1.15f
 
 /**
- * Monochrome cinema/AV specification emblem rendered purely in Compose vector & typography.
+ * Cinema/AV specification emblem rendered purely in Compose vector & typography.
  *
- * Every badge shares a consistent [SpecBadgeHeight] baseline and vertical centering so mixed
- * resolution, HDR, codec, Dolby, DTS, and channel emblems sit cleanly on one optical rail
- * while adapting automatically to light and dark surfaces through [tint].
+ * Supports both [BuiltInBadgeStyle.Colorful] (v2 Cinema Emblem hardware plates) and
+ * [BuiltInBadgeStyle.Monochrome] (minimalist single-tint emblems). Every badge shares a consistent
+ * [SpecBadgeHeight] baseline and vertical centering so mixed emblems sit cleanly on one rail.
  */
 @Composable
 fun MediaSpecBadgeIcon(
     badge: MediaSpecBadge,
     tint: Color,
     modifier: Modifier = Modifier,
+    style: BuiltInBadgeStyle = LocalBuiltInBadgeStyle.current,
 ) {
     val density = LocalDensity.current
     val clampedDensity =
@@ -82,44 +101,9 @@ fun MediaSpecBadgeIcon(
             density
         }
     CompositionLocalProvider(LocalDensity provides clampedDensity) {
-        Box(
-            modifier = modifier.heightIn(min = SpecBadgeHeight),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (badge) {
-                MediaSpecBadge.UHD_4K -> Resolution4kBadge(tint)
-                MediaSpecBadge.HD_1080P -> ResolutionProgressiveBadge(digits = "1080", suffix = "P", tint = tint)
-                MediaSpecBadge.HD_720P -> ResolutionProgressiveBadge(digits = "720", suffix = "P", tint = tint)
-                MediaSpecBadge.SD -> FramedSingleLineBadge(label = "SD", tint = tint)
-
-                MediaSpecBadge.HDR10_PLUS -> DynamicRangeUnderlineBadge(label = "HDR10+", tint = tint)
-                MediaSpecBadge.HDR10 -> DynamicRangeUnderlineBadge(label = "HDR10", tint = tint)
-                MediaSpecBadge.HLG -> DynamicRangeUnderlineBadge(label = "HLG", tint = tint)
-                MediaSpecBadge.SDR -> DynamicRangeUnderlineBadge(label = "SDR", tint = tint)
-
-                MediaSpecBadge.HEVC_H265 -> FramedStackedBadge(top = "H.265", bottom = "HEVC", tint = tint)
-                MediaSpecBadge.AVC_H264 -> FramedStackedBadge(top = "H.264", bottom = "AVC", tint = tint)
-                MediaSpecBadge.AV1 -> FramedSingleLineBadge(label = "AV1", tint = tint)
-                MediaSpecBadge.VP9 -> FramedSingleLineBadge(label = "VP9", tint = tint)
-
-                MediaSpecBadge.DOLBY_VISION -> DolbySpecLockup(top = "DOLBY", bottom = "VISION", tint = tint)
-                MediaSpecBadge.DOLBY_ATMOS -> DolbySpecLockup(top = "DOLBY", bottom = "ATMOS", tint = tint)
-                MediaSpecBadge.DOLBY_TRUEHD -> DolbySpecLockup(top = "DOLBY", bottom = "TRUEHD", tint = tint)
-                MediaSpecBadge.DOLBY_DIGITAL_PLUS -> DolbySpecLockup(top = "DIGITAL", bottom = "PLUS", tint = tint)
-                MediaSpecBadge.DOLBY_DIGITAL -> DolbySpecLockup(top = "DOLBY", bottom = "DIGITAL", tint = tint)
-
-                MediaSpecBadge.DTS_X -> DtsXBadge(tint)
-                MediaSpecBadge.DTS_HD -> DtsHdBadge(tint)
-                MediaSpecBadge.DTS -> DtsWordmarkBadge(tint)
-
-                MediaSpecBadge.FLAC -> FramedSingleLineBadge(label = "FLAC", tint = tint)
-                MediaSpecBadge.AAC -> FramedSingleLineBadge(label = "AAC", tint = tint)
-
-                MediaSpecBadge.CH_7_1 -> ChannelBadge(label = "7.1", tint = tint)
-                MediaSpecBadge.CH_5_1 -> ChannelBadge(label = "5.1", tint = tint)
-                MediaSpecBadge.BIT_10 -> FramedSingleLineBadge(label = "10-BIT", tint = tint)
-                MediaSpecBadge.FPS_60 -> FrameRateBadge(tint)
-            }
+        when (style) {
+            BuiltInBadgeStyle.Colorful -> CinemaEmblemBadge(badge = badge, modifier = modifier)
+            BuiltInBadgeStyle.Monochrome -> MonochromeSpecBadge(badge = badge, tint = tint, modifier = modifier)
         }
     }
 }
@@ -133,9 +117,7 @@ fun MediaSpecBadgeIcon(
  * emblems when no external pack is active, no rule matches, or an image fails to load.
  *
  * When all badges fit without overflowing, horizontal scrolling is disabled so outer horizontal
- * carousels (such as source card rails) receive drag gestures unhindered. When content overflows,
- * it scrolls independently and paints transparent `DstIn` edge fades that blend naturally over
- * frosted glass, liquid glass, and dynamic artwork-tinted surfaces.
+ * carousels (such as source card rails) receive drag gestures unhindered.
  */
 @Composable
 fun MediaSpecBadgeRow(
@@ -144,6 +126,7 @@ fun MediaSpecBadgeRow(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     rawHint: String = "",
+    style: BuiltInBadgeStyle = LocalBuiltInBadgeStyle.current,
 ) {
     if (badges.isEmpty() && rawHint.isBlank()) return
     val activePack = LocalBadgePack.current
@@ -214,24 +197,1061 @@ fun MediaSpecBadgeRow(
     ) {
         resolvedBadges.forEach { item ->
             when (item) {
-                is ResolvedSpecBadge.BuiltIn -> MediaSpecBadgeIcon(badge = item.badge, tint = tint)
-                is ResolvedSpecBadge.ExternalImage -> ExternalImageSpecBadge(badge = item, tint = tint)
+                is ResolvedSpecBadge.BuiltIn ->
+                    MediaSpecBadgeIcon(badge = item.badge, tint = tint, style = style)
+                is ResolvedSpecBadge.ExternalImage ->
+                    ExternalImageSpecBadge(badge = item, tint = tint, fallbackStyle = style)
                 is ResolvedSpecBadge.ExternalText -> ExternalTextSpecBadge(badge = item, tint = tint)
             }
         }
     }
 }
 
+// ---------------------------------------------------------------- Cinema Emblem v2 (22.dp)
+
+@Composable
+private fun CinemaEmblemBadge(
+    badge: MediaSpecBadge,
+    modifier: Modifier = Modifier,
+) {
+    when (badge) {
+        // 1. 分辨率（双色斜切金属铭牌）
+        MediaSpecBadge.UHD_4K -> EmblemUhd4k(modifier)
+        MediaSpecBadge.HD_1080P ->
+            EmblemLeftSlantPair(
+                base = Color(0xFF0F172A),
+                border = Color(0xFF60A5FA).copy(alpha = 0.7f),
+                slantColors = listOf(Color(0xFF60A5FA), Color(0xFF2563EB)),
+                leftText = "1080",
+                leftColor = Color.White,
+                rightText = "P",
+                rightColor = Color(0xFF93C5FD),
+                modifier = modifier,
+            )
+        MediaSpecBadge.HD_720P ->
+            EmblemLeftSlantPair(
+                base = Color(0xFF111827),
+                border = Color(0xFF64748B).copy(alpha = 0.65f),
+                slantColors = listOf(Color(0xFF64748B), Color(0xFF475569)),
+                leftText = "720",
+                leftColor = Color.White,
+                rightText = "HD",
+                rightColor = Color(0xFFCBD5E1),
+                rightSizeSp = 8.5f,
+                modifier = modifier,
+            )
+        MediaSpecBadge.SD ->
+            EmblemBarLabel(
+                base = Color(0xFF181C24),
+                border = Color(0xFF64748B).copy(alpha = 0.55f),
+                barTop = Color(0xFFCBD5E1),
+                barBottom = Color(0xFF64748B),
+                label = "SD",
+                labelColor = Color(0xFFCBD5E1),
+                modifier = modifier,
+            )
+
+        // 2. 动态范围（光学棱镜/光谱铭牌）
+        MediaSpecBadge.DOLBY_VISION -> EmblemDolbyVision(modifier)
+        MediaSpecBadge.HDR10_PLUS -> EmblemHdr10Plus(modifier)
+        MediaSpecBadge.HDR10 -> EmblemHdr10(modifier)
+        MediaSpecBadge.HLG -> EmblemHlg(modifier)
+        MediaSpecBadge.SDR ->
+            EmblemTriBarLabel(
+                base = Color(0xFF181A20),
+                border = Color(0xFF64748B).copy(alpha = 0.55f),
+                c1 = Color(0xFF475569),
+                c2 = Color(0xFF94A3B8),
+                c3 = Color(0xFFE2E8F0),
+                label = "SDR",
+                labelColor = Color(0xFFCBD5E1),
+                modifier = modifier,
+            )
+
+        // 3. 视频编码（芯片与斜切标）
+        MediaSpecBadge.HEVC_H265 -> EmblemHevc(modifier)
+        MediaSpecBadge.AV1 ->
+            EmblemRightSlantPair(
+                base = Color(0xFF091926),
+                border = Color(0xFF06B6D4).copy(alpha = 0.65f),
+                leftText = "AV",
+                leftColor = Color(0xFFF0F9FF),
+                rightText = "1",
+                rightTextColor = Color(0xFF041524),
+                slantColors = listOf(Color(0xFF67E8F9), Color(0xFF06B6D4), Color(0xFF0284C7)),
+                modifier = modifier,
+            )
+        MediaSpecBadge.AVC_H264 -> EmblemAvc(modifier)
+        MediaSpecBadge.VP9 ->
+            EmblemRightSlantPair(
+                base = Color(0xFF0E1729),
+                border = Color(0xFF64748B).copy(alpha = 0.6f),
+                leftText = "VP",
+                leftColor = Color(0xFFE2E8F0),
+                rightText = "9",
+                rightTextColor = Color(0xFFF8FAFC),
+                slantColors = listOf(Color(0xFF64748B), Color(0xFF334155)),
+                modifier = modifier,
+            )
+
+        // 4. 音频格式（声场弧线/黑橙蓝光/Hi-Res 金标）
+        MediaSpecBadge.DOLBY_ATMOS -> EmblemDolbyAtmos(modifier)
+        MediaSpecBadge.DOLBY_TRUEHD ->
+            EmblemDolbySolidBlock(
+                base = Color(0xFF10132A),
+                border = Color(0xFF6366F1).copy(alpha = 0.65f),
+                blockColors = listOf(Color(0xFF6366F1), Color(0xFF4338CA)),
+                label = "TrueHD",
+                labelColor = Color(0xFFE0E7FF),
+                modifier = modifier,
+            )
+        MediaSpecBadge.DOLBY_DIGITAL_PLUS -> EmblemDolbyDigitalPlus(modifier)
+        MediaSpecBadge.DOLBY_DIGITAL ->
+            EmblemDolbySolidBlock(
+                base = Color(0xFF0D172A),
+                border = Color(0xFF3B82F6).copy(alpha = 0.6f),
+                blockColors = listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+                label = "DIGITAL",
+                labelColor = Color(0xFFDBEAFE),
+                modifier = modifier,
+            )
+        MediaSpecBadge.DTS_X -> EmblemDtsX(modifier)
+        MediaSpecBadge.DTS_HD ->
+            EmblemLeftSlantPair(
+                base = Color(0xFF1A100D),
+                border = Color(0xFFEF4444).copy(alpha = 0.72f),
+                slantColors = listOf(Color(0xFFF97316), Color(0xFFDC2626)),
+                leftText = "dts",
+                leftColor = Color.White,
+                leftItalic = true,
+                leftSizeSp = 10f,
+                rightText = "HD",
+                rightColor = Color(0xFFFDBA74),
+                rightSizeSp = 8.5f,
+                modifier = modifier,
+            )
+        MediaSpecBadge.DTS ->
+            EmblemBarLabel(
+                base = Color(0xFF1A100D),
+                border = Color(0xFFF97316).copy(alpha = 0.65f),
+                barTop = Color(0xFFF97316),
+                barBottom = Color(0xFFEF4444),
+                label = "dts",
+                labelColor = Color.White,
+                italic = true,
+                sizeSp = 10.5f,
+                modifier = modifier,
+            )
+        MediaSpecBadge.FLAC -> EmblemFlac(modifier)
+        MediaSpecBadge.AAC -> EmblemAac(modifier)
+
+        // 5. 声道、色深与帧率（声场点阵 & RGB）
+        MediaSpecBadge.CH_7_1 -> EmblemSurroundChannels(is71 = true, modifier = modifier)
+        MediaSpecBadge.CH_5_1 -> EmblemSurroundChannels(is71 = false, modifier = modifier)
+        MediaSpecBadge.BIT_10 ->
+            EmblemTriBarLabel(
+                base = Color(0xFF0E1A1E),
+                border = Color(0xFF2DD4BF).copy(alpha = 0.65f),
+                c1 = Color(0xFFF87171),
+                c2 = Color(0xFF34D399),
+                c3 = Color(0xFF60A5FA),
+                label = "10-BIT",
+                labelColor = Color(0xFFCCFBF1),
+                sizeSp = 8.5f,
+                modifier = modifier,
+            )
+        MediaSpecBadge.FPS_60 -> EmblemFps60(modifier)
+    }
+}
+
+@Composable
+internal fun EmblemText(
+    text: String,
+    color: Color,
+    sizeSp: Float = 9.5f,
+    lineHeightSp: Float = sizeSp + 1.5f,
+    weight: FontWeight = FontWeight.ExtraBold,
+    spacingSp: Float = 0.2f,
+    italic: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style =
+            AppTypography.caption.strong.copy(
+                fontSize = sizeSp.sp,
+                lineHeight = lineHeightSp.sp,
+                fontWeight = weight,
+                fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+                letterSpacing = spacingSp.sp,
+            ),
+        color = color,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun EmblemPlate(
+    base: Color,
+    border: Brush,
+    modifier: Modifier = Modifier,
+    bottomAccent: Brush? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier =
+            modifier
+                .height(SpecBadgeHeight)
+                .clip(EmblemShape)
+                .background(base)
+                .drawWithContent {
+                    drawContent()
+                    // Top hardware bevel specular catch (0.8dp white sheen)
+                    val topStroke = 0.8.dp.toPx()
+                    drawLine(
+                        brush =
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.08f),
+                                    Color.White.copy(alpha = 0.30f),
+                                    Color.White.copy(alpha = 0.08f),
+                                ),
+                            ),
+                        start = Offset(0f, topStroke * 0.5f),
+                        end = Offset(size.width, topStroke * 0.5f),
+                        strokeWidth = topStroke,
+                    )
+                    if (bottomAccent != null) {
+                        val barH = 1.5.dp.toPx()
+                        drawRect(bottomAccent, Offset(0f, size.height - barH), Size(size.width, barH))
+                    }
+                }.border(EmblemBorderWidth, border, EmblemShape),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+private fun EmblemPlate(
+    base: Color,
+    border: Color,
+    modifier: Modifier = Modifier,
+    bottomAccent: Brush? = null,
+    content: @Composable RowScope.() -> Unit,
+) = EmblemPlate(
+    base = base,
+    border = Brush.horizontalGradient(listOf(border, border.copy(alpha = border.alpha * 0.72f))),
+    modifier = modifier,
+    bottomAccent = bottomAccent,
+    content = content,
+)
+
+private fun Modifier.leftSlantFill(colors: List<Color>): Modifier =
+    drawBehind {
+        val slant = 4.dp.toPx()
+        val path =
+            Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo((size.width - slant).coerceAtLeast(0f), size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+        drawPath(path, Brush.linearGradient(colors, Offset.Zero, Offset(size.width, size.height)))
+    }
+
+private fun Modifier.rightSlantFill(colors: List<Color>): Modifier =
+    drawBehind {
+        val slant = 4.dp.toPx()
+        val path =
+            Path().apply {
+                moveTo(slant, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+        drawPath(path, Brush.linearGradient(colors, Offset.Zero, Offset(size.width, size.height)))
+    }
+
+@Composable
+private fun EmblemUhd4k(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF141310),
+        border =
+            Brush.horizontalGradient(
+                listOf(Color(0xFFFFE082).copy(alpha = 0.85f), Color(0xFFC98212).copy(alpha = 0.65f)),
+            ),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .leftSlantFill(listOf(Color(0xFFFFE082), Color(0xFFF5B731), Color(0xFFC98212)))
+                .padding(start = 6.dp, end = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmblemText(
+                "4K",
+                Color(0xFF141310),
+                sizeSp = 11f,
+                lineHeightSp = 12f,
+                weight = FontWeight.Black,
+                spacingSp = -0.3f,
+            )
+        }
+        Column(
+            Modifier.padding(start = 2.dp, end = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            EmblemText("ULTRA", Color(0xFFFDE68A), sizeSp = 5.5f, lineHeightSp = 6.5f, spacingSp = 0.6f)
+            EmblemText(
+                "HD",
+                Color(0xFFF5B731),
+                sizeSp = 7.5f,
+                lineHeightSp = 8f,
+                weight = FontWeight.Black,
+                spacingSp = 0.8f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemLeftSlantPair(
+    base: Color,
+    border: Color,
+    slantColors: List<Color>,
+    leftText: String,
+    leftColor: Color,
+    rightText: String,
+    rightColor: Color,
+    leftSizeSp: Float = 9.5f,
+    rightSizeSp: Float = 9.5f,
+    leftItalic: Boolean = false,
+    modifier: Modifier,
+) {
+    EmblemPlate(base = base, border = border, modifier = modifier) {
+        Box(
+            Modifier.fillMaxHeight().leftSlantFill(slantColors).padding(start = 5.5.dp, end = 7.5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmblemText(
+                leftText,
+                leftColor,
+                sizeSp = leftSizeSp,
+                weight = FontWeight.Black,
+                spacingSp = -0.3f,
+                italic = leftItalic,
+            )
+        }
+        EmblemText(
+            rightText,
+            rightColor,
+            sizeSp = rightSizeSp,
+            weight = FontWeight.Black,
+            spacingSp = 0.3f,
+            modifier = Modifier.padding(start = 2.dp, end = 5.5.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmblemRightSlantPair(
+    base: Color,
+    border: Color,
+    leftText: String,
+    leftColor: Color,
+    rightText: String,
+    rightTextColor: Color,
+    slantColors: List<Color>,
+    modifier: Modifier,
+) {
+    EmblemPlate(base = base, border = border, modifier = modifier) {
+        EmblemText(
+            leftText,
+            leftColor,
+            weight = FontWeight.Black,
+            modifier = Modifier.padding(start = 6.dp, end = 2.5.dp),
+        )
+        Box(
+            Modifier.fillMaxHeight().rightSlantFill(slantColors).padding(start = 7.dp, end = 5.5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmblemText(
+                rightText,
+                rightTextColor,
+                sizeSp = 10f,
+                lineHeightSp = 11f,
+                weight = FontWeight.Black,
+                spacingSp = 0f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemBarLabel(
+    base: Color,
+    border: Color,
+    barTop: Color,
+    barBottom: Color,
+    label: String,
+    labelColor: Color,
+    italic: Boolean = false,
+    sizeSp: Float = 9.5f,
+    modifier: Modifier,
+) {
+    EmblemPlate(base = base, border = border, modifier = modifier) {
+        Box(Modifier.fillMaxHeight().width(2.5.dp).background(Brush.verticalGradient(listOf(barTop, barBottom))))
+        EmblemText(
+            label,
+            labelColor,
+            sizeSp = sizeSp,
+            weight = if (italic) FontWeight.Black else FontWeight.ExtraBold,
+            spacingSp = if (italic) -0.4f else 0.4f,
+            italic = italic,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmblemTriBarLabel(
+    base: Color,
+    border: Color,
+    c1: Color,
+    c2: Color,
+    c3: Color,
+    label: String,
+    labelColor: Color,
+    sizeSp: Float = 9.5f,
+    modifier: Modifier,
+) {
+    EmblemPlate(base = base, border = border, modifier = modifier) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(width = 8.dp, height = 10.dp)) {
+                val barW = size.width / 4.2f
+                val gap = barW * 0.6f
+                val cr = CornerRadius(1f, 1f)
+                drawRoundRect(c1, Offset(0f, 0f), Size(barW, size.height), cr)
+                drawRoundRect(c2, Offset(barW + gap, 0f), Size(barW, size.height), cr)
+                drawRoundRect(c3, Offset((barW + gap) * 2f, 0f), Size(barW, size.height), cr)
+            }
+            EmblemText(label, labelColor, sizeSp = sizeSp, spacingSp = 0.25f)
+        }
+    }
+}
+
+@Composable
+private fun EmblemDolbyVision(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF14101F),
+        border =
+            Brush.horizontalGradient(
+                listOf(
+                    Color(0xFF8B5CF6).copy(alpha = 0.85f),
+                    Color(0xFFEC4899).copy(alpha = 0.85f),
+                    Color(0xFFF59E0B).copy(alpha = 0.8f),
+                ),
+            ),
+        bottomAccent =
+            Brush.horizontalGradient(
+                listOf(Color(0xFF22D3EE), Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFFF59E0B)),
+            ),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(DolbyDoubleD, null, tint = Color(0xFFE879F9), modifier = Modifier.width(14.dp).height(10.dp))
+            Column(verticalArrangement = Arrangement.Center) {
+                EmblemText(
+                    "DOLBY",
+                    Color(0xFFDDD6FE),
+                    sizeSp = 5.5f,
+                    lineHeightSp = 6f,
+                    weight = FontWeight.Bold,
+                    spacingSp = 0.6f,
+                )
+                EmblemText(
+                    "VISION",
+                    Color(0xFFF472B6),
+                    sizeSp = 7.5f,
+                    lineHeightSp = 8f,
+                    weight = FontWeight.Black,
+                    spacingSp = 0.5f,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemHdr10Plus(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF17130E),
+        border =
+            Brush.horizontalGradient(
+                listOf(Color(0xFFFFF7ED).copy(alpha = 0.7f), Color(0xFFFB923C).copy(alpha = 0.85f)),
+            ),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier.fillMaxHeight().background(Color(0xFFFFF7ED)).padding(horizontal = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmblemText(
+                "HDR",
+                Color(0xFF17130E),
+                sizeSp = 9f,
+                lineHeightSp = 10f,
+                weight = FontWeight.Black,
+                spacingSp = 0.1f,
+            )
+        }
+        Row(
+            Modifier.padding(start = 4.5.dp, end = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EmblemText("10", Color(0xFFFCD34D), weight = FontWeight.Black, spacingSp = 0f)
+            Canvas(Modifier.size(8.dp)) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val arm = size.minDimension * 0.38f
+                val stroke = 1.6.dp.toPx()
+                drawLine(Color(0xFFFB923C), Offset(cx - arm, cy), Offset(cx + arm, cy), stroke, StrokeCap.Round)
+                drawLine(Color(0xFFFFB347), Offset(cx, cy - arm), Offset(cx, cy + arm), stroke, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemHdr10(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF1A150B), border = Color(0xFFF59E0B).copy(alpha = 0.72f), modifier = modifier) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(
+                    2.5.dp,
+                ).background(Brush.verticalGradient(listOf(Color(0xFFFDE68A), Color(0xFFD97706)))),
+        )
+        EmblemText(
+            "HDR",
+            Color(0xFFFEF3C7),
+            sizeSp = 9f,
+            lineHeightSp = 10f,
+            modifier = Modifier.padding(start = 4.5.dp, end = 3.5.dp),
+        )
+        Box(
+            Modifier
+                .padding(end = 3.dp)
+                .clip(EmblemSubBlockShape)
+                .background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFD97706))))
+                .padding(horizontal = 4.dp, vertical = 1.5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmblemText(
+                "10",
+                Color(0xFF141008),
+                sizeSp = 8.5f,
+                lineHeightSp = 9.5f,
+                weight = FontWeight.Black,
+                spacingSp = 0f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemHlg(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF0B1B1B), border = Color(0xFF14B8A6).copy(alpha = 0.7f), modifier = modifier) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(11.dp)) {
+                val path =
+                    Path().apply {
+                        moveTo(size.width * 0.08f, size.height * 0.86f)
+                        cubicTo(
+                            size.width * 0.42f,
+                            size.height * 0.86f,
+                            size.width * 0.46f,
+                            size.height * 0.14f,
+                            size.width * 0.92f,
+                            size.height * 0.14f,
+                        )
+                    }
+                drawPath(
+                    path,
+                    Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF5EEAD4))),
+                    style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+            EmblemText("HLG", Color(0xFF5EEAD4), spacingSp = 0.3f)
+        }
+    }
+}
+
+@Composable
+private fun EmblemHevc(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF0B1E18), border = Color(0xFF10B981).copy(alpha = 0.72f), modifier = modifier) {
+        Row(
+            Modifier.padding(start = 5.dp, end = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(10.dp)) {
+                val stroke = 1.dp.toPx()
+                val inset = size.width * 0.24f
+                val body = size.width - inset * 2f
+                val c = Color(0xFF34D399)
+                drawRoundRect(
+                    c,
+                    Offset(inset, inset),
+                    Size(body, body),
+                    CornerRadius(1.2.dp.toPx()),
+                    style = Stroke(stroke),
+                )
+                val p1 = size.width * 0.38f
+                val p2 = size.width * 0.62f
+                drawLine(c, Offset(p1, 0f), Offset(p1, inset), stroke)
+                drawLine(c, Offset(p2, 0f), Offset(p2, inset), stroke)
+                drawLine(c, Offset(p1, size.height - inset), Offset(p1, size.height), stroke)
+                drawLine(c, Offset(p2, size.height - inset), Offset(p2, size.height), stroke)
+                drawLine(c, Offset(0f, p1), Offset(inset, p1), stroke)
+                drawLine(c, Offset(0f, p2), Offset(inset, p2), stroke)
+                drawLine(c, Offset(size.width - inset, p1), Offset(size.width, p1), stroke)
+                drawLine(c, Offset(size.width - inset, p2), Offset(size.width, p2), stroke)
+            }
+            EmblemText("H.265", Color(0xFFECFDF5), sizeSp = 8.5f, lineHeightSp = 10f, spacingSp = 0f)
+            Box(
+                Modifier
+                    .clip(
+                        EmblemSubBlockShape,
+                    ).background(Color(0xFF10B981))
+                    .padding(horizontal = 3.5.dp, vertical = 1.5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmblemText("HEVC", Color(0xFF052E16), sizeSp = 7.5f, lineHeightSp = 8.5f, weight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemAvc(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF111A26), border = Color(0xFF64748B).copy(alpha = 0.6f), modifier = modifier) {
+        Row(
+            Modifier.padding(start = 5.5.dp, end = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EmblemText("H.264", Color(0xFFE2E8F0), sizeSp = 8.5f, lineHeightSp = 10f, spacingSp = 0f)
+            Box(
+                Modifier
+                    .clip(
+                        EmblemSubBlockShape,
+                    ).background(Color(0xFF475569))
+                    .padding(horizontal = 3.5.dp, vertical = 1.5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmblemText("AVC", Color(0xFFF8FAFC), sizeSp = 7.5f, lineHeightSp = 8.5f, weight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemDolbyAtmos(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF0B162C),
+        border =
+            Brush.horizontalGradient(
+                listOf(Color(0xFF3B82F6).copy(alpha = 0.8f), Color(0xFF38BDF8).copy(alpha = 0.85f)),
+            ),
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .drawBehind {
+                    val stroke = Stroke(1.dp.toPx(), cap = StrokeCap.Round)
+                    val r1 = 9.dp.toPx()
+                    val r2 = 13.dp.toPx()
+                    drawArc(
+                        Color(0xFF38BDF8).copy(alpha = 0.48f),
+                        95f,
+                        80f,
+                        false,
+                        Offset(size.width - r1, -r1),
+                        Size(
+                            r1 * 2f,
+                            r1 * 2f,
+                        ),
+                        style = stroke,
+                    )
+                    drawArc(
+                        Color(0xFF38BDF8).copy(alpha = 0.26f),
+                        95f,
+                        80f,
+                        false,
+                        Offset(size.width - r2, -r2),
+                        Size(
+                            r2 * 2f,
+                            r2 * 2f,
+                        ),
+                        style = stroke,
+                    )
+                }.padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(DolbyDoubleD, null, tint = Color(0xFF7DD3FC), modifier = Modifier.width(14.dp).height(10.dp))
+                Column(verticalArrangement = Arrangement.Center) {
+                    EmblemText(
+                        "DOLBY",
+                        Color(0xFFBAE6FD),
+                        sizeSp = 5.5f,
+                        lineHeightSp = 6f,
+                        weight = FontWeight.Bold,
+                        spacingSp = 0.6f,
+                    )
+                    EmblemText(
+                        "ATMOS",
+                        Color(0xFF38BDF8),
+                        sizeSp = 7.5f,
+                        lineHeightSp = 8f,
+                        weight = FontWeight.Black,
+                        spacingSp = 0.5f,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemDolbySolidBlock(
+    base: Color,
+    border: Color,
+    blockColors: List<Color>,
+    label: String,
+    labelColor: Color,
+    modifier: Modifier,
+) {
+    EmblemPlate(base = base, border = border, modifier = modifier) {
+        Box(
+            Modifier.fillMaxHeight().background(Brush.verticalGradient(blockColors)).padding(horizontal = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(DolbyDoubleD, null, tint = Color.White, modifier = Modifier.width(13.dp).height(9.5.dp))
+        }
+        EmblemText(
+            label,
+            labelColor,
+            sizeSp = 8.5f,
+            lineHeightSp = 10f,
+            modifier = Modifier.padding(horizontal = 5.5.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmblemDolbyDigitalPlus(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF0B1829), border = Color(0xFF0EA5E9).copy(alpha = 0.68f), modifier = modifier) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF0EA5E9), Color(0xFF0284C7))),
+                ).padding(horizontal = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(DolbyDoubleD, null, tint = Color.White, modifier = Modifier.width(13.dp).height(9.5.dp))
+        }
+        Column(Modifier.padding(horizontal = 5.5.dp), verticalArrangement = Arrangement.Center) {
+            EmblemText(
+                "DIGITAL",
+                Color(0xFFBAE6FD),
+                sizeSp = 5.5f,
+                lineHeightSp = 6f,
+                weight = FontWeight.Bold,
+                spacingSp = 0.4f,
+            )
+            EmblemText(
+                "PLUS",
+                Color(0xFF38BDF8),
+                sizeSp = 7.5f,
+                lineHeightSp = 8f,
+                weight = FontWeight.Black,
+                spacingSp = 0.5f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemDtsX(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF1A100D),
+        border = Color(0xFFF97316).copy(alpha = 0.72f),
+        bottomAccent = Brush.horizontalGradient(listOf(Color(0xFFF97316), Color(0xFFEF4444))),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EmblemText(
+                "dts",
+                Color.White,
+                sizeSp = 10.5f,
+                lineHeightSp = 11.5f,
+                weight = FontWeight.Black,
+                spacingSp = -0.4f,
+                italic = true,
+            )
+            EmblemText(
+                ":",
+                Color(0xFFF97316),
+                sizeSp = 10f,
+                lineHeightSp = 11f,
+                weight = FontWeight.Black,
+                spacingSp = 0f,
+            )
+            Canvas(Modifier.size(9.dp)) {
+                val pad = size.width * 0.14f
+                val stroke = 1.7.dp.toPx()
+                drawLine(
+                    Brush.linearGradient(listOf(Color(0xFFFDBA74), Color(0xFFEF4444))),
+                    Offset(pad, pad),
+                    Offset(
+                        size.width - pad,
+                        size.height - pad,
+                    ),
+                    stroke,
+                    StrokeCap.Round,
+                )
+                drawLine(
+                    Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFFDBA74))),
+                    Offset(size.width - pad, pad),
+                    Offset(
+                        pad,
+                        size.height - pad,
+                    ),
+                    stroke,
+                    StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmblemFlac(modifier: Modifier) {
+    EmblemPlate(
+        base = Color(0xFF141208),
+        border =
+            Brush.horizontalGradient(
+                listOf(Color(0xFFFDE047).copy(alpha = 0.8f), Color(0xFFCA8A04).copy(alpha = 0.65f)),
+            ),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(width = 11.dp, height = 10.dp)) {
+                val heights = floatArrayOf(0.45f, 0.92f, 0.65f, 0.80f)
+                val barW = size.width / 6.4f
+                val gap = (size.width - barW * 4f) / 3f
+                val barBrush = Brush.verticalGradient(listOf(Color(0xFFFDE047), Color(0xFFCA8A04)))
+                heights.forEachIndexed { i, fraction ->
+                    val h = size.height * fraction
+                    drawRoundRect(
+                        barBrush,
+                        Offset(i * (barW + gap), size.height - h),
+                        Size(barW, h),
+                        CornerRadius(1f, 1f),
+                    )
+                }
+            }
+            EmblemText(
+                "FLAC",
+                Color(0xFFFDE047),
+                sizeSp = 9f,
+                lineHeightSp = 10.5f,
+                weight = FontWeight.Black,
+                spacingSp = 0.3f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemAac(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF171522), border = Color(0xFFA78BFA).copy(alpha = 0.55f), modifier = modifier) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(width = 12.dp, height = 10.dp)) {
+                val midY = size.height * 0.5f
+                val path =
+                    Path().apply {
+                        moveTo(0f, midY)
+                        cubicTo(
+                            size.width * 0.22f,
+                            size.height * 0.05f,
+                            size.width * 0.34f,
+                            size.height * 0.05f,
+                            size.width * 0.50f,
+                            midY,
+                        )
+                        cubicTo(
+                            size.width * 0.66f,
+                            size.height * 0.95f,
+                            size.width * 0.78f,
+                            size.height * 0.95f,
+                            size.width,
+                            midY,
+                        )
+                    }
+                drawPath(path, Color(0xFFC4B5FD), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round))
+            }
+            EmblemText("AAC", Color(0xFFE2E8F0), sizeSp = 9f, lineHeightSp = 10.5f, spacingSp = 0.3f)
+        }
+    }
+}
+
+@Composable
+private fun EmblemSurroundChannels(
+    is71: Boolean,
+    modifier: Modifier,
+) {
+    val dotColor = if (is71) Color(0xFF38BDF8) else Color(0xFF94A3B8)
+    EmblemPlate(
+        base = if (is71) Color(0xFF0D1924) else Color(0xFF121923),
+        border = dotColor.copy(alpha = 0.62f),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(11.dp)) {
+                val r = 1.15.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val speakers =
+                    if (is71) {
+                        listOf(
+                            Offset(w * 0.16f, h * 0.16f),
+                            Offset(w * 0.50f, h * 0.12f),
+                            Offset(w * 0.84f, h * 0.16f),
+                            Offset(w * 0.12f, h * 0.52f),
+                            Offset(w * 0.88f, h * 0.52f),
+                            Offset(w * 0.20f, h * 0.86f),
+                            Offset(w * 0.80f, h * 0.86f),
+                        )
+                    } else {
+                        listOf(
+                            Offset(w * 0.16f, h * 0.18f),
+                            Offset(w * 0.50f, h * 0.14f),
+                            Offset(w * 0.84f, h * 0.18f),
+                            Offset(w * 0.18f, h * 0.84f),
+                            Offset(w * 0.82f, h * 0.84f),
+                        )
+                    }
+                speakers.forEach { drawCircle(dotColor, r, it) }
+                val sub = 2.4.dp.toPx()
+                drawRoundRect(
+                    dotColor.copy(alpha = 0.88f),
+                    Offset((w - sub) * 0.5f, (h - sub) * 0.5f),
+                    Size(sub, sub),
+                    CornerRadius(0.6.dp.toPx()),
+                )
+            }
+            EmblemText(
+                if (is71) "7.1" else "5.1",
+                if (is71) Color(0xFF7DD3FC) else Color(0xFFCBD5E1),
+                weight = FontWeight.Black,
+                spacingSp = 0f,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmblemFps60(modifier: Modifier) {
+    EmblemPlate(base = Color(0xFF1A1410), border = Color(0xFFFB923C).copy(alpha = 0.68f), modifier = modifier) {
+        Row(
+            Modifier.padding(horizontal = 5.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(9.dp)) {
+                val stroke = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val p1 =
+                    Path().apply {
+                        moveTo(size.width * 0.12f, size.height * 0.18f)
+                        lineTo(size.width * 0.44f, size.height * 0.50f)
+                        lineTo(size.width * 0.12f, size.height * 0.82f)
+                    }
+                val p2 =
+                    Path().apply {
+                        moveTo(size.width * 0.54f, size.height * 0.18f)
+                        lineTo(size.width * 0.86f, size.height * 0.50f)
+                        lineTo(size.width * 0.54f, size.height * 0.82f)
+                    }
+                drawPath(p1, Color(0xFFFB923C).copy(alpha = 0.65f), style = stroke)
+                drawPath(p2, Color(0xFFFB923C), style = stroke)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp), verticalAlignment = Alignment.Bottom) {
+                EmblemText("60", Color.White, weight = FontWeight.Black, spacingSp = 0f)
+                EmblemText(
+                    "FPS",
+                    Color(0xFFFB923C),
+                    sizeSp = 7f,
+                    lineHeightSp = 8.5f,
+                    spacingSp = 0.1f,
+                    modifier = Modifier.padding(bottom = 0.5.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- External badge pack renderers
+
 @Composable
 private fun ExternalImageSpecBadge(
     badge: ResolvedSpecBadge.ExternalImage,
     tint: Color,
+    fallbackStyle: BuiltInBadgeStyle,
 ) {
     var loadFailed by remember(badge.imageUrl) { mutableStateOf(false) }
     if (loadFailed) {
         val fallback = badge.fallbackBadge
         if (fallback != null) {
-            MediaSpecBadgeIcon(badge = fallback, tint = tint)
+            MediaSpecBadgeIcon(badge = fallback, tint = tint, style = fallbackStyle)
         } else {
             ExternalTextSpecBadge(
                 badge =
@@ -252,13 +1272,10 @@ private fun ExternalImageSpecBadge(
     val styleLower = badge.tagStyle.trim().lowercase()
     val tagColor = remember(badge.tagColorHex) { parseBadgeHexColor(badge.tagColorHex) }
     val borderColor = remember(badge.borderColorHex) { parseBadgeHexColor(badge.borderColorHex) }
-    val fillColor =
-        tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
-    val strokeColor =
-        borderColor?.takeIf { styleLower != "filled" && styleLower != "plain" && styleLower != "none" }
-    val hasChrome = fillColor != null || strokeColor != null
+    val fillColor = tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
+    val strokeColor = borderColor?.takeIf { styleLower != "filled" && styleLower != "plain" && styleLower != "none" }
 
-    if (hasChrome) {
+    if (fillColor != null || strokeColor != null) {
         Box(
             modifier =
                 Modifier
@@ -266,7 +1283,9 @@ private fun ExternalImageSpecBadge(
                     .clip(AppShapes.micro)
                     .then(if (fillColor != null) Modifier.background(fillColor) else Modifier)
                     .then(
-                        if (strokeColor != null) {
+                        if (strokeColor !=
+                            null
+                        ) {
                             Modifier.border(Dimens.hairline, strokeColor, AppShapes.micro)
                         } else {
                             Modifier
@@ -283,10 +1302,7 @@ private fun ExternalImageSpecBadge(
             )
         }
     } else {
-        Box(
-            modifier = Modifier.height(SpecBadgeHeight),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.height(SpecBadgeHeight), contentAlignment = Alignment.Center) {
             AsyncImage(
                 model = badge.imageUrl,
                 contentDescription = null,
@@ -314,10 +1330,8 @@ private fun ExternalTextSpecBadge(
     val tagColor = remember(badge.tagColorHex) { parseBadgeHexColor(badge.tagColorHex) }
     val borderColor = remember(badge.borderColorHex) { parseBadgeHexColor(badge.borderColorHex) }
     val textColor = remember(badge.textColorHex) { parseBadgeHexColor(badge.textColorHex) } ?: tint
-    val fillColor =
-        tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
-    val strokeColor =
-        borderColor?.takeIf { styleLower != "filled" && styleLower != "plain" && styleLower != "none" }
+    val fillColor = tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
+    val strokeColor = borderColor?.takeIf { styleLower != "filled" && styleLower != "plain" && styleLower != "none" }
     val effectiveBorder =
         when {
             strokeColor != null -> strokeColor
@@ -333,7 +1347,9 @@ private fun ExternalTextSpecBadge(
                     .clip(AppShapes.micro)
                     .then(if (fillColor != null) Modifier.background(fillColor) else Modifier)
                     .then(
-                        if (effectiveBorder != null) {
+                        if (effectiveBorder !=
+                            null
+                        ) {
                             Modifier.border(Dimens.hairline, effectiveBorder, AppShapes.micro)
                         } else {
                             Modifier
@@ -341,25 +1357,11 @@ private fun ExternalTextSpecBadge(
                     ).padding(horizontal = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = badge.name,
-                style =
-                    AppTypography.caption.strong.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                color = textColor,
-                maxLines = 1,
-            )
+            EmblemText(badge.name, textColor, sizeSp = 9f, lineHeightSp = 11f, weight = FontWeight.Bold, spacingSp = 0f)
         }
     }
 }
 
-/**
- * Parses Fusion Filters / BetterFormatter `#RRGGBB` or `#AARRGGBB` hex colors.
- * Returns `null` for blank, malformed, or fully transparent (`alpha == 0`) values.
- */
 private fun parseBadgeHexColor(raw: String): Color? {
     val hex = raw.trim().removePrefix("#")
     val parsed =
@@ -370,372 +1372,12 @@ private fun parseBadgeHexColor(raw: String): Color? {
         } ?: return null
     val alpha = ((parsed ushr 24) and 0xFFL).toInt()
     if (alpha == 0) return null
-    val red = ((parsed ushr 16) and 0xFFL).toInt()
-    val green = ((parsed ushr 8) and 0xFFL).toInt()
-    val blue = (parsed and 0xFFL).toInt()
-    return Color(red = red, green = green, blue = blue, alpha = alpha)
-}
-
-@Composable
-private fun Resolution4kBadge(tint: Color) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "4K",
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 11.5.sp,
-                    lineHeight = 11.5.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.2).sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-        Text(
-            text = "UHD",
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 6.sp,
-                    lineHeight = 6.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                ),
-            color = tint.copy(alpha = 0.82f),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ResolutionProgressiveBadge(
-    digits: String,
-    suffix: String,
-    tint: Color,
-) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(
-            text = digits,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 11.5.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.3).sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-        Text(
-            text = suffix,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                ),
-            color = tint.copy(alpha = 0.86f),
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 0.5.dp),
-        )
-    }
-}
-
-@Composable
-private fun DynamicRangeUnderlineBadge(
-    label: String,
-    tint: Color,
-) {
-    Box(
-        modifier =
-            Modifier
-                .drawBehind {
-                    val strokePx = 1.5.dp.toPx()
-                    val y = size.height - strokePx * 0.6f
-                    drawLine(
-                        color = tint.copy(alpha = 0.82f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round,
-                    )
-                }.padding(horizontal = 1.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.2.sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun FramedStackedBadge(
-    top: String,
-    bottom: String,
-    tint: Color,
-) {
-    Column(
-        modifier =
-            Modifier
-                .height(SpecBadgeHeight)
-                .border(Dimens.hairline, tint.copy(alpha = 0.72f), AppShapes.micro)
-                .padding(horizontal = 4.5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = top,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 7.5.sp,
-                    lineHeight = 8.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.1.sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-        Text(
-            text = bottom,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 6.5.sp,
-                    lineHeight = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.3.sp,
-                ),
-            color = tint.copy(alpha = 0.84f),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun FramedSingleLineBadge(
-    label: String,
-    tint: Color,
-) {
-    Box(
-        modifier =
-            Modifier
-                .height(SpecBadgeHeight - 2.dp)
-                .border(Dimens.hairline, tint.copy(alpha = 0.72f), AppShapes.micro)
-                .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.2.sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun DolbySpecLockup(
-    top: String,
-    bottom: String,
-    tint: Color,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            DolbyDoubleD,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.width(15.dp).height(11.dp),
-        )
-        Column(verticalArrangement = Arrangement.Center) {
-            Text(
-                text = top,
-                style =
-                    AppTypography.caption.strong.copy(
-                        fontSize = 6.5.sp,
-                        lineHeight = 7.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    ),
-                color = tint.copy(alpha = 0.84f),
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text(
-                text = bottom,
-                style =
-                    AppTypography.caption.strong.copy(
-                        fontSize = 8.sp,
-                        lineHeight = 8.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.4.sp,
-                    ),
-                color = tint,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DtsWordmarkBadge(tint: Color) {
-    Text(
-        text = "dts",
-        style =
-            AppTypography.caption.strong.copy(
-                fontSize = 12.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Black,
-                fontStyle = FontStyle.Italic,
-                letterSpacing = (-0.4).sp,
-            ),
-        color = tint,
-        maxLines = 1,
-        softWrap = false,
+    return Color(
+        red = ((parsed ushr 16) and 0xFFL).toInt(),
+        green = ((parsed ushr 8) and 0xFFL).toInt(),
+        blue = (parsed and 0xFFL).toInt(),
+        alpha = alpha,
     )
-}
-
-@Composable
-private fun DtsXBadge(tint: Color) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DtsWordmarkBadge(tint)
-        Text(
-            text = ":X",
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.2).sp,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun DtsHdBadge(tint: Color) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DtsWordmarkBadge(tint)
-        Box(
-            modifier =
-                Modifier
-                    .border(Dimens.hairline, tint.copy(alpha = 0.78f), AppShapes.track)
-                    .padding(horizontal = 3.dp, vertical = 1.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "HD",
-                style =
-                    AppTypography.caption.strong.copy(
-                        fontSize = 7.5.sp,
-                        lineHeight = 8.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.2.sp,
-                    ),
-                color = tint,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChannelBadge(
-    label: String,
-    tint: Color,
-) {
-    Row(
-        modifier =
-            Modifier
-                .height(SpecBadgeHeight - 2.dp)
-                .border(Dimens.hairline, tint.copy(alpha = 0.72f), AppShapes.micro)
-                .padding(horizontal = 4.5.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 9.5.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-        Text(
-            text = "CH",
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 6.sp,
-                    lineHeight = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-            color = tint.copy(alpha = 0.78f),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun FrameRateBadge(tint: Color) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text(
-            text = "60",
-            style =
-                AppTypography.caption.strong.copy(
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                ),
-            color = tint,
-            maxLines = 1,
-        )
-        Text(
-            text = "fps",
-            style =
-                AppTypography.caption.medium.copy(
-                    fontSize = 7.5.sp,
-                    lineHeight = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            color = tint.copy(alpha = 0.82f),
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 0.5.dp),
-        )
-    }
 }
 
 private fun MediaSpecBadge.accessibilityLabel(): String =

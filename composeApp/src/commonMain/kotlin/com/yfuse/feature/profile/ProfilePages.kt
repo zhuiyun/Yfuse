@@ -42,6 +42,7 @@ enum class ProfilePage {
     AppearanceLayout,
     AppearanceMotion,
     AppearanceAccessibility,
+    AppearanceBadges,
     DataAndDiagnostics,
     Downloads,
     Splash,
