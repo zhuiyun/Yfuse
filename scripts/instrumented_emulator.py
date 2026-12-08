@@ -23,8 +23,9 @@ def tablet_settings(session, apk):
         session.adb("shell", "cmd", "uimode", "night", "no")
         session.adb("shell", "wm", "density", "240")
         session.adb("shell", "wm", "size", "1200x1800")
-        session.launch()
-        session.tap("我的")
+        session.adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        session.adb("shell", "wm", "dismiss-keyguard")
+        session.launch(open_profile=True)
         session.tap("外观与交互")
         frames = []
         for name, size, width, paired in [
@@ -39,6 +40,9 @@ def tablet_settings(session, apk):
             )
             frames.append(frame)
         (session.output / "tablet-settings.json").write_text(json.dumps(frames, ensure_ascii=False, indent=2))
+    except Exception:
+        session.diagnostics()
+        raise
     finally:
         session.restore()
         session.adb("uninstall", session.ui_package)

@@ -1,5 +1,6 @@
 package com.yfuse.feature.servers
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
@@ -73,26 +74,16 @@ class AnimatedServerLogoTest {
                     val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: continue
                     try {
                         val scale = density.get()
-                        val top = bounds.top.roundToInt().coerceAtLeast(0)
-                        val bottom = bounds.bottom.roundToInt().coerceAtMost(bitmap.height)
-                        val probeX = (bounds.left + 34 * scale).roundToInt()
-                        val rows = (top until bottom).filter { bitmap.getPixel(probeX, it) in FRAME_COLORS }
-                        if (rows.size < 26 * scale) continue
-                        val y = (rows.first() + rows.last()) / 2
-                        val color = bitmap.getPixel(probeX, y)
-                        val left =
-                            generateSequence(probeX) { (it - 1).takeIf { next -> next >= 0 } }
-                                .takeWhile { bitmap.getPixel(it, y) == color }
-                                .last()
-                        val right =
-                            generateSequence(probeX) { (it + 1).takeIf { next -> next < bitmap.width } }
-                                .takeWhile { bitmap.getPixel(it, y) == color }
-                                .last()
-                        val x = (left + right) / 2
-                        val diameter = right - left + 1
+                        val frame = frameBounds(bitmap, bounds)
+                        if (frame.height() < 26 * scale || frame.width() < 26 * scale) continue
+                        val x = frame.centerX()
+                        val y = frame.centerY()
+                        val color = bitmap.getPixel(x, y)
+                        assertTrue("Expected a solid GIF frame", color in FRAME_COLORS)
+                        val diameter = frame.width()
                         assertTrue(
                             "Badge should have a circular aspect",
-                            kotlin.math.abs(diameter - rows.size) <= 2 * scale,
+                            kotlin.math.abs(diameter - frame.height()) <= 2 * scale,
                         )
                         val offset = (diameter * 0.4f).roundToInt()
                         for (dx in listOf(-offset, offset)) {
@@ -109,6 +100,28 @@ class AnimatedServerLogoTest {
         } finally {
             gif.delete()
         }
+    }
+
+    private fun frameBounds(
+        bitmap: Bitmap,
+        card: Rect,
+    ): android.graphics.Rect {
+        val left = card.left.roundToInt().coerceIn(0, bitmap.width)
+        val right = card.right.roundToInt().coerceIn(left, bitmap.width)
+        val top = card.top.roundToInt().coerceIn(0, bitmap.height)
+        val bottom = card.bottom.roundToInt().coerceIn(top, bitmap.height)
+        val frame = android.graphics.Rect()
+        if (left == right) return frame
+        val row = IntArray(right - left)
+        for (y in top until bottom) {
+            bitmap.getPixels(row, 0, row.size, left, y, row.size, 1)
+            val first = row.indexOfFirst { it in FRAME_COLORS }
+            if (first >= 0) {
+                val last = row.indexOfLast { it in FRAME_COLORS }
+                frame.union(left + first, y, left + last + 1, y + 1)
+            }
+        }
+        return frame
     }
 
     private companion object {

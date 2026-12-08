@@ -262,7 +262,7 @@ class NavigationContractTest(unittest.TestCase):
                     cloud.ET.SubElement(root, "node", text="登录账号", bounds="[600,80][800,120]")
                 return root, cloud.ET.tostring(root, encoding="unicode")
 
-            def capture(self, name):
+            def capture(self, name, hierarchy=None):
                 return {"name": name, "route": self.route, "wide": self.wide}
 
         with tempfile.TemporaryDirectory() as directory:

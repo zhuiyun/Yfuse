@@ -61,12 +61,15 @@ def boot_readiness_evidence(device_utc, uptime_raw, boot_log):
     return {"uptime_seconds": uptime, "combined_idle_seconds": idle, "boot_completed": marker}
 
 
-def command(args, *, timeout=60, check=True, binary=False):
+def command(args, *, timeout=60, check=True, binary=False, include_stderr=False):
     result = subprocess.run(args, capture_output=True, timeout=timeout)
     if check and result.returncode:
         raise RuntimeError(f"Command failed ({result.returncode}): {args[0]}: " +
                            (result.stdout + result.stderr).decode(errors="replace")[-3000:])
-    return result.stdout if binary else result.stdout.decode(errors="replace").strip()
+    if binary:
+        return result.stdout
+    output = result.stdout + result.stderr if include_stderr else result.stdout
+    return output.decode(errors="replace").strip()
 
 
 def sdk_tool(name):
@@ -248,22 +251,29 @@ class Session:
     def tree(self):
         path = "/sdcard/yfuse-cloud-window.xml"
         errors = []
-        for attempt in range(5):
+        attempts = [("--compressed",), ("--windows",), (), ("--windows", "--compressed"), ("--windows",)]
+        for attempt, flags in enumerate(attempts):
             self.adb("shell", "rm", "-f", path)
             try:
                 # After rotation the active-window shortcut can return a null root while the
                 # app still owns the focused window. Ask the platform for that window directly.
-                flags = ("--windows",) if attempt % 2 else ()
-                # Some system images write status to stderr. Validate the freshly created XML itself.
-                self.adb("shell", "uiautomator", "dump", "--compressed", *flags, path, timeout=30)
-                value = self.adb("shell", "cat", path)
+                status = self.adb("shell", "uiautomator", "dump", *flags, path, timeout=30, include_stderr=True)
+                value = self.adb("shell", "cat", path, check=False)
+                if not value.startswith("<"):
+                    raise RuntimeError(status or "uiautomator did not create a hierarchy")
                 root = ET.fromstring(value)
-                if flags:
-                    windows = root.findall("./display[@id='0']//window[@focused='true']/hierarchy")
-                    root = next((window for window in windows
-                                 if any(n.get("package") == self.ui_package for n in window.iter("node"))), None)
-                    if root is None:
-                        raise RuntimeError("The focused app window has no accessible hierarchy")
+                if "--windows" in flags:
+                    windows = root.findall("./display[@id='0']//window")
+                    app_windows = [w for w in windows if w.get("type") == "TYPE_APPLICATION"
+                                   and any(n.get("package") == self.ui_package for n in w.findall("./hierarchy//node"))]
+                    window = next((w for w in app_windows if w.get("focused") == "true"), None)
+                    if window is None and len(app_windows) == 1 and self.focused_app():
+                        window = app_windows[0]
+                    if window is None:
+                        (self.output / "hierarchy-unavailable-windows.xml").write_text(value)
+                        raise RuntimeError("No accessible focused app window: " + str([
+                            (w.get("title"), w.get("type"), w.get("focused")) for w in windows]))
+                    root = window.find("hierarchy")
                     value = ET.tostring(root, encoding="unicode")
                 return root, value
             except Exception as error:
@@ -291,12 +301,18 @@ class Session:
             time.sleep(1)
         raise RuntimeError(f"UI label not found: {label}; {last}")
 
-    def tap(self, label):
+    def tap(self, label, hierarchy=None):
+        # Only reuse a snapshot from the same foreground frame, before sending any input.
+        targets = nodes_for(hierarchy[0], label) if hierarchy is not None else self.wait_label(label)
         # Prefer the bottom tab if another heading has the same label.
-        targets = self.wait_label(label)
         point = max((center(node) for node in targets), key=lambda p: p[1])
         self.adb("shell", "input", "tap", *map(str, point))
         time.sleep(2)
+
+    def focused_app(self):
+        windows = self.adb("shell", "dumpsys", "window")
+        return [line.strip() for line in windows.splitlines()
+                if "mCurrentFocus=" in line and f"{self.ui_package}/" in line]
 
     def capture(self, name, hierarchy=None):
         png = self.adb("exec-out", "screencap", "-p", binary=True)
@@ -306,10 +322,9 @@ class Session:
         root, value = hierarchy if hierarchy is not None else self.tree()
         if not any(node.get("package") == self.ui_package for node in root.iter("node")):
             raise RuntimeError("Yfuse is not represented in the foreground UI hierarchy")
-        windows = self.adb("shell", "dumpsys", "window")
-        focus = [line.strip() for line in windows.splitlines() if "mCurrentFocus=" in line]
-        if not any(f"{self.ui_package}/" in line for line in focus):
-            raise RuntimeError("Yfuse is not the focused application: " + str(focus))
+        focus = self.focused_app()
+        if not focus:
+            raise RuntimeError("Yfuse is not the focused application")
         (self.output / f"{name}.xml").write_text(value)
         width, height = struct.unpack(">II", png[16:24])
         pid = self.adb("shell", "pidof", self.ui_package, check=False)
@@ -318,13 +333,16 @@ class Session:
         return {"screenshot": f"{name}.png", "ui_tree": f"{name}.xml",
                 "width": width, "height": height, "pid": pid, "focus": focus}
 
-    def launch(self):
+    def launch(self, *, open_profile=False):
         result = self.adb("shell", "am", "start", "-W", "-n", f"{self.ui_package}/{PACKAGE}.MainActivity", timeout=90)
         (self.output / "launch.txt").write_text(result)
         if "Status: ok" not in result:
             raise RuntimeError("Launch did not report Status: ok")
         hierarchy = self.wait_label("我的", timeout=60, include_tree=True)
-        return self.capture("01-launch", hierarchy)
+        frame = self.capture("01-launch", hierarchy)
+        if open_profile:
+            self.tap("我的", hierarchy)
+        return frame
 
     def navigate(self, label, marker, name):
         self.tap(label)
@@ -473,13 +491,13 @@ class Session:
         # “服务器与账号” belongs to the category list; “登录账号” belongs to the selected detail.
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
-            root, _ = self.tree()
+            root, value = self.tree()
             index = nodes_for(root, index_label)
             detail = nodes_for(root, detail_label)
             matches = (any(center(left)[0] < center(right)[0] for left in index for right in detail)
                        if paired else not index)
             if detail and matches:
-                frame = self.capture(name)
+                frame = self.capture(name, (root, value))
                 if expected_width is None or frame["width"] == expected_width:
                     return frame
             time.sleep(1)
@@ -498,8 +516,10 @@ class Session:
             pass
         for name, args in [("logcat.txt", ["logcat", "-d", "-v", "threadtime"]),
                            ("crash-buffer.txt", ["logcat", "-d", "-b", "crash"]),
-                           ("meminfo.txt", ["shell", "dumpsys", "meminfo", PACKAGE]),
-                           ("exit-info.txt", ["shell", "dumpsys", "activity", "exit-info", PACKAGE]),
+                           ("meminfo.txt", ["shell", "dumpsys", "meminfo", self.ui_package]),
+                           ("exit-info.txt", ["shell", "dumpsys", "activity", "exit-info", self.ui_package]),
+                           ("power-state.txt", ["shell", "dumpsys", "power"]),
+                           ("accessibility-state.txt", ["shell", "dumpsys", "accessibility"]),
                            ("activity-state.txt", ["shell", "dumpsys", "activity", "activities"]),
                            ("window-state.txt", ["shell", "dumpsys", "window"]),
                            ("app-anr-dropbox.txt", ["shell", "dumpsys", "dropbox", "--print", "data_app_anr"])]:
