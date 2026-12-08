@@ -39,7 +39,7 @@ import com.yfuse.core.data.formatServerCount
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.GlassToolbarCluster
+import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
