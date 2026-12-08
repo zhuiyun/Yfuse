@@ -185,7 +185,6 @@ class SettingsRoundTripTest {
         }
     }
 
-
     @Test
     fun ThemePreferences_loadingAnimation_saves_every_selection_and_restores_it() {
         val settings = MapSettings()

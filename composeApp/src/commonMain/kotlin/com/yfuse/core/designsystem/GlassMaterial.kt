@@ -74,7 +74,8 @@ data class GlassMaterial(
         palette: Palette,
         opaque: Boolean,
     ): Color {
-        val page = palette.scrim.copy(alpha = palette.isDark.let { if (it) 0.28f else 0.30f }).compositeOver(palette.background)
+        val scrimAlpha = if (palette.isDark) 0.28f else 0.30f
+        val page = palette.scrim.copy(alpha = scrimAlpha).compositeOver(palette.background)
         return panelBody(palette.isDark, opaque).compositeOver(page)
     }
 

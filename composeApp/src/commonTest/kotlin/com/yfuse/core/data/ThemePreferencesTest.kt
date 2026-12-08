@@ -34,10 +34,6 @@ class ThemePreferencesTest {
         assertFalse(StartupTab.Home in StartupTab.selectable)
     }
 
-
-
-
-
     @Test
     fun all_loading_choices_survive_restart_without_changing_accessibility() {
         val settings = MapSettings()

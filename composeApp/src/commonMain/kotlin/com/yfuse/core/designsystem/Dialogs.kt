@@ -515,6 +515,7 @@ internal val LocalDialogPaneTitle = staticCompositionLocalOf<MutableState<String
 private const val DISMISS_DECLINED_AFTER_MS = 250L
 
 internal val LocalOverlayComplete = staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
+
 @Composable
 fun overlayDismiss(fallback: () -> Unit): () -> Unit = LocalOverlayDismiss.current ?: fallback
 

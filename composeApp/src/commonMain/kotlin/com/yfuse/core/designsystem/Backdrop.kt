@@ -176,8 +176,7 @@ internal fun dispersionForPrism(prism: Float): Float =
  */
 @Composable
 @ReadOnlyComposable
-fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial =
-    glassMaterialsFor(dark)
+fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial = glassMaterialsFor(dark)
 
 /**
  * A surface's blur radius as a fraction of the recipe's, clamped to the range the surface
