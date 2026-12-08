@@ -54,8 +54,6 @@ class DialogMotionPolishTest {
             advanceUntilIdle()
         }
 
-
-
     @Test
     fun early_dismissal_does_not_wait_for_a_full_exit() {
         assertEquals(1, overlayRemainingDurationMillis(280, 0f, 0f))
