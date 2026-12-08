@@ -24,7 +24,6 @@ internal fun TvAppearanceSettingsPage(
 ) {
     val focusScope = "settings:appearance"
     val prefs = component.themePreferences
-    val dialogAnimation by prefs.dialogAnimation.collectAsState()
     val loadingAnimation by prefs.loadingAnimation.collectAsState()
     val reduceTransparency by prefs.reduceTransparency.collectAsState()
     val largeText by prefs.largeText.collectAsState()
@@ -33,7 +32,7 @@ internal fun TvAppearanceSettingsPage(
     val startupTab by prefs.startupTab.collectAsState()
     val backgroundImage by prefs.backgroundImage.collectAsState()
     val motionTheme by prefs.motionTheme.collectAsState()
-    // 静息 brings its own dialog entrance and loading study — see [YfuseTheme] — over the two below.
+    // 静息 has its own loading animation.
     val calm = motionTheme == MotionTheme.Calm
     var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
@@ -62,24 +61,6 @@ internal fun TvAppearanceSettingsPage(
                 focusScope = focusScope,
                 subtitle = motionTheme.description,
                 focusRequester = firstRowRequester,
-                navigationRequester = navigationRequester,
-            )
-        }
-        item(key = "appearance-dialog-animation") {
-            // Only the calm entrances — see [TvDialogAnimations]; forty-odd styles were offered
-            // here, most of them work a set-top box does every frame of every dialog.
-            val shown = dialogAnimation.onTv()
-            TvChoiceRow(
-                title = "弹窗动画",
-                options = TvDialogAnimations,
-                selected = shown,
-                label = { it.label },
-                stableId = "appearance:dialog-animation",
-                focusMemory = focusMemory,
-                onSelect = prefs::setDialogAnimation,
-                icon = AppIcons.Refresh,
-                focusScope = focusScope,
-                subtitle = if (calm) "静息主题下不生效" else shown.description,
                 navigationRequester = navigationRequester,
             )
         }

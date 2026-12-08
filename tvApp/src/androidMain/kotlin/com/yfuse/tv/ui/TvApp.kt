@@ -122,7 +122,6 @@ internal fun TvTheme(
     // television never heard — its reel kept turning and its focus kept scaling with animations
     // off for the whole device.
     val accessibility = rememberAppAccessibilityOptions(preferences)
-    val dialogAnimation by preferences.dialogAnimation.collectAsState()
     val loadingAnimation by preferences.loadingAnimation.collectAsState()
     // 动效主题 is the phone's setting as much as the television's: 静息 asked for calm motion and
     // the TV kept running 经典 whatever was chosen.
@@ -139,7 +138,6 @@ internal fun TvTheme(
         // panels keep the design's own glass, so a choice made before those rows went cannot linger
         // unseen and out of reach. 减少透明度 still makes them solid.
         glassStyle = effectiveGlassStyle(GlassStyle.Liquid, accessibility.reduceTransparency),
-        dialogAnimation = dialogAnimation.onTv(),
         // A set-top GPU pays for no decoration it does not have to: the phone's default 轻柔
         // particles lit on every focus of a shared control, and there is no setting for them here.
         particleLight = ParticleLight.Off,

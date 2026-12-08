@@ -255,7 +255,6 @@ private fun TvSettingsRootPage(
     val state by component.store.states.collectAsState(component.store.state)
     val largeText by component.themePreferences.largeText.collectAsState()
     val reduceMotion by component.themePreferences.reduceMotion.collectAsState()
-    val dialogAnimation by component.themePreferences.dialogAnimation.collectAsState()
     val account by component.account.state.collectAsState()
     val personal by component.personal.state.collectAsState()
     val danmakuEnabled by component.danmakuPreferences.enabled.collectAsState()
@@ -408,8 +407,6 @@ private fun TvSettingsRootPage(
                 title = TvSettingsPage.Appearance.title,
                 value =
                     listOfNotNull(
-                        // What the television plays, which for a phone-only style is 柔和浮起.
-                        dialogAnimation.onTv().label,
                         "大号文字".takeIf { largeText },
                         "减少动画".takeIf { reduceMotion },
                     ).joinToString(" · "),
