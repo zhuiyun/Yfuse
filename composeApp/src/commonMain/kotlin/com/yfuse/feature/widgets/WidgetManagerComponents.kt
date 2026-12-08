@@ -136,7 +136,7 @@ internal fun WidgetMetadataCard(
                 .background(edge),
         )
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            Modifier.fillMaxWidth().heightIn(min = com.yfuse.core.designsystem.MinTouchTarget),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

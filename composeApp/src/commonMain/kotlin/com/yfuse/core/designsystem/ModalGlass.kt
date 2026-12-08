@@ -134,7 +134,9 @@ private fun Modifier.paintGlassPanel(
     val rimStart = (material.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
     val rimSide = (material.rim * (0.14f + material.prism * 0.40f)).coerceIn(0f, 0.45f)
     val rimEnd = (material.rim * (0.56f + material.prism * 0.34f)).coerceIn(0f, 0.72f)
-    // The brightest edge faces the upper-left light source.
+    // The brightest edge faces the app's one light ([GlassLight]): Compose's default linear
+    // gradient already runs from the top-left corner to the bottom-right one, which is that
+    // direction, so this needs no explicit start/end.
     val rim =
         Brush.linearGradient(
             0f to lerp(Color.White, Color(0xFFBCF9EB), material.prism).copy(alpha = rimStart),
@@ -188,6 +190,11 @@ private fun Modifier.paintGlassPanel(
                 1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.05f),
             ),
         ).glassMaterialFinish(material, dark, opaque)
+        // The body and bevel gradients above are smooth by construction, which is exactly the
+        // case 8-bit OLED banding shows up in — a wide dark panel under a slow vertical ramp.
+        // The grain dithers the ramp below the quantisation step; it costs one AGSL pass and
+        // switches itself off under 减弱透明度 / a reduced motion budget.
+        .cinemaDitherGrain()
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)

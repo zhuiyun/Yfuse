@@ -40,8 +40,10 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.widget.WidgetEpisodeResult
@@ -459,7 +461,9 @@ private fun SeasonSelector(
 ) {
     if (seasons.isEmpty()) return
     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(seasons) { _, season ->
+        // [seasons] is distinct, so the season number is the row's identity: without it a filter
+        // chip keeps its position when the list changes and the wrong chip reads as selected.
+        itemsIndexed(seasons, key = { _, season -> "season:$season" }) { _, season ->
             WidgetFilterChip(selected == season, { onSelect(season) }, {
                 Text(season?.let { "第 $it 季" } ?: "分集", maxLines = 1)
             })
@@ -550,7 +554,15 @@ private fun EpisodeProgress(
     item: WidgetMedia,
     modifier: Modifier,
 ) {
-    val progress by animateFloatAsState(item.progress ?: 0f, label = "episode-progress")
+    // A bar filling from one value to another is motion, so it takes the value at once under
+    // 减弱动态效果 — the same rule every other animated value in the app follows.
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val progress by
+        animateFloatAsState(
+            targetValue = item.progress ?: 0f,
+            animationSpec = Motion.settle(reduceMotion),
+            label = "episode-progress",
+        )
     WidgetProgress(progress = { progress }, modifier = modifier.height(3.dp))
 }
 
@@ -596,7 +608,7 @@ private fun WidgetDecadeShelf(
                     selection = "all"
                 }, { Text("全部年代") })
             }
-            itemsIndexed(byDecade.keys.toList()) { _, decade ->
+            itemsIndexed(byDecade.keys.toList(), key = { _, decade -> "decade:$decade" }) { _, decade ->
                 WidgetFilterChip(
                     if (decade == null) unknownOnly else !unknownOnly && selected == decade,
                     {
@@ -610,7 +622,9 @@ private fun WidgetDecadeShelf(
             val width = minOf(maxWidth, if (compact) 304.dp else 348.dp)
             val height = (if (compact) 264.dp else 304.dp) + 88.dp * (fontScale - 1f)
             LazyRow(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(groups) { _, (decade, titles) ->
+                // A decade is chunked into several cards, so the decade alone repeats; the first
+                // title in the chunk tells the cards apart.
+                itemsIndexed(groups, key = { _, (decade, titles) -> decade to titles.firstOrNull()?.id }) { _, (decade, titles) ->
                     Column(
                         Modifier
                             .width(width)

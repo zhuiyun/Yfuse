@@ -247,4 +247,25 @@ class ThemePreferencesTest {
         assertFalse(restored.splashAnimation.value)
         assertEquals(ServerLayout.List, restored.serverLayout.value)
     }
+
+    @Test
+    fun poster_badge_preferences_default_true_and_persist_under_expected_keys() {
+        val settings = MapSettings()
+        val prefs = ThemePreferences(settings)
+
+        assertTrue(prefs.posterRatingBadge.value)
+        assertTrue(prefs.posterWatchedBadge.value)
+
+        prefs.setPosterRatingBadge(false)
+        prefs.setPosterWatchedBadge(false)
+
+        assertFalse(prefs.posterRatingBadge.value)
+        assertFalse(prefs.posterWatchedBadge.value)
+        assertEquals(false, settings.getBooleanOrNull("appearance.posterRatingBadge"))
+        assertEquals(false, settings.getBooleanOrNull("appearance.posterWatchedBadge"))
+
+        val restored = ThemePreferences(settings)
+        assertFalse(restored.posterRatingBadge.value)
+        assertFalse(restored.posterWatchedBadge.value)
+    }
 }

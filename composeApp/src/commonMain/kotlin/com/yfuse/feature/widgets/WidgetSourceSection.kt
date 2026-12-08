@@ -161,7 +161,9 @@ internal fun WidgetSourceSection(context: WidgetSourceContext) {
         }
         if (routes.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(routes) { _, route ->
+                // Resolving a source replaces this row, so each route needs its own identity or the
+                // buttons keep their slots and the wrong one keeps the pressed state.
+                itemsIndexed(routes, key = { _, route -> route.id to route.videoUrl }) { _, route ->
                     WidgetSecondaryButton(
                         enabled = !launching && validEpisode && (!busy || route.videoUrl.isNotBlank()),
                         onClick = { play(route) },

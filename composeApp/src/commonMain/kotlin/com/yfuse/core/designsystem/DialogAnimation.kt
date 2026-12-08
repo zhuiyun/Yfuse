@@ -314,7 +314,9 @@ internal fun Modifier.dialogMotion(
     val transformed =
         onGloballyPositioned { position.origin = it.positionInWindow() }
             .graphicsLayer {
-                val entered = progress().coerceIn(0f, 1f)
+                val raw = progress()
+                val entered = raw.coerceIn(0f, 1f)
+                val overshoot = (raw - 1f).coerceIn(-0.04f, 0.14f)
                 val flung = drag != null && drag.dismissedByDrag && neutralDragExit
                 val frame = if (flung) RestingDialogMotionFrame else frames.frame(entered)
                 // Binary endpoint visibility requires no translucent offscreen layer during motion.
@@ -339,8 +341,9 @@ internal fun Modifier.dialogMotion(
                         animation == DialogAnimation.WindChime -> TransformOrigin(0.5f, 0f)
                         else -> TransformOrigin.Center
                     }
-                scaleX = frame.scaleX
-                scaleY = frame.scaleY
+                val bounceScale = if (flung) 0f else overshoot * 0.35f
+                scaleX = frame.scaleX + bounceScale
+                scaleY = frame.scaleY + bounceScale
                 translationY =
                     if (animation == DialogAnimation.Slide && !flung) {
                         (host.origin.y + host.height - position.origin.y + size.height).coerceAtLeast(size.height) *

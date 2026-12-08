@@ -100,7 +100,6 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PosterCaption
-import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cinemaActivationPulse
 import com.yfuse.core.designsystem.cinemaConfirmation
 import com.yfuse.core.designsystem.overlayAction
@@ -425,9 +424,9 @@ internal fun TvFocusableSurface(
 ) {
     var focused by remember { mutableStateOf(false) }
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    // 静息 and 减少动态效果 keep the lift and the white edge, and nothing else.
-    val calm = calmMotion()
-    val parallaxCard = if (parallax && !reduceMotion && !calm) rememberTvFocusParallax() else null
+    // 静息 and 减少动态效果 keep the lift and the white edge, and nothing else. The parallax
+    // itself decides that — see [rememberTvFocusParallax].
+    val parallaxCard = if (parallax) rememberTvFocusParallax() else null
     val focusTravel = LocalTvFocusTravel.current
     // One clock, read only in the layer and draw phases: scale, edge and plate move together
     // and a focus change recomposes nothing. See [TvFocusMotion].

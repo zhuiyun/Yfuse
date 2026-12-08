@@ -35,7 +35,7 @@ internal fun TvAppearanceSettingsPage(
     val motionTheme by prefs.motionTheme.collectAsState()
     // 静息 brings its own dialog entrance and loading study — see [YfuseTheme] — over the two below.
     val calm = motionTheme == MotionTheme.Calm
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
     TvSettingsPageScaffold(page = TvSettingsPage.Appearance, status = status) {
         // The television is always dark — see [TvApp] — so there is no 界面模式 to choose. Nor are
@@ -116,7 +116,7 @@ internal fun TvAppearanceSettingsPage(
                         focusMemory.requestFocus(focusScope, "appearance:startup-tab")
                         backgroundImage?.let(::releaseBackgroundImage)
                         prefs.setBackgroundImage(null)
-                        status = "背景图已移除"
+                        status = TvSettingsNotice("背景图已移除")
                     },
                     icon = AppIcons.Close,
                     focusScope = focusScope,

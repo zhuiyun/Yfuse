@@ -40,6 +40,19 @@ object AppTypography {
             strong = sc(18f, 700),
         )
 
+    /**
+     * A page's own headline — the one line that names the screen ("我的首页", "让首页，成为你的片单").
+     * It sits between [section] and [display] on purpose: [display] is reserved for a single
+     * hero number or title on an otherwise quiet page, while a page header still shares the
+     * screen with a toolbar and a list.
+     */
+    val hero =
+        TextRoleStyles(
+            regular = sc(22f, 400),
+            medium = sc(22f, 600),
+            strong = sc(22f, 700),
+        )
+
     val body =
         TextRoleStyles(
             regular = sc(13f, 400),

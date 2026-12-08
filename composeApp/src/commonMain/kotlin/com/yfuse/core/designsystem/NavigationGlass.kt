@@ -49,14 +49,22 @@ fun Modifier.navigationGlass(
     }
     val ink = if (palette.isDark) NavigationGlassInk.Dark else NavigationGlassInk.Light
     val accent = LocalAccentColors.current.accent
+    // The dock keeps its own tuned constants and scales them by the user's recipe, so the
+    // material sliders reach the navigation bar as well as the modal panels.
+    val material = glassMaterialFor(palette.isDark)
     return this
         .shadow(ink.shadow, shape)
         .backdropBlur(
             backdrop,
             shape,
-            radius = NavigationGlassBlurRadius,
-            saturation = NAVIGATION_GLASS_SATURATION,
-            refraction = NavigationGlassRefraction,
+            radius = material.scaledBlur(NavigationGlassBlurRadius),
+            saturation = material.scaledSaturation(NAVIGATION_GLASS_SATURATION),
+            refraction =
+                material.scaledRefraction(
+                    NavigationGlassRefraction.edgeX,
+                    NavigationGlassRefraction.edgeY,
+                    NavigationGlassRefraction.strength,
+                ),
         ).clip(shape)
         .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
@@ -75,7 +83,7 @@ fun Modifier.navigationGlass(
                 Brush.radialGradient(
                     0f to Color.White.copy(alpha = ink.sheenAlpha),
                     1f to Color.Transparent,
-                    center = Offset(size.width * 0.28f, 0f),
+                    center = Offset(size.width * GlassLight.OriginX, 0f),
                     radius = (size.width * 0.65f).coerceAtLeast(1f),
                 )
             val rimBrush =

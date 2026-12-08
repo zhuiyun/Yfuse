@@ -18,12 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -39,12 +40,11 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
-import com.yfuse.core.designsystem.ServerBadgeArtwork
+import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.selectionColor
-import com.yfuse.core.designsystem.serverBadgeColor
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -102,6 +102,9 @@ internal fun ServerSheet(
                 bottom = 24.dp,
             ),
         maxWidth = 340.dp,
+        shape = AppShapes.sheet,
+        scrimless = true,
+        anchorOrigin = TransformOrigin(0f, 0f),
     ) {
         val palette = LocalPalette.current
         val themeAccent = LocalAccentColors.current
@@ -139,21 +142,7 @@ internal fun ServerSheet(
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(serverBadgeColor(server.id)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ServerBadgeArtwork(server) {
-                            Text(
-                                server.serverName.take(1).uppercase(),
-                                style = AppTypography.caption.strong,
-                                color = Color.White,
-                            )
-                        }
-                    }
+                    ServerAvatar(server, Modifier.size(34.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             server.serverName,

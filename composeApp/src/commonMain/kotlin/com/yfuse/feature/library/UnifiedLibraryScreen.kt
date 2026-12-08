@@ -36,7 +36,9 @@ import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.ItemAction
@@ -121,20 +123,13 @@ fun UnifiedLibraryScreen(
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                LibraryAction("返回", onClick = onBack)
-                Text(
-                    "全部服务器",
-                    style = AppTypography.body.strong,
-                    color = palette.text,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+            LibraryPageHeader("全部服务器", onBack) {
                 LibraryAction(if (state.loading) "读取中…" else "刷新", enabled = !state.loading, onClick = {
                     scope.launch { pager.refresh(servers.servers, query) }
                 })
             }
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(UnifiedLibraryType.entries) { type ->
@@ -151,7 +146,7 @@ fun UnifiedLibraryScreen(
                 "已加载 ${state.groups.size} 部 · ${state.completedLibraries}/${state.libraryCount} 个库已读完 · 已加载内容按片名排列",
                 style = AppTypography.caption.regular,
                 color = palette.sub2,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal, vertical = 8.dp),
             )
             Box(
                 Modifier
@@ -165,9 +160,9 @@ fun UnifiedLibraryScreen(
                 // The dock's real clearance — it grows with 三键导航 and 大号文字 — not a fixed 122dp.
                 contentPadding =
                     PaddingValues(
-                        start = 16.dp,
+                        start = Dimens.pageHorizontal,
                         top = 10.dp,
-                        end = 16.dp,
+                        end = Dimens.pageHorizontal,
                         bottom = floatingNavigationContentInset(),
                     ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -292,7 +287,12 @@ fun UnifiedLibraryScreen(
         FileSourceTitlePlayerHost(player, onLaunched = { shareTitle = null })
     }
     sources?.let { group ->
-        GlassDialog(onDismiss = { sources = null }) {
+        GlassDialog(
+            onDismiss = { sources = null },
+            shape = AppShapes.sheet,
+            scrimless = true,
+            anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f),
+        ) {
             OverlayHeader(group.recommended.item.title, onClose = { sources = null })
             group.copies.forEach { hit ->
                 OverlayOptionRow(

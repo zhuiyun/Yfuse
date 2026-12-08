@@ -41,7 +41,7 @@ internal fun TvPermissionHealthPage(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var revision by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
     // Permissions are granted in a system screen, so the only reliable moment to re-read them is
     // when this screen comes back to the foreground.
@@ -80,7 +80,7 @@ internal fun TvPermissionHealthPage(
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )
-        }.onFailure { status = "这台设备没有可打开的应用设置页面。" }
+        }.onFailure { status = TvSettingsNotice("这台设备没有可打开的应用设置页面。", isError = true) }
     }
 
     TvSettingsPageScaffold(page = TvSettingsPage.PermissionHealth, status = status) {

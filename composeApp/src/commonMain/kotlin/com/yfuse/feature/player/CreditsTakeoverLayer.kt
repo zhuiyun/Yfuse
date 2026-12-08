@@ -123,7 +123,7 @@ internal fun CreditsTakeoverCard(
                             onClick = onWatchCredits,
                         ).glass(
                             shape = AppShapes.pill,
-                            fill = Color(0xFF121622).copy(alpha = 0.48f),
+                            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.48f),
                             border = Color.White.copy(alpha = 0.22f),
                         ).padding(horizontal = 12.dp, vertical = 7.dp),
             )

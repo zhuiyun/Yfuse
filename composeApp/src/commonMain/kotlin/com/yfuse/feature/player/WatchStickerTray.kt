@@ -35,12 +35,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalRouteVisible
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.focusBody
@@ -48,7 +51,6 @@ import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
-import com.yfuse.core.designsystem.sc
 import com.yfuse.core.sync.WatchSticker
 import com.yfuse.core.sync.WatchStickerCategory
 import com.yfuse.core.sync.WatchStickerMotion
@@ -107,7 +109,7 @@ fun WatchStickerGlyph(
 
     Text(
         sticker.glyph,
-        style = sc(sizeSp, 400),
+        style = AppTypography.body.regular.copy(fontSize = sizeSp.sp),
         color = Color.White,
         modifier =
             modifier
@@ -134,9 +136,15 @@ fun WatchStickerGlyph(
 /**
  * The tray's shared clock: frame time, counted rather than looped. A loop of its own length wrapped
  * every glyph at once, and only the presets whose periods divide it came round to where they were.
+ *
+ * Null when nothing may animate — the guard lives here rather than at the call site, so a second
+ * caller cannot start a frame loop that 减少动画 and 静息 were meant to stop.
  */
 @Composable
-private fun rememberStickerClock(): LongState {
+private fun rememberStickerClock(): LongState? {
+    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    val visible = LocalRouteVisible.current
+    if (still || !visible) return null
     val clock = remember { mutableLongStateOf(0L) }
     LaunchedEffect(clock) {
         while (true) {
@@ -254,10 +262,8 @@ internal fun WatchStickerTray(
     modifier: Modifier = Modifier,
 ) {
     val selectedCategory = remember { mutableStateOf(WatchStickerCategory.Reaction) }
-    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
-    val visible = LocalRouteVisible.current
     val accent = LocalAccentColors.current
-    val sharedClock = if (still || !visible) null else rememberStickerClock()
+    val sharedClock = rememberStickerClock()
     CompositionLocalProvider(LocalStickerClock provides sharedClock) {
         Column(
             modifier = modifier,
@@ -276,8 +282,8 @@ internal fun WatchStickerTray(
                     val focus = rememberTouchTargetFocus(AppShapes.chip)
                     Box(
                         Modifier
-                            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-                            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+                            .sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Content }
                             .pressable(
                                 enabled = enabled,
                                 haptic = HapticSignal.Select,
@@ -332,12 +338,12 @@ internal fun WatchStickerTray(
                     key = WatchSticker::id,
                 ) { sticker ->
                     val focus = rememberTouchTargetFocus(AppShapes.chip)
-                    // Keep the visual chip compact, but give it the same 44dp minimum target
+                    // Keep the visual chip compact, but give it the same 48dp minimum target
                     // as every other control.
                     Box(
                         Modifier
-                            .size(44.dp)
-                            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+                            .size(MinTouchTarget)
+                            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Content }
                             .pressable(
                                 enabled = enabled,
                                 haptic = HapticSignal.Confirm,

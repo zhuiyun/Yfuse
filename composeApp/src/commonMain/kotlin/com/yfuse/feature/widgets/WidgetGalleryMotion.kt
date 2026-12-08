@@ -1,6 +1,8 @@
 package com.yfuse.feature.widgets
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
@@ -10,6 +12,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -61,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.HOVER_LAYER_ALPHA
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
@@ -115,6 +121,14 @@ internal fun rememberWidgetGalleryMotion(
     var selectionJob by remember(styleKey) { mutableStateOf<Job?>(null) }
     var previousIds by rememberSaveable(styleKey) { mutableStateOf(emptyList<String>()) }
     var focused by remember(styleKey) { mutableStateOf(false) }
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    val hoverInk = LocalPalette.current.text
+    val hoverAlpha by animateFloatAsState(
+        if (hovered) HOVER_LAYER_ALPHA else 0f,
+        animationSpec = if (reduceMotion) snap() else Motion.tween(Motion.QUICK),
+        label = "galleryHover",
+    )
     val ids = items.map(WidgetMedia::id)
     val lastIndex = items.lastIndex.coerceAtLeast(0)
     val bounded = (rawPosition.takeIf(Float::isFinite) ?: 0f).coerceIn(0f, lastIndex.toFloat())
@@ -326,9 +340,13 @@ internal fun rememberWidgetGalleryMotion(
                             }
                         }
                 }
-            }.onFocusChanged { focused = it.isFocused }
+            }.hoverable(hoverSource)
+            .onFocusChanged { focused = it.isFocused }
             .drawWithContent {
                 drawContent()
+                if (hoverAlpha > 0f) {
+                    drawRoundRect(hoverInk.copy(alpha = hoverAlpha), cornerRadius = CornerRadius(16.dp.toPx()))
+                }
                 if (focused) {
                     val inset = 1.dp.toPx()
                     drawRoundRect(

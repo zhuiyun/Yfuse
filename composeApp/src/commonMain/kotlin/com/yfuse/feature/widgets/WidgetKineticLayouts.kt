@@ -237,7 +237,7 @@ internal fun WidgetKineticLayouts(
                             if (style ==
                                 WidgetStyle.FoldingGallery
                             ) {
-                                RoundedCornerShape(7.dp)
+                                AppShapes.thumb
                             } else {
                                 AppShapes.card
                             }

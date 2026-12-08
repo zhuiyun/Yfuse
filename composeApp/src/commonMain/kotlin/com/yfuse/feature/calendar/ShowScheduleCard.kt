@@ -116,7 +116,7 @@ import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 private val SchedulePosterWidth = 84.dp
-private val SchedulePosterShadow = CssShadow(0.dp, 6.dp, 16.dp, 0.dp, Color.Black.copy(alpha = 0.22f))
+private val SchedulePosterShadow = com.yfuse.core.designsystem.Shadows.card
 private val ScheduleFallbackArtwork = Color(0xFFDAD4E8)
 
 /** A separate rounded tile for each date, with its episode label below the day number. */
@@ -956,8 +956,8 @@ private fun ScheduleDayPanel(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 14.dp),
+                .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
+                .padding(horizontal = Dimens.space.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1017,9 +1017,9 @@ private fun ScheduleEpisodeRow(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .then(if (open != null) Modifier.pressable(onClickLabel = "打开", onClick = open) else Modifier)
-                .padding(horizontal = 14.dp, vertical = Dimens.space.sm),
+                .padding(horizontal = Dimens.space.lg, vertical = Dimens.space.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1063,9 +1063,9 @@ private fun ScheduleEpisodeRow(
                     role = Role.Button,
                     onClickLabel = if (explanationExpanded) "收起排期说明" else "查看排期说明",
                 ) { explanationExpanded = !explanationExpanded }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = Dimens.space.lg, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             Text(
                 "排期说明",
@@ -1085,7 +1085,7 @@ private fun ScheduleEpisodeRow(
                 broadcastStateLabel(entry),
                 style = AppTypography.caption.reading,
                 color = palette.sub2,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = Dimens.space.lg, end = 14.dp, bottom = 12.dp),
             )
         }
     }
@@ -1114,7 +1114,7 @@ private fun ScheduleUpcomingDays(
     val palette = LocalPalette.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Dimens.space.lg, vertical = Dimens.space.sm),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
     ) {
         Text("后续更新安排", style = AppTypography.caption.strong, color = palette.text)
         if (upcoming.isEmpty()) {
@@ -1125,8 +1125,8 @@ private fun ScheduleUpcomingDays(
                 Modifier
                     .fillMaxWidth()
                     .pressable(onClickLabel = "查看 ${day.date} 更新", onClick = { onSelect(day.date) })
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(vertical = Dimens.space.xs),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
             ) {
                 Text(
                     day.date,
@@ -1159,7 +1159,7 @@ private fun ScheduleFooter(
             .heightIn(min = 40.dp)
             .padding(start = Dimens.space.lg, end = Dimens.space.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
     ) {
         if (busy) {
             OrbProgress(size = 12.dp)
@@ -1188,7 +1188,7 @@ private fun ScheduleFooter(
                     Modifier
                         .pressable(onClickLabel = "更换剧集匹配", onClick = onRebindIdentity)
                         .touchTarget()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = Dimens.space.md, vertical = 6.dp),
             )
         }
     }
@@ -1212,7 +1212,7 @@ private fun ScheduleState(
     ) {
         if (progress) {
             OrbProgress(size = 22.dp)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Dimens.space.md))
         }
         Text(
             message,
@@ -1223,7 +1223,7 @@ private fun ScheduleState(
             overflow = TextOverflow.Ellipsis,
         )
         if (action != null && onAction != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Dimens.space.md))
             Text(
                 action,
                 style = AppTypography.body.strong,
@@ -1278,7 +1278,7 @@ private fun ScheduleUndoNotice(onUndo: () -> Unit) {
             .padding(horizontal = Dimens.space.lg)
             .padding(bottom = Dimens.space.sm)
             .flatGlass(AppShapes.card, palette.card2, palette.border)
-            .padding(start = 14.dp, end = Dimens.space.xs)
+            .padding(start = Dimens.space.lg, end = Dimens.space.xs)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1328,7 +1328,7 @@ private fun ScheduleReminderPicker(
             color = palette.sub,
             modifier =
                 Modifier
-                    .padding(horizontal = 10.dp, vertical = Dimens.space.xs)
+                    .padding(horizontal = Dimens.space.md, vertical = Dimens.space.xs)
                     .semantics { heading() },
         )
         CalendarReminderMode.entries.forEach { mode ->
@@ -1345,7 +1345,7 @@ private fun ScheduleReminderPicker(
                     .semantics { this.selected = active }
                     .touchTarget(focus = modeFocus)
                     .then(if (active) Modifier.glassSelection(rowShape, selection) else Modifier)
-                    .padding(horizontal = 10.dp, vertical = Dimens.space.sm),
+                    .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1366,7 +1366,7 @@ private fun ScheduleReminderPicker(
             if (mode == CalendarReminderMode.BeforeAndAtBroadcast && active) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = Dimens.space.sm, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 ) {
                     motionItems(ScheduleReminderMinutes) { minutes ->
                         val minuteActive = beforeMinutes == minutes
@@ -1391,7 +1391,7 @@ private fun ScheduleReminderPicker(
                                         } else {
                                             Modifier.clip(CircleShape).background(palette.card3)
                                         },
-                                    ).padding(horizontal = 10.dp, vertical = 7.dp),
+                                    ).padding(horizontal = Dimens.space.md, vertical = 7.dp),
                         )
                     }
                 }
@@ -1450,7 +1450,7 @@ private fun ScheduleActionBar(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             if (onFollow != null) {
                 val visuals = resolveGlassButtonVisuals(GlassButtonEmphasis.Neutral, palette, accent)
@@ -1469,7 +1469,7 @@ private fun ScheduleActionBar(
                             haptic = HapticSignal.Confirm,
                             onClick = onFollow,
                         ).heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = Dimens.space.lg),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1479,7 +1479,7 @@ private fun ScheduleActionBar(
                         tint = if (followed) palette.success else palette.text,
                         modifier = Modifier.size(21.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Dimens.space.sm))
                     Text(if (followed) "已加入追更" else "加入追更", style = AppTypography.body.strong, color = palette.text)
                 }
             } else {

@@ -45,6 +45,8 @@ class ThemePreferences(
         const val KEY_PARTICLE_LIGHT = "appearance.particleLight"
         const val KEY_PULSE_SWEEP = "appearance.pulseSweep"
         const val KEY_POSTER_NAMES = "appearance.posterNames"
+        const val KEY_POSTER_RATING_BADGE = "appearance.posterRatingBadge"
+        const val KEY_POSTER_WATCHED_BADGE = "appearance.posterWatchedBadge"
         const val KEY_LIBRARY_CAROUSEL = "appearance.libraryCarousel"
         const val KEY_NAV_COLLAPSE_ON_SCROLL = "appearance.navCollapseOnScroll"
         const val KEY_SPLASH_ANIMATION = "appearance.splashAnimation"
@@ -157,6 +159,22 @@ class ThemePreferences(
     fun setPosterNames(enabled: Boolean) {
         settings.putBoolean(KEY_POSTER_NAMES, enabled)
         _posterNames.value = enabled
+    }
+
+    private val _posterRatingBadge = MutableStateFlow(settings.getBoolean(KEY_POSTER_RATING_BADGE, true))
+    val posterRatingBadge: StateFlow<Boolean> = _posterRatingBadge.asStateFlow()
+
+    fun setPosterRatingBadge(enabled: Boolean) {
+        settings.putBoolean(KEY_POSTER_RATING_BADGE, enabled)
+        _posterRatingBadge.value = enabled
+    }
+
+    private val _posterWatchedBadge = MutableStateFlow(settings.getBoolean(KEY_POSTER_WATCHED_BADGE, true))
+    val posterWatchedBadge: StateFlow<Boolean> = _posterWatchedBadge.asStateFlow()
+
+    fun setPosterWatchedBadge(enabled: Boolean) {
+        settings.putBoolean(KEY_POSTER_WATCHED_BADGE, enabled)
+        _posterWatchedBadge.value = enabled
     }
 
     private val _libraryCarousel = MutableStateFlow(settings.getBoolean(KEY_LIBRARY_CAROUSEL, true))

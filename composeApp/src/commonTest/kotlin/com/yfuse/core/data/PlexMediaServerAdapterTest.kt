@@ -514,6 +514,38 @@ class PlexMediaServerAdapterTest {
             assertEquals(1, repo.libraries(server).getOrThrow().size)
         }
 
+    @Test
+    fun plex_show_maps_unplayed_count_and_child_count_and_movie_populates_source_codecs() =
+        runTest {
+            val repo =
+                testRepo { request ->
+                    when (request.url.encodedPath) {
+                        "/library/sections/2/all" ->
+                            json(
+                                """{"MediaContainer":{"totalSize":2,"Metadata":[""" +
+                                    """{"ratingKey":"201","type":"show","title":"三体","leafCount":30,"viewedLeafCount":12,"childCount":1},""" +
+                                    """{"ratingKey":"202","type":"show","title":"看完的剧","leafCount":10,"viewedLeafCount":12,"childCount":1}""" +
+                                    """]}}""",
+                            )
+                        "/library/metadata/100" -> json(movieMetadata())
+                        else -> error("unexpected ${request.url}")
+                    }
+                }
+
+            val page = repo.libraryItems(server, libraryId = "2").getOrThrow()
+            assertEquals(18, page.items[0].unplayedCount)
+            assertEquals(1, page.items[0].childCount)
+            assertEquals(0, page.items[1].unplayedCount)
+
+            val detail = repo.itemDetail(server, "100").getOrThrow()
+            val source = requireNotNull(detail.source)
+            assertEquals("hevc", source.videoCodec)
+            assertEquals(listOf("eac3"), source.audioCodecs)
+            assertEquals("mkv", source.container)
+            assertTrue(source.dolbyVision)
+            assertTrue(source.dolbyAtmos)
+        }
+
     private fun movieMetadata(): String =
         """{"MediaContainer":{"size":1,"Metadata":[{""" +
             """"ratingKey":"100","key":"/library/metadata/100","type":"movie","title":"沙丘",""" +

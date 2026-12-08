@@ -93,6 +93,32 @@ class PlaybackProgressProjectionTest {
         assertNull(projected.UserData?.PlaybackPositionTicks)
     }
 
+    @Test
+    fun projectPreservesServerUnplayedItemCountAcrossLocalProgressRebuild() {
+        val store = PlaybackSyncStore(MapSettings()) { 5_000L }
+        val projection = PlaybackProgressProjection(store)
+        val series =
+            BaseItemDto(
+                Id = "series-1",
+                Name = "Test Series",
+                Type = "Series",
+                ChildCount = 3,
+                UserData =
+                    UserDataDto(
+                        Played = true,
+                        PlayedPercentage = 100.0,
+                        IsFavorite = true,
+                        UnplayedItemCount = 7,
+                    ),
+            )
+
+        val projected = projection.project(server, series)
+
+        assertEquals(7, projected.UserData?.UnplayedItemCount)
+        assertTrue(projected.UserData?.IsFavorite == true)
+        assertEquals(false, projected.UserData?.Played)
+    }
+
     private fun item(userData: UserDataDto? = null) =
         BaseItemDto(
             Id = "item-1",

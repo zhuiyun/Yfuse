@@ -33,9 +33,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,14 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +64,7 @@ import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.Dimens
@@ -97,7 +93,6 @@ import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.SKELETON_PHASE_STEP_MS
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.SettingRow
-import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.YfChip
@@ -317,7 +312,7 @@ private fun SearchHomeScreen(
                     .fillMaxSize()
                     .backdropSource(searchBackdrop, record = { showStickySearch && routeVisible }),
             contentPadding = PaddingValues(top = statusTop + Dimens.contentTop, bottom = bottomContentInset),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             motionItem(key = "search-field") {
                 Column {
@@ -346,7 +341,7 @@ private fun SearchHomeScreen(
                 motionItem(key = "search-source-filter") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                     ) {
                         val options =
                             listOf("all" to "全部来源", "servers" to "媒体服务器", "files" to "文件来源") +
@@ -597,8 +592,8 @@ private fun SearchHomeScreen(
                     .padding(horizontal = Dimens.pageHorizontal, vertical = 6.dp)
                     .shadow(GlassLift.control, AppShapes.pill)
                     .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill, searchBackdrop)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = Dimens.space.md, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
@@ -617,7 +612,7 @@ private fun SearchHomeScreen(
                                 }
                             },
                         ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -653,7 +648,7 @@ private fun SearchHomeScreen(
                                     keyboard?.hide()
                                     filtersOpen = true
                                 },
-                            ).padding(horizontal = 8.dp),
+                            ).padding(horizontal = Dimens.space.sm),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -812,7 +807,7 @@ private fun SearchFilterSheet(
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.space.xl),
         ) {
             if (state.hasSearched && state.error == null) {
                 item(key = "saved-filters") {
@@ -879,7 +874,7 @@ private fun SearchFilterSheet(
                 SearchFilterLabel("年份", state.year?.toString() ?: "不限")
                 LazyRow(
                     modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 ) {
                     // Keep the scroll anchor stable when another year is added to the list.
                     item(key = "year-any", contentType = "year-choice") {
@@ -907,8 +902,8 @@ private fun SearchFilterSheet(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().padding(top = Dimens.space.md),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             WidgetSecondaryButton(
                 onClick = { onIntent(SearchIntent.ClearFilters) },
@@ -925,10 +920,6 @@ private fun SearchFilterSheet(
     }
 }
 
-/**
- * `--pg-card3` fill, `1px solid rgba(61,100,201,.4)`, `radius:20px`,
- * `padding:11px 16px`, `gap:8px`, `0 6px 18px rgba(90,120,180,.15)`.
- */
 @Composable
 internal fun SearchField(
     query: String,
@@ -940,57 +931,23 @@ internal fun SearchField(
     iconMotion: Modifier = Modifier,
     loading: Boolean = false,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val shape = AppShapes.pill
     val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    Row(
-        Modifier
-            .fillMaxWidth()
+    GlassSearchField(
+        value = query,
+        onValueChange = onQueryChange,
+        label = "搜索电影、剧集、演员",
+        onClear = onClear,
+        onSubmit = {
+            onSubmit()
+            keyboard?.hide()
+        },
+        modifier = Modifier
             .padding(horizontal = Dimens.pageHorizontal)
-            .heightIn(min = 50.dp)
             .searchFieldArrival()
-            // Keep the shadow stable while loading feedback animates inside the intact field.
-            .shadow(Shadows.searchBarFocused, shape)
             .then(motion)
-            .glassControlSurface(GlassSurfaceRole.Regular, shape)
-            // The conditional clear action already owns a 48dp touch target. Vertical padding
-            // here would add to that real layout height and make the field jump when text appears.
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .focusRequester(focusRequester),
+        iconModifier = iconMotion,
     ) {
-        Icon(AppIcons.Search, null, tint = accent.accent, modifier = Modifier.size(15.dp).then(iconMotion))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-                Text("搜索电影、剧集、演员", style = AppTypography.body.regular, color = palette.sub2)
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = AppTypography.body.regular.copy(color = palette.text),
-                cursorBrush = SolidColor(accent.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions =
-                    KeyboardActions(
-                        onSearch = {
-                            onSubmit()
-                            // The results land under the keyboard; pressing search means read them.
-                            focusManager.clearFocus(force = true)
-                            keyboard?.hide()
-                        },
-                    ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .semantics { contentDescription = "搜索电影、剧集、演员" },
-            )
-        }
-        // The field itself says the search is running: the same orb as every other loader,
-        // at the end of the row where the answer will land.
         val reduce = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
         AnimatedVisibility(
             visible = loading,
@@ -1000,20 +957,6 @@ internal fun SearchField(
             Box(Modifier.size(SearchFieldOrbSize), contentAlignment = Alignment.Center) {
                 OrbProgress(size = SearchFieldOrbSize, contentDescription = "正在搜索")
             }
-        }
-        if (query.isNotEmpty()) {
-            Icon(
-                AppIcons.Close,
-                contentDescription = "清空搜索",
-                tint = palette.sub2,
-                // 13dp was the smallest control in the app, and it sits at the end of a
-                // text field the user is actively typing in.
-                modifier =
-                    Modifier
-                        .pressable(onClick = onClear)
-                        .touchTarget()
-                        .size(13.dp),
-            )
         }
     }
 }
@@ -1039,7 +982,7 @@ private fun ResultsHeading(
         if (types.size > 1) {
             Row(
                 Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 types.forEach { type ->
@@ -1053,7 +996,7 @@ private fun ResultsHeading(
             }
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1066,7 +1009,7 @@ private fun ResultsHeading(
                             onClickLabel = if (compact) "显示结果简介" else "显示紧凑结果",
                             onClick = onToggleCompact,
                         ).touchTarget()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = Dimens.space.sm, vertical = 8.dp),
             )
             val filterInk = if (filters > 0) selection.contentColor else palette.sub
             Row(
@@ -1078,7 +1021,7 @@ private fun ResultsHeading(
                         } else {
                             Modifier.glass(AppShapes.pill, palette.card2, palette.border)
                         },
-                    ).padding(horizontal = 10.dp, vertical = 7.dp),
+                    ).padding(horizontal = Dimens.space.md, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1110,11 +1053,11 @@ private fun PeopleRow(
             modifier =
                 Modifier
                     .padding(horizontal = Dimens.pageHorizontal)
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = Dimens.space.md),
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             motionItems(people, key = { "${it.serverId}-${it.personId}" }) { person ->
                 Column(
@@ -1146,7 +1089,7 @@ private fun PeopleRow(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Dimens.space.sm))
                     Text(
                         person.name,
                         style = AppTypography.caption.strong,
@@ -1174,8 +1117,8 @@ private fun PersonBanner(
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal)
             .glass(AppShapes.chip, palette.card2, palette.border)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = Dimens.space.lg, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1249,7 +1192,7 @@ private fun ServerGroup(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
         Row(
             Modifier.fillMaxWidth().padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1291,7 +1234,7 @@ private fun ServerGroup(
         } else if (group.items.size > 1) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
             ) {
                 motionItemsIndexed(
                     items = group.items,
@@ -1336,13 +1279,13 @@ private fun ServerGroup(
                         onClickLabel = if (group.loadMoreError == null) "加载更多结果" else "重试加载更多",
                         onClick = onLoadMore,
                     ).glass(AppShapes.chip, palette.card2, palette.border)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = Dimens.space.lg, vertical = 9.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (group.loadingMore) {
                     OrbProgress(size = OrbProgressDefaults.Inline, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Dimens.space.sm))
                 }
                 Text(
                     when {
@@ -1379,7 +1322,7 @@ private fun SearchCoverageNotice(
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1394,7 +1337,7 @@ private fun SearchCoverageNotice(
                         onClickLabel = if (expanded) "收起服务器搜索状态" else "查看 $hiddenCount 台无结果或不可用服务器",
                         onClick = onToggle,
                     ).touchTarget()
-                    .padding(start = 6.dp, end = 2.dp),
+                    .padding(start = Dimens.space.sm, end = 2.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1406,7 +1349,7 @@ private fun SearchCoverageNotice(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(Dimens.space.xs))
                 Icon(
                     AppIcons.ChevronRight,
                     contentDescription = null,
@@ -1423,7 +1366,7 @@ private fun SearchCoverageNotice(
                     .background(palette.card2)
                     .border(Dimens.hairline, palette.border, AppShapes.card)
                     .padding(coverageInset),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
             ) {
                 if (emptyServerCount > 0) {
                     Text(
@@ -1538,7 +1481,7 @@ private fun SearchSkeleton(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
         SkeletonBlock(Modifier.width(72.dp).height(12.dp), shape = AppShapes.micro)
         if (perServer) {
@@ -1559,7 +1502,7 @@ private fun SearchSkeleton(
             // The reel's first card, and the next peeking past the edge as it will on the real one.
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                 userScrollEnabled = false,
             ) {
                 items(2) { card ->
@@ -1608,8 +1551,8 @@ private fun SkeletonResultRow(
             phaseMs = phaseMs,
         )
         Column(
-            Modifier.weight(1f).padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f).padding(top = Dimens.space.xs),
+            verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             SkeletonBlock(Modifier.fillMaxWidth().height(13.dp), shape = AppShapes.micro, phaseMs = phaseMs + 60)
             SkeletonBlock(Modifier.width(80.dp).height(10.dp), shape = AppShapes.micro, phaseMs = phaseMs + 120)
@@ -1697,7 +1640,7 @@ private fun ResultRow(
         ) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(
@@ -1719,7 +1662,7 @@ private fun ResultRow(
                         Modifier
                             .clip(AppShapes.thumb)
                             .background(accent.container)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = Dimens.space.sm, vertical = 4.dp),
                 )
             }
             sourceSummary?.let { summary ->
@@ -1728,7 +1671,7 @@ private fun ResultRow(
                     Modifier
                         .clip(AppShapes.chip)
                         .background(accent.container)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = Dimens.space.sm, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1748,7 +1691,7 @@ private fun ResultRow(
                 }
             }
             if (item.subtitle != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Dimens.space.xs))
                 Text(
                     item.subtitle,
                     style = AppTypography.caption.regular,
@@ -1758,11 +1701,11 @@ private fun ResultRow(
                 )
             }
             rating?.let {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Dimens.space.xs))
                 RatingBadges(listOf(it))
             }
             item.overview?.takeIf { !compact && it.isNotBlank() }?.let { overview ->
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Dimens.space.sm))
                 Text(
                     overview,
                     style = AppTypography.caption.reading,

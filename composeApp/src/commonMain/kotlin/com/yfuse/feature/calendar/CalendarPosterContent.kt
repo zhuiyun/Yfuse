@@ -561,7 +561,7 @@ private fun CalendarFeaturedPoster(
             .height(144.dp)
             .clip(AppShapes.card)
             .background(palette.card3)
-            .border(0.75.dp, cardBorder, AppShapes.card)
+            .border(Dimens.hairline, cardBorder, AppShapes.card)
             .pressable(onClickLabel = "查看${entry.episode.showTitle}排期", focusShape = AppShapes.card, onClick = onOpen),
     ) {
         FallbackImage(

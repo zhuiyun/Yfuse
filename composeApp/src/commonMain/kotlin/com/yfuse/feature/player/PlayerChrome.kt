@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import androidx.compose.ui.semantics.Role
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.pressableTarget
 
@@ -88,6 +89,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -107,6 +109,7 @@ import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberLightFeedback
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
+import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.softSelectionSurface
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.util.currentClockTime
@@ -219,7 +222,7 @@ internal fun TransportRow(
     val keySize = chromeKeySize(TransportKeySize)
 
     Row(
-        modifier.graphicsLayer { alpha = if (locked) 0.45f else 1f },
+        modifier.graphicsLayer { alpha = if (locked) DisabledAlpha.Solid else 1f },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -503,7 +506,7 @@ internal fun SkipPill(
                     onClick = onClick,
                 ).liquidGlass(
                     shape = AppShapes.pill,
-                    fill = Color(0xFF121622).copy(alpha = 0.56f),
+                    fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.56f),
                     border = Color.White.copy(alpha = 0.30f),
                     over = Color.Black,
                     sheen = 0.65f,
@@ -531,7 +534,7 @@ internal fun CastSessionPill(
     Row(
         modifier.liquidGlass(
             shape = AppShapes.pill,
-            fill = Color(0xFF121622).copy(alpha = 0.54f),
+            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.54f),
             border = Color.White.copy(alpha = 0.28f),
             over = Color.Black,
             sheen = 0.82f,
@@ -656,14 +659,10 @@ internal fun TrickplayPreview(
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
-            }.shadow(
-                14.dp,
-                previewShape,
-                ambientColor = Color.Black.copy(alpha = 0.55f),
-                spotColor = Color.Black.copy(alpha = 0.65f),
-            ).clip(previewShape)
+            }.shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
+            .clip(previewShape)
             .background(TrickplayBackdropBrush)
-            .border(0.8.dp, Color.White.copy(alpha = 0.22f), previewShape),
+            .border(com.yfuse.core.designsystem.Dimens.hairline, Color.White.copy(alpha = 0.22f), previewShape),
     ) {
         if (image != null) {
             androidx.compose.foundation.Image(
@@ -708,7 +707,7 @@ internal fun TrickplayPreview(
 
 private val TrickplayBackdropBrush =
     Brush.verticalGradient(
-        0f to Color(0xFF141824),
+        0f to PlayerSurfaceColors.PanelBody,
         1f to Color(0xFF090B11),
     )
 
@@ -838,7 +837,7 @@ internal fun CircleControl(
     // the middle of the picture is 48dp of picture you cannot see.
     Box(
         modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.35f }
+            .graphicsLayer { alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.Content }
             .let {
                 if (interactive) {
                     it

@@ -37,7 +37,8 @@ internal val PlayerVideoTextShadow =
     )
 
 /** A video SurfaceView is composited outside Compose. Bound the label contrast locally. */
-internal fun videoControlBody(opaque: Boolean): Color = Color(0xFF121622).copy(alpha = if (opaque) 1f else 0.74f)
+internal fun videoControlBody(opaque: Boolean): Color =
+    com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = if (opaque) 1f else 0.74f)
 
 @Composable
 internal fun Modifier.videoLabelPlate(shape: Shape): Modifier =

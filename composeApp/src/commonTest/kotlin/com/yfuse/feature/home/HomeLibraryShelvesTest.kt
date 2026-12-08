@@ -7,6 +7,7 @@ import com.yfuse.core.data.PlaybackProgressProjection
 import com.yfuse.core.data.TmdbHomeCache
 import com.yfuse.core.data.TmdbRepository
 import com.yfuse.core.model.MediaItem
+import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.sync.playback.PlaybackMutationKind
 import com.yfuse.core.sync.playback.PlaybackSyncStore
@@ -41,6 +42,18 @@ class HomeLibraryShelvesTest {
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
 
     @AfterTest fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun shelf_source_follows_the_servers_that_contributed_cards() {
+        val entry = episode("e1", series = "s1")
+        assertEquals("媒体库", homeShelfSource(emptyList()))
+        for (kind in MediaServerKind.entries) {
+            val single = entry.copy(server = entry.server.copy(kind = kind))
+            assertEquals(kind.name, homeShelfSource(listOf(single, single)))
+            val another = single.copy(server = single.server.copy(id = "another"))
+            assertEquals("多个服务器", homeShelfSource(listOf(single, another)))
+        }
+    }
 
     @Test
     fun next_up_leaves_out_a_show_continue_watching_already_holds() {

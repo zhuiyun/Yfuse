@@ -776,7 +776,9 @@ private fun ColumnScope.WidgetParameterField(
     val label = parameter.label + if (parameter.required) " *" else ""
     if (parameter.options.isNotEmpty() && parameter.type !in setOf("boolean", "bool", "switch")) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 336.dp)) {
-            items(parameter.options) { option ->
+            // A choice is identified by its value, not its row: editing one option must not shift
+            // the selected highlight onto its neighbour.
+            items(parameter.options, key = { it.value }) { option ->
                 WidgetMenuRow(option.title, { onChange(option.value) }, selected = option.value == value)
             }
         }

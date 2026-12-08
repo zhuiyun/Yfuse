@@ -210,6 +210,8 @@ internal fun LibraryRowPage(
                     title = item.title,
                     rating = item.communityRating,
                     progress = item.playedPercentage?.let { (it / 100.0).toFloat() },
+                    played = !selecting && item.played,
+                    unplayedCount = item.unplayedCount.takeUnless { selecting },
                     // An episode's line names the episode; a film's or a show's gives its year.
                     year =
                         listOfNotNull(

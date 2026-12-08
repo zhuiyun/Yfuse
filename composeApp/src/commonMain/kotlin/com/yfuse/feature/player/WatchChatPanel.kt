@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -246,7 +247,7 @@ internal fun WatchChatPanel(
                             color =
                                 when {
                                     !participant.mediaAvailable -> DarkPalette.error
-                                    participant.buffering -> Color(0xFFFFC857)
+                                    participant.buffering -> com.yfuse.core.designsystem.Semantic.Buffering
                                     participant.ready -> accent.accent
                                     else -> Color.White.copy(alpha = 0.42f)
                                 },
@@ -506,7 +507,7 @@ internal fun WatchChatPreview(
 ) {
     Column(
         modifier
-            .width(260.dp)
+            .widthIn(min = 200.dp, max = 280.dp)
             .glass(
                 AppShapes.card,
                 Color.Black.copy(alpha = 0.58f),

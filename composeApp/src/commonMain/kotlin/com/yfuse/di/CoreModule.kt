@@ -1,11 +1,13 @@
 package com.yfuse.di
 
 import com.russhwolf.settings.Settings
+import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.DiagnosticPreferences
 import com.yfuse.core.personal.LocalViewingStore
 import com.yfuse.core.personal.PersonalLibraryRepository
 import com.yfuse.core.security.VaultCrypto
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 /**
@@ -15,6 +17,7 @@ import org.koin.dsl.module
 internal fun coreModule(
     settings: Settings,
     diagnosticPreferences: DiagnosticPreferences,
+    feedCacheSettings: () -> Settings = { settings },
 ): Module =
     module {
         single { settings }
@@ -22,4 +25,5 @@ internal fun coreModule(
         single { VaultCrypto() }
         single { PersonalLibraryRepository(get(), get()) }
         single { LocalViewingStore(get(), get()) }
+        single { BadgePackRepository(get(named("danmaku-http")), get(), lazy(feedCacheSettings)) }
     }

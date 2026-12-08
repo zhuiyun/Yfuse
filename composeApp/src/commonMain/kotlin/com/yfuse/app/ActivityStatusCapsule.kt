@@ -25,6 +25,8 @@ import com.yfuse.core.cast.CastManager
 import com.yfuse.core.cast.CastPlaybackStatus
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.BackdropRefraction
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassDialog
@@ -153,7 +155,11 @@ internal fun ActivityStatusCapsule(
         // Zero once it has gone rather than as it starts to leave: sliding away, it is still over
         // the page and still takes a tap.
         DisposableEffect(Unit) { onDispose { reportHeight(0.dp) } }
-        val capsuleRefraction = remember { BackdropRefraction(edgeX = 0.18f, edgeY = 0.34f, strength = 14.dp) }
+        val material = com.yfuse.core.designsystem.glassMaterialFor()
+        val capsuleRefraction =
+            remember(material) {
+                material.scaledRefraction(edgeX = 0.18f, edgeY = 0.34f, baseStrength = 14.dp)
+            }
         Column(
             Modifier
                 .onSizeChanged { reportHeight(with(density) { it.height.toDp() }) }

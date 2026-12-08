@@ -59,6 +59,7 @@ import com.yfuse.core.data.HomeShelfLayout
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.data.SmartPlaylist
 import com.yfuse.core.data.SmartShelfQuery
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -172,8 +173,8 @@ import com.yfuse.core.designsystem.ThemeText as Text
  */
 private val HomeStatusBarScrim =
     Brush.verticalGradient(
-        0f to Color(0xFF080B12).copy(alpha = 0.78f),
-        0.46f to Color(0xFF080B12).copy(alpha = 0.46f),
+        0f to PlayerSurfaceColors.Scrim.copy(alpha = 0.78f),
+        0.46f to PlayerSurfaceColors.Scrim.copy(alpha = 0.46f),
         1f to Color.Transparent,
     )
 
@@ -806,7 +807,7 @@ internal fun HomeContentBody(
                 title = shelf.title,
                 caption =
                     libraryRowPageCaption(
-                        source = shelf.source,
+                        source = if (shelf == HomeLibraryShelf.Favorites) "媒体库" else homeShelfSource(entries),
                         shown = entries.size,
                         total = if (shelf == HomeLibraryShelf.Favorites) state.favoritesTotal else entries.size,
                     ),
@@ -892,12 +893,16 @@ internal fun HomeContentBody(
  */
 private enum class HomeLibraryShelf(
     val title: String,
-    val source: String,
     val playsOnTap: Boolean,
 ) {
-    ContinueWatching("继续观看", "Emby", playsOnTap = true),
-    NextUp("下一集", "Emby", playsOnTap = true),
-    Favorites("我的收藏", "媒体库", playsOnTap = false),
+    ContinueWatching("继续观看", playsOnTap = true),
+    NextUp("下一集", playsOnTap = true),
+    Favorites("我的收藏", playsOnTap = false),
+}
+
+internal fun homeShelfSource(entries: List<HomeResumeEntry>): String {
+    val first = entries.firstOrNull()?.server ?: return "媒体库"
+    return if (entries.all { it.server.id == first.id }) first.kind.name else "多个服务器"
 }
 
 /**
@@ -1247,7 +1252,7 @@ private fun HeroHeader(
                     }.size(38.dp)
                     .clip(CircleShape)
                     .background(PrimaryGradient)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                    .border(Dimens.hairline, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -1411,7 +1416,7 @@ internal fun ContinueWatching(
     onEdit: (() -> Unit)? = null,
 ) {
     Column {
-        HomeShelfHeader(title = title, source = "Emby", onSeeAll = onSeeAll, onEdit = onEdit)
+        HomeShelfHeader(title = title, source = homeShelfSource(items), onSeeAll = onSeeAll, onEdit = onEdit)
         LazyRow(
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -1484,13 +1489,13 @@ private fun ContinueWatchingCard(
         ) {
             Poster(
                 url = backdropUrl,
-                // An episode without a backdrop shows its own still before the series poster: an upright
-                // 短剧 has rarely any backdrop, and its poster cropped to this card was a band of it.
+                // An episode without a backdrop shows its own still before the series poster.
                 fallbackUrl = EmbyImages.still(entry.server.baseUrl, item, accessToken = entry.server.accessToken),
                 fallbackUrls = listOfNotNull(posterUrl),
                 fitNarrow = true,
                 rating = item.communityRating,
                 progress = item.playedPercentage?.let { (it / 100.0).toFloat() },
+                played = item.played, unplayedCount = item.unplayedCount,
                 blurHash = if (backdropUrl != null) item.backdropBlurHash else item.posterBlurHash,
                 contentDescription = "$shelfTitle ${item.title}${item.subtitle?.let { "，$it" }.orEmpty()}",
                 sharedTransitionKey = sourceKey,
@@ -1506,7 +1511,7 @@ private fun ContinueWatchingCard(
                                 .align(Alignment.BottomStart)
                                 .padding(start = 9.dp, bottom = 12.dp)
                                 .clip(AppShapes.pill)
-                                .background(Color(0xFF0A0E16).copy(alpha = 0.62f))
+                                .background(PlayerSurfaceColors.DeckBody.copy(alpha = 0.62f))
                                 .border(0.5.dp, Color.White.copy(alpha = 0.22f), AppShapes.pill)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
@@ -1528,7 +1533,7 @@ private fun ContinueWatchingCard(
                         item.subtitle,
                         compactLastPlayedDate(item.lastPlayedDate),
                         entry.server.serverName.takeIf(String::isNotBlank),
-                    ).joinToString(" · ").ifBlank { "Emby" },
+                    ).joinToString(" · ").ifBlank { entry.server.kind.name },
                 style = AppTypography.caption.regular,
                 color = palette.sub2,
                 maxLines = 1,

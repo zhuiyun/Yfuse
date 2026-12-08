@@ -43,7 +43,7 @@ internal fun WidgetCutoutSettingsDialog(onDismiss: () -> Unit) {
         val palette = LocalPalette.current
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("海报抠图", color = palette.text, style = AppTypography.section.medium)
-            SwitchRow("启用 Poof", enabled, !saving, onChange = { enabled = it })
+            SwitchRow("启用 Poof", checked = enabled, embedded = true, enabled = !saving, onChange = { enabled = it })
             Text("首次生成会上传海报图片到 Poof，成功结果保存在本机，重启后继续复用。", color = palette.sub, style = AppTypography.body.regular)
             YfFormField(
                 key,

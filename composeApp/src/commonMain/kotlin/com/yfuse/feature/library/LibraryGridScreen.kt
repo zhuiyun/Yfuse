@@ -2,7 +2,6 @@ package com.yfuse.feature.library
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
@@ -84,7 +82,6 @@ import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
-import com.yfuse.core.designsystem.mediaRatingLabel
 import com.yfuse.core.designsystem.motionAwareScrollToItem
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -401,8 +398,9 @@ private fun LibraryGridContent(
                                                 title = item.title,
                                                 caption = item.year?.toString(),
                                                 showRating = showRating,
-                                                rating = item.communityRating,
-                                                ratingAtEnd = state.containerKind == null,
+                                                rating = item.communityRating.takeIf { state.containerKind == null },
+                                                played = item.played,
+                                                unplayedCount = item.unplayedCount,
                                                 onClick = { component.onOpenItem(item.id) },
                                                 liftMenu = lift,
                                                 sharedTransitionKey =
@@ -739,7 +737,8 @@ internal fun GridTile(
     showRating: Boolean,
     modifier: Modifier = Modifier,
     rating: Double? = null,
-    ratingAtEnd: Boolean = true,
+    played: Boolean = false,
+    unplayedCount: Int? = null,
     liftMenu: (() -> LiftMenu)? = null,
     sharedTransitionKey: MediaSharedElementKey? = null,
 ) {
@@ -758,6 +757,9 @@ internal fun GridTile(
         Poster(
             url = url,
             contentDescription = title,
+            rating = rating.takeIf { showRating },
+            played = played && showRating,
+            unplayedCount = unplayedCount.takeIf { showRating },
             sharedTransitionKey = sharedTransitionKey,
             modifier =
                 Modifier
@@ -766,22 +768,7 @@ internal fun GridTile(
                     .liftAnchor(artwork.takeIf { lift != null }),
             // A 9:16 短剧 poster keeps the title and 全80集 printed at its top and foot.
             fitNarrow = true,
-        ) {
-            mediaRatingLabel(rating.takeIf { showRating })?.let { label ->
-                Row(
-                    Modifier
-                        .align(if (ratingAtEnd) Alignment.TopEnd else Alignment.TopStart)
-                        .padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.68f), AppShapes.chip)
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AppIcons.StarFilled, "评分", tint = Color.White, modifier = Modifier.size(10.dp))
-                    Text(label, style = AppTypography.caption.strong, color = Color.White)
-                }
-            }
-        }
+        )
         if (titles) {
             Spacer(Modifier.height(7.dp))
             Text(

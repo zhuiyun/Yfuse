@@ -11,22 +11,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -36,6 +40,77 @@ enum class YfButtonTone {
     Primary,
     Secondary,
     Destructive,
+}
+
+@Composable
+internal fun GlassSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
+    onClear: () -> Unit = { onValueChange("") },
+    onSubmit: () -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalPalette.current
+    val accent = LocalAccentColors.current
+    val focusManager = LocalFocusManager.current
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(if (focused) Shadows.searchBarFocused else Shadows.searchBar, AppShapes.pill)
+            .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill)
+            .then(
+                if (focused) Modifier.border(2.dp, glassControlHighlight(accent, palette.isDark), AppShapes.pill)
+                else Modifier,
+            )
+            .semantics { contentDescription = label },
+        interactionSource = interactions,
+        singleLine = true,
+        textStyle = AppTypography.body.regular.copy(color = palette.text),
+        cursorBrush = SolidColor(accent.accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            onSubmit()
+            focusManager.clearFocus()
+        }),
+        decorationBox = { inner ->
+            Row(
+                Modifier.heightIn(min = MinTouchTarget)
+                    .padding(start = Dimens.space.lg, end = if (value.isEmpty()) Dimens.space.lg else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+            ) {
+                Icon(AppIcons.Search, null, tint = palette.sub2, modifier = Modifier.size(18.dp).then(iconModifier))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            label,
+                            style = AppTypography.body.regular,
+                            color = readableSurfaceInk(palette.hint, palette.controlSurface),
+                            maxLines = 1,
+                        )
+                    }
+                    inner()
+                }
+                trailing?.invoke()
+                if (value.isNotEmpty()) {
+                    Box(
+                        Modifier.size(MinTouchTarget)
+                            .pressable(label = "清除搜索", focusShape = AppShapes.pill, onClick = onClear),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(AppIcons.Close, null, tint = palette.sub2, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** A compact labelled field on the same glass, type and emphasis system as the rest of Yfuse. */
@@ -72,7 +147,7 @@ fun YfFormField(
             modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .graphicsLayer { alpha = if (enabled) 1f else 0.52f }
+                .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Field }
                 .flatGlass(
                     shape = AppShapes.control,
                     fill = palette.controlSurface,
@@ -224,7 +299,7 @@ fun YfInlineLinkButton(
     Row(
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
+            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Content }
             .pressable(
                 enabled = enabled,
                 haptic = HapticSignal.Select,

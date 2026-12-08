@@ -58,6 +58,7 @@ import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.FAVORITES_COLLECTION_ID
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.WATCH_LATER_COLLECTION_ID
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -1011,7 +1012,7 @@ private fun HeroCarousel(
                 Icon(
                     if (item.isFavorite) AppIcons.StarFilled else AppIcons.Star,
                     contentDescription = null,
-                    tint = if (item.isFavorite) Color(0xFFFF5A5F) else Color.White.copy(alpha = 0.90f),
+                    tint = if (item.isFavorite) com.yfuse.core.designsystem.Brand.Danger else Color.White.copy(alpha = 0.90f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1407,7 +1408,7 @@ private fun PlaybackHistoryCard(
             fallbackUrl = posterUrl,
             fallbackUrls = listOfNotNull(primaryUrl),
             rating = item.communityRating,
-            progress = null,
+            progress = null, played = item.played, unplayedCount = item.unplayedCount,
             blurHash = if (backdropUrl != null) item.backdropBlurHash else item.posterBlurHash,
             contentDescription = item.title,
             sharedTransitionKey = sharedKey,
@@ -1421,8 +1422,8 @@ private fun PlaybackHistoryCard(
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.42f to Color(0xAA080B12),
-                        1f to Color(0xEB080B12),
+                        0.42f to PlayerSurfaceColors.Scrim.copy(alpha = 0.67f),
+                        1f to PlayerSurfaceColors.Scrim.copy(alpha = 0.92f),
                     ),
                 ),
         )
@@ -1525,15 +1526,9 @@ private fun CategorySection(
                     rating = item.communityRating,
                     year = item.year?.toString(),
                     progress = item.playedPercentage?.let { (it / 100.0).toFloat() },
-                    // A shared-element key has to be unique within a screen. Keyed on the
-                    // item alone, a film sitting in both 播放记录 and its category rail —
-                    // or in two libraries at once — registered the same key twice, and
-                    // only one of the two copies was ever drawn: the other went blank
-                    // until a route transition released the key, which is what made the
-                    // poster flash into place for one frame on the way out. The library
-                    // id scopes the key to this rail, and only the copy tapped takes the
-                    // detail page's own ([libraryHomeSharedKey]); 首页 hit the same thing
-                    // and answered it by dropping the key entirely (see HomeScreen's shelves).
+                    played = item.played, unplayedCount = item.unplayedCount,
+                    // A shared-element key has to be unique within a screen; scope it to this rail
+                    // and give the tapped copy the detail key ([libraryHomeSharedKey]).
                     onClick = sharedMediaOnClick(MediaSharedElementKey(serverId, item.id)) { onOpen(place, item) },
                     liftMenu = { liftMenu(item) },
                     sharedTransitionKey = libraryHomeSharedKey(serverId, place, item.id, openedCopy),
@@ -1578,6 +1573,8 @@ internal fun PosterCard(
         rating = item.communityRating,
         year = item.year?.toString(),
         progress = if (showProgress) item.playedPercentage?.let { (it / 100.0).toFloat() } else null,
+        played = item.played,
+        unplayedCount = item.unplayedCount,
         onClick = onClick,
         sharedTransitionKey = MediaSharedElementKey(serverId, item.id),
         modifier = modifier.fillMaxWidth(),

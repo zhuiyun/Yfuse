@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,8 +41,31 @@ import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.LibraryResolution
 import com.yfuse.core.model.LibrarySort
 import com.yfuse.core.model.MediaContainerKind
+import com.yfuse.feature.profile.SettingsBackButton
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
+
+@Composable
+internal fun LibraryPageHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.pageHorizontal, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SettingsBackButton(onBack)
+        Text(
+            title,
+            style = AppTypography.section.strong,
+            color = LocalPalette.current.text,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
 
 @Composable
 internal fun LibraryGridHeader(
@@ -60,39 +84,24 @@ internal fun LibraryGridHeader(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     Column(modifier.fillMaxWidth().background(palette.background).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassToolbarIconButton(AppIcons.ChevronLeft, "返回上一页", onBack)
-            Text(
-                title,
-                style = AppTypography.section.strong,
-                color = palette.text,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (state.items.size >= 2 && state.directoryKind == null) {
-                Row(
-                    Modifier
-                        .pressableTarget(AppShapes.pill, onClickLabel = "片荒抽卡，随机推荐一部", onClick = onPick)
-                        .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill, backdrop)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AppIcons.Shuffle, null, tint = accent.accent, modifier = Modifier.size(15.dp))
-                    Text("抽片", style = AppTypography.body.strong, color = accent.accent)
+        LibraryPageHeader(title, onBack) {
+            if (hasOptions) {
+                com.yfuse.core.designsystem.GlassToolbarCluster(backdrop = backdrop) {
+                    GlassToolbarIconButton(
+                        AppIcons.More,
+                        if (filterCount > 0) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项",
+                        onOptions,
+                        tint = if (filterCount > 0) accent.accent else palette.text,
+                        modifier = Modifier.waitingPulse(active = pending, shape = AppShapes.pill),
+                    )
                 }
             }
-            if (hasOptions) {
-                GlassToolbarIconButton(
-                    AppIcons.More,
-                    if (filterCount > 0) "打开列表选项，已选 $filterCount 项筛选" else "打开列表选项",
-                    onOptions,
-                    tint = if (filterCount > 0) accent.accent else palette.text,
-                    modifier = Modifier.waitingPulse(active = pending, shape = AppShapes.pill),
+            if (state.items.size >= 2 && state.directoryKind == null) {
+                com.yfuse.core.designsystem.PrimaryToolbarPill(
+                    icon = AppIcons.Shuffle,
+                    label = "抽片",
+                    contentDescription = "片荒抽卡，随机推荐一部",
+                    onClick = onPick,
                 )
             }
         }
@@ -143,7 +152,16 @@ internal fun LibraryGridSortDialog(
     onSelect: (LibrarySort) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassDialog(onDismiss = onDismiss) {
+    GlassDialog(
+        onDismiss = onDismiss,
+        alignment = Alignment.TopEnd,
+        windowPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 86.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
+        contentPadding = 12.dp,
+        maxWidth = 248.dp,
+        shape = AppShapes.sheet,
+        scrimless = true,
+        anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+    ) {
         OverlayHeader(title = "排序", onClose = onDismiss)
         LibrarySort.entries.forEach { option ->
             OverlayOptionRow(
@@ -162,7 +180,16 @@ internal fun LibraryGridOptionsDialog(
     onIntent: (GridIntent) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    GlassDialog(onDismiss = onDismiss) {
+    GlassDialog(
+        onDismiss = onDismiss,
+        alignment = Alignment.TopEnd,
+        windowPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 56.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
+        contentPadding = 14.dp,
+        maxWidth = 300.dp,
+        shape = AppShapes.sheet,
+        scrimless = true,
+        anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+    ) {
         OverlayHeader(title = "列表选项", onClose = onDismiss)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (state.sortable) {

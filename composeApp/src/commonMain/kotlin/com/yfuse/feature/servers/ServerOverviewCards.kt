@@ -43,13 +43,13 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
+import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Semantic
-import com.yfuse.core.designsystem.ServerBadgeArtwork
-import com.yfuse.core.designsystem.contentColorForSurface
+import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.pressable
@@ -88,6 +88,7 @@ internal fun ServersHeader(
     refreshingFromKey: Boolean,
     onRefreshAll: () -> Unit,
     filter: ServerListFilter,
+    filterOpen: Boolean = false,
     onFilter: () -> Unit,
     backdrop: BackdropState? = null,
     modifier: Modifier = Modifier,
@@ -111,31 +112,52 @@ internal fun ServersHeader(
                     .refreshAction(enabled = hasServers && !refreshing, onRefresh = onRefreshAll),
         )
         if (hasServers) {
-            GlassToolbarCluster(backdrop = backdrop) {
-                if (onAdd != null) {
-                    GlassToolbarIconButton(AppIcons.Add, "添加服务器", onAdd)
-                }
-                Box(
-                    Modifier
-                        .size(MinTouchTarget)
-                        .pressable(
-                            focusShape = CircleShape,
-                            enabled = !refreshing,
-                            label = "刷新全部服务器",
-                            onClick = onRefreshAll,
-                        ).semantics { if (refreshing) stateDescription = "正在刷新" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    InlineLoadingContent(loading = refreshingFromKey, slotSize = 20.dp, color = accent.accent) {
-                        Icon(AppIcons.Refresh, null, tint = palette.text, modifier = Modifier.size(20.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassToolbarCluster(backdrop = backdrop) {
+                    Box(
+                        Modifier
+                            .size(MinTouchTarget)
+                            .clip(CircleShape)
+                            .pressable(
+                                focusShape = CircleShape,
+                                enabled = !refreshing,
+                                label = "刷新全部服务器",
+                                onClick = onRefreshAll,
+                            ).semantics { if (refreshing) stateDescription = "正在刷新" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        InlineLoadingContent(loading = refreshingFromKey, slotSize = 17.dp, color = accent.accent) {
+                            Icon(AppIcons.Refresh, null, tint = palette.text, modifier = Modifier.size(17.dp))
+                        }
                     }
+                    GlassToolbarIconButton(
+                        AppIcons.More,
+                        "服务器选项，${filter.displayLabel()}",
+                        onFilter,
+                        modifier =
+                            if (filterOpen) {
+                                Modifier.background(
+                                    palette.text.copy(alpha = if (palette.isDark) 0.16f else 0.09f),
+                                    CircleShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        tint = if (filterOpen || filter != ServerListFilter()) accent.accent else palette.text,
+                        iconSize = 17.dp,
+                    )
                 }
-                GlassToolbarIconButton(
-                    AppIcons.More,
-                    "服务器选项，${filter.displayLabel()}",
-                    onFilter,
-                    tint = if (filter == ServerListFilter()) palette.text else accent.accent,
-                )
+                if (onAdd != null) {
+                    PrimaryToolbarPill(
+                        icon = AppIcons.Add,
+                        label = "添加",
+                        contentDescription = "添加服务器",
+                        onClick = onAdd,
+                    )
+                }
             }
         }
     }
@@ -217,7 +239,7 @@ internal fun ServerCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ServerAvatar(server, badgeColor, Modifier.size(30.dp))
+                    ServerAvatar(server, Modifier.size(30.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             server.serverName,
@@ -304,7 +326,7 @@ internal fun ServerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ServerAvatar(server, badgeColor, Modifier.size(42.dp))
+                ServerAvatar(server, Modifier.size(42.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -384,23 +406,6 @@ internal fun ServerCard(
                 contentDescription = null,
                 tint = palette.sub2,
                 modifier = Modifier.size(15.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ServerAvatar(
-    server: SavedServer,
-    tint: Color,
-    modifier: Modifier,
-) {
-    Box(modifier.clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
-        ServerBadgeArtwork(server) {
-            Text(
-                server.iconEmoji ?: server.serverName.take(1).uppercase(),
-                style = AppTypography.body.strong,
-                color = if (server.iconEmoji == null) contentColorForSurface(tint) else Color.Unspecified,
             )
         }
     }

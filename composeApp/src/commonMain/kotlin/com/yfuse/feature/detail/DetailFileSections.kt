@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,9 +46,9 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DecorativeTints
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
-import com.yfuse.core.designsystem.DolbyChip
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.Palette
 import com.yfuse.core.designsystem.RecommendBadge
 import com.yfuse.core.designsystem.SKELETON_PHASE_STEP_MS
@@ -72,6 +73,7 @@ import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.SourceInfo
 import com.yfuse.core.model.compareMediaVersionsBestFirst
 import com.yfuse.core.model.compareSourceInfoBestFirst
+import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -224,6 +226,16 @@ private fun MediaVersion.restating(base: SourceInfo): SourceInfo =
                 .mapNotNull { it.bitrateBps?.takeIf { rate -> rate > 0 } }
                 .maxOrNull(),
         losslessAudio = audioTracks.any { it.isLossless },
+        videoCodec = videoCodec ?: video?.codec ?: base.videoCodec,
+        audioCodecs =
+            audioTracks
+                .mapNotNull { track ->
+                    listOfNotNull(track.codec, track.profile, track.displayTitle)
+                        .joinToString(" ")
+                        .trim()
+                        .takeIf(String::isNotEmpty)
+                }.ifEmpty { base.audioCodecs },
+        container = container ?: base.container,
     )
 
 /**
@@ -270,7 +282,7 @@ internal fun MediaInfoSection(
                 BoxWithConstraints {
                     val cardWidth = (maxWidth - Dimens.pageHorizontal * 2 - 10.dp) / 2
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                         contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
                     ) {
                         version.video?.let { video ->
@@ -335,12 +347,12 @@ internal fun MediaInfoSection(
                 if (version.path != null || footer.isNotEmpty()) {
                     Column(
                         Modifier
-                            .padding(top = 10.dp)
+                            .padding(top = Dimens.space.md)
                             .padding(horizontal = Dimens.pageHorizontal)
                             .fillMaxWidth()
                             .mediaInfoSurface(cardPalette)
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = Dimens.space.md, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                     ) {
                         version.path?.let { path ->
                             Text(path, style = AppTypography.caption.regular, color = cardPalette.sub2)
@@ -392,7 +404,7 @@ private fun SpecCard(
             Icon(icon, null, tint = palette.sub, modifier = Modifier.size(13.dp))
             Text(title, style = AppTypography.body.strong, color = palette.text)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Dimens.space.md))
         rows.forEach { (label, value) ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -400,7 +412,7 @@ private fun SpecCard(
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(label, style = AppTypography.caption.regular, color = palette.sub2)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Dimens.space.md))
                 Text(
                     value,
                     style = AppTypography.caption.medium,
@@ -443,7 +455,7 @@ internal fun VersionSection(
         LazyRow(
             modifier = Modifier.selectableGroup(),
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             motionItems(versions, key = { it.id }) { version ->
                 VersionCard(
@@ -482,7 +494,7 @@ internal fun TrackSection(
     onSelectSubtitle: (TrackChoice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space.lg)) {
         if (version.audioTracks.size > 1) {
             Column {
                 SectionHeader("音轨", Modifier.padding(horizontal = Dimens.pageHorizontal))
@@ -520,7 +532,7 @@ private fun TrackChipRow(
     LazyRow(
         modifier = Modifier.selectableGroup(),
         contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
     ) {
         // Positional keys on purpose: a file can carry two tracks the server tags with the
         // same language, so the value is not unique and cannot be one.
@@ -555,7 +567,7 @@ private fun TrackChipRow(
                             border = if (active) Color.Transparent else palette.border.copy(alpha = 0.55f),
                             sheen = 0.7f,
                         ).detailSelectionOutline(active, accent, AppShapes.chip)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = Dimens.space.md, vertical = 7.dp),
             )
         }
     }
@@ -570,9 +582,11 @@ private fun VersionCard(
 ) {
     val palette = LocalPalette.current
     val stateColors = detailStateColors(accent, palette.background, palette.isDark)
+    val specBadges = remember(version) { version.toSpecBadges() }
+    val badgeTint = if (selected) stateColors.onPage else palette.sub
     Column(
         Modifier
-            .width(150.dp)
+            .width(172.dp)
             .pressable(
                 role = Role.RadioButton,
                 onClickLabel = "选择${version.name}版本",
@@ -595,8 +609,8 @@ private fun VersionCard(
                 } else {
                     Modifier
                 },
-            ).padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            ).padding(horizontal = Dimens.space.md, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -616,12 +630,20 @@ private fun VersionCard(
                 )
             }
         }
-        Text(
-            version.qualityLabel,
-            style = AppTypography.caption.medium,
-            color = if (selected) stateColors.onPage else palette.sub,
-            maxLines = 1,
-        )
+        if (specBadges.isNotEmpty()) {
+            MediaSpecBadgeRow(
+                badges = specBadges,
+                tint = badgeTint,
+                modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
+            )
+        } else {
+            Text(
+                version.qualityLabel,
+                style = AppTypography.caption.medium,
+                color = badgeTint,
+                maxLines = 1,
+            )
+        }
         Text(
             listOfNotNull(version.sizeLabel, version.bitrateLabel).joinToString(" · "),
             style = AppTypography.caption.regular,
@@ -679,7 +701,7 @@ internal fun SourceSection(
                         .padding(
                             horizontal = Dimens.pageHorizontal,
                         ).pressable(enabled = !loading, onClick = onRetry)
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = Dimens.space.md),
             )
         }
         // The best copy is called out, because that is the question the row exists to answer:
@@ -699,7 +721,7 @@ internal fun SourceSection(
             LazyRow(
                 modifier = Modifier.selectableGroup(),
                 contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
             ) {
                 motionItemsIndexed(
                     availableSources,
@@ -739,7 +761,7 @@ private fun SourceSkeletonRow() {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             repeat(2) { index ->
                 val phase = SKELETON_PHASE_STEP_MS * (index + 1)
@@ -805,6 +827,8 @@ private fun SourceCard(
     val palette = LocalPalette.current
     val stateColors = detailStateColors(accent, palette.background, palette.isDark)
     val source = entry.source
+    val specBadges = remember(source) { source?.toSpecBadges().orEmpty() }
+    val badgeTint = if (selected) stateColors.onPage else palette.sub
     Column(
         Modifier
             .width(width)
@@ -863,52 +887,59 @@ private fun SourceCard(
                 RecommendBadge()
             }
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CountChip(AppIcons.Volume, source?.audioTrackCount ?: 0)
-            CountChip(AppIcons.Subtitle, source?.subtitleTrackCount ?: 0)
-            Spacer(Modifier.weight(1f))
-            // The mark rather than the words: at this size "Dolby Vision" would take the
-            // width of the rest of the row, and the mark is what the eye is scanning for.
-            if (source?.dolbyVision == true) {
-                DolbyChip("VISION", if (selected) stateColors.onPage else palette.sub)
-            }
-            source?.quality?.takeIf { it.isNotBlank() && source.dolbyVision != true }?.let { quality ->
-                val chipSurface =
-                    if (selected) {
-                        stateColors.iconSurface.copy(alpha = 1f)
-                    } else {
-                        palette.card3.compositeOver(palette.background)
-                    }
-                Text(
-                    quality,
-                    style = AppTypography.caption.strong,
-                    color = contentColorForSurface(chipSurface),
-                    maxLines = 1,
-                    modifier =
-                        Modifier
-                            .clip(AppShapes.chip)
-                            .background(chipSurface)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+        if (specBadges.isNotEmpty()) {
+            MediaSpecBadgeRow(
+                badges = specBadges,
+                tint = badgeTint,
+                modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CountChip(AppIcons.Volume, source?.audioTrackCount ?: 0)
+                CountChip(AppIcons.Subtitle, source?.subtitleTrackCount ?: 0)
+                Spacer(Modifier.weight(1f))
+                source?.quality?.takeIf { it.isNotBlank() }?.let { quality ->
+                    val chipSurface =
+                        if (selected) {
+                            stateColors.iconSurface.copy(alpha = 1f)
+                        } else {
+                            palette.card3.compositeOver(palette.background)
+                        }
+                    Text(
+                        quality,
+                        style = AppTypography.caption.strong,
+                        color = contentColorForSurface(chipSurface),
+                        maxLines = 1,
+                        modifier =
+                            Modifier
+                                .clip(AppShapes.chip)
+                                .background(chipSurface)
+                                .padding(horizontal = Dimens.space.sm, vertical = 2.dp),
+                    )
+                }
             }
         }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                source?.size ?: "—",
-                style = AppTypography.caption.strong,
-                color = palette.body,
-                maxLines = 1,
-            )
             val latencyMs = health?.latencyMs
             if (latencyMs != null) {
+                Text(
+                    listOfNotNull(source?.size, source?.bitrate)
+                        .joinToString(" · ")
+                        .ifBlank { "—" },
+                    style = AppTypography.caption.strong,
+                    color = palette.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 val dotColor =
                     when (health.latencySeverity) {
                         LatencySeverity.Stable -> palette.success
@@ -917,7 +948,7 @@ private fun SourceCard(
                         LatencySeverity.Unknown -> palette.sub2
                     }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
@@ -929,6 +960,15 @@ private fun SourceCard(
                     )
                 }
             } else {
+                Text(
+                    source?.size ?: "—",
+                    style = AppTypography.caption.strong,
+                    color = palette.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.weight(1f))
                 Text(
                     source?.bitrate ?: "—",
                     style = AppTypography.caption.strong,

@@ -63,8 +63,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
@@ -80,6 +83,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.MediaSpecBadgeIcon
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.RatingBadges
@@ -104,8 +108,10 @@ import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.MediaDetail
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.MediaVersion
 import com.yfuse.core.model.displayRatings
+import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -528,12 +534,12 @@ private fun DetailTopBarIcon(
     val painter = rememberVectorPainter(icon)
     val litBody = lit?.let(::primaryActionColor)
     val litInk = lit?.let(::primaryActionContentColor)
-    val heroFill = Color(0xFF11151F).copy(alpha = 0.28f)
+    val heroFill = PlayerSurfaceColors.HeroFill.copy(alpha = 0.28f)
     val heroEdge = Color.White.copy(alpha = 0.34f)
+    val material = com.yfuse.core.designsystem.glassMaterialFor()
     val keyRefraction =
-        remember {
-            com.yfuse.core.designsystem
-                .BackdropRefraction(edgeX = 0.24f, edgeY = 0.24f, strength = 12.dp)
+        remember(material) {
+            material.scaledRefraction(edgeX = 0.24f, edgeY = 0.24f, baseStrength = 12.dp)
         }
     Canvas(
         Modifier
@@ -683,9 +689,16 @@ internal fun TitleBlock(
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
         }
-        val dolbyVision = version?.isDolbyVision == true
-        val dolbyAtmos = version?.hasDolbyAtmos == true
-        if (detail.officialRating != null || dolbyVision || dolbyAtmos) {
+        val versionBadges = remember(version) { version?.toSpecBadges().orEmpty() }
+        val dolbyVision = version?.isDolbyVision == true || MediaSpecBadge.DOLBY_VISION in versionBadges
+        val dolbyAtmos = version?.hasDolbyAtmos == true || MediaSpecBadge.DOLBY_ATMOS in versionBadges
+        val coreSpecBadges =
+            remember(versionBadges) {
+                versionBadges
+                    .filter { it in HeroCoreSpecBadges }
+                    .take(HERO_CORE_SPEC_BADGE_LIMIT)
+            }
+        if (detail.officialRating != null || dolbyVision || dolbyAtmos || coreSpecBadges.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.oneTakeArrival(arrival, row),
@@ -695,6 +708,9 @@ internal fun TitleBlock(
                 detail.officialRating?.let { CertificationBadge(it, subInk) }
                 if (dolbyVision) DolbyBadge("VISION", primaryInk)
                 if (dolbyAtmos) DolbyBadge("ATMOS", primaryInk)
+                coreSpecBadges.forEach { badge ->
+                    MediaSpecBadgeIcon(badge = badge, tint = primaryInk)
+                }
             }
         }
     }
@@ -768,6 +784,25 @@ private val HeroLightTextShadow =
         offset = Offset(0f, 1f),
         blurRadius = 12f,
     )
+
+/** Headline technical badges surfaced in the Hero title block; Dolby Vision/Atmos use [DolbyBadge]. */
+private val HeroCoreSpecBadges =
+    setOf(
+        MediaSpecBadge.UHD_4K,
+        MediaSpecBadge.HD_1080P,
+        MediaSpecBadge.HD_720P,
+        MediaSpecBadge.HDR10_PLUS,
+        MediaSpecBadge.HDR10,
+        MediaSpecBadge.HLG,
+        MediaSpecBadge.HEVC_H265,
+        MediaSpecBadge.AV1,
+        MediaSpecBadge.DOLBY_TRUEHD,
+        MediaSpecBadge.DTS_X,
+        MediaSpecBadge.DTS_HD,
+        MediaSpecBadge.FLAC,
+    )
+
+private const val HERO_CORE_SPEC_BADGE_LIMIT = 4
 
 /** 分级 is a classification, not a score — it gets a neutral outline, not a brand colour. */
 @Composable

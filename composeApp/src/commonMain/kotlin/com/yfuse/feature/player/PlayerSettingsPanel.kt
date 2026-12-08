@@ -52,6 +52,7 @@ import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ShortDramaMode
 import kotlin.math.abs
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -136,6 +137,7 @@ internal fun SettingsPanel(
     watch: WatchRoomState,
     onOpenWatchTogether: () -> Unit,
     versions: List<Pair<String, String>>,
+    versionBadges: Map<String, List<MediaSpecBadge>> = emptyMap(),
     selectedVersionId: String?,
     onSelectVersion: (String) -> Unit,
     skip: SkipSegmentState,
@@ -230,6 +232,7 @@ internal fun SettingsPanel(
                             watch = watch,
                             onOpenWatchTogether = onOpenWatchTogether,
                             versions = versions,
+                            versionBadges = versionBadges,
                             selectedVersionId = selectedVersionId,
                             onSelectVersion = onSelectVersion,
                             sleepTimer = sleepTimer,
@@ -514,7 +517,7 @@ internal fun CompactChoiceGrid(
                     Box(
                         Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
                             .playerChoiceFeedback(
                                 selected = selected,
                                 shape = AppShapes.pill,

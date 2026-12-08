@@ -17,6 +17,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.scaledBlur
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.BackdropRefraction
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -61,13 +64,18 @@ internal fun SettingsMaterialEntry(
                 ),
         )
         Box(Modifier.matchParentSize().flatGlass(AppShapes.card, palette.card2, palette.border))
+        val material = glassMaterialFor()
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 16.dp)
                 .size(64.dp)
-                .backdropBlur(source, CircleShape, radius = 3.dp, refraction = BackdropRefraction(strength = 7.dp))
-                .liquidGlass(CircleShape, palette.card2),
+                .backdropBlur(
+                    source,
+                    CircleShape,
+                    radius = material.scaledBlur(3.dp),
+                    refraction = material.scaledRefraction(edgeX = 0.20f, edgeY = 0.35f, baseStrength = 7.dp),
+                ).liquidGlass(CircleShape, palette.card2),
         )
         Column(
             Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = 92.dp, top = 10.dp, bottom = 10.dp),

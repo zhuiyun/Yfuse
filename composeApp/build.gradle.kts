@@ -1319,6 +1319,7 @@ dependencies {
 
     implementation(libs.ktor.okhttp)
     implementation(libs.coil.gif)
+    implementation(libs.coil.svg)
     implementation(libs.okhttp)
     implementation(libs.jcifs.ng)
     implementation(libs.play.services.cronet)

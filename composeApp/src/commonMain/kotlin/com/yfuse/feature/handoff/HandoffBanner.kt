@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -487,23 +488,11 @@ private fun BannerButton(
     action: BannerAction,
     prominent: Boolean,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    Text(
-        action.label,
-        style = AppTypography.caption.strong,
-        color = if (prominent) accent.accent else palette.text,
-        maxLines = 1,
-        modifier =
-            Modifier
-                .pressableTarget(
-                    AppShapes.pill,
-                    haptic = if (action.confirms) HapticSignal.Confirm else null,
-                    onClick = action.run,
-                ).liquidGlass(
-                    shape = AppShapes.pill,
-                    fill = if (prominent) accent.container else palette.glassStrong,
-                    border = if (prominent) glassControlHighlight(accent, palette.isDark) else palette.border,
-                ).padding(horizontal = 14.dp, vertical = 8.dp),
+    GlassActionPill(
+        label = action.label,
+        prominent = prominent,
+        compact = true,
+        haptic = if (action.confirms) HapticSignal.Confirm else null,
+        onClick = action.run,
     )
 }

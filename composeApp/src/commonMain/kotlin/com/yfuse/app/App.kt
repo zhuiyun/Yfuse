@@ -53,6 +53,7 @@ import com.yfuse.app.RootComponent.Tab
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.account.AccountState
 import com.yfuse.core.account.canUseWatchTogether
+import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.data.WatchTogetherPreferences
 import com.yfuse.core.designsystem.ActionToast
@@ -65,8 +66,10 @@ import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LiftMenuHost
 import com.yfuse.core.designsystem.LiftMenuState
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalLiftMenu
 import com.yfuse.core.designsystem.LocalOverlayVisibility
+import com.yfuse.core.designsystem.LocalPosterBadgeConfig
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.LocalPulseSweepEnabled
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -77,6 +80,7 @@ import com.yfuse.core.designsystem.LocalToastBottomInset
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OfficialNavDisplay
 import com.yfuse.core.designsystem.OfficialNavMotion
+import com.yfuse.core.designsystem.PosterBadgeConfig
 import com.yfuse.core.designsystem.SkeletonPulseProvider
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core.designsystem.calmMotion
@@ -101,9 +105,11 @@ import com.yfuse.feature.servers.ServersTabScreen
 import com.yfuse.feature.watch.InviteResolution
 import com.yfuse.feature.watch.WatchInviteSheet
 import com.yfuse.feature.watch.WatchRoomInfoDialog
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 import kotlin.math.roundToInt
 
 internal data class NavigationGlassVisuals(
@@ -733,6 +739,17 @@ internal fun AppTheme(
     }
     val mode by preferences.mode.collectAsState()
     val posterNames by preferences.posterNames.collectAsState()
+    val posterRatingBadge by preferences.posterRatingBadge.collectAsState()
+    val posterWatchedBadge by preferences.posterWatchedBadge.collectAsState()
+    val posterBadgeConfig =
+        remember(posterRatingBadge, posterWatchedBadge) {
+            PosterBadgeConfig(showRating = posterRatingBadge, showWatched = posterWatchedBadge)
+        }
+    val badgePackRepository =
+        remember { runCatching { GlobalContext.get().getOrNull<BadgePackRepository>() }.getOrNull() }
+    val activeBadgePack by remember(badgePackRepository) {
+        badgePackRepository?.activePack ?: MutableStateFlow(null)
+    }.collectAsState()
     // 「移除动画」 on the device is the same request as our own 减弱动态效果, so the two are one
     // effective value from here down; the user's own switch still travels separately, for the
     // few places where motion is a gesture rather than a duration — see
@@ -759,6 +776,8 @@ internal fun AppTheme(
         CompositionLocalProvider(
             LocalInAppTheme provides true,
             LocalPosterCaptionsVisible provides posterNames,
+            LocalPosterBadgeConfig provides posterBadgeConfig,
+            LocalBadgePack provides activeBadgePack,
             content = content,
         )
     }

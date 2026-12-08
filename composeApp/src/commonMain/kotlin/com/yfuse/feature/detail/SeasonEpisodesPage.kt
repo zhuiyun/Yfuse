@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +64,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.Poster
+import com.yfuse.core.designsystem.PosterWatchedBadge
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassPageGround
@@ -626,10 +626,13 @@ private fun EpisodeRow(
             // Watched and part-watched are different states and only one of them has a
             // number: a check for "done", the time left for "you stopped here".
             if (episode.played) {
-                EpisodeWatchedBadge(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                PosterWatchedBadge(
+                    played = true,
+                    unplayedCount = null,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
                 )
             } else {
                 episode.remainingLabel()?.let { remaining ->
@@ -719,26 +722,6 @@ internal fun episodeFocusIndex(
                 (episode.resumePositionTicks ?: 0L) > 0L ||
                     (episode.playedPercentage ?: 0.0) > 0.0
             )
-    }
-}
-
-@Composable
-internal fun EpisodeWatchedBadge(modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
-    Box(
-        modifier
-            .size(18.dp)
-            .clip(CircleShape)
-            .background(if (palette.isDark) Color.Black.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.68f))
-            .border(Dimens.hairline, palette.border, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            AppIcons.Check,
-            contentDescription = "已看完",
-            tint = palette.sub,
-            modifier = Modifier.size(9.dp),
-        )
     }
 }
 

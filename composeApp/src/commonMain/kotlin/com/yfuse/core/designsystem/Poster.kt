@@ -396,8 +396,13 @@ fun Poster(
     sharedTransitionKey: MediaSharedElementKey? = null,
     /** See [FallbackImage]: an upright picture much narrower than the tile is fitted, not cropped. */
     fitNarrow: Boolean = false,
+    /** Whether this item has been fully watched; renders the top-end checkmark when enabled. */
+    played: Boolean = false,
+    /** Remaining unwatched episode count for a series or collection; takes priority over [played]. */
+    unplayedCount: Int? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    val badgeConfig = LocalPosterBadgeConfig.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val sharedController = LocalSharedMediaTransitionController.current
     val resolvedOnClick =
@@ -476,49 +481,59 @@ fun Poster(
 
         overlay()
 
-        mediaRatingLabel(rating)?.let { label ->
-            Row(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(vertical = 10.dp)
-                    // Preserve the usual inset when it fits. Dense tiles give that space
-                    // back to the score before any text is clipped or its font is reduced.
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minWidth = 0))
-                        val inset =
-                            minOf(
-                                9.dp.roundToPx(),
-                                (constraints.maxWidth - placeable.width).coerceAtLeast(0) / 2,
-                            )
-                        layout(placeable.width + inset * 2, placeable.height) {
-                            placeable.placeRelative(inset, 0)
-                        }
-                    }.clip(AppShapes.pill)
-                    .background(Color(0xFF0A0E16).copy(alpha = 0.62f))
-                    .padding(vertical = 2.dp)
-                    .semantics { this.contentDescription = "评分 $label，满分 10" },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(12.dp)) {
-                    Icon(
-                        AppIcons.StarFilled,
-                        contentDescription = null,
-                        tint = Color.Black.copy(alpha = 0.85f),
-                        modifier = Modifier.size(12.dp).graphicsLayer { translationY = 0.5.dp.toPx() },
+        if (badgeConfig.showRating) {
+            mediaRatingLabel(rating)?.let { label ->
+                Row(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(vertical = 10.dp)
+                        // Preserve the usual inset when it fits. Dense tiles give that space
+                        // back to the score before any text is clipped or its font is reduced.
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+                            val inset =
+                                minOf(
+                                    9.dp.roundToPx(),
+                                    (constraints.maxWidth - placeable.width).coerceAtLeast(0) / 2,
+                                )
+                            layout(placeable.width + inset * 2, placeable.height) {
+                                placeable.placeRelative(inset, 0)
+                            }
+                        }.clip(AppShapes.pill)
+                        .background(Color(0xFF0A0E16).copy(alpha = 0.62f))
+                        .padding(vertical = 2.dp)
+                        .semantics { this.contentDescription = "评分 $label，满分 10" },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp)) {
+                        Icon(
+                            AppIcons.StarFilled,
+                            contentDescription = null,
+                            tint = Color.Black.copy(alpha = 0.85f),
+                            modifier = Modifier.size(12.dp).graphicsLayer { translationY = 0.5.dp.toPx() },
+                        )
+                        Icon(AppIcons.StarFilled, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                    }
+                    Text(
+                        label,
+                        style =
+                            AppTypography.caption.strong.copy(
+                                shadow = Shadow(Color.Black.copy(alpha = 0.94f), Offset(0f, 1f), 6f),
+                            ),
+                        color = Color.White,
+                        maxLines = 1,
                     )
-                    Icon(AppIcons.StarFilled, null, tint = Color.White, modifier = Modifier.size(12.dp))
                 }
-                Text(
-                    label,
-                    style =
-                        AppTypography.caption.strong.copy(
-                            shadow = Shadow(Color.Black.copy(alpha = 0.94f), Offset(0f, 1f), 6f),
-                        ),
-                    color = Color.White,
-                    maxLines = 1,
-                )
             }
+        }
+
+        if (badgeConfig.showWatched && (played || (unplayedCount ?: 0) > 0)) {
+            PosterWatchedBadge(
+                played = played,
+                unplayedCount = unplayedCount,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
+            )
         }
 
         if (title != null) {
@@ -641,6 +656,9 @@ fun CaptionedPoster(
     /** As on [Poster]: the whole tile takes the press, and the artwork is what lifts. */
     liftMenu: (() -> LiftMenu)? = null,
     sharedTransitionKey: MediaSharedElementKey? = null,
+    played: Boolean = false,
+    unplayedCount: Int? = null,
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val palette = LocalPalette.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
@@ -688,6 +706,9 @@ fun CaptionedPoster(
             sharedTransitionKey = sharedTransitionKey,
             // A 9:16 短剧 poster keeps the title and 全80集 printed at its top and foot.
             fitNarrow = true,
+            played = played,
+            unplayedCount = unplayedCount,
+            overlay = overlay,
         )
         PosterCaption {
             Spacer(Modifier.height(7.dp))

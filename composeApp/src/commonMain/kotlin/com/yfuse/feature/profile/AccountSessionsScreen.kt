@@ -42,6 +42,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -555,7 +556,7 @@ private fun BulkSessionActionRow(
                     onClickLabel = title,
                     onClick = onClick,
                 ).touchTarget()
-                .alpha(if (enabled) 1f else 0.45f)
+                .alpha(if (enabled) 1f else DisabledAlpha.Solid)
                 .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

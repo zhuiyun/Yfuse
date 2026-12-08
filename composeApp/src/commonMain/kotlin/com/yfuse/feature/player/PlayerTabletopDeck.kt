@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalHaptics
@@ -234,8 +235,12 @@ internal fun PlayerTabletopDeck(
                 Modifier
                     .fillMaxWidth()
                     .clip(AppShapes.card)
-                    .background(Color(0x33EF4444))
-                    .border(1.dp, Color(0x66EF4444), AppShapes.card)
+                    .background(com.yfuse.core.designsystem.Brand.Danger.copy(alpha = 0.20f))
+                    .border(
+                        com.yfuse.core.designsystem.Dimens.hairline,
+                        com.yfuse.core.designsystem.Brand.Danger.copy(alpha = 0.40f),
+                        AppShapes.card,
+                    )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -574,7 +579,7 @@ private fun TabletopTrackpadSurface(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
             ) {
                 Text(
                     if (state.playing) "影院触控板 · 播放中" else "影院触控板 · 已暂停",

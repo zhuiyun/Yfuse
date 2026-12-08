@@ -76,7 +76,7 @@ internal fun TvAccountSettingsPage(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
     TvSettingsPageScaffold(page = TvSettingsPage.Account, status = status) {
         when (val current = account) {
@@ -143,7 +143,7 @@ internal fun TvAccountSettingsPage(
                         focusMemory = focusMemory,
                         onClick = {
                             if (username.isBlank() || password.isEmpty()) {
-                                status = "请先填写账号和密码"
+                                status = TvSettingsNotice("请先填写账号和密码", isError = true)
                                 return@TvSettingRow
                             }
                             busy = true
@@ -157,9 +157,9 @@ internal fun TvAccountSettingsPage(
                                     result.fold(
                                         onSuccess = {
                                             password = ""
-                                            "登录成功"
+                                            TvSettingsNotice("登录成功")
                                         },
-                                        onFailure = { "登录失败：${it.message ?: "请稍后重试"}" },
+                                        onFailure = { TvSettingsNotice("登录失败：${it.message ?: "请稍后重试"}", isError = true) },
                                     )
                             }
                         },
@@ -217,8 +217,8 @@ internal fun TvAccountSettingsPage(
                                 busy = false
                                 status =
                                     result.fold(
-                                        onSuccess = { "本机数据已上传" },
-                                        onFailure = { "上传失败：${it.message ?: "请稍后重试"}" },
+                                        onSuccess = { TvSettingsNotice("本机数据已上传") },
+                                        onFailure = { TvSettingsNotice("上传失败：${it.message ?: "请稍后重试"}", isError = true) },
                                     )
                             }
                         },
@@ -243,8 +243,8 @@ internal fun TvAccountSettingsPage(
                                 busy = false
                                 status =
                                     result.fold(
-                                        onSuccess = { "云端数据已应用到本机" },
-                                        onFailure = { "下载失败：${it.message ?: "请稍后重试"}" },
+                                        onSuccess = { TvSettingsNotice("云端数据已应用到本机") },
+                                        onFailure = { TvSettingsNotice("下载失败：${it.message ?: "请稍后重试"}", isError = true) },
                                     )
                             }
                         },
@@ -283,8 +283,8 @@ internal fun TvAccountSettingsPage(
                                 busy = false
                                 status =
                                     result.fold(
-                                        onSuccess = { "已退出登录" },
-                                        onFailure = { "退出失败：${it.message ?: "请稍后重试"}" },
+                                        onSuccess = { TvSettingsNotice("已退出登录") },
+                                        onFailure = { TvSettingsNotice("退出失败：${it.message ?: "请稍后重试"}", isError = true) },
                                     )
                             }
                         },

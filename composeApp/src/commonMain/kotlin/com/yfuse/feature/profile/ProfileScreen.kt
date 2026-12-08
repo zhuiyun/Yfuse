@@ -2,8 +2,6 @@ package com.yfuse.feature.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,9 +28,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -59,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -84,6 +77,7 @@ import com.yfuse.core.designsystem.AppIconPreview
 import com.yfuse.core.designsystem.AppIconVariant
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.ConfirmDialog
@@ -118,7 +112,6 @@ import com.yfuse.core.designsystem.SettingTint
 import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.SettingsLocatorRequest
-import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.SplashAnimation
 import com.yfuse.core.designsystem.SplashPreview
@@ -126,20 +119,16 @@ import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.WindowWidthTier
 import com.yfuse.core.designsystem.backdropSource
-import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.currentAppIconVariant
-import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.setAppIconVariant
 import com.yfuse.core.designsystem.settingsSearchAnchor
-import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.windowWidthTier
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.DecoderMode
@@ -1254,72 +1243,7 @@ private fun SettingsSearchField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val focusManager = LocalFocusManager.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = AppTypography.body.regular.copy(color = palette.text),
-        cursorBrush = SolidColor(accent.accent),
-        interactionSource = interactionSource,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .shadow(Shadows.searchBar, AppShapes.pill)
-                .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill)
-                .then(
-                    if (focused) {
-                        Modifier.border(
-                            2.dp,
-                            glassControlHighlight(accent, palette.isDark),
-                            AppShapes.pill,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).semantics { contentDescription = "搜索设置" },
-        decorationBox = { innerTextField ->
-            Row(
-                Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = if (value.isEmpty()) 14.dp else 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(AppIcons.SearchTab, null, tint = palette.sub2, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(
-                            "搜索设置",
-                            style = AppTypography.body.regular,
-                            color = readableSurfaceInk(palette.hint, palette.controlSurface),
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (value.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .pressable(
-                                label = "清除搜索",
-                                onClickLabel = "清除搜索",
-                                onClick = { onValueChange("") },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(AppIcons.Close, null, tint = palette.sub2, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        },
-    )
+    GlassSearchField(value, onValueChange, label = "搜索设置")
 }
 
 @Composable
@@ -1332,6 +1256,7 @@ internal fun SettingsPage(
     bottomContentInset: Dp? = null,
     bottomBlur: Boolean = false,
     headerActions: (@Composable RowScope.() -> Unit)? = null,
+    headerPrimaryAction: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
@@ -1402,6 +1327,7 @@ internal fun SettingsPage(
             showBackButton = effectiveShowBack,
             backdrop = settingsBackdrop,
             actions = headerActions,
+            primaryAction = headerPrimaryAction,
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -1420,24 +1346,17 @@ private fun SettingsPageHeader(
     showBackButton: Boolean,
     backdrop: BackdropState? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    primaryAction: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (showBackButton) {
-            GlassToolbarCluster(backdrop = backdrop) {
-                GlassToolbarIconButton(
-                    icon = AppIcons.ChevronLeft,
-                    contentDescription = "返回",
-                    onClick = onBack,
-                    tint = palette.text,
-                    iconSize = 20.dp,
-                )
-            }
+            SettingsBackButton(onBack)
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = AppTypography.section.strong, color = palette.text)
@@ -1448,6 +1367,7 @@ private fun SettingsPageHeader(
                 actions()
             }
         }
+        primaryAction?.invoke()
     }
 }
 
@@ -1457,14 +1377,26 @@ internal fun SettingsBackButton(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    val dark = palette.isDark
+    val borderColor = palette.text.copy(alpha = if (dark) 0.14f else 0.08f)
     Box(
         modifier
-            .pressableTarget(AppShapes.control, onClickLabel = "返回", onClick = onBack)
-            .size(MinTouchTarget)
-            .glassControlSurface(GlassSurfaceRole.Clear, AppShapes.control),
+            .pressableTarget(CircleShape, onClickLabel = "返回", onClick = onBack)
+            .size(38.dp)
+            .let { base ->
+                if (dark) {
+                    base
+                } else {
+                    base.then(
+                        Modifier.glassControlSurface(GlassSurfaceRole.Regular, CircleShape),
+                    )
+                }
+            }.let { base ->
+                if (dark) base.glassControlSurface(GlassSurfaceRole.Regular, CircleShape) else base
+            }.border(Dimens.hairline, borderColor, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(AppIcons.ChevronLeft, "返回", tint = palette.text, modifier = Modifier.size(22.dp))
+        Icon(AppIcons.ChevronLeft, "返回", tint = palette.text, modifier = Modifier.size(18.dp))
     }
 }
 

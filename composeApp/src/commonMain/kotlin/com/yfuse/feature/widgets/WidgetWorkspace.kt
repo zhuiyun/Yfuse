@@ -119,9 +119,14 @@ fun WidgetWorkspaceScreen(
             else ->
                 WidgetFrame("组件管理", onClose, action = {
                     WidgetIconButton(AppIcons.More, "备份与恢复", { backups = true })
-                    WidgetIconButton(AppIcons.Add, if (pagesSelected) "新建页面" else "安装组件", {
-                        if (pagesSelected) page = repository.newPage("我的首页") else adding = true
-                    })
+                    com.yfuse.core.designsystem.PrimaryToolbarPill(
+                        icon = AppIcons.Add,
+                        label = if (pagesSelected) "新建" else "安装",
+                        contentDescription = if (pagesSelected) "新建页面" else "安装组件",
+                        onClick = {
+                            if (pagesSelected) page = repository.newPage("我的首页") else adding = true
+                        },
+                    )
                 }) {
                     val palette = LocalPalette.current
                     WidgetSegmentedControl(

@@ -37,6 +37,9 @@ import com.yfuse.core.designsystem.motionAwareScrollTo
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.touchTarget
+import com.yfuse.core.model.AudioTrackInfo
+import com.yfuse.core.model.MediaSpecBadge
+import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.playback.AudioEnhancementMode
 import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -401,10 +404,12 @@ internal fun TracksPanel(
             Column {
                 state.audioTracks.forEach { track ->
                     androidx.compose.runtime.key(track.id) {
+                        val specBadges = remember(track) { track.toAudioSpecBadges() }
                         OptionRow(
                             track.label,
                             track.selected,
                             onClick = { onSelectAudio(track.id) },
+                            specBadges = specBadges,
                             selectionKey = track.id,
                         )
                     }
@@ -576,6 +581,21 @@ private fun RowScope.OffsetStep(
                 .semantics { contentDescription = spoken }
                 .padding(vertical = Dimens.space.sm),
     )
+}
+
+private fun EngineTrack.toAudioSpecBadges(): List<MediaSpecBadge> {
+    val channelHint =
+        when {
+            "7.1" in label -> "7.1"
+            "5.1" in label -> "5.1"
+            else -> null
+        }
+    return AudioTrackInfo(
+        codec = codec,
+        channels = channelHint,
+        language = language,
+        displayTitle = label,
+    ).toSpecBadges()
 }
 
 private const val SUBTITLE_OFFSET_FINE_STEP_MS = 100L

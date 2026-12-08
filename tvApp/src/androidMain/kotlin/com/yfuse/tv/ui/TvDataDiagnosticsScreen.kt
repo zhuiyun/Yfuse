@@ -49,7 +49,7 @@ internal fun TvDataDiagnosticsPage(
     var stats by remember { mutableStateOf<DiagnosticLogStats?>(null) }
     var imageCacheBytes by remember { mutableStateOf<Long?>(null) }
     var videoCacheBytes by remember { mutableStateOf<Long?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(revision) {
@@ -109,7 +109,7 @@ internal fun TvDataDiagnosticsPage(
                             result.fold(
                                 onSuccess = { path ->
                                     revision++
-                                    "已导出到 $path"
+                                    TvSettingsNotice("已导出到 $path")
                                 },
                                 onFailure = { error ->
                                     AppLog.error(
@@ -118,7 +118,7 @@ internal fun TvDataDiagnosticsPage(
                                         message = "Failed to export diagnostic package on TV",
                                         throwable = error,
                                     )
-                                    "导出失败：${error.message ?: "请稍后重试"}"
+                                    TvSettingsNotice("导出失败：${error.message ?: "请稍后重试"}", isError = true)
                                 },
                             )
                     }
@@ -139,7 +139,7 @@ internal fun TvDataDiagnosticsPage(
                 onClick = {
                     scope.launch {
                         withContext(Dispatchers.IO) { DiagnosticLogStore.clear() }
-                        status = "诊断日志已清除"
+                        status = TvSettingsNotice("诊断日志已清除")
                         revision++
                     }
                 },
@@ -160,7 +160,7 @@ internal fun TvDataDiagnosticsPage(
                 onClick = {
                     scope.launch {
                         component.onClearCache()
-                        status = "图片缓存已清除"
+                        status = TvSettingsNotice("图片缓存已清除")
                         revision++
                     }
                 },
@@ -179,7 +179,7 @@ internal fun TvDataDiagnosticsPage(
                 onClick = {
                     scope.launch {
                         val freed = component.onClearVideoCache()
-                        status = "已释放 ${formatBytes(freed)}"
+                        status = TvSettingsNotice("已释放 ${formatBytes(freed)}")
                         revision++
                     }
                 },

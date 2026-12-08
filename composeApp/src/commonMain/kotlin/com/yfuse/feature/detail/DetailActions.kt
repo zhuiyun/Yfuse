@@ -10,11 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +50,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.BurstIcon
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.HapticSignal
@@ -137,6 +141,46 @@ internal fun DetailActionDock(
      */
     keyAccent: Color = accent,
 ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val title = measurer.measure(label, AppTypography.body.strong, softWrap = false).size
+            val detail = detailLine?.let { measurer.measure(it, AppTypography.caption.medium, softWrap = false).size }
+            val time = resumeTimeLabel?.let { measurer.measure(it, AppTypography.caption.strong, softWrap = false).size }
+            // Insets, play well, gap and chevron in the single-line key below.
+            val fixedWidth = 13.dp * 2 + 32.dp + 11.dp + 14.dp +
+                (if (time != null) 27.dp else 0.dp) +
+                (if (canPlayFromStart) (DETAIL_FROM_START_WIDTH + DETAIL_KEY_GAP).dp else 0.dp)
+            val restart = if (canPlayFromStart) measurer.measure("从头", AppTypography.caption.strong).size else null
+            val fits = with(density) {
+                fixedWidth + (maxOf(title.width, detail?.width ?: 0) + (time?.width ?: 0)).toDp() <= maxWidth &&
+                    (title.height + (detail?.height ?: 0)).toDp() + 4.dp <= DetailPlayButtonHeight &&
+                    (time?.height ?: 0).toDp() + 6.dp <= DetailPlayButtonHeight &&
+                    (restart == null || (restart.width.toDp() <= DETAIL_FROM_START_WIDTH.dp &&
+                        restart.height.toDp() + 16.dp <= DetailPlayButtonHeight))
+            }
+            DetailPlayKeys(
+                accent, label, detailLine, resumeTimeLabel, resolving, canPlayFromStart,
+                onPlay, onPlayFromStart, stacked = !fits,
+            )
+        }
+        DetailActionKeyRow(keys, keyAccent)
+    }
+}
+
+@Composable
+private fun DetailPlayKeys(
+    accent: Color,
+    label: String,
+    detailLine: String?,
+    resumeTimeLabel: String?,
+    resolving: Boolean,
+    canPlayFromStart: Boolean,
+    onPlay: () -> Unit,
+    onPlayFromStart: () -> Unit,
+    stacked: Boolean,
+) {
     val palette = LocalPalette.current
     val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
     val surfaceAccent =
@@ -151,6 +195,39 @@ internal fun DetailActionDock(
         }
     val actionInk = primaryActionContentColor(effectivePlaySurface)
     val insetFill = (if (actionInk == Color.White) Color.Black else Color.White).copy(alpha = 0.14f)
+    if (stacked) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk)
+                    .liquidGlass(AppShapes.control, renderedPlayFill, playBorder, over = palette.background)
+                    .pressable(enabled = !resolving, focusShape = AppShapes.control, onClick = onPlay)
+                    .heightIn(min = DetailPlayButtonHeight)
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InlineLoadingContent(loading = resolving, slotSize = 18.dp, color = actionInk) {
+                    Icon(AppIcons.Play, null, tint = actionInk, modifier = Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = AppTypography.body.strong, color = actionInk)
+                    detailLine?.let { Text(it, style = AppTypography.caption.medium, color = actionInk) }
+                    resumeTimeLabel?.let { Text(it, style = AppTypography.caption.strong, color = actionInk) }
+                }
+            }
+            if (canPlayFromStart) {
+                GlassActionPill(
+                    label = "从头播放",
+                    icon = AppIcons.Refresh,
+                    enabled = !resolving,
+                    onClick = onPlayFromStart,
+                    modifier = Modifier.fillMaxWidth().playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk),
+                )
+            }
+        }
+        return
+    }
     // One source per key: each key presses and washes on its own.
     val playInteractions = remember { MutableInteractionSource() }
     val fromStartInteractions = remember { MutableInteractionSource() }
@@ -447,8 +524,6 @@ internal fun DetailActionDock(
                 }
             }
         }
-        // Below the liquid's row rather than in it: the split and the merge are the play key's own.
-        DetailActionKeyRow(keys, keyAccent)
     }
 }
 

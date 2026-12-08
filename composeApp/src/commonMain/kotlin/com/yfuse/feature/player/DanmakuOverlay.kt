@@ -41,15 +41,16 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yfuse.core.data.DanmakuComment
 import com.yfuse.core.data.DanmakuDisplayArea
 import com.yfuse.core.data.DanmakuFontSize
 import com.yfuse.core.data.DanmakuKind
 import com.yfuse.core.data.DanmakuOpacity
 import com.yfuse.core.data.DanmakuSpeed
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.sc
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -486,7 +487,8 @@ internal fun DanmakuOverlay(
             val textSize = 18f * fontSize.scale
             val textStyle =
                 remember(textSize) {
-                    sc(textSize, 650).copy(
+                    AppTypography.body.strong.copy(
+                        fontSize = textSize.sp,
                         shadow =
                             Shadow(
                                 color = Color.Black.copy(alpha = 0.9f),

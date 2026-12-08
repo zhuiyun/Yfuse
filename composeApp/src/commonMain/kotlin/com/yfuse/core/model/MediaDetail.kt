@@ -38,6 +38,9 @@ data class SourceInfo(
     val maxAudioChannels: Int? = null,
     val maxAudioBitrateBps: Int? = null,
     val losslessAudio: Boolean = false,
+    val videoCodec: String? = null,
+    val audioCodecs: List<String> = emptyList(),
+    val container: String? = null,
 ) {
     /** `4K HDR · 42.3 GB · 68 Mbps` */
     val summary: String get() = listOfNotNull(quality, size, bitrate).joinToString(" · ")

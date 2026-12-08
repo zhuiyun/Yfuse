@@ -730,6 +730,10 @@ internal fun PlayerRootControls(
                                 version.detail.takeIf { it.isNotBlank() },
                             ).joinToString(" · ")
                     },
+                versionBadges =
+                    currentItem?.versions.orEmpty().associate { version ->
+                        version.id to version.toSpecBadges()
+                    },
                 selectedVersionId = currentItem?.versionId,
                 // Manual escape hatch when the picture is black but audio plays. Offered on
                 // every engine when a server transcode is available.

@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.core.store.Store
 import com.yfuse.core.designsystem.AppIcons
@@ -79,6 +80,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PageGlassMenu
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.Poster
+import com.yfuse.core.designsystem.PosterWatchedBadge
 import com.yfuse.core.designsystem.SKELETON_PHASE_STEP_MS
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
@@ -90,6 +92,7 @@ import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.railCardWidth
 import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberDisclosureProgress
 import com.yfuse.core.designsystem.selectionColor
@@ -117,6 +120,13 @@ private val SeasonPickerMinWidth = 220.dp
 private val SeasonPickerMaxWidth = 300.dp
 private val SeasonPickerMaxHeight = 360.dp
 private val SeasonPickerGap = 10.dp
+
+/** An episode card's width on a phone, and the widest a rail lets it grow — see [railCardWidth]. */
+private val EPISODE_CARD_WIDTH = 210.dp
+private val EPISODE_CARD_MAX_WIDTH = 300.dp
+
+/** The still's height as a share of the card's width: 108dp on the 210dp phone card. */
+private const val EPISODE_STILL_RATIO = 108f / 210f
 
 /** Scale the season list grows from; the rest of the way is the settle spring. */
 private const val SEASON_PICKER_SCALE_FROM = 0.88f
@@ -643,9 +653,12 @@ internal fun EpisodeSection(
         val collection = Triple(baseUrl, listedSeasonId, firstEpisodeId)
         BoxWithConstraints(Modifier.fillMaxWidth().contentHandoff(collection)) {
             val density = LocalDensity.current
+            // One width for the card, its skeleton and the offset that centres it, so the rail
+            // stays a rail on a tablet instead of a phone-sized strip in a wide page.
+            val cardWidth = railCardWidth(maxWidth, compact = EPISODE_CARD_WIDTH, max = EPISODE_CARD_MAX_WIDTH)
             val centeredOffset =
                 with(density) {
-                    -((maxWidth - 210.dp) / 2f).coerceAtLeast(0.dp).roundToPx()
+                    -((maxWidth - cardWidth) / 2f).coerceAtLeast(0.dp).roundToPx()
                 }
             // animateItem retains departing graphics layers. A different source/season is a
             // replacement rail, so dispose its animator instead of painting both collections.
@@ -701,6 +714,7 @@ internal fun EpisodeSection(
                             enabled = !seasonLoading,
                             onPlay = { onPlayEpisode(episode) },
                             download = rowActions?.downloads?.get(episode.id),
+                            width = cardWidth,
                             // A press held on a card lifts it into the 单集 menu (5.1). The rail scrolls
                             // sideways, so the card has no swipe of its own; 从这里开始多选 opens the
                             // 管理进度 sheet, whose rows swipe and sweep. The sideways look through the
@@ -734,50 +748,53 @@ internal fun EpisodeSection(
 @Composable
 private fun EpisodeSkeletonRail() {
     val palette = LocalPalette.current
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().skeletonSweep(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding =
-            PaddingValues(
-                start = Dimens.pageHorizontal,
-                top = 10.dp,
-                end = Dimens.pageHorizontal,
-                bottom = 0.dp,
-            ),
-        userScrollEnabled = false,
-    ) {
-        items(3) { index ->
-            val phase = SKELETON_PHASE_STEP_MS * (index + 1)
-            Column(
-                Modifier
-                    .width(210.dp)
-                    .solidGlass(
-                        shape = AppShapes.card,
-                        fill =
-                            if (palette.isDark) {
-                                palette.card
-                            } else {
-                                Color.White.copy(alpha = 0.24f)
-                            },
-                        border = Color.Transparent,
-                    ).padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                SkeletonBlock(
-                    Modifier.fillMaxWidth().height(108.dp),
-                    shape = AppShapes.thumb,
-                    phaseMs = phase,
-                )
-                SkeletonBlock(
-                    Modifier.fillMaxWidth(0.72f).height(13.dp),
-                    shape = AppShapes.thumb,
-                    phaseMs = phase + SKELETON_PHASE_STEP_MS,
-                )
-                SkeletonBlock(
-                    Modifier.fillMaxWidth(0.48f).height(10.dp),
-                    shape = AppShapes.thumb,
-                    phaseMs = phase + SKELETON_PHASE_STEP_MS * 2,
-                )
+    BoxWithConstraints(Modifier.fillMaxWidth().skeletonSweep()) {
+        val cardWidth = railCardWidth(maxWidth, compact = EPISODE_CARD_WIDTH, max = EPISODE_CARD_MAX_WIDTH)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding =
+                PaddingValues(
+                    start = Dimens.pageHorizontal,
+                    top = 10.dp,
+                    end = Dimens.pageHorizontal,
+                    bottom = 0.dp,
+                ),
+            userScrollEnabled = false,
+        ) {
+            items(3) { index ->
+                val phase = SKELETON_PHASE_STEP_MS * (index + 1)
+                Column(
+                    Modifier
+                        .width(cardWidth)
+                        .solidGlass(
+                            shape = AppShapes.card,
+                            fill =
+                                if (palette.isDark) {
+                                    palette.card
+                                } else {
+                                    Color.White.copy(alpha = 0.24f)
+                                },
+                            border = Color.Transparent,
+                        ).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    SkeletonBlock(
+                        Modifier.fillMaxWidth().height(cardWidth * EPISODE_STILL_RATIO),
+                        shape = AppShapes.thumb,
+                        phaseMs = phase,
+                    )
+                    SkeletonBlock(
+                        Modifier.fillMaxWidth(0.72f).height(13.dp),
+                        shape = AppShapes.thumb,
+                        phaseMs = phase + SKELETON_PHASE_STEP_MS,
+                    )
+                    SkeletonBlock(
+                        Modifier.fillMaxWidth(0.48f).height(10.dp),
+                        shape = AppShapes.thumb,
+                        phaseMs = phase + SKELETON_PHASE_STEP_MS * 2,
+                    )
+                }
             }
         }
     }
@@ -796,6 +813,8 @@ private fun EpisodeCard(
     /** This episode's offline copy, finished or on its way. */
     download: OfflineMedia? = null,
     liftMenu: (() -> LiftMenu)? = null,
+    /** The card's width, from the window it is in — see [railCardWidth]. */
+    width: Dp = EPISODE_CARD_WIDTH,
 ) {
     val showName = LocalPosterCaptionsVisible.current
     val fullTitle = episodeTitle(episode.indexNumber, episode.name)
@@ -814,7 +833,7 @@ private fun EpisodeCard(
         )
     Column(
         Modifier
-            .width(210.dp)
+            .width(width)
             .graphicsLayer {
                 val scale = selectedScale.value
                 scaleX = scale
@@ -843,7 +862,7 @@ private fun EpisodeCard(
             ).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(108.dp).liftAnchor(still)) {
+        Box(Modifier.fillMaxWidth().height(width * EPISODE_STILL_RATIO).liftAnchor(still)) {
             Poster(
                 url = episodeStillUrl(baseUrl, accessToken, episode),
                 contentDescription = fullTitle.takeUnless { showName },
@@ -855,10 +874,13 @@ private fun EpisodeCard(
                 fitNarrow = true,
             )
             if (episode.played) {
-                EpisodeWatchedBadge(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                PosterWatchedBadge(
+                    played = true,
+                    unplayedCount = null,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
                 )
             }
         }
@@ -914,13 +936,14 @@ private fun EpisodeCard(
 
 /**
  * The episode's own still, as the rail and the 管理进度 sheet draw it. The rail's still is 108dp
- * tall, 324px on a 3x screen; 240px came back blurred once scaled up to it.
+ * tall on a phone, 324px on a 3x screen, and 154dp on the widest card a tablet rail grows to —
+ * 240px came back blurred once scaled up to it, so the ceiling covers both.
  */
 internal fun episodeStillUrl(
     baseUrl: String,
     accessToken: String,
     episode: Episode,
-): String? = EmbyImages.primary(baseUrl, episode.id, episode.primaryTag, maxHeight = 360, accessToken = accessToken)
+): String? = EmbyImages.primary(baseUrl, episode.id, episode.primaryTag, maxHeight = 480, accessToken = accessToken)
 
 /**
  * What an episode can have done to it beyond the tap that picks it: 标记已看 from a swipe or the

@@ -45,9 +45,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.awaitOverlayEntered
 import com.yfuse.core.designsystem.controlBorder
 import com.yfuse.core.designsystem.controlSurface
@@ -175,7 +177,7 @@ internal fun ServerFormInput(
                     .then(
                         if (outlined) {
                             Modifier
-                                .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+                                .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Field }
                                 .flatGlass(
                                     shape = AppShapes.control,
                                     fill =
@@ -197,7 +199,7 @@ internal fun ServerFormInput(
                                         } else {
                                             palette.controlBorder
                                         },
-                                ).defaultMinSize(minHeight = 44.dp)
+                                ).defaultMinSize(minHeight = MinTouchTarget)
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         } else {
                             Modifier
@@ -257,7 +259,7 @@ internal fun ServerProtocolSegment(
     val segmentFocus = rememberTouchTargetFocus(AppShapes.thumb)
     Box(
         modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.Field }
             .pressable(enabled = enabled, role = Role.RadioButton, focusShape = segmentFocus, onClick = onClick)
             .semantics { this.selected = selected }
             .touchTarget(focus = segmentFocus)

@@ -26,6 +26,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.YfFormField
+import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.widget.InstalledWidget
 import com.yfuse.core.widget.WidgetRepository
 import com.yfuse.core.widget.downloadWidgetSource
@@ -90,16 +91,15 @@ internal fun WidgetInstallSheet(
                 options = listOf("URL", "本地"),
                 selectedIndex = if (local) 1 else 0,
                 onSelect = { index ->
-                    if (!busy) {
-                        local = index == 1
-                        onSource(null)
-                        error = null
-                    }
+                    local = index == 1
+                    onSource(null)
+                    error = null
                 },
                 modifier = Modifier.width(144.dp),
+                enabled = !busy,
             )
             Spacer(Modifier.weight(1f))
-            WidgetIconButton(AppIcons.Close, "关闭安装面板", { if (!installing) onDismiss() })
+            WidgetIconButton(AppIcons.Close, "关闭安装面板", enabled = !installing, onClick = overlayDismiss(onDismiss))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -150,7 +150,7 @@ internal fun WidgetInstallSheet(
             YfFormField(url, {
                 url = it.take(4096)
                 error = null
-            }, "组件 URL", placeholder = "https://…/component.js")
+            }, "组件 URL", enabled = !busy, placeholder = "https://…/component.js")
         }
         if (reading || inspecting) {
             Spacer(Modifier.height(12.dp))
@@ -164,9 +164,9 @@ internal fun WidgetInstallSheet(
         WidgetPrimaryButton(
             onClick = {
                 if (widget != null) {
+                    installing = true
+                    error = null
                     scope.launch {
-                        installing = true
-                        error = null
                         try {
                             repository.install(widget)
                             onInstalled()
@@ -181,11 +181,12 @@ internal fun WidgetInstallSheet(
                 } else if (local) {
                     importFile()
                 } else {
+                    val sourceUrl = url.trim()
+                    reading = true
+                    error = null
                     scope.launch {
-                        reading = true
-                        error = null
                         try {
-                            onSource(downloadWidgetSource(url.trim()) to url.trim())
+                            onSource(downloadWidgetSource(sourceUrl) to sourceUrl)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {

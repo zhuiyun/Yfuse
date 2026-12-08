@@ -314,7 +314,7 @@ internal fun PlaybackHistoryRichRowCard(
                         ).size(36.dp)
                         .clip(CircleShape)
                         .background(palette.error.copy(alpha = if (palette.isDark) 0.24f else 0.14f))
-                        .border(0.75.dp, palette.error.copy(alpha = 0.35f), CircleShape),
+                        .border(Dimens.hairline, palette.error.copy(alpha = 0.35f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(AppIcons.Close, null, tint = palette.error, modifier = Modifier.size(15.dp))
@@ -386,7 +386,7 @@ internal fun PlaybackHistoryGridTile(
             .aspectRatio(16f / 10f)
             .clip(shape)
             .background(palette.card3)
-            .border(0.75.dp, cardBorder, shape)
+            .border(Dimens.hairline, cardBorder, shape)
             .then(
                 if (tileMenu != null) {
                     Modifier.liftable(menu = tileMenu, onOpen = onOpen)
@@ -476,7 +476,7 @@ internal fun PlaybackHistoryGridTile(
                     ).size(28.dp)
                     .clip(CircleShape)
                     .background(HeroInk.copy(alpha = 0.72f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                    .border(Dimens.hairline, Color.White.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(AppIcons.Close, null, tint = Color.White, modifier = Modifier.size(13.dp))

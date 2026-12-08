@@ -55,11 +55,15 @@ fun Modifier.glassControlSurface(
     }
     val surface =
         if (live && backdrop != null) {
+            // Scaled by the user's recipe, so 雾化半径 / 边缘折射 reach the hero buttons and
+            // control groups instead of stopping at the modal panels.
+            val material = glassMaterialFor(darkSurface)
+            val base = if (role == GlassSurfaceRole.Clear) ClearEdge else RegularEdge
             backdropBlur(
                 state = backdrop,
                 shape = shape,
-                radius = if (role == GlassSurfaceRole.Clear) 6.dp else 20.dp,
-                refraction = if (role == GlassSurfaceRole.Clear) ClearEdge else RegularEdge,
+                radius = material.scaledBlur(if (role == GlassSurfaceRole.Clear) 6.dp else 20.dp),
+                refraction = material.scaledRefraction(base.edgeX, base.edgeY, base.strength),
             )
         } else {
             this

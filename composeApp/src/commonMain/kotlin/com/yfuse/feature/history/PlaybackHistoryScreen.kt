@@ -9,14 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,7 +29,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -43,6 +40,7 @@ import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
@@ -211,24 +209,30 @@ fun PlaybackHistoryScreen(
                                 }
                             },
                             tint = if (showSearchField) headerAccent else headerPalette.text,
-                            iconSize = 18.dp,
+                            iconSize = 17.dp,
                         )
                         com.yfuse.core.designsystem.GlassToolbarIconButton(
                             icon = if (gridView) AppIcons.EpisodeList else AppIcons.Grid,
                             contentDescription = if (gridView) "切换为沉浸列表" else "切换为宫格视图",
                             onClick = { gridView = !gridView },
                             tint = headerPalette.text,
-                            iconSize = 18.dp,
+                            iconSize = 17.dp,
                         )
-                        com.yfuse.core.designsystem.GlassToolbarIconButton(
-                            icon = if (editMode) AppIcons.Check else AppIcons.Remove,
+                    }
+                } else {
+                    null
+                },
+            headerPrimaryAction =
+                if (rows.isNotEmpty()) {
+                    {
+                        com.yfuse.core.designsystem.PrimaryToolbarPill(
+                            icon = if (editMode) AppIcons.Check else AppIcons.Edit,
+                            label = if (editMode) "完成" else "管理",
                             contentDescription = if (editMode) "完成管理" else "管理或删除播放记录",
                             onClick = {
                                 editMode = !editMode
                                 if (!editMode) confirmClear = false
                             },
-                            tint = if (editMode) headerAccent else headerPalette.text,
-                            iconSize = 18.dp,
                         )
                     }
                 } else {
@@ -251,9 +255,9 @@ fun PlaybackHistoryScreen(
                                 } else {
                                     barPalette.text.copy(alpha = if (barPalette.isDark) 0.09f else 0.05f)
                                 },
-                            ).padding(horizontal = 12.dp, vertical = 8.dp),
+                            ).padding(horizontal = Dimens.space.md, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                     ) {
                         Text(
                             if (confirmClear) "确认清空全部 ${rows.size} 条播放记录？" else "点击卡片按钮删除单条，或长按任意记录删除",
@@ -272,7 +276,7 @@ fun PlaybackHistoryScreen(
                                     Modifier
                                         .pressable(role = Role.Button, onClickLabel = "取消清空") {
                                             confirmClear = false
-                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
                             )
                             Text(
                                 "确认清空",
@@ -287,7 +291,7 @@ fun PlaybackHistoryScreen(
                                             confirmClear = false
                                             editMode = false
                                             notice = "已清空全部播放记录"
-                                        }.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        }.padding(horizontal = Dimens.space.md, vertical = 4.dp),
                             )
                         } else {
                             Text(
@@ -298,7 +302,7 @@ fun PlaybackHistoryScreen(
                                     Modifier
                                         .pressable(role = Role.Button, onClickLabel = "清空全部播放记录") {
                                             confirmClear = true
-                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
                             )
                             Text(
                                 "完成",
@@ -308,7 +312,7 @@ fun PlaybackHistoryScreen(
                                     Modifier
                                         .pressable(role = Role.Button, onClickLabel = "退出管理模式") {
                                             editMode = false
-                                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
                             )
                         }
                     }
@@ -351,8 +355,8 @@ fun PlaybackHistoryScreen(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.pageHorizontal)
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(top = Dimens.space.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -371,7 +375,7 @@ fun PlaybackHistoryScreen(
                                         LocalPalette.current.text.copy(
                                             alpha = if (LocalPalette.current.isDark) 0.10f else 0.06f,
                                         ),
-                                    ).padding(horizontal = 8.dp, vertical = 2.dp),
+                                    ).padding(horizontal = Dimens.space.sm, vertical = 2.dp),
                         )
                     }
                 }
@@ -387,7 +391,7 @@ fun PlaybackHistoryScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = Dimens.pageHorizontal),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                         ) {
                             chunk.forEach { row ->
                                 val key = component.metadataKey(row)
@@ -498,7 +502,7 @@ private fun PlaybackHistoryCard(
                 focusShape = AppShapes.card,
                 onClick = sharedMediaOnClick(sharedKey, posterShape, onOpen),
             ).padding(inset),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val urls = remember(row) { playbackHistoryPosterUrls(row) }
@@ -514,7 +518,7 @@ private fun PlaybackHistoryCard(
             Icon(AppIcons.Play, null, tint = palette.sub2, modifier = Modifier.size(24.dp))
             PlaybackHistoryPoster(urls, posterState)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
             Text(
                 row.title,
                 style = AppTypography.body.strong,
@@ -669,60 +673,21 @@ private fun HistorySearchAndFilterBar(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
         if (searchVisible) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.pageHorizontal)
-                    .heightIn(min = 44.dp)
-                    .clip(AppShapes.pill)
-                    .background(palette.text.copy(alpha = if (palette.isDark) 0.08f else 0.055f))
-                    .border(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.5f else 0.7f), AppShapes.pill)
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(AppIcons.Search, contentDescription = null, tint = palette.sub2, modifier = Modifier.size(15.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                        Text("搜索观看记录或服务器…", style = AppTypography.caption.regular, color = palette.hint)
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = AppTypography.caption.medium.copy(color = palette.text),
-                        cursorBrush = SolidColor(accent),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .semantics { contentDescription = "搜索观看记录或服务器" },
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .pressable(focusShape = CircleShape, onClickLabel = "清除搜索") { onQueryChange("") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            AppIcons.Close,
-                            contentDescription = "清除搜索",
-                            tint = palette.sub,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
+            GlassSearchField(
+                value = query,
+                onValueChange = onQueryChange,
+                label = "搜索观看记录或服务器",
+                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
+            )
         }
         LazyRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             contentPadding =
                 androidx.compose.foundation.layout
                     .PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             items(HistoryFilter.entries, key = { it.name }) { item ->
                 val selected = item == filter
@@ -749,7 +714,7 @@ private fun HistorySearchAndFilterBar(
                                 if (selected) accent.copy(alpha = 0.55f) else palette.border.copy(alpha = 0.45f),
                                 AppShapes.pill,
                             ).semantics { this.selected = selected }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = Dimens.space.md, vertical = 6.dp),
                 )
             }
         }

@@ -102,41 +102,59 @@ fun PageHint(
     icon: ImageVector? = AppIcons.Info,
     /** Off when the caller already hands the page over (a search or calendar state swap). */
     animateEntrance: Boolean = true,
+    title: String? = null,
+    iconContainerSize: androidx.compose.ui.unit.Dp = 56.dp,
+    iconContainerShape: androidx.compose.ui.graphics.Shape = AppShapes.pill,
+    iconTint: Color? = null,
+    actionContent: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
     // Icon, then words, then the way out: the same staggered arrival as loaded content, so
     // an empty page still feels like it arrived rather than like nothing happened.
     val entrance = rememberEntranceReveal(animateEntrance)
     Column(
-        modifier.padding(24.dp),
+        modifier.padding(Dimens.space.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
         if (icon != null) {
             Box(
                 Modifier
-                    .size(56.dp)
+                    .size(iconContainerSize)
                     .then(entrance.item(0))
-                    .glass(AppShapes.pill, palette.card2, palette.border),
+                    .glass(iconContainerShape, palette.card2, palette.border),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = palette.sub2.copy(alpha = 0.80f),
+                    tint = iconTint ?: palette.sub2.copy(alpha = 0.80f),
                     modifier = Modifier.size(26.dp),
                 )
             }
         }
+        if (!title.isNullOrBlank()) {
+            Text(
+                title,
+                style = AppTypography.section.strong,
+                color = palette.text,
+                textAlign = TextAlign.Center,
+                modifier = entrance.item(1),
+            )
+        }
         Text(
             text,
-            style = AppTypography.body.regular.copy(lineHeight = 21.sp),
+            style = AppTypography.body.reading,
             color = palette.sub,
             textAlign = TextAlign.Center,
-            modifier = entrance.item(1).liveStatus(),
+            modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).liveStatus(),
         )
-        if (actionLabel != null && onAction != null) {
-            Box(entrance.item(2)) {
+        if (actionContent != null) {
+            Box(entrance.item(if (title.isNullOrBlank()) 2 else 3)) {
+                actionContent()
+            }
+        } else if (actionLabel != null && onAction != null) {
+            Box(entrance.item(if (title.isNullOrBlank()) 2 else 3)) {
                 AccentChipButton(label = actionLabel, onClick = onAction)
             }
         }

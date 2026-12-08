@@ -1410,6 +1410,12 @@ internal class PlexMediaServerAdapter(
         val runtimeMs = duration?.takeIf { it > 0L }
         val offsetMs = viewOffset?.coerceAtLeast(0L)?.takeIf { it > 0L }
         val played = (viewCount ?: 0) > 0
+        val leafTotal = leafCount.toPlexInt()?.takeIf { it >= 0 }
+        val viewedLeaves = viewedLeafCount.toPlexInt()?.takeIf { it >= 0 }
+        val unplayedItemCount =
+            leafTotal?.let { total ->
+                (total - (viewedLeaves ?: 0)).coerceAtLeast(0)
+            }
         val sources =
             Media.mapIndexedNotNull { mediaIndex, media ->
                 media.toMediaSource(server, id, mediaIndex, playSessionId)
@@ -1467,12 +1473,14 @@ internal class PlexMediaServerAdapter(
                     LastPlayedDate = null,
                     Played = played,
                     IsFavorite = false,
+                    UnplayedItemCount = unplayedItemCount,
                 ),
             MediaSources = sources,
             ProviderIds = providerIds(),
             DateModified = updatedAt?.toString(),
             Chapters = markers(),
             PlaylistItemId = playlistItemID?.content?.takeIf(String::isNotBlank),
+            ChildCount = childCount.toPlexInt()?.takeIf { it >= 0 },
         )
     }
 
@@ -1548,6 +1556,8 @@ internal class PlexMediaServerAdapter(
         val range =
             when {
                 doviPresent == true || doviProfile != null || titleValue.mentions("Dolby Vision") -> "Dolby Vision"
+                titleValue.mentions("HDR10+") || titleValue.mentions("HDR10Plus") -> "HDR10+"
+                colorTrc.mentions("arib-std-b67") || titleValue.mentions("HLG") -> "HLG"
                 colorTrc.mentions("smpte2084") || titleValue.mentions("HDR") -> "HDR10"
                 else -> null
             }

@@ -13,6 +13,7 @@ import coil3.disk.DiskCache
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.svg.SvgDecoder
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.account.AccountRepository
 import com.yfuse.core.account.PersonalAutoSync
@@ -232,6 +233,7 @@ open class YfuseApp :
         ImageLoader
             .Builder(context)
             .components {
+                add(SvgDecoder.Factory())
                 add(
                     Interceptor { chain ->
                         val request = chain.request

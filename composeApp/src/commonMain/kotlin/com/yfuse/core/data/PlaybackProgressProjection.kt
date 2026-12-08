@@ -42,6 +42,7 @@ class PlaybackProgressProjection(
         }
         val state = stateFor(server, item)
         val favorite = item.UserData?.IsFavorite
+        val unplayedItemCount = item.UserData?.UnplayedItemCount
         val positionMs = state?.positionMs?.coerceAtLeast(0L) ?: 0L
         val durationMs =
             (state?.durationMs ?: 0L)
@@ -65,6 +66,7 @@ class PlaybackProgressProjection(
                     LastPlayedDate = null,
                     Played = state?.played == true,
                     IsFavorite = favorite,
+                    UnplayedItemCount = unplayedItemCount,
                 ),
         )
     }

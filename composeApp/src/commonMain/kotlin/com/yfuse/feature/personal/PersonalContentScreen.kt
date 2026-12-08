@@ -201,12 +201,22 @@ private fun PersonalContentHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        ContentIconButton(
-            if (searching) AppIcons.Close else AppIcons.Search,
-            if (searching) "收起搜索" else "搜索片单",
-            onSearch,
-        )
-        if (canImport) ContentIconButton(AppIcons.More, "导入片单", onTools)
+        com.yfuse.core.designsystem.GlassToolbarCluster {
+            com.yfuse.core.designsystem.GlassToolbarIconButton(
+                icon = if (searching) AppIcons.Close else AppIcons.Search,
+                contentDescription = if (searching) "收起搜索" else "搜索片单",
+                onClick = onSearch,
+                tint = if (searching) LocalAccentColors.current.accent else palette.text,
+            )
+            if (canImport) {
+                com.yfuse.core.designsystem.GlassToolbarIconButton(
+                    icon = AppIcons.More,
+                    contentDescription = "导入片单",
+                    onClick = onTools,
+                    tint = palette.text,
+                )
+            }
+        }
     }
 }
 
@@ -450,7 +460,16 @@ private fun PersonalContentTools(
     onDismiss: () -> Unit,
 ) {
     DialogPresence(Unit.takeIf { open }) {
-        GlassDialog(onDismiss) {
+        GlassDialog(
+            onDismiss = onDismiss,
+            alignment = Alignment.TopEnd,
+            windowPadding = PaddingValues(start = 24.dp, top = 56.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
+            contentPadding = 14.dp,
+            maxWidth = 264.dp,
+            shape = AppShapes.sheet,
+            scrimless = true,
+            anchorOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("片单工具", style = AppTypography.section.strong)
                 Text("把媒体服务器中的收藏与想看加入当前片单。", style = AppTypography.body.regular)

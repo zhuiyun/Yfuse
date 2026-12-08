@@ -2,6 +2,12 @@ package com.yfuse.feature.widgets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,18 +30,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.GlassButtonEmphasis
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalMutedGlass
+import com.yfuse.core.designsystem.LocalRouteVisible
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.ThemeIcon
@@ -68,7 +78,7 @@ internal fun WidgetIconButton(
 ) {
     Box(
         Modifier
-            .alpha(if (enabled) 1f else 0.44f)
+            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
             .pressableTarget(CircleShape, enabled = enabled, onClick = onClick)
             .size(36.dp)
             .glass(CircleShape, LocalPalette.current.card, LocalPalette.current.border),
@@ -118,10 +128,8 @@ private fun WidgetAction(
     Row(
         modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (enabled) 1f else 0.44f)
+            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
             .pressable(enabled = enabled, role = Role.Button, focusShape = CircleShape, onClick = onClick)
-            // Muted modal controls cap their body at 12%; this local plate keeps the primary action distinct.
-            .then(if (raisedPrimary) Modifier.background(underlay, CircleShape) else Modifier)
             .then(
                 if (visuals ==
                     null
@@ -136,7 +144,7 @@ private fun WidgetAction(
     ) {
         CompositionLocalProvider(
             LocalContentColor provides (visuals?.content ?: accent.accent),
-            LocalTextStyle provides AppTypography.body.strong.copy(fontSize = 14.sp),
+            LocalTextStyle provides AppTypography.body.strong,
         ) { content() }
     }
 }
@@ -225,6 +233,12 @@ internal fun WidgetAlertDialog(
     }
 }
 
+/**
+ * The one horizontal progress lane: a glass track with an accent fill. [progress] null means the
+ * wait has no end to show yet, so the fill travels instead of sitting at a fraction — the
+ * indeterminate Material bar this replaced drew in Material's own colours and corner, which read
+ * as a different app's control sitting inside the glass.
+ */
 @Composable
 internal fun WidgetProgress(
     modifier: Modifier = Modifier,
@@ -232,23 +246,40 @@ internal fun WidgetProgress(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    if (progress == null) {
-        androidx.compose.material3.LinearProgressIndicator(
-            modifier = modifier,
-            color = accent.accent,
-            trackColor = palette.controlSurface,
-        )
-    } else {
-        Box(
-            modifier
-                .height(
-                    4.dp,
-                ).clip(
-                    AppShapes.track,
-                ).background(palette.controlSurface)
-                .border(1.dp, palette.controlBorder, AppShapes.track),
-        ) {
-            Box(Modifier.fillMaxWidth(progress().coerceIn(0f, 1f)).height(4.dp).background(accent.accent))
+    val moving = progress == null && !LocalAccessibilityOptions.current.reduceMotion && LocalRouteVisible.current
+    val travel =
+        if (moving) {
+            rememberInfiniteTransition(label = "widgetProgress").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(Motion.AMBIENT, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "widgetProgressTravel",
+            )
+        } else {
+            null
         }
+    Box(
+        modifier
+            .height(
+                4.dp,
+            ).clip(
+                AppShapes.track,
+            ).background(palette.controlSurface)
+            .border(1.dp, palette.controlBorder, AppShapes.track)
+            .semantics {
+                progressBarRangeInfo =
+                    if (progress == null) {
+                        ProgressBarRangeInfo.Indeterminate
+                    } else {
+                        ProgressBarRangeInfo(progress().coerceIn(0f, 1f), 0f..1f)
+                    }
+            },
+    ) {
+        val fraction = progress?.invoke()?.coerceIn(0f, 1f) ?: travel?.value ?: 0.5f
+        Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(accent.accent))
     }
 }

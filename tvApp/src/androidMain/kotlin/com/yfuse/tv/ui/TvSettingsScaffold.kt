@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,9 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.DarkPalette
 
 /**
  * The settings sub-pages a television viewer can reach.
@@ -64,6 +71,8 @@ internal enum class TvSettingsPage(
 internal val TvSettingsPage.parentPage: TvSettingsPage
     get() = if (this == TvSettingsPage.AccountSessions) TvSettingsPage.Account else TvSettingsPage.Root
 
+internal data class TvSettingsNotice(val message: String, val isError: Boolean = false)
+
 /**
  * Shared page chrome. The navigation rail stays visible on a sub-page, so the header carries the
  * page name rather than a back button; Back and D-pad left both return to the settings root.
@@ -71,35 +80,46 @@ internal val TvSettingsPage.parentPage: TvSettingsPage
 @Composable
 internal fun TvSettingsPageScaffold(
     page: TvSettingsPage,
-    status: String? = null,
+    status: TvSettingsNotice? = null,
     state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = TvSafeVertical, bottom = TvSafeVertical),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "page-header:${page.name}") {
-            Column {
-                Text(
-                    page.title,
-                    color = TvOnSurface,
-                    fontSize = TvType.display,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (page.subtitle.isNotEmpty()) {
-                    Text(page.subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption)
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(top = TvSafeVertical, bottom = TvSafeVertical),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "page-header:${page.name}") {
+                Column {
+                    Text(
+                        page.title,
+                        color = TvOnSurface,
+                        fontSize = TvType.display,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    if (page.subtitle.isNotEmpty()) {
+                        Text(page.subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption)
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-                if (!status.isNullOrBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(status, color = TvAccent, fontSize = TvType.caption)
-                }
-                Spacer(Modifier.height(10.dp))
+            }
+            content()
+        }
+        if (status != null) {
+            val tint = if (status.isError) TvDanger else DarkPalette.success
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = TvSafeVertical).semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (status.isError) AppIcons.Info else AppIcons.Check, null, Modifier.size(22.dp), tint)
+                Text(status.message, color = tint, fontSize = TvType.caption, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        content()
     }
 }
 
@@ -163,7 +183,7 @@ internal fun TvSettingRow(
         focusMemory = focusMemory,
         onClick = onClick,
         contentDescription = if (value.isBlank()) title else "$title，$value",
-        modifier = modifier.fillMaxWidth().height(if (subtitle == null) 72.dp else 88.dp),
+        modifier = modifier.fillMaxWidth(),
         selected = selected,
         selectable = selectable,
         // Read as 已停用 and inert, but still a focus stop: a row that turns disabled under the
@@ -175,7 +195,8 @@ internal fun TvSettingRow(
         scaleWhenFocused = TvFocusMotion.ROW_SCALE,
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().heightIn(min = if (subtitle == null) 72.dp else 88.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val restTint = if (enabled) TvAccent else TvOnSurfaceMuted.copy(alpha = 0.45f)
@@ -194,13 +215,15 @@ internal fun TvSettingRow(
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (subtitle != null) {
-                    Text(subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption, maxLines = 2)
+                    Text(subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption)
                 }
             }
             if (value.isNotBlank()) {
                 Spacer(Modifier.width(12.dp))
                 Text(
                     value,
+                    modifier = Modifier.weight(0.65f),
+                    textAlign = TextAlign.End,
                     color = if (enabled) TvOnSurfaceMuted else TvOnSurfaceMuted.copy(alpha = 0.45f),
                     fontSize = TvType.caption,
                 )

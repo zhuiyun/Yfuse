@@ -41,6 +41,7 @@ import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.ToastAction
@@ -297,7 +298,7 @@ private fun DanmakuMenuItem(
 ) {
     Box(
         Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 44.dp)
+            .sizeIn(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
             .pressable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,

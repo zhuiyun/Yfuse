@@ -38,6 +38,7 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.CalendarDay
@@ -56,14 +57,14 @@ internal fun CalendarLoadingContent() {
             .padding(horizontal = Dimens.pageHorizontal)
             .flatGlass(AppShapes.card, palette.card2, palette.border)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.lg),
     ) {
         SkeletonBlock(Modifier.width(130.dp).height(20.dp))
         repeat(3) { index ->
             SkeletonBlock(Modifier.width(100.dp).height(16.dp), phaseMs = index * Motion.SKELETON_PHASE_STEP)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                 SkeletonBlock(Modifier.width(62.dp).height(88.dp), phaseMs = index * Motion.SKELETON_PHASE_STEP)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                     SkeletonBlock(
                         Modifier.fillMaxWidth(0.8f).height(16.dp),
                         phaseMs =
@@ -112,7 +113,7 @@ internal fun CalendarWeekHeader(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         ) {
             Column(
                 Modifier
@@ -128,7 +129,7 @@ internal fun CalendarWeekHeader(
                         } else {
                             Modifier
                         },
-                    ).padding(vertical = 6.dp),
+                    ).padding(vertical = Dimens.space.sm),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -170,7 +171,7 @@ internal fun CalendarWeekHeader(
                         onClickLabel = if (filtersExpanded) "收起日历筛选" else "展开日历筛选",
                         onClick = onToggleFilters,
                     ).heightIn(min = 48.dp)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = Dimens.space.md),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -261,6 +262,7 @@ internal fun CalendarWeekNavigator(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
+    val selectionStyle = com.yfuse.core.designsystem.rememberGlassSelectionStyle()
     val anyTrackedInWeek =
         remember(days) {
             days.any { d -> d.entries.any { it.followed || it.inLibrary || it.canOpenCalendarPlayback() } }
@@ -270,7 +272,7 @@ internal fun CalendarWeekNavigator(
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
     ) {
         days.forEach { day ->
             val active = day.date == selectedDate
@@ -286,21 +288,21 @@ internal fun CalendarWeekNavigator(
             Column(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 46.dp)
-                    .clip(AppShapes.thumb)
+                    .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
                     .then(
                         when {
                             active ->
-                                Modifier
-                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f))
-                                    .border(1.dp, accent.accent.copy(alpha = 0.50f), AppShapes.thumb)
+                                Modifier.glassSelection(AppShapes.thumb, selectionStyle)
                             isToday ->
                                 Modifier
+                                    .clip(AppShapes.thumb)
                                     .background(accent.accent.copy(alpha = if (palette.isDark) 0.12f else 0.07f))
                             else ->
-                                Modifier.background(
-                                    palette.text.copy(alpha = if (palette.isDark) 0.04f else 0.025f),
-                                )
+                                Modifier
+                                    .clip(AppShapes.thumb)
+                                    .background(
+                                        palette.text.copy(alpha = if (palette.isDark) 0.04f else 0.025f),
+                                    )
                         },
                     ).pressable(
                         haptic = HapticSignal.Select,
@@ -309,7 +311,7 @@ internal fun CalendarWeekNavigator(
                         onClickLabel = "查看${day.date}排期",
                     ) { onSelect(day) }
                     .semantics { selected = active }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = Dimens.space.xs),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {

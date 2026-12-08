@@ -1,9 +1,13 @@
 package com.yfuse.core.designsystem
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -14,6 +18,21 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DialogMotionPolishTest {
+    @Test
+    fun shortPopoversKeepTheirAnchorUntilItWouldHideTheActions() {
+        val requested = PaddingValues(start = 32.dp, top = 86.dp, end = 16.dp, bottom = 24.dp)
+        for (direction in LayoutDirection.entries) {
+            val landscape = popoverWindowPadding(requested, 320.dp, direction, 16.dp)
+            assertEquals(requested, landscape)
+            val split = popoverWindowPadding(requested, 180.dp, direction, 16.dp)
+            assertEquals(28.dp, split.calculateTopPadding())
+            assertEquals(32.dp, split.calculateStartPadding(direction))
+            val keyboard = popoverWindowPadding(requested, 100.dp, direction, 16.dp)
+            assertEquals(0.dp, keyboard.calculateTopPadding())
+            assertEquals(0.dp, keyboard.calculateBottomPadding())
+        }
+    }
+
     @Test
     fun playerPopupScrollHandsOffToPullOnlyAtTheTopAndDismissesOnce() =
         runTest {

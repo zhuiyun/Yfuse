@@ -165,4 +165,51 @@ class LibraryCacheTest {
         assertNull(cache.readSnapshot("server1"))
         assertNull(settings.getStringOrNull("library.cache.server1"))
     }
+
+    @Test
+    fun legacy_cached_media_item_without_unplayed_or_child_count_remains_readable() {
+        val settings = MapSettings()
+        val legacyItemJson =
+            """
+            {
+              "rows": [
+                {
+                  "libraryId": "tv",
+                  "title": "剧集",
+                  "items": [
+                    {
+                      "id": "show-1",
+                      "title": "旧缓存剧集",
+                      "subtitle": "2024",
+                      "type": "Series",
+                      "posterItemId": "show-1",
+                      "posterTag": "p1",
+                      "backdropItemId": null,
+                      "backdropTag": null,
+                      "playedPercentage": null
+                    }
+                  ]
+                }
+              ]
+            }
+            """.trimIndent()
+        settings.putString("library.cache.server1", legacyItemJson)
+
+        val restored = requireNotNull(LibraryCache(settings).readSnapshot("server1"))
+        val show = restored.content.rows.single().items.single()
+        assertEquals("show-1", show.id)
+        assertNull(show.unplayedCount)
+        assertNull(show.childCount)
+    }
+
+    @Test
+    fun media_item_unplayed_and_child_count_round_trip_through_cache() {
+        val cache = LibraryCache(MapSettings())
+        val series = item("series-1").copy(type = "Series", unplayedCount = 5, childCount = 2)
+        cache.write("server1", HomeContent(rows = listOf(HomeRow("tv", "剧集", listOf(series)))), 999L)
+
+        val restored = requireNotNull(cache.readSnapshot("server1")).content.rows.single().items.single()
+        assertEquals(5, restored.unplayedCount)
+        assertEquals(2, restored.childCount)
+    }
 }

@@ -39,6 +39,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.SegmentedRow
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.handoff.HandoffController
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ShortDramaMode
 import org.koin.core.context.GlobalContext
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -96,6 +97,7 @@ internal fun MorePanel(
     watch: WatchRoomState,
     onOpenWatchTogether: () -> Unit,
     versions: List<Pair<String, String>>,
+    versionBadges: Map<String, List<MediaSpecBadge>> = emptyMap(),
     selectedVersionId: String?,
     onSelectVersion: (String) -> Unit,
     sleepTimer: SleepTimerState,
@@ -355,6 +357,7 @@ internal fun MorePanel(
                             label,
                             id == selectedVersionId,
                             onClick = overlayAction { onSelectVersion(id) },
+                            specBadges = versionBadges[id].orEmpty(),
                         )
                     }
                 }

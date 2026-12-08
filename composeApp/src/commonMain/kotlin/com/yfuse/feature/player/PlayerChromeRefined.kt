@@ -87,6 +87,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AMBIENT_SCRIM_TINT
 import com.yfuse.core.designsystem.AmbientLight
 import com.yfuse.core.designsystem.AppIcons
@@ -1464,7 +1465,7 @@ internal fun StandardSeekBar(
                         y = 0,
                     )
                 }.graphicsLayer {
-                    alpha = if (enabled) 1f else 0.45f
+                    alpha = if (enabled) 1f else com.yfuse.core.designsystem.DisabledAlpha.Solid
                     val lift = interaction.value
                     val baseScale =
                         (SeekThumbRestingDiameter + SeekThumbGrowth * lift) / SeekThumbPressedDiameter
@@ -1528,7 +1529,7 @@ internal fun StandardSeekBar(
                         translationY = 6.dp.toPx() * (1f - interaction.value)
                     }.liquidGlass(
                         shape = AppShapes.pill,
-                        fill = Color(0xFF141824).copy(alpha = 0.78f),
+                        fill = PlayerSurfaceColors.PanelBody.copy(alpha = 0.78f),
                         border = Color.White.copy(alpha = 0.30f),
                         over = Color.Black,
                         sheen = 0.82f,
@@ -1563,7 +1564,7 @@ internal fun StandardSeekBar(
                             )
                         }.liquidGlass(
                             shape = AppShapes.pill,
-                            fill = Color(0xFF121622).copy(alpha = 0.62f),
+                            fill = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase.copy(alpha = 0.62f),
                             border = Color.White.copy(alpha = 0.28f),
                             over = Color.Black,
                             sheen = 0.80f,

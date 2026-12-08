@@ -64,7 +64,7 @@ internal fun TvServerBackupPage(
     var selectedBackup by remember { mutableStateOf<TvSelectedBackup?>(null) }
     var loadingSelection by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
     LaunchedEffect(revision) {
         try {
@@ -72,7 +72,7 @@ internal fun TvServerBackupPage(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            status = "无法读取备份目录：${error.message ?: "请稍后重试"}"
+            status = TvSettingsNotice("无法读取备份目录：${error.message ?: "请稍后重试"}", isError = true)
         }
     }
 
@@ -85,7 +85,7 @@ internal fun TvServerBackupPage(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            status = "无法读取备份：${error.message ?: "请重新选择文件"}"
+            status = TvSettingsNotice("无法读取备份：${error.message ?: "请重新选择文件"}", isError = true)
         } finally {
             loadingSelection = false
         }
@@ -118,7 +118,7 @@ internal fun TvServerBackupPage(
                 focusMemory = focusMemory,
                 onClick = {
                     if (passphrase.length < 12) {
-                        status = "导出口令至少需要 12 位"
+                        status = TvSettingsNotice("导出口令至少需要 12 位", isError = true)
                         return@TvSettingRow
                     }
                     busy = true
@@ -150,8 +150,8 @@ internal fun TvServerBackupPage(
                         revision++
                         status =
                             result.fold(
-                                onSuccess = { path -> "已导出到 $path" },
-                                onFailure = { "导出失败：${it.message ?: "请稍后重试"}" },
+                                onSuccess = { path -> TvSettingsNotice("已导出到 $path") },
+                                onFailure = { TvSettingsNotice("导出失败：${it.message ?: "请稍后重试"}", isError = true) },
                             )
                     }
                 },
@@ -236,9 +236,9 @@ internal fun TvServerBackupPage(
                                     onSuccess = { count ->
                                         passphrase = ""
                                         selectedFile = null
-                                        "已导入 $count 台服务器"
+                                        TvSettingsNotice("已导入 $count 台服务器")
                                     },
-                                    onFailure = { "导入失败：${it.message ?: "请检查口令或迁移码"}" },
+                                    onFailure = { TvSettingsNotice("导入失败：${it.message ?: "请检查口令或迁移码"}", isError = true) },
                                 )
                         }
                     },

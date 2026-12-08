@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import com.yfuse.core.data.PlayerGestureSettings
 import com.yfuse.core.designsystem.AmbientLight
 import com.yfuse.core.designsystem.CinemaConnection
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.PlaybackChapter
 import com.yfuse.core.model.ShortDramaMode
 import com.yfuse.tv.player.TvPlayerChromeBridge
@@ -144,6 +145,7 @@ internal data class PlayerSourceState(
     val dolbyAtmos: Boolean = false,
     // Files the server holds for this entry; a picker appears once there are two.
     val versions: List<Pair<String, String>> = emptyList(),
+    val versionBadges: Map<String, List<MediaSpecBadge>> = emptyMap(),
     val selectedVersionId: String? = null,
     // Engine picker rows: label to selected.
     // Null when the active engine has no transcode fallback.

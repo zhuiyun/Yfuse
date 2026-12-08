@@ -1,9 +1,12 @@
 package com.yfuse.feature.player
 
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.MediaVersion
 import com.yfuse.core.model.PlaybackChapter
 import com.yfuse.core.model.PlaybackMethod
 import com.yfuse.core.model.PlaybackSegment
+import com.yfuse.core.model.SourceInfo
+import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.network.EmbyStream
 import com.yfuse.core.playback.PlaybackDrmConfiguration
 import com.yfuse.core.playback.PlayerCustomHeaders
@@ -130,6 +133,31 @@ data class PlayerMediaVersion(
             playSessionId = sessionId,
         )
     }
+
+    /** Standardized media spec badges derived through [SourceInfo.toSpecBadges]. */
+    fun toSpecBadges(): List<MediaSpecBadge> =
+        SourceInfo(
+            quality = detail,
+            size = null,
+            bitrate = null,
+            rangeLabel = sourceDynamicRange ?: "SDR",
+            dolbyVision = dolbyVision,
+            dolbyAtmos = dolbyAtmos,
+            frameRate = sourceFrameRate?.takeIf { it > 0.0 }?.let { "${(it + 0.5).toInt()}fps" },
+            videoWidth = sourceWidth,
+            videoHeight = sourceHeight,
+            bitrateBps = sourceBitrateBps,
+            videoRange = sourceDynamicRange,
+            videoBitDepth = sourceBitDepth,
+            maxAudioChannels = sourceAudioChannelCount.takeIf { it > 0 },
+            videoCodec = sourceVideoCodec,
+            audioCodecs =
+                buildList {
+                    addAll(sourceAudioCodecs)
+                    sourceAudio?.takeIf(String::isNotBlank)?.let(::add)
+                },
+            container = container,
+        ).toSpecBadges()
 }
 
 /** One entry in the player's playlist, with a transcode fallback URL. */

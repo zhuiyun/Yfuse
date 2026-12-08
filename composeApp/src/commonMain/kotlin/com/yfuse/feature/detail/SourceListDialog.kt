@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.DolbyChip
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
@@ -44,6 +46,7 @@ import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.overlayActionBeforeExit
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.ServerSource
+import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -201,6 +204,7 @@ private fun SourceRow(
 ) {
     val palette = LocalPalette.current
     val source = entry.source
+    val specBadges = remember(source) { source?.toSpecBadges().orEmpty() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -237,11 +241,21 @@ private fun SourceRow(
                 color = palette.text,
                 modifier = Modifier.weight(1f),
             )
+            if (best) {
+                RecommendBadge()
+            }
             if (cinemaMotion()) {
                 CinemaSelectionCheck(selected, accent)
             } else if (selected) {
                 Icon(AppIcons.Check, "已选择", tint = accent, modifier = Modifier.size(16.dp))
             }
+        }
+        if (specBadges.isNotEmpty()) {
+            MediaSpecBadgeRow(
+                badges = specBadges,
+                tint = if (selected) accent else palette.sub,
+                modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
+            )
         }
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -249,9 +263,6 @@ private fun SourceRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (best) {
-                RecommendBadge()
-            }
             if (!source?.size.isNullOrBlank()) {
                 Text(
                     source.size.orEmpty(),
@@ -260,13 +271,17 @@ private fun SourceRow(
                     maxLines = 1,
                 )
             }
-            if (source?.dolbyVision == true) {
-                DolbyChip("VISION", if (selected) accent else palette.sub)
-            } else if (!source?.rangeLabel.isNullOrBlank()) {
-                FactChip(source.rangeLabel.orEmpty())
+            if (specBadges.isEmpty()) {
+                if (source?.dolbyVision == true) {
+                    DolbyChip("VISION", if (selected) accent else palette.sub)
+                } else if (!source?.rangeLabel.isNullOrBlank()) {
+                    FactChip(source.rangeLabel.orEmpty())
+                }
             }
             source?.bitrate?.let { FactChip(it) }
-            source?.frameRate?.let { FactChip(it) }
+            if (specBadges.isEmpty()) {
+                source?.frameRate?.let { FactChip(it) }
+            }
             CountFact(AppIcons.Volume, source?.audioTrackCount ?: 0)
             CountFact(AppIcons.Subtitle, source?.subtitleTrackCount ?: 0)
         }
@@ -288,7 +303,7 @@ private fun FactChip(label: String) {
                     if (palette.isDark) {
                         Color.White.copy(alpha = 0.08f)
                     } else {
-                        Color(0xFF141A26).copy(alpha = 0.05f)
+                        com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated.copy(alpha = 0.05f)
                     },
                 ).padding(horizontal = 6.dp, vertical = 2.dp),
     )

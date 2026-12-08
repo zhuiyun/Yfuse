@@ -52,8 +52,34 @@ object Brand {
 object Semantic {
     val Success = Brand.Online
     val Warning = Color(0xFFD58A3A)
+    val Buffering = Color(0xFFFFC857)
     val Error = Brand.Danger
     val Offline = Brand.Offline
+}
+
+/** Canonical disabled-state opacities (solid controls, icon/text controls, and form fields). */
+object DisabledAlpha {
+    const val Solid = 0.44f
+    const val Content = 0.42f
+    const val Field = 0.52f
+}
+
+/** Shared dark surface tones for the video player chrome so feature files never repeat raw hexes. */
+object PlayerSurfaceColors {
+    val DarkBase = Color(0xFF121622)
+    val DarkElevated = Color(0xFF141A26)
+
+    /** The scrim under floating chrome over artwork — the darkest tone the player draws. */
+    val Scrim = Color(0xFF080B12)
+
+    /** Hero/key fill over a poster, where the picture must still read through. */
+    val HeroFill = Color(0xFF11151F)
+
+    /** Player panel body, a step above [Scrim]. */
+    val PanelBody = Color(0xFF141824)
+
+    /** Player panel body on the tabletop deck, a step below [PanelBody]. */
+    val DeckBody = Color(0xFF0A0E16)
 }
 
 /**
@@ -1067,6 +1093,28 @@ internal object Type {
 }
 
 // ---------------------------------------------------------------- gradient helpers
+
+/**
+ * The one light every glass surface in the app is lit by.
+ *
+ * Highlights were written per surface and had drifted into five directions — a vertical body
+ * ramp here, a 145° one there, 165° further on, a rim that assumed an upper-left source, and a
+ * page ground whose radial glow sat in the *lower* left. Material lit from five sides does not
+ * read as one material. These are the shared numbers; a surface that needs a different angle
+ * should say why in a comment rather than pick one.
+ */
+object GlassLight {
+    /**
+     * The direction the light travels in, as CSS `linear-gradient` degrees: 0 points up and
+     * angles advance clockwise, so 155° runs from the upper left down to the lower right. Every
+     * body ramp, sheen and rim in the app derives from this.
+     */
+    const val Direction = 155f
+
+    /** Where the key light sits inside a surface, as fractions of its width and height. */
+    const val OriginX = 0.14f
+    const val OriginY = 0.06f
+}
 
 /**
  * CSS `linear-gradient(<deg>, …)`: 0deg points up, angles advance clockwise, and the

@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.tv.focus.AndroidRemoteKeyMapper
 import com.yfuse.tv.focus.RemotePhysicalKey
 import com.yfuse.tv.focus.TvFocusDirection
@@ -128,10 +130,16 @@ private fun KeyEvent.focusDirection(): TvFocusDirection? =
 /**
  * One card's 焦点视差: the turn it arrives with and the light that crosses it. Both are read only
  * in the layer and draw phases, so a card arriving recomposes nothing.
+ *
+ * [still] is the reduced-motion state, held inside the class rather than left to each call site:
+ * the guard used to live only where the card was created, so any new caller that remembered the
+ * parallax and forgot the accessibility read would turn and flash a card for a viewer who asked
+ * for none. A still card arrives at rest and nothing crosses it.
  */
 @Stable
 internal class TvFocusParallax(
     private val scope: CoroutineScope,
+    private val still: Boolean,
 ) {
     /** Degrees about the card's upright axis; 0 at rest. */
     val tilt = Animatable(0f)
@@ -141,6 +149,18 @@ internal class TvFocusParallax(
 
     /** Focus has just arrived, travelling [direction]. */
     fun arrive(direction: TvFocusDirection) {
+        if (still) {
+            // Rest is 0 degrees and the light already past the card. Snapping only when one of
+            // them is off rest keeps a card that was mid-turn when the setting changed from
+            // stopping half-turned, without launching anything for the usual case.
+            if (tilt.value != 0f || sweep.value != 1f) {
+                scope.launch {
+                    tilt.snapTo(0f)
+                    sweep.snapTo(1f)
+                }
+            }
+            return
+        }
         val start = tvParallaxStartDegrees(direction)
         if (start != 0f) {
             scope.launch {
@@ -160,10 +180,16 @@ internal class TvFocusParallax(
     }
 }
 
+/**
+ * The card's 焦点视差, which reads the accessibility state itself: 减少动态效果 and 静息 keep the
+ * lift and the white edge and nothing else, and a new call site cannot leave that out. The
+ * class guards itself as well — see [TvFocusParallax.still].
+ */
 @Composable
 internal fun rememberTvFocusParallax(): TvFocusParallax {
     val scope = rememberCoroutineScope()
-    return remember(scope) { TvFocusParallax(scope) }
+    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    return remember(scope, still) { TvFocusParallax(scope, still) }
 }
 
 /**

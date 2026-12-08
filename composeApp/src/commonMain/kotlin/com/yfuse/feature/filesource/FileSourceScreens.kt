@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -241,19 +244,27 @@ private fun FileSourceCard(
                 )
             }
             progress?.takeIf { it.matching }?.let { current ->
-                LinearProgressIndicator(
-                    progress = {
-                        (
-                            current.titlesLookedUp.toFloat() /
-                                current.titlesToMatch.coerceAtLeast(
-                                    1,
-                                )
-                        ).coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = LocalAccentColors.current.accent,
-                    trackColor = palette.card2,
-                )
+                // The same glass lane as [WidgetProgress]: Material's bar brought its own corner
+                // radius and stroke, which did not match the track every other progress uses.
+                val fraction =
+                    (
+                        current.titlesLookedUp.toFloat() /
+                            current.titlesToMatch.coerceAtLeast(
+                                1,
+                            )
+                    ).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .height(4.dp)
+                        .clip(AppShapes.track)
+                        .background(palette.card2)
+                        .border(1.dp, palette.border, AppShapes.track)
+                        .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+                ) {
+                    Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(LocalAccentColors.current.accent))
+                }
             }
         }
         GlassToolbarIconButton(

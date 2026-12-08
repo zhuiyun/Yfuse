@@ -16,7 +16,7 @@ internal data class TvAccountSessionsState(
     val busy: Boolean = false,
     val loaded: Boolean = false,
     val loadFailed: Boolean = false,
-    val status: String? = null,
+    val status: TvSettingsNotice? = null,
     val confirmOthers: Boolean = false,
 )
 
@@ -50,7 +50,7 @@ internal class TvAccountSessionsController(
                         it.sessions.filterNot { row ->
                             row.id == id
                         },
-                    status = "已撤销 ${session.deviceName}",
+                    status = TvSettingsNotice("已撤销 ${session.deviceName}"),
                 )
             }
             reload()
@@ -77,7 +77,7 @@ internal class TvAccountSessionsController(
             mutableState.update {
                 it.copy(
                     sessions = it.sessions.filter(AccountDeviceSession::current),
-                    status = "其他设备已全部退出",
+                    status = TvSettingsNotice("其他设备已全部退出"),
                 )
             }
             reload()
@@ -92,7 +92,7 @@ internal class TvAccountSessionsController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(status = "撤销失败：${error.message ?: "请稍后重试"}") }
+                mutableState.update { it.copy(status = TvSettingsNotice("撤销失败：${error.message ?: "请稍后重试"}", isError = true)) }
             } finally {
                 mutableState.update { it.copy(busy = false, loading = false) }
             }
@@ -117,7 +117,7 @@ internal class TvAccountSessionsController(
                 }
             },
             onFailure = { error ->
-                mutableState.update { it.copy(loadFailed = true, status = "读取设备会话失败：${error.message ?: "请稍后重试"}") }
+                mutableState.update { it.copy(loadFailed = true, status = TvSettingsNotice("读取设备会话失败：${error.message ?: "请稍后重试"}", isError = true)) }
             },
         )
     }

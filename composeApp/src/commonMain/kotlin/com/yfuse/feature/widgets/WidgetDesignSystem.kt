@@ -31,10 +31,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSegmentedPill
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -77,7 +78,7 @@ internal fun WidgetSheet(
                 Text(
                     title,
                     Modifier.padding(horizontal = 48.dp),
-                    style = AppTypography.body.strong.copy(fontSize = 17.sp),
+                    style = AppTypography.section.strong,
                     color = LocalPalette.current.text,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -95,7 +96,7 @@ internal fun WidgetGroupCaption(text: String) {
     Text(
         text,
         Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp).semantics { heading() },
-        style = AppTypography.body.regular.copy(fontSize = 12.sp),
+        style = AppTypography.caption.medium,
         color = LocalPalette.current.sub2,
     )
 }
@@ -117,7 +118,7 @@ internal fun WidgetMenuRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .alpha(if (enabled) 1f else .45f)
+            .alpha(if (enabled) 1f else DisabledAlpha.Solid)
             .semantics {
                 this.selected =
                     selected
@@ -143,7 +144,7 @@ internal fun WidgetMenuRow(
             Text(
                 title,
                 color = ink,
-                style = AppTypography.body.regular.copy(fontSize = 15.sp),
+                style = AppTypography.body.medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -151,7 +152,7 @@ internal fun WidgetMenuRow(
                 Text(
                     subtitle,
                     color = palette.sub2,
-                    style = AppTypography.body.regular.copy(fontSize = 12.sp),
+                    style = AppTypography.caption.regular,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -183,8 +184,9 @@ internal fun WidgetSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    GlassSegmentedPill(options = options, selectedIndex = selectedIndex, onSelect = onSelect, modifier = modifier)
+    GlassSegmentedPill(options, selectedIndex, onSelect, modifier = modifier, enabled = enabled)
 }
 
 @Composable
@@ -195,37 +197,19 @@ internal fun WidgetEmptyState(
     action: String? = null,
     onAction: () -> Unit = {},
 ) {
-    val palette = LocalPalette.current
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(64.dp).glass(AppShapes.card, palette.card, palette.border),
-            contentAlignment = Alignment.Center,
-        ) {
-            ThemeIcon(icon, null, tint = LocalAccentColors.current.accent, modifier = Modifier.size(27.dp))
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(
-            title,
-            style = AppTypography.section.strong.copy(fontSize = 18.sp),
-            color = palette.text,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            description,
-            Modifier.padding(top = 8.dp, bottom = 20.dp),
-            style = AppTypography.body.regular.copy(fontSize = 13.sp, lineHeight = 21.sp),
-            color = palette.sub2,
-            textAlign = TextAlign.Center,
-        )
-        if (action ==
-            "重试"
-        ) {
-            WidgetRetryButton(onAction)
-        } else if (action != null) {
-            WidgetPrimaryButton(onAction) { Text(action) }
-        }
-    }
+    com.yfuse.core.designsystem.PageHint(
+        text = description,
+        title = title,
+        icon = icon,
+        iconContainerSize = 64.dp,
+        iconContainerShape = AppShapes.card,
+        iconTint = LocalAccentColors.current.accent,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal, vertical = Dimens.space.md),
+        actionContent =
+            when {
+                action == "重试" -> ({ WidgetRetryButton(onAction) })
+                action != null -> ({ WidgetPrimaryButton(onAction) { Text(action) } })
+                else -> null
+            },
+    )
 }

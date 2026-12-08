@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yfuse.core.designsystem.GlassActionPill
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AnimatedColorContent
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -211,12 +213,12 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                 end = Dimens.pageHorizontal,
                                 bottom = 12.dp,
                             ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.space.lg),
                     ) {
                         // Open cinema header over the hero gradient instead of a heavy opaque box.
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.space.lg),
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             Poster(
@@ -236,7 +238,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                         .width(84.dp)
                                         .height(120.dp)
                                         .shadow(Shadows.detailPoster, infoPosterShape)
-                                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), infoPosterShape),
+                                        .border(Dimens.hairline, Color.White.copy(alpha = 0.24f), infoPosterShape),
                             )
                             Column(
                                 Modifier.weight(1f).padding(bottom = 2.dp),
@@ -310,7 +312,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             val wanted = personalState.watchLater.any { it.media.identity == personalMedia.identity }
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                             ) {
                                 TmdbPersonalActionPill(
                                     label = if (favorite) "已收藏" else "收藏",
@@ -345,7 +347,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                         shape = AppShapes.card,
                                         fill = palette.card2,
                                         border = palette.border,
-                                    ).padding(horizontal = 14.dp, vertical = 12.dp),
+                                    ).padding(horizontal = Dimens.space.lg, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -414,7 +416,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                         }
 
                         if (!item.overview.isNullOrBlank()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
                                 Text("剧情简介", style = AppTypography.section.strong, color = palette.text)
                                 Text(
                                     item.overview,
@@ -425,7 +427,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                         }
 
                         if (detail.genres.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
                                 motionItems(detail.genres, key = { it }) { genre ->
                                     Text(
                                         genre,
@@ -441,9 +443,9 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                         }
 
                         if (detail.cast.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                                 Text("演职人员", style = AppTypography.section.strong, color = palette.text)
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space.lg)) {
                                     motionItemsIndexed(detail.cast, key = {
                                             index,
                                             person,
@@ -472,7 +474,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                                             CircleShape,
                                                         ),
                                             )
-                                            Spacer(Modifier.height(6.dp))
+                                            Spacer(Modifier.height(Dimens.space.sm))
                                             Text(
                                                 person.name,
                                                 style = AppTypography.body.strong,
@@ -546,7 +548,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 18.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -560,7 +562,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                             .shadow(GlassLift.control, CircleShape)
                             .liquidGlass(
                                 shape = CircleShape,
-                                fill = if (lightPageReached) palette.card2 else Color(0xFF11151F).copy(alpha = 0.34f),
+                                fill = if (lightPageReached) palette.card2 else PlayerSurfaceColors.HeroFill.copy(alpha = 0.34f),
                                 border = if (lightPageReached) palette.border else Color.White.copy(alpha = 0.34f),
                                 over = if (lightPageReached) palette.background else HeroInk,
                                 sheen = 0.62f,
@@ -598,7 +600,7 @@ private fun TmdbSourceStrip(
             sources.filter { it.reachable && it.source != null && it.itemId != null }
         }
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
         motionItemsIndexed(
             availableSources,
@@ -616,8 +618,8 @@ private fun TmdbSourceStrip(
                         } else {
                             Modifier.solidGlass(AppShapes.thumb, palette.card2, palette.border)
                         },
-                    ).padding(horizontal = 10.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ).padding(horizontal = Dimens.space.md, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -646,7 +648,7 @@ private fun TmdbSourceStrip(
                         modifier = Modifier.size(16.dp),
                     )
                 } else {
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(Dimens.space.lg))
                 }
             }
         }
@@ -661,28 +663,13 @@ private fun TmdbPersonalActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val fill = if (active) accent.container.copy(alpha = if (palette.isDark) 0.72f else 0.84f) else palette.card2
-    val border = if (active) accent.border else palette.border
-    val ink = if (active) accent.accent else palette.text
-    Row(
-        modifier
-            .heightIn(min = 44.dp)
-            .pressableTarget(CircleShape, onClickLabel = label, onClick = onClick)
-            .liquidGlass(
-                shape = CircleShape,
-                fill = fill,
-                border = border,
-                over = palette.background,
-                sheen = 0.45f,
-            ).padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(15.dp))
-        Text(label, style = AppTypography.body.strong, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    GlassActionPill(
+        label = label,
+        icon = icon,
+        prominent = active,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -717,8 +704,8 @@ private fun TmdbPlayDock(
                     over = palette.background,
                     sheen = 0.56f,
                 ).waitingPulse(active = resolving, shape = CircleShape, color = ink)
-                .padding(start = 10.dp, end = 20.dp, top = 7.dp, bottom = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                .padding(start = Dimens.space.md, end = 20.dp, top = 7.dp, bottom = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -743,9 +730,9 @@ private fun TmdbPlayDock(
                     shape = CircleShape,
                     fill = palette.card2,
                     border = palette.border,
-                ).padding(horizontal = 16.dp, vertical = 10.dp),
+                ).padding(horizontal = Dimens.space.lg, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         ) {
             if (sourcesLoading) OrbProgress(Modifier.size(18.dp), color = LocalAccentColors.current.accent)
             Text(

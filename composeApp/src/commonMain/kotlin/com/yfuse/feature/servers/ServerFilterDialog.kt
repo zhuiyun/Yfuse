@@ -5,21 +5,24 @@ package com.yfuse.feature.servers
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
-import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.OverlayHeader
+import androidx.compose.foundation.selection.selectableGroup
 import com.yfuse.core.designsystem.OverlayOptionRow
-import com.yfuse.core.designsystem.OverlayOptionSpacing
+import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.ServerLayout
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -44,15 +47,35 @@ internal fun ServerFilterDialog(
                 .distinct()
                 .sorted()
         }
-    GlassDialog(onDismiss = onDismiss) {
-        OverlayHeader(
-            title = "服务器选项",
-            subtitle = "$onlineCount/${servers.size} 台在线",
-            onClose = onDismiss,
-        )
-        Text("布局", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+    GlassDialog(
+        onDismiss = onDismiss,
+        alignment = Alignment.TopEnd,
+        windowPadding =
+            PaddingValues(
+                start = 24.dp,
+                top = 56.dp,
+                end = Dimens.pageHorizontal,
+                bottom = 24.dp,
+            ),
+        contentPadding = 10.dp,
+        maxWidth = 236.dp,
+        shape = com.yfuse.core.designsystem.AppShapes.sheet,
+        scrimless = true,
+        anchorOrigin = TransformOrigin(1f, 0f),
+    ) {
+        val palette = LocalPalette.current
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("视图与筛选", style = AppTypography.caption.medium, color = palette.sub2)
+            Text("$onlineCount/${servers.size} 在线", style = AppTypography.caption.regular, color = palette.sub2)
+        }
+        Spacer(Modifier.height(2.dp))
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ServerLayout.entries.forEach { option ->
                 OverlayOptionRow(
                     label = option.label,
@@ -61,10 +84,8 @@ internal fun ServerFilterDialog(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text("排序", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+        PopoverSectionLabel("排序方式")
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ServerSortOrder.entries.forEach { value ->
                 OverlayOptionRow(
                     label = value.label,
@@ -73,10 +94,8 @@ internal fun ServerFilterDialog(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text("延迟体验", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+        PopoverSectionLabel("延迟体验")
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ServerLatencyFilter.entries.forEach { value ->
                 OverlayOptionRow(
                     label = value.label,
@@ -86,10 +105,8 @@ internal fun ServerFilterDialog(
             }
         }
         if (accounts.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            Text("账号", style = AppTypography.caption.strong, color = LocalPalette.current.sub2)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+            PopoverSectionLabel("账号")
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 OverlayOptionRow(
                     label = "全部账号",
                     selected = filter.account == null,
@@ -105,4 +122,14 @@ internal fun ServerFilterDialog(
             }
         }
     }
+}
+
+@Composable
+private fun PopoverSectionLabel(text: String) {
+    Text(
+        text,
+        style = AppTypography.caption.medium,
+        color = LocalPalette.current.sub2,
+        modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp),
+    )
 }

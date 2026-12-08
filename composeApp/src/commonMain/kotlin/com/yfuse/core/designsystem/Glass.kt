@@ -2,6 +2,7 @@ package com.yfuse.core.designsystem
 
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -217,7 +218,7 @@ private fun frostedSurfaceBrush(
 ): Brush {
     val tones = resolveFrostedMaterialTones(fill, palette, density)
     return cssLinearGradient(
-        165f,
+        GlassLight.Direction,
         0f to tones.top,
         0.46f to tones.body,
         1f to tones.bottom,
@@ -259,7 +260,7 @@ private fun liquidSurfaceBrush(
             alpha = (fill.alpha * 0.96f).coerceIn(0f, 1f),
         )
     return cssLinearGradient(
-        145f,
+        GlassLight.Direction,
         0f to top,
         0.34f to fill,
         0.76f to fill.copy(alpha = (fill.alpha * 0.98f).coerceIn(0f, 1f)),
@@ -447,7 +448,32 @@ object GlassLift {
             Color(0xFF1C243A).copy(alpha = 0.10f),
             darkColor = Color.Black.copy(alpha = 0.28f),
         )
+
+    /** 瘦身顶栏胶囊 — restrained light-mode lift with no heavy drop shadow bloat. */
+    val toolbar =
+        CssShadow(
+            0.dp,
+            2.dp,
+            8.dp,
+            0.dp,
+            Color(0xFF1C243A).copy(alpha = 0.08f),
+            darkColor = Color.Black.copy(alpha = 0.18f),
+        )
 }
+
+/** Third registered selection tier: bright 2.5dp ice-blue outline for dense media-detail grids. */
+val EmphasisSelectionBorderWidth = 2.5.dp
+
+@Composable
+fun emphasisSelectionHighlight(accent: Color = LocalAccentColors.current.accent): Color =
+    lerp(Color(0xFFE2F1FF), accent.copy(alpha = 1f), 0.06f)
+
+@Composable
+fun Modifier.emphasisSelectionOutline(
+    selected: Boolean,
+    accent: Color = LocalAccentColors.current.accent,
+    shape: Shape = AppShapes.card,
+): Modifier = if (selected) border(EmphasisSelectionBorderWidth, emphasisSelectionHighlight(accent), shape) else this
 
 /**
  * [glass], for surfaces whose fill is a gradient (hero cards, artwork tiles).
@@ -507,15 +533,15 @@ internal fun Modifier.glassPageGround(): Modifier {
     return drawWithCache {
         val base =
             cssLinearGradient(
-                155f,
+                GlassLight.Direction,
                 0f to if (dark) Color(0xFF172430) else Color(0xFFFAFCFD),
                 0.50f to palette.background,
                 1f to if (dark) Color(0xFF101C25) else Color(0xFFE4EDF3),
             )
         val lowerLight =
             cssRadialGradient(
-                centerX = 0.10f,
-                centerY = 0.92f,
+                centerX = GlassLight.OriginX,
+                centerY = GlassLight.OriginY,
                 endStop = 0.62f,
                 inner = if (dark) Color(0xFF78ADB8).copy(alpha = 0.09f) else Color(0xFFBEDCD6).copy(alpha = 0.32f),
             )
@@ -589,6 +615,17 @@ object Shadows {
             darkColor = Color.Black.copy(alpha = 0.34f),
         )
 
+    /** 无黑幕锚定浮层 — soft diffuse shadow over bright un-dimmed pages. */
+    val popover =
+        CssShadow(
+            0.dp,
+            10.dp,
+            26.dp,
+            0.dp,
+            Color(0xFF1C243A).copy(alpha = 0.13f),
+            darkColor = Color.Black.copy(alpha = 0.36f),
+        )
+
     /** Hero `0 10px 30px rgba(30,40,70,.18)` */
     val hero =
         CssShadow(
@@ -621,6 +658,13 @@ object Shadows {
             Color(0xFF5A78B4).copy(alpha = 0.12f),
             darkColor = Color.Black.copy(alpha = 0.30f),
         )
+
+    /**
+     * 通用卡片投影 `0 6px 16px rgba(0,0,0,.22)` — the lift a poster tile or an elevated card
+     * gets over artwork. Kept neutral (not accent-tinted) so callers can `copy(color = …)`
+     * when a surface wants its own hue.
+     */
+    val card = CssShadow(0.dp, 6.dp, 16.dp, 0.dp, Color.Black.copy(alpha = 0.22f))
 
     /** Emphasis-button lift tinted from the active semantic accent. */
     fun primaryButton(accent: Color): CssShadow = CssShadow(0.dp, 10.dp, 24.dp, 0.dp, accent.copy(alpha = 0.30f))
@@ -719,7 +763,8 @@ private fun liquidGlassBrushes(
     val pale = fill.compositeOver(over).luminance() > 0.42f
     val depth = tonesFor(pale).controlDepth
     val body =
-        Brush.verticalGradient(
+        cssLinearGradient(
+            GlassLight.Direction,
             0f to
                 lerp(fill, Color.White, if (pale) 0.42f else 0.18f)
                     .copy(alpha = (fill.alpha * 1.16f).coerceAtMost(1f)),
@@ -728,9 +773,10 @@ private fun liquidGlassBrushes(
                 lerp(fill, depth, if (pale) 0.18f else 0.34f)
                     .copy(alpha = (fill.alpha * 0.96f).coerceIn(0f, 1f)),
         )
-    // Soft inner diffuse glow concentrated along the top bevel + faint lower bounce.
+    // Soft inner diffuse glow concentrated along the lit bevel + faint bounce from the far side.
     val gloss =
-        Brush.verticalGradient(
+        cssLinearGradient(
+            GlassLight.Direction,
             0f to Color.White.copy(alpha = (if (pale) 0.44f else 0.24f) * sheen),
             0.26f to Color.White.copy(alpha = (if (pale) 0.10f else 0.05f) * sheen),
             0.78f to Color.Transparent,

@@ -352,6 +352,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             refreshingFromKey = refreshing && !refreshByPull,
             onRefreshAll = { requestRefresh(false) },
             filter = listFilter,
+            filterOpen = filterVisible,
             onFilter = { filterVisible = true },
             backdrop = serversBackdrop,
             modifier =

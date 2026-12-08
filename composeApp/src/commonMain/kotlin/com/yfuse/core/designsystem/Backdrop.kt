@@ -82,6 +82,10 @@ data class BackdropRefraction(
  *
  * [saturation] rides the same chain as a colour-filter stage, so the vibrancy costs no
  * second offscreen pass; 1 leaves the colour alone.
+ *
+ * [dispersion] is the R/G/B separation along the rim as a fraction of the bend, driven by the
+ * material's 棱镜彩光 rather than fixed in the shader. [timeSeconds] drives the slow drift that
+ * makes a still surface read as liquid; pass 0 to freeze it (减弱动效, a reduced motion budget).
  */
 expect fun refractiveBlurEffect(
     blurRadiusPx: Float,
@@ -91,6 +95,8 @@ expect fun refractiveBlurEffect(
     strengthPx: Float,
     fluteWidthPx: Float,
     saturation: Float,
+    dispersion: Float = DEFAULT_DISPERSION,
+    timeSeconds: Float = 0f,
 ): RenderEffect?
 
 /**
@@ -102,6 +108,30 @@ expect fun saturatedBlurEffect(
     blurRadiusPx: Float,
     saturation: Float,
 ): RenderEffect?
+
+/**
+ * A blur whose radius ramps continuously from [blurRadiusPx] at the anchored edge to nothing at
+ * the inner one, as a single render effect — or null where the platform cannot run a shader.
+ *
+ * [GlassProgressiveBlur] built its ramp from stepped bands, each an offscreen layer with a
+ * RenderEffect of its own, doubled on a page that fades both ends. One shader that ramps the
+ * radius per pixel is one layer and one effect, and there are no steps left to see.
+ *
+ * [alphaEdge] and [alphaInner] fade the band itself along the same ramp, which the stepped
+ * version did per band.
+ */
+expect fun progressiveBlurEffect(
+    blurRadiusPx: Float,
+    widthPx: Float,
+    heightPx: Float,
+    fromTop: Boolean,
+    alphaEdge: Float,
+    alphaInner: Float,
+    saturation: Float,
+): RenderEffect?
+
+/** Whether this platform can ramp a blur inside a shader — API 33+ on Android. */
+expect val supportsProgressiveBlur: Boolean
 
 /** 设计说明文档 §8.1 — `blur(20-22px)`. */
 val BackdropBlurRadius: Dp = 20.dp
@@ -122,6 +152,77 @@ val FrostedBackdropBlurRadius: Dp = 24.dp
  */
 private const val LIQUID_BACKDROP_SATURATION = 1.55f
 private const val FROSTED_BACKDROP_SATURATION = 1.04f
+
+/**
+ * The rim's R/G/B separation as a fraction of the bend, for a recipe whose 棱镜彩光 is 0.
+ * [GlassMaterial.prism] scales it up from here, so the slider the user drags is the same
+ * number the shader separates the channels by — before, the shader held its own constant and
+ * the slider only tinted the rim gradient.
+ */
+internal const val DEFAULT_DISPERSION = 0.045f
+
+/** The strongest separation [GlassMaterial.prism] may ask for; 1.0 on the slider maps here. */
+private const val MAX_DISPERSION = 0.11f
+
+/** [GlassMaterial.prism] (0..1) → the shader's dispersion amount. */
+internal fun dispersionForPrism(prism: Float): Float =
+    DEFAULT_DISPERSION + (MAX_DISPERSION - DEFAULT_DISPERSION) * prism.coerceIn(0f, 1f)
+
+/**
+ * The user's material recipe, for a surface that is not a [mutedGlassPanel].
+ *
+ * Before this, [GlassMaterial] had exactly one consumer — the modal panel — so the 雾化半径 /
+ * 边缘折射 / 棱镜彩光 sliders moved nothing on the dock, the hero buttons, the status capsule
+ * or the toolbar, and the settings page read as broken. Every other glass surface now scales
+ * its own tuned constants by the recipe instead of replacing them: each surface keeps the
+ * proportions it was designed with, and the sliders move all of them together.
+ *
+ * [share] is how much of that surface's own constant the recipe is allowed to override —
+ * 1 lets the recipe decide outright, 0 keeps the surface exactly as designed.
+ */
+@Composable
+@ReadOnlyComposable
+fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial =
+    LocalGlassMaterials.current.forTheme(dark)
+
+/**
+ * A surface's blur radius as a fraction of the recipe's, clamped to the range the surface
+ * still reads correctly in. A surface that was tuned at [base] keeps [base] when the recipe is
+ * the default one, so nothing changes until the user moves a slider.
+ */
+fun GlassMaterial.scaledBlur(
+    base: Dp,
+    default: Float = GlassMaterialPreset.Default.blur,
+): Dp = (base.value * (blur / default).coerceIn(0.25f, 2.5f)).dp
+
+/** A surface's saturation as a fraction of the recipe's, relative to the shipped default. */
+fun GlassMaterial.scaledSaturation(
+    base: Float,
+    default: Float = GlassMaterialPreset.Default.saturation,
+): Float = (base * (saturation / default).coerceIn(0.4f, 1.8f)).coerceIn(0f, 2f)
+
+/**
+ * A surface's refraction scaled by the recipe's 边缘折射, keeping the surface's own edge
+ * proportions. Returns null when the recipe turns refraction off entirely — which is what the
+ * slider at 0 should mean for every surface, not only for the modal panel.
+ */
+fun GlassMaterial.scaledRefraction(
+    edgeX: Float,
+    edgeY: Float,
+    baseStrength: Dp,
+    default: Float = GlassMaterialPreset.Default.refraction,
+): BackdropRefraction? {
+    if (refraction <= 0f && fluted <= 0f) return null
+    val strength = (baseStrength.value * (refraction / default).coerceIn(0f, 2.5f)).dp
+    if (strength.value <= 0f && fluted <= 0f) return null
+    return BackdropRefraction(
+        edgeX = edgeX,
+        edgeY = edgeY,
+        strength = strength,
+        fluted = fluted,
+        fluteWidth = fluteWidth.dp,
+    )
+}
 
 /**
  * The page content, captured so the floating chrome above it can blur what it covers.
@@ -291,7 +392,13 @@ fun Modifier.shellBackdropSource(
                 ): Offset {
                     if (consumed.x != 0f || consumed.y != 0f) {
                         val last = lastInvalidate
-                        if (last == null || last.elapsedNow().inWholeMilliseconds >= 32L) {
+                        // The throttle exists so a fling does not re-record the full-screen
+                        // source on every scroll event. 32ms held that to ~30fps, which on a
+                        // 120Hz panel left the blur visibly trailing the content it covers by
+                        // three frames. One frame at 120Hz is 8.3ms; re-recording a layer is
+                        // far cheaper than rebuilding the RenderEffect, so this only has to
+                        // keep a fling from doubling the frame rate.
+                        if (last == null || last.elapsedNow().inWholeMilliseconds >= SCROLL_INVALIDATE_MS) {
                             lastInvalidate =
                                 kotlin.time.TimeSource.Monotonic
                                     .markNow()
@@ -355,6 +462,11 @@ fun Modifier.backdropBlur(
     val density = LocalDensity.current
     val radiusPx = with(density) { resolvedRadius.toPx() }
     val refractionPx = refraction?.let { with(density) { it.strength.toPx() } } ?: 0f
+    // The material's 棱镜彩光 is the shader's dispersion, so the slider the user drags changes
+    // the actual R/G/B separation at the rim instead of only tinting the rim gradient.
+    val material = LocalGlassMaterials.current.forTheme(LocalPalette.current.isDark)
+    val dispersion = remember(material.prism) { dispersionForPrism(material.prism) }
+    val driftSeconds = rememberGlassDriftSeconds(refraction != null)
     // Radius and saturation change only with density or the caller's material token. Reuse
     // the effect instead of allocating an identical RenderEffect from every draw pass.
     val chained = remember(radiusPx, resolvedSaturation) { saturatedBlurEffect(radiusPx, resolvedSaturation) }
@@ -377,7 +489,8 @@ fun Modifier.backdropBlur(
     // edges are — so it is rebuilt when the size changes, not per frame. Plain fields, not
     // snapshot state: this is written from inside the draw, and a state written by the draw
     // that reads it is an invalidation loop.
-    val refractive = remember(resolvedSaturation, radiusPx, refraction, refractionPx) { RefractionCache() }
+    val refractive =
+        remember(resolvedSaturation, radiusPx, refraction, refractionPx, dispersion, driftSeconds) { RefractionCache() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     return this
         .onGloballyPositioned { origin = it.backdropOrigin() }
@@ -392,16 +505,46 @@ fun Modifier.backdropBlur(
             val source = state.sample()
             if (!state.hasContent) return@drawBehind
             if (refraction != null && size != refractive.size) {
-                refractive.size = size
+                // The shader's bevel is derived from the surface size, so a size change means a
+                // new effect. Rebuilding it on every frame of a sheet opening or a dock growing
+                // compiled a RuntimeShader per frame — the reason PathBackdropBlur gave up
+                // refraction entirely. Instead the last effect is stretched over the new bounds
+                // while the size keeps moving (the bend is off by a few px, which at these
+                // radii nobody sees) and rebuilt once the surface has settled.
+                if (refractive.effect == null || size.settled(refractive)) {
+                    refractive.size = size
+                    refractive.pending = null
+                    refractive.effect =
+                        refractiveBlurEffect(
+                            blurRadiusPx = radiusPx,
+                            widthPx = size.width,
+                            heightPx = size.height,
+                            refraction = refraction,
+                            strengthPx = refractionPx,
+                            fluteWidthPx = with(density) { refraction.fluteWidth.toPx() },
+                            saturation = resolvedSaturation,
+                            dispersion = dispersion,
+                            timeSeconds = driftSeconds,
+                        )
+                } else {
+                    refractive.pending = size
+                }
+            } else if (refraction != null && refractive.pending != null) {
+                // The size stopped changing this frame: rebuild once, at the size it settled on.
+                val settled = refractive.pending!!
+                refractive.pending = null
+                refractive.size = settled
                 refractive.effect =
                     refractiveBlurEffect(
                         blurRadiusPx = radiusPx,
-                        widthPx = size.width,
-                        heightPx = size.height,
+                        widthPx = settled.width,
+                        heightPx = settled.height,
                         refraction = refraction,
                         strengthPx = refractionPx,
                         fluteWidthPx = with(density) { refraction.fluteWidth.toPx() },
                         saturation = resolvedSaturation,
+                        dispersion = dispersion,
+                        timeSeconds = driftSeconds,
                     )
             }
             blurLayer.renderEffect = refractive.effect ?: blurEffect
@@ -426,11 +569,124 @@ fun Modifier.backdropBlur(
         }
 }
 
+/**
+ * [backdropBlur] for a band whose blur ramps from [edge] to nothing, drawn in one layer.
+ *
+ * The stepped bands [GlassProgressiveBlur] falls back to need an offscreen layer and a
+ * RenderEffect each; this asks the platform for the whole ramp as one effect — see
+ * [progressiveBlurEffect] — and records the source once.
+ */
+@Composable
+internal fun Modifier.backdropProgressiveBlur(
+    state: BackdropState,
+    edge: GlassEdge,
+    radius: Dp,
+    saturation: Float,
+    alphaEdge: Float,
+    alphaInner: Float,
+): Modifier {
+    if (!state.enabled) return this
+    val blurLayer = rememberGraphicsLayer()
+    val density = LocalDensity.current
+    val radiusPx = with(density) { radius.toPx() }
+    // Plain fields, not snapshot state: written from inside the draw, and a state written by the
+    // draw that reads it is an invalidation loop — see [RefractionCache].
+    val cache = remember(radiusPx, saturation, edge, alphaEdge, alphaInner) { ProgressiveBlurCache() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    return this
+        .onGloballyPositioned { origin = it.backdropOrigin() }
+        .drawBehind {
+            // Sampled first: sampling is also the subscription — see [backdropBlur].
+            val source = state.sample()
+            if (!state.hasContent) return@drawBehind
+            if (cache.size != size) {
+                cache.size = size
+                cache.effect =
+                    progressiveBlurEffect(
+                        blurRadiusPx = radiusPx,
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        fromTop = edge == GlassEdge.Top,
+                        alphaEdge = alphaEdge,
+                        alphaInner = alphaInner,
+                        saturation = saturation,
+                    )
+            }
+            val effect = cache.effect ?: return@drawBehind
+            blurLayer.renderEffect = effect
+            blurLayer.alpha = 1f
+            blurLayer.record {
+                translate(
+                    left = state.origin.x - origin.x,
+                    top = state.origin.y - origin.y,
+                ) {
+                    drawLayer(source)
+                }
+            }
+            drawLayer(blurLayer)
+        }
+}
+
+/** The progressive effect built for a band, and the size it was built for. */
+private class ProgressiveBlurCache {
+    var size: Size = Size.Zero
+    var effect: RenderEffect? = null
+}
+
 /** The last refraction effect built for a surface, and the size it was built for. */
 private class RefractionCache {
     var size: Size = Size.Zero
     var effect: RenderEffect? = null
+
+    /** A size the surface has grown into while it is still moving; rebuilt once it settles. */
+    var pending: Size? = null
 }
+
+/**
+ * Whether [size] is close enough to the size the cached effect was built for that rebuilding
+ * would not be worth a shader compile — the bend is proportional to the surface, so a few px of
+ * drift during an animation is invisible, while a sheet opening from 0 to 600dp is not.
+ */
+private fun Size.settled(cache: RefractionCache): Boolean {
+    val built = cache.size
+    if (built.width <= 0f || built.height <= 0f) return false
+    val tolerance = 0.12f
+    return kotlin.math.abs(width - built.width) <= built.width * tolerance &&
+        kotlin.math.abs(height - built.height) <= built.height * tolerance
+}
+
+/**
+ * The clock the rim's slow drift runs on, in seconds — or 0 while the surface should hold still.
+ *
+ * The drift is what turns a frozen lens into liquid, but every distinct value rebuilds the
+ * surface's `RuntimeShader`, so the clock is quantised to [DRIFT_STEP_SECONDS]: a 0.35 rad/s
+ * drift needs a few steps per second to read as continuous, and two shader builds per second
+ * is a price the GPU can pay. It runs only while something is actually refracting, and stops
+ * outright under 减弱动效 or a reduced motion budget — where 0 is the static model exactly.
+ */
+@Composable
+private fun rememberGlassDriftSeconds(refracting: Boolean): Float {
+    val frozen = LocalAccessibilityOptions.current.reduceMotion || LocalMotionBudget.current.reduced
+    if (!refracting || frozen) return 0f
+    var step by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            step = ((kotlin.time.TimeSource.Monotonic.markNow().elapsedNow().inWholeMilliseconds) /
+                (DRIFT_STEP_SECONDS * 1000f).toLong()).toInt()
+        }
+    }
+    return step * DRIFT_STEP_SECONDS
+}
+
+/** How often the drift clock advances, and therefore how often the shader is rebuilt. */
+private const val DRIFT_STEP_SECONDS = 0.5f
+
+/**
+ * The shortest gap between two scroll-driven re-records of the backdrop source — one 120Hz
+ * frame. See [rememberShellBackdropSource]'s scroll connection for why this is not 32ms.
+ */
+private const val SCROLL_INVALIDATE_MS = 8L
 
 /**
  * [backdropBlur] for a surface whose outline is a path that changes every frame — a liquid layer
@@ -535,10 +791,11 @@ enum class GlassEdge {
 /**
  * Progressive edge blur band aligned with Liquid Glass Engineering (`GlassProgressiveBlur`).
  *
- * On platforms with live [BackdropState] blur, draws 4 stepped horizontal blur strips whose
- * blur radius and veil ramp smoothly toward [edge], keeping status/navigation icons and floating
- * glass bars legible without a hard divider line. On older devices or reduced transparency it
- * gracefully degrades to a smooth vertical fade toward [scrimColor].
+ * On platforms with live [BackdropState] blur, the radius ramps smoothly from [edge] inward to
+ * nothing, keeping status/navigation icons and floating glass bars legible without a hard divider
+ * line. Where the platform can run a shader the whole ramp is one layer and one effect; where it
+ * cannot, stepped bands stand in for it. On older devices or reduced transparency it degrades to
+ * a smooth vertical fade toward [scrimColor].
  */
 @Composable
 fun GlassProgressiveBlur(
@@ -558,32 +815,56 @@ fun GlassProgressiveBlur(
             .height(size),
     ) {
         if (active) {
-            // 4 stepped progressive strips from outer edge inward (strongest blur at edge).
-            val fractions = floatArrayOf(1.0f, 0.72f, 0.45f, 0.22f)
-            val weights = floatArrayOf(0.36f, 0.58f, 0.80f, 1.0f)
-            val align =
-                if (edge == GlassEdge.Top) {
-                    androidx.compose.ui.Alignment.TopCenter
-                } else {
-                    androidx.compose.ui.Alignment.BottomCenter
-                }
-            for (i in fractions.indices.reversed()) {
-                val bandHeight = size * weights[i]
-                val bandBlur = (blur.value * fractions[i]).coerceAtLeast(2f).dp
-                val bandAlpha = (0.35f + 0.65f * fractions[i]).coerceIn(0f, 1f)
+            if (supportsProgressiveBlur) {
+                // One layer, one effect, and a ramp with no steps in it — see
+                // [progressiveBlurEffect]. The alpha ramp is the one the bands used to carry:
+                // full at the edge, 0.35 where the band meets the unblurred content.
                 Box(
                     Modifier
-                        .align(align)
-                        .fillMaxWidth()
-                        .height(bandHeight)
-                        .backdropBlur(
+                        .matchParentSize()
+                        .backdropProgressiveBlur(
                             state = backdrop,
-                            shape = androidx.compose.ui.graphics.RectangleShape,
-                            radius = bandBlur,
+                            edge = edge,
+                            radius = blur,
                             saturation = 1.12f,
-                            alpha = { bandAlpha },
+                            alphaEdge = 1f,
+                            alphaInner = 0.35f,
                         ),
                 )
+            } else {
+                // Two stepped strips from the outer edge inward (strongest blur at the edge).
+                //
+                // This used to be four, which cost four offscreen layers, four distinct
+                // RenderEffects and four re-records of the full-screen source per band — doubled
+                // on a page that fades both ends. Two bands separated by a wide veil ramp read the
+                // same at this size (84dp), because the veil is what the eye follows; the extra two
+                // steps were below the visible threshold and only paid for GPU time.
+                val fractions = floatArrayOf(1.0f, 0.45f)
+                val weights = floatArrayOf(0.58f, 1.0f)
+                val align =
+                    if (edge == GlassEdge.Top) {
+                        androidx.compose.ui.Alignment.TopCenter
+                    } else {
+                        androidx.compose.ui.Alignment.BottomCenter
+                    }
+                for (i in fractions.indices.reversed()) {
+                    val bandHeight = size * weights[i]
+                    val bandBlur = (blur.value * fractions[i]).coerceAtLeast(2f).dp
+                    val bandAlpha = (0.35f + 0.65f * fractions[i]).coerceIn(0f, 1f)
+                    Box(
+                        Modifier
+                            .align(align)
+                            .fillMaxWidth()
+                            .height(bandHeight)
+                            .backdropBlur(
+                                state = backdrop,
+                                shape = androidx.compose.ui.graphics.RectangleShape,
+                                radius = bandBlur,
+                                saturation = 1.12f,
+                                alpha = { bandAlpha },
+                            ),
+                    )
+                }
             }
         }
         val veilAlpha = if (active) (if (palette.isDark) 0.42f else 0.34f) else (if (palette.isDark) 0.78f else 0.72f)

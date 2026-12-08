@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.InlineLoadingContent
@@ -131,7 +132,7 @@ internal fun PlaybackErrorSurface(
                     modifier =
                         Modifier
                             .background(DarkPalette.error.copy(alpha = 0.14f), CircleShape)
-                            .border(0.75.dp, DarkPalette.error.copy(alpha = 0.34f), CircleShape)
+                            .border(Dimens.hairline, DarkPalette.error.copy(alpha = 0.34f), CircleShape)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -281,7 +282,7 @@ private fun PlaybackErrorActionPill(
     enabled: Boolean = true,
 ) {
     val focus = rememberTouchTargetFocus(AppShapes.pill)
-    val ink = if (primary) Color(0xFF141A26) else Color.White.copy(alpha = 0.92f)
+    val ink = if (primary) com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated else Color.White.copy(alpha = 0.92f)
     Row(
         modifier =
             modifier
@@ -295,7 +296,7 @@ private fun PlaybackErrorActionPill(
                     shape = AppShapes.pill,
                     fill = if (primary) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.12f),
                     border = if (primary) Color.White else Color.White.copy(alpha = 0.28f),
-                    over = Color(0xFF191E27),
+                    over = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase,
                     sheen = if (primary) 0.9f else 0.65f,
                 ).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

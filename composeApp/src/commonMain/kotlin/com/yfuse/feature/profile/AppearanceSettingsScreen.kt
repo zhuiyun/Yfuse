@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.LocalWideWindow
+import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.DialogAnimation
@@ -24,6 +25,8 @@ import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.platformAnimationsDisabled
 import com.yfuse.core.widget.widgetRepository
 import com.yfuse.feature.widgets.WidgetWorkspaceScreen
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.koin.core.context.GlobalContext
 
 internal enum class AppearanceAction {
     Background,
@@ -62,6 +65,20 @@ private fun AppearanceOverview(
     onAction: (AppearanceAction) -> Unit,
 ) {
     val posterNames by prefs.posterNames.collectAsState()
+    val posterRatingBadge by prefs.posterRatingBadge.collectAsState()
+    val posterWatchedBadge by prefs.posterWatchedBadge.collectAsState()
+    val badgePackRepository =
+        remember { runCatching { GlobalContext.get().getOrNull<BadgePackRepository>() }.getOrNull() }
+    val activeBadgePack by remember(badgePackRepository) {
+        badgePackRepository?.activePack ?: MutableStateFlow(null)
+    }.collectAsState()
+    var badgePackOpen by remember { mutableStateOf(false) }
+    if (badgePackOpen && badgePackRepository != null) {
+        BadgePackSettingsSheet(
+            repository = badgePackRepository,
+            onDismiss = { badgePackOpen = false },
+        )
+    }
     val mode by prefs.mode.collectAsState()
     val background by prefs.backgroundImage.collectAsState()
     val motion by prefs.motionTheme.collectAsState()
@@ -116,6 +133,37 @@ private fun AppearanceOverview(
                         description = "显示各页面海报下方的片名和附属文字",
                         onChange = prefs::setPosterNames,
                     )
+                    SettingsDivider()
+                    SwitchRow(
+                        "显示评分角标",
+                        posterRatingBadge,
+                        true,
+                        icon = AppIcons.StarFilled,
+                        iconTint = SettingTint.appearance,
+                        description = "在海报左上角显示社区评分",
+                        onChange = prefs::setPosterRatingBadge,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "显示已看/未看角标",
+                        posterWatchedBadge,
+                        true,
+                        icon = AppIcons.Check,
+                        iconTint = SettingTint.appearance,
+                        description = "在海报右上角显示已看完标记或未看集数",
+                        onChange = prefs::setPosterWatchedBadge,
+                    )
+                    if (badgePackRepository != null) {
+                        SettingsDivider()
+                        SettingRow(
+                            "影音徽章包",
+                            activeBadgePack?.name ?: "内置矢量",
+                            true,
+                            { badgePackOpen = true },
+                            AppIcons.Movie,
+                            SettingTint.appearance,
+                        )
+                    }
                     SettingsDivider()
                     SettingRow(
                         "首页与导航",

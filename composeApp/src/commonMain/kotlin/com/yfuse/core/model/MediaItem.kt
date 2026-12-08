@@ -67,6 +67,10 @@ data class MediaItem(
      */
     val posterBlurHash: String? = null,
     val backdropBlurHash: String? = null,
+    /** Number of unplayed child episodes reported by the server (e.g. Series/Season). */
+    val unplayedCount: Int? = null,
+    /** Total child count reported by the server (e.g. seasons in a series or items in a folder). */
+    val childCount: Int? = null,
 )
 
 /** The two server-owned organization containers surfaced by the library home screen. */

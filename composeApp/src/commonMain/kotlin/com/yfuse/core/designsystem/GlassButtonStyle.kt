@@ -95,7 +95,7 @@ internal fun readableGlassButtonInk(
     } ?: endpoint
 }
 
-internal fun glassButtonAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.44f
+internal fun glassButtonAlpha(enabled: Boolean): Float = if (enabled) 1f else DisabledAlpha.Solid
 
 /** A luminous rim keeps controls separate without a dark outline. */
 internal fun glassControlHighlight(

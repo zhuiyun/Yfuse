@@ -421,7 +421,7 @@ internal fun DanmakuSearchPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
                     .pressable(
                         role = androidx.compose.ui.semantics.Role.Button,
                         onClickLabel = "返回搜索结果",

@@ -124,13 +124,13 @@ internal fun AccountSettingsScreen(
                     start = Dimens.pageHorizontal,
                     end = Dimens.pageHorizontal,
                 ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.space.lg),
         ) {
             motionItem { AccountHeader(onBack) }
             onOpenSyncStatus?.let { open ->
                 motionItem {
                     YfButton("个人数据与播放同步状态", open)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Dimens.space.sm))
                     Text(
                         "个人清单与历史合并同步；下面的服务器与设置备份仍需手动操作。",
                         style = AppTypography.caption.regular,
@@ -148,7 +148,7 @@ internal fun AccountSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 OrbProgress(size = 22.dp)
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(Dimens.space.md))
                                 Text(
                                     "正在安全恢复账号…",
                                     modifier = Modifier.weight(1f, fill = false),
@@ -163,9 +163,9 @@ internal fun AccountSettingsScreen(
                     motionItem {
                         AccountCard {
                             Text("暂时无法恢复账号", style = AppTypography.body.strong, color = palette.text)
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(Dimens.space.sm))
                             Text(current.message, style = AppTypography.caption.regular, color = palette.sub)
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(Dimens.space.md))
                             YfButton(
                                 label = "重试",
                                 onClick = account::retryRestore,
@@ -222,7 +222,7 @@ private fun SignedOutAccountCard(account: AccountRepository) {
         )
         Spacer(Modifier.height(5.dp))
         Text("登录后同步个人内容与播放进度", style = AppTypography.caption.regular, color = palette.sub2)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.space.lg))
         YfFormField(
             value = username,
             onValueChange = { username = it.take(40) },
@@ -231,7 +231,7 @@ private fun SignedOutAccountCard(account: AccountRepository) {
             placeholder = "请输入账号名",
             enabled = !busy,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Dimens.space.md))
         YfFormField(
             value = password,
             onValueChange = { password = it.take(128) },
@@ -404,15 +404,15 @@ private fun SignedInAccountCard(
             label = "昵称",
             enabled = !busy && !state.syncing,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.space.md))
         Text("选择头像", style = AppTypography.caption.strong, color = palette.sub)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Dimens.space.sm))
         AvatarPicker(
             selected = avatarId,
             enabled = !busy && !state.syncing,
             onSelect = { avatarId = it },
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Dimens.space.lg))
         AccountActionGroup(actionCount = 2) { actionModifier ->
             YfButton(
                 label = "保存资料",
@@ -446,7 +446,7 @@ private fun SignedInAccountCard(
             )
         }
         if (showPasswordForm) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.space.md))
             Column(
                 modifier =
                     Modifier
@@ -509,14 +509,14 @@ private fun SignedInAccountCard(
                     enabled = !busy,
                 )
                 passwordFormError?.let { error ->
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Dimens.space.sm))
                     Text(
                         error,
                         style = AppTypography.caption.medium,
                         color = palette.error,
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Dimens.space.md))
                 YfButton(
                     label = "确认修改密码",
                     onClick = {
@@ -553,7 +553,7 @@ private fun SignedInAccountCard(
         }
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(Dimens.space.lg))
     AccountSectionCard(
         title = "访问与安全",
         icon = AppIcons.Lock,
@@ -596,7 +596,7 @@ private fun SignedInAccountCard(
             )
             if (showUpgradeForm) {
                 var upgradePasswordVisible by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = Dimens.space.sm)) {
                     YfFormField(
                         value = upgradePassword,
                         onValueChange = { upgradePassword = it.take(128) },
@@ -609,7 +609,7 @@ private fun SignedInAccountCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !busy,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Dimens.space.md))
                     YfButton(
                         label = "确认升级并退出其他设备",
                         onClick = {
@@ -643,7 +643,7 @@ private fun SignedInAccountCard(
         )
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(Dimens.space.lg))
     AccountSectionCard(
         title = "数据与隐私",
         icon = AppIcons.Download,
@@ -675,7 +675,7 @@ private fun SignedInAccountCard(
         )
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(Dimens.space.lg))
     AccountSectionCard(
         title = "端到端加密同步",
         icon = AppIcons.Cloud,
@@ -699,7 +699,7 @@ private fun SignedInAccountCard(
                 },
             minLines = 2,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.space.md))
         AccountActionGroup(actionCount = 3) { actionModifier ->
             OverlayButton(
                 label = "上传本机",
@@ -728,7 +728,7 @@ private fun SignedInAccountCard(
         }
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(Dimens.space.lg))
     var confirmLogout by remember { mutableStateOf(false) }
     AccountSectionCard(
         title = "账号操作",
@@ -846,13 +846,13 @@ private fun SignedInAccountCard(
         GlassDialog(onDismiss = dismissDelete) {
             val palette = LocalPalette.current
             com.yfuse.core.designsystem.OverlayHeader("永久删除账号？", onClose = dismissDelete)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Dimens.space.sm))
             Text(
                 "账号、所有登录会话及云端加密数据将永久删除。此操作不能撤销。",
                 style = AppTypography.body.regular,
                 color = palette.body,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Dimens.space.md))
             var deletePasswordVisible by remember { mutableStateOf(false) }
             var deletingAccount by remember { mutableStateOf(false) }
             var deleteError by remember { mutableStateOf<String?>(null) }
@@ -872,7 +872,7 @@ private fun SignedInAccountCard(
                 enabled = !deletingAccount,
             )
             deleteError?.let { error ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Dimens.space.sm))
                 Text(
                     error,
                     style = AppTypography.caption.medium,
@@ -880,10 +880,10 @@ private fun SignedInAccountCard(
                     modifier = Modifier.liveStatus(assertive = true),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.space.md))
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
             ) {
                 YfButton(
                     label = "取消",
@@ -965,9 +965,9 @@ internal fun InviteCredentialSheet(
                     .clip(AppShapes.pill)
                     .background(palette.sub2.copy(alpha = 0.42f)),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Dimens.space.lg))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SettingIconTile(AppIcons.Lock, SettingTint.general, size = 42.dp)
@@ -983,7 +983,7 @@ internal fun InviteCredentialSheet(
                 style = AppTypography.body.regular,
                 color = palette.error,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Dimens.space.lg))
             Column(
                 modifier =
                     Modifier
@@ -994,11 +994,11 @@ internal fun InviteCredentialSheet(
                             border = null,
                             over = palette.card,
                             sheen = 0.42f,
-                        ).padding(horizontal = 16.dp, vertical = 18.dp),
+                        ).padding(horizontal = Dimens.space.lg, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("一次性邀请码", style = AppTypography.caption.medium, color = palette.sub2)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Dimens.space.sm))
                 Text(
                     formatInviteCodeForDisplay(invite.code),
                     modifier = Modifier.fillMaxWidth(),
@@ -1015,7 +1015,7 @@ internal fun InviteCredentialSheet(
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Dimens.space.lg))
             InvitePrimaryAction(
                 label = "复制并关闭",
                 onClick = overlayAction(onCopyAndClose),
@@ -1030,7 +1030,7 @@ internal fun InviteCredentialSheet(
                             onClickLabel = "暂不关闭",
                             onClick = { keepingOpen = true },
                         ).touchTarget()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = Dimens.space.lg, vertical = 10.dp),
                 style = AppTypography.body.strong,
                 color = if (keepingOpen) palette.sub2 else accent.accent,
             )
@@ -1139,14 +1139,14 @@ private fun AccountActionGroup(
         if (stacked) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
             ) {
                 content(Modifier.fillMaxWidth())
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
             ) {
                 content(Modifier.weight(1f))
             }
@@ -1165,7 +1165,7 @@ private fun AccountHeader(onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SettingsBackButton(onBack)
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+        Column(Modifier.weight(1f).padding(start = Dimens.space.md)) {
             Text("账号与同步", style = AppTypography.section.strong, color = palette.text)
             Text("资料、登录安全与云端同步", style = AppTypography.caption.regular, color = palette.sub2)
         }
@@ -1199,7 +1199,7 @@ private fun AccountSectionCard(
     AccountCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SettingIconTile(icon, iconTint, size = 34.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Dimens.space.md))
             Text(
                 title,
                 modifier = Modifier.weight(1f),
@@ -1217,13 +1217,13 @@ private fun AccountSectionCard(
                                 border = null,
                                 over = palette.card,
                                 sheen = 0.42f,
-                            ).padding(horizontal = 10.dp, vertical = 5.dp),
+                            ).padding(horizontal = Dimens.space.md, vertical = 5.dp),
                     style = AppTypography.caption.strong,
                     color = accent.accent,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Dimens.space.md))
         content()
     }
 }
@@ -1246,7 +1246,7 @@ private fun AccountStatusBadge(
                     border = null,
                     over = palette.card,
                     sheen = 0.40f,
-                ).padding(horizontal = 10.dp, vertical = 5.dp),
+                ).padding(horizontal = Dimens.space.md, vertical = 5.dp),
         style = AppTypography.caption.strong,
         color = color,
     )
@@ -1282,7 +1282,7 @@ private fun EncryptionInfoCard() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingIconTile(AppIcons.Lock, SettingTint.general, size = 34.dp)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Dimens.space.md))
             Column(Modifier.weight(1f)) {
                 Text("加密说明", style = AppTypography.body.strong, color = palette.text)
                 Text(
@@ -1335,7 +1335,7 @@ private fun AvatarPicker(
 ) {
     LazyRow(
         modifier = Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
         motionItems(WatchTogetherPreferences.AVATAR_COUNT) { id ->
             // WatchAvatar carries its own selected ring, so there is no glass layer here.

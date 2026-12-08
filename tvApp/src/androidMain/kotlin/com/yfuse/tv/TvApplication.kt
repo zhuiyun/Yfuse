@@ -14,6 +14,7 @@ import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.svg.SvgDecoder
 import com.russhwolf.settings.SharedPreferencesSettings
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.account.AccountRepository
@@ -203,6 +204,7 @@ open class TvApplication :
         ImageLoader
             .Builder(context)
             .components {
+                add(SvgDecoder.Factory())
                 add(
                     Interceptor { chain ->
                         val request = chain.request

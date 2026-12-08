@@ -62,7 +62,7 @@ internal fun TvDownloadsPage(
     var expandedId by remember { mutableStateOf<String?>(null) }
     var offlineToPlay by remember { mutableStateOf<OfflineMedia?>(null) }
     var pendingRemoval by remember { mutableStateOf<OfflineMedia?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
 
     val shown = remember(items, filter) { filterAndSortDownloads(items, filter, DownloadSort.Added) }
     val activeCount =
@@ -77,7 +77,7 @@ internal fun TvDownloadsPage(
         rememberOfflineStorageDirectoryPicker { treeUri, label ->
             if (component.personal.policy.value.canManageServers) {
                 manager.setStorageDirectory(treeUri, label)
-                status = "下载位置已改为 $label"
+                status = TvSettingsNotice("下载位置已改为 $label")
             }
         }
 
@@ -221,7 +221,7 @@ internal fun TvDownloadsPage(
                         // With nothing left running this row goes; focus moves to the last download.
                         shown.lastOrNull()?.let { focusMemory.requestFocus(focusScope, "downloads:item:${it.id}") }
                         manager.pauseMany(items.map { it.id })
-                        status = "已暂停全部下载"
+                        status = TvSettingsNotice("已暂停全部下载")
                     },
                     icon = AppIcons.Pause,
                     focusScope = focusScope,
@@ -240,7 +240,7 @@ internal fun TvDownloadsPage(
                         // With nothing left stopped this row goes; focus moves to the last download.
                         shown.lastOrNull()?.let { focusMemory.requestFocus(focusScope, "downloads:item:${it.id}") }
                         manager.resumeMany(items.map { it.id })
-                        status = "已继续全部下载"
+                        status = TvSettingsNotice("已继续全部下载")
                     },
                     icon = AppIcons.Play,
                     focusScope = focusScope,
@@ -397,7 +397,7 @@ internal fun TvDownloadsPage(
                         // A television often has no document provider at all, so the picker can be
                         // absent rather than merely cancelled. Say so instead of failing silently.
                         runCatching { pickStorageDirectory() }
-                            .onFailure { status = "这台设备没有可用的文件选择器，将继续使用应用私有空间。" }
+                            .onFailure { status = TvSettingsNotice("这台设备没有可用的文件选择器，将继续使用应用私有空间。", isError = true) }
                     },
                     icon = AppIcons.Server,
                     focusScope = focusScope,
@@ -414,7 +414,7 @@ internal fun TvDownloadsPage(
                         focusMemory = focusMemory,
                         onClick = {
                             manager.setStorageDirectory(null, null)
-                            status = "新的下载会写入应用私有空间"
+                            status = TvSettingsNotice("新的下载会写入应用私有空间")
                         },
                         icon = AppIcons.Refresh,
                         focusScope = focusScope,
@@ -453,7 +453,7 @@ internal fun TvDownloadsPage(
                 if (!moved) runCatching { firstRowRequester.requestFocus() }
                 manager.remove(media.id)
                 expandedId = null
-                status = "已删除《${media.title}》的离线文件"
+                status = TvSettingsNotice("已删除《${media.title}》的离线文件")
             },
             onDismiss = { pendingRemoval = null },
         )

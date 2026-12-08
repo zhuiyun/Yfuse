@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
@@ -97,7 +96,7 @@ fun CustomHomeScreen(
                             page?.title ?: "我的首页",
                             Modifier.weight(1f, fill = false),
                             color = palette.text,
-                            style = AppTypography.section.strong.copy(fontSize = 22.sp),
+                            style = AppTypography.hero.strong,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -158,7 +157,7 @@ fun CustomHomeScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 "让首页，成为你的片单",
-                                style = AppTypography.section.strong.copy(fontSize = 22.sp),
+                                style = AppTypography.hero.strong,
                                 color = palette.text,
                                 textAlign = TextAlign.Center,
                             )

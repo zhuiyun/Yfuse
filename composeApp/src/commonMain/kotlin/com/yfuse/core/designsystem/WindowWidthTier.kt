@@ -41,3 +41,26 @@ fun useDualPaneLayout(
 ): Boolean =
     useNavigationRail(width, height) ||
         (width >= WindowWidthBreakpoints.foldableExpanded && height >= 520.dp)
+
+/**
+ * The width one card of a horizontal rail takes at [width], from the compact size it was
+ * designed at.
+ *
+ * A rail sized only for a phone leaves a tablet or an unfolded foldable with a strip of cards in
+ * the middle of a wide page and the rest of the width empty, which reads as a layout that was
+ * never asked about the window it is in. Each rail names its own compact width and how much it
+ * may grow, so the rail fills more of a wider window instead of adding margin around itself.
+ *
+ * The growth is capped: a rail is a peek at more content, and a card wider than [max] would stop
+ * showing that there is more to the side.
+ */
+fun railCardWidth(
+    width: Dp,
+    compact: Dp,
+    max: Dp = compact,
+    grow: Float = 0.34f,
+): Dp {
+    if (max <= compact) return compact
+    val extra = (width - WindowWidthBreakpoints.medium).coerceAtLeast(0.dp)
+    return (compact + extra * grow).coerceIn(compact, max)
+}

@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,6 +35,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaSelectionCheck
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.HapticSignal
+import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.PressFeedback
@@ -44,6 +46,7 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.softSelectionSurface
 import com.yfuse.core.designsystem.touchTarget
+import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -91,6 +94,7 @@ internal fun OptionRow(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     detailLabel: String? = null,
+    specBadges: List<MediaSpecBadge> = emptyList(),
     modifier: Modifier = Modifier,
     selectionKey: Any = label,
     busy: Boolean = false,
@@ -98,6 +102,7 @@ internal fun OptionRow(
 ) {
     val accent = rememberAccentColorsForSurface(dark = true)
     val stackedDetail = detailLabel != null && !busy && actionLabel == null && detailLabel.length > 10
+    val hasBadges = specBadges.isNotEmpty()
     Row(
         modifier
             .fillMaxWidth()
@@ -117,7 +122,7 @@ internal fun OptionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (stackedDetail) {
+        if (stackedDetail || hasBadges) {
             Column(Modifier.weight(1f)) {
                 Text(
                     label,
@@ -126,14 +131,27 @@ internal fun OptionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    detailLabel.orEmpty(),
-                    style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.70f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                if (hasBadges) {
+                    MediaSpecBadgeRow(
+                        badges = specBadges,
+                        tint = if (selected) accent.accent else Color.White.copy(alpha = 0.72f),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .focusProperties { canFocus = false },
+                    )
+                }
+                if (stackedDetail) {
+                    Text(
+                        detailLabel.orEmpty(),
+                        style = AppTypography.caption.medium,
+                        color = Color.White.copy(alpha = 0.70f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
         } else {
             Text(

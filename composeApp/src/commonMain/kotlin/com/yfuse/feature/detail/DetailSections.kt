@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,6 +48,7 @@ import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.railCardWidth
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
@@ -127,32 +129,40 @@ internal fun ArtworkSection(
     tags: List<String>,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        SectionHeader("艺术图", Modifier.padding(horizontal = Dimens.pageHorizontal))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-        ) {
-            motionItemsIndexed(tags, key = { _, tag -> tag }) { index, tag ->
-                FallbackImage(
-                    urls =
-                        listOf(
-                            EmbyImages.backdropAt(
-                                baseUrl,
-                                itemId,
-                                index,
-                                tag,
-                                maxWidth = 720,
-                                accessToken = accessToken,
+    BoxWithConstraints(modifier) {
+        // A 16:9 still the phone shows 232dp wide; a tablet gets a wider one rather than the
+        // same strip with empty width beside it — see [railCardWidth].
+        val cardWidth = railCardWidth(maxWidth, compact = 232.dp, max = 336.dp)
+        val cardHeight = cardWidth * (130f / 232f)
+        Column {
+            SectionHeader("艺术图", Modifier.padding(horizontal = Dimens.pageHorizontal))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+            ) {
+                motionItemsIndexed(tags, key = { _, tag -> tag }) { index, tag ->
+                    FallbackImage(
+                        urls =
+                            listOf(
+                                EmbyImages.backdropAt(
+                                    baseUrl,
+                                    itemId,
+                                    index,
+                                    tag,
+                                    // Asked for at the size it is drawn, so a wider card on a
+                                    // tablet is not served the phone's 720px still and upscaled.
+                                    maxWidth = (cardWidth.value * 3f).toInt().coerceAtLeast(720),
+                                    accessToken = accessToken,
+                                ),
                             ),
-                        ),
-                    contentDescription = null,
-                    modifier =
-                        Modifier
-                            .width(232.dp)
-                            .height(130.dp)
-                            .clip(AppShapes.card),
-                )
+                        contentDescription = null,
+                        modifier =
+                            Modifier
+                                .width(cardWidth)
+                                .height(cardHeight)
+                                .clip(AppShapes.card),
+                    )
+                }
             }
         }
     }
@@ -358,7 +368,7 @@ internal fun CastRow(
                             Modifier
                                 .size(74.dp)
                                 .sharedMediaArtwork(sharedKey, AppShapes.thumb)
-                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), AppShapes.thumb),
+                                .border(Dimens.hairline, Color.White.copy(alpha = 0.16f), AppShapes.thumb),
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(

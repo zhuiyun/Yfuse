@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
@@ -174,9 +175,10 @@ fun CalendarScreen(component: CalendarComponent) {
                             role = Role.Button,
                             onClickLabel = "返回",
                             onClick = handleBack,
-                        ).size(36.dp)
+                        ).size(38.dp)
                         .clip(CircleShape)
-                        .background(palette.text.copy(alpha = if (palette.isDark) 0.10f else 0.06f)),
+                        .background(palette.card.copy(alpha = if (palette.isDark) 0.72f else 0.84f))
+                        .border(Dimens.hairline, palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -566,93 +568,101 @@ private fun CalendarWeekBoard(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
-    LazyRow(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                start = Dimens.pageHorizontal,
-                end = Dimens.pageHorizontal,
-                top = 4.dp,
-                bottom = bottomContentInset + 16.dp,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(days, key = { it.date }) { day ->
-            val isToday = day.date == today
-            Column(
-                Modifier
-                    .width(240.dp)
-                    .fillMaxHeight()
-                    .clip(AppShapes.card)
-                    .solidGlass(
-                        shape = AppShapes.card,
-                        fill = palette.card,
-                        border = if (isToday) accent.copy(alpha = 0.6f) else palette.border,
-                    ).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (isToday) "今天 · ${day.date.takeLast(5)}" else day.date.takeLast(5),
-                        style = AppTypography.body.strong,
-                        color = if (isToday) accent else palette.text,
-                    )
-                    Text(
-                        "${day.entries.size} 部",
-                        style = AppTypography.caption.medium,
-                        color = palette.sub2,
-                    )
-                }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The board only opens on an expanded window, and a day column is 240dp because that is
+        // what its entries are readable at. A wider window divides what it has between the days
+        // instead of leaving the extra width empty beside them; a window that cannot afford 240dp
+        // a day keeps 240dp and scrolls, which is what it did before.
+        val available = maxWidth - Dimens.pageHorizontal * 2 - 12.dp * (days.size - 1).coerceAtLeast(0)
+        val dayWidth = (available / days.size.coerceAtLeast(1)).coerceIn(240.dp, 320.dp)
+        LazyRow(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+                PaddingValues(
+                    start = Dimens.pageHorizontal,
+                    end = Dimens.pageHorizontal,
+                    top = 4.dp,
+                    bottom = bottomContentInset + 16.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(days, key = { it.date }) { day ->
+                val isToday = day.date == today
                 Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    Modifier
+                        .width(dayWidth)
+                        .fillMaxHeight()
+                        .clip(AppShapes.card)
+                        .solidGlass(
+                            shape = AppShapes.card,
+                            fill = palette.card,
+                            border = if (isToday) accent.copy(alpha = 0.6f) else palette.border,
+                        ).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    day.entries.forEach { entry ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(AppShapes.thumb)
-                                .background(palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.04f))
-                                .border(
-                                    1.dp,
-                                    if (entry.followed) {
-                                        accent.copy(
-                                            alpha = 0.45f,
-                                        )
-                                    } else {
-                                        palette.border.copy(alpha = 0.4f)
-                                    },
-                                    AppShapes.thumb,
-                                ).pressable(
-                                    haptic = HapticSignal.Select,
-                                    focusShape = AppShapes.thumb,
-                                    onClick = { onOpen(entry) },
-                                ).padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                entry.episode.showTitle.ifBlank { entry.episode.episodeTitle.orEmpty() },
-                                style = AppTypography.caption.strong,
-                                color = palette.text,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                listOfNotNull(
-                                    entry.episode.episodeNumber
-                                        .takeIf { it > 0 }
-                                        ?.let { "第 $it 集" },
-                                    if (entry.followed) "已追" else null,
-                                ).joinToString(" · ").ifBlank { entry.episode.episodeTitle.orEmpty() },
-                                style = AppTypography.caption.regular,
-                                color = if (entry.followed) accent else palette.sub,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (isToday) "今天 · ${day.date.takeLast(5)}" else day.date.takeLast(5),
+                            style = AppTypography.body.strong,
+                            color = if (isToday) accent else palette.text,
+                        )
+                        Text(
+                            "${day.entries.size} 部",
+                            style = AppTypography.caption.medium,
+                            color = palette.sub2,
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        day.entries.forEach { entry ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.thumb)
+                                    .background(palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.04f))
+                                    .border(
+                                        1.dp,
+                                        if (entry.followed) {
+                                            accent.copy(
+                                                alpha = 0.45f,
+                                            )
+                                        } else {
+                                            palette.border.copy(alpha = 0.4f)
+                                        },
+                                        AppShapes.thumb,
+                                    ).pressable(
+                                        haptic = HapticSignal.Select,
+                                        focusShape = AppShapes.thumb,
+                                        onClick = { onOpen(entry) },
+                                    ).padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    entry.episode.showTitle.ifBlank { entry.episode.episodeTitle.orEmpty() },
+                                    style = AppTypography.caption.strong,
+                                    color = palette.text,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        entry.episode.episodeNumber
+                                            .takeIf { it > 0 }
+                                            ?.let { "第 $it 集" },
+                                        if (entry.followed) "已追" else null,
+                                    ).joinToString(" · ").ifBlank { entry.episode.episodeTitle.orEmpty() },
+                                    style = AppTypography.caption.regular,
+                                    color = if (entry.followed) accent else palette.sub,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -706,6 +716,7 @@ private fun CalendarSectionBar(
                             focusShape = AppShapes.pill,
                             onClickLabel = "切换到${section.label}",
                         ) { onSelect(section) }
+                        .semantics { this.selected = active }
                         .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

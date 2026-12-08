@@ -276,6 +276,7 @@ class AppModuleGraphTest {
                 "Singleton com.yfuse.core.security.VaultCrypto",
                 "Singleton com.yfuse.core.personal.LocalViewingStore",
                 "Singleton com.yfuse.core.personal.PersonalLibraryRepository",
+                "Singleton com.yfuse.core.data.BadgePackRepository",
                 "Singleton com.yfuse.core.data.ServerRegistry onClose",
                 "Singleton com.yfuse.core.filesource.FileSourceRegistry",
                 "Singleton com.yfuse.core.filesource.FileSourceProgressStore",

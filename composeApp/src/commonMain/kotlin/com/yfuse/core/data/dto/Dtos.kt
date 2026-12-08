@@ -83,6 +83,7 @@ data class UserDataDto(
     val LastPlayedDate: String? = null,
     val Played: Boolean? = null,
     val IsFavorite: Boolean? = null,
+    val UnplayedItemCount: Int? = null,
 )
 
 @Serializable
@@ -445,6 +446,8 @@ fun BaseItemDto.toMediaItem(): MediaItem {
         dateCreated = DateCreated?.take(10)?.takeIf { it.length == 10 },
         posterBlurHash = imageBlurHash("Primary", posterTag),
         backdropBlurHash = imageBlurHash("Backdrop", backdropTag),
+        unplayedCount = UserData?.UnplayedItemCount,
+        childCount = ChildCount,
     )
 }
 
@@ -563,7 +566,26 @@ fun MediaSourceDto.toSourceInfo(): SourceInfo? {
                 .mapNotNull { it.BitRate?.takeIf { bitrate -> bitrate > 0 } }
                 .maxOrNull(),
         losslessAudio = version.audioTracks.any { it.isLossless },
+        videoCodec = version.videoCodec,
+        audioCodecs = version.audioTracks.mapNotNull(AudioTrackInfo::sourceCodecLabel).distinct(),
+        container = version.container,
     )
+}
+
+private fun AudioTrackInfo.sourceCodecLabel(): String? {
+    val descriptor = listOfNotNull(codec, profile, displayTitle).joinToString(" ").lowercase()
+    return when {
+        "dts:x" in descriptor || "dts-x" in descriptor || "dtsx" in descriptor || "dts x" in descriptor -> "DTS:X"
+        "dts-hd" in descriptor ||
+            "dts hd" in descriptor ||
+            "dtshd" in descriptor ||
+            "dts-ma" in descriptor ||
+            "dts ma" in descriptor ||
+            "dts master" in descriptor ||
+            "dts-hr" in descriptor ||
+            "dts hr" in descriptor -> "DTS-HD"
+        else -> codec?.takeIf { it.isNotBlank() }
+    }
 }
 
 private fun formatBytes(bytes: Long): String {

@@ -212,7 +212,7 @@ internal fun WatchTogetherDialog(
                                 color =
                                     when {
                                         !participant.mediaAvailable -> DarkPalette.error
-                                        participant.buffering -> Color(0xFFFFC857)
+                                        participant.buffering -> com.yfuse.core.designsystem.Semantic.Buffering
                                         participant.ready -> accent.accent
                                         else -> palette.sub2
                                     },
@@ -224,7 +224,7 @@ internal fun WatchTogetherDialog(
                                 color =
                                     when (participant.networkQuality) {
                                         WatchNetworkQuality.Excellent -> accent.accent
-                                        WatchNetworkQuality.Fair -> Color(0xFFFFC857)
+                                        WatchNetworkQuality.Fair -> com.yfuse.core.designsystem.Semantic.Buffering
                                         WatchNetworkQuality.Poor -> DarkPalette.error
                                         WatchNetworkQuality.Unknown -> palette.sub2
                                     },

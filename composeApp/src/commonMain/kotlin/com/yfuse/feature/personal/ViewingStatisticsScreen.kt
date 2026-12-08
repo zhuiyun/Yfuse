@@ -41,9 +41,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.ServerRegistry
+import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -54,6 +56,7 @@ import com.yfuse.core.designsystem.directionalHandoff
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.returnLocator
+import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.personal.LocalViewingSession
 import com.yfuse.core.personal.LocalViewingStore
@@ -147,7 +150,7 @@ fun ViewingStatisticsScreen(
     }
     SettingsPage("观影统计", "当前资料 · 本机观看记录", onBack, modifier = Modifier.contentHandoff(historyOpen)) {
         item(key = "viewing-controls") {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)) {
                 SettingSegmentControl(
                     options = ViewingRange.entries.map { it.label },
                     selectedIndex = range.ordinal,
@@ -173,7 +176,7 @@ fun ViewingStatisticsScreen(
             )
         }
         item(key = "viewing-section-controls") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (historyOpen) "观看历史" else "观影日历",
@@ -191,7 +194,7 @@ fun ViewingStatisticsScreen(
                             modifier = Modifier.size(16.dp),
                             tint = accent.accent,
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(Dimens.space.sm))
                         Text(
                             if (historyOpen) "观影日历" else "观看历史",
                             style = AppTypography.body.medium,
@@ -247,7 +250,7 @@ fun ViewingStatisticsScreen(
             if (selectedDay != null || history.isNotEmpty()) {
                 item(key = "viewing-history-heading") {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -269,7 +272,7 @@ fun ViewingStatisticsScreen(
                     "暂无观看记录",
                     style = AppTypography.body.regular,
                     color = palette.sub,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
                 )
             }
         }
@@ -277,7 +280,7 @@ fun ViewingStatisticsScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = Dimens.pageHorizontal)
                     .glass(
                         AppShapes.card,
                         palette.card2,
@@ -292,7 +295,7 @@ fun ViewingStatisticsScreen(
                     Modifier.width(44.dp).aspectRatio(2f / 3f).clip(posterShape),
                     progressive = false,
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(Dimens.space.md))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         session.displayTitle,
@@ -349,18 +352,16 @@ private fun ViewingSummaryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .cssShadow(
-                offsetY = 5.dp,
-                blur = 20.dp,
-                color = accent.accent.copy(alpha = 0.07f),
-                shape = AppShapes.sheet,
+            .padding(horizontal = Dimens.pageHorizontal)
+            .shadow(
+                com.yfuse.core.designsystem.Shadows.card.copy(color = accent.accent.copy(alpha = 0.07f)),
+                AppShapes.sheet,
             ).glass(AppShapes.sheet, palette.card2, Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.75f))
             .background(Brush.verticalGradient(listOf(accent.accent.copy(alpha = 0.055f), Color.Transparent)))
             .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.lg),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
             Text("$period · 观看时长", style = AppTypography.caption.medium, color = palette.sub)
             Text(viewingDuration(summary.watchedMs), style = AppTypography.display.strong, color = accent.accent)
         }
@@ -374,7 +375,7 @@ private fun ViewingSummaryCard(
                 )
             val stacked = maxWidth / LocalDensity.current.fontScale < 270.dp
             if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                     metrics.forEach { (label, value) ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -394,7 +395,7 @@ private fun ViewingSummaryCard(
                     }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                     metrics.forEachIndexed { index, (label, value) ->
                         Column(
                             Modifier.weight(if (index == 2) 1.35f else 1f),
@@ -430,7 +431,7 @@ private fun ViewingCalendar(
     val accent = LocalAccentColors.current
     val fontScale = LocalDensity.current.fontScale
     val selectionRim = lerp(Color(0xFFE5F3FF), accent.accent, 0.06f)
-    BoxWithConstraints(Modifier.padding(horizontal = 20.dp).widthIn(max = 720.dp).fillMaxWidth()) {
+    BoxWithConstraints(Modifier.padding(horizontal = Dimens.pageHorizontal).widthIn(max = 720.dp).fillMaxWidth()) {
         val compact = maxWidth < 600.dp || fontScale > 1.3f
         val cellHeight = if (compact) (40f * fontScale).coerceAtLeast(48f).dp else 80.dp
         Column(
@@ -442,7 +443,7 @@ private fun ViewingCalendar(
                     "日期下方数字为当天观看作品数",
                     style = AppTypography.caption.regular,
                     color = palette.sub2,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = Dimens.space.sm),
                 )
             }
             Row(Modifier.fillMaxWidth()) {
@@ -461,7 +462,7 @@ private fun ViewingCalendar(
                         listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
                     }
                 ).forEach { weekday ->
-                    Box(Modifier.weight(1f).padding(bottom = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).padding(bottom = Dimens.space.sm), contentAlignment = Alignment.Center) {
                         Text(weekday, style = AppTypography.caption.regular, color = palette.sub2)
                     }
                 }
@@ -563,7 +564,7 @@ private fun ViewingCalendar(
                                                         .align(Alignment.BottomEnd)
                                                         .padding(3.dp)
                                                         .clip(AppShapes.pill)
-                                                        .background(Color(0xFF0A0E16).copy(alpha = 0.72f))
+                                                        .background(PlayerSurfaceColors.DeckBody.copy(alpha = 0.72f))
                                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                             )
                                         }
@@ -606,10 +607,10 @@ private fun ViewingMonthReview(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = Dimens.pageHorizontal)
             .glass(AppShapes.card, palette.card2, Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.65f))
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
         Text("${month.monthValue} 月观影回顾", style = AppTypography.body.strong, color = palette.text)
         if (summary.days > 0) {

@@ -398,30 +398,52 @@ private val UPLOAD_PAGE =
     <style>
     body{font:17px system-ui;max-width:640px;margin:50px auto;padding:20px;background:#10151e;color:#edf3fb}
     input,button{font:inherit;margin:12px 0;padding:12px;display:block;max-width:90%}
-    button{background:#8cc8ff;border:0;border-radius:10px}p{line-height:1.6}
+    button{background:#8cc8ff;color:#10151e;border:0;border-radius:10px}
+    button:disabled{background:#414a55;color:#c5cbd1}p{line-height:1.6}
     </style><h1>Yfuse Wi-Fi 导入</h1>
     <p>在 Yfuse 查看配对码。每次上传一个视频，单文件最多 2 GiB；接收页面需保持在前台。</p>
-    <label>配对码<input id="code" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+    <label>配对码<input id="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></label>
     <input id="file" type="file" aria-label="选择视频文件" accept="video/*,.mkv,.iso,.rmvb">
-    <button id="send">上传视频</button><p id="status" role="status"></p>
+    <button id="send" disabled aria-describedby="status">上传视频</button><p id="status" role="status">请输入六位配对码并选择视频文件。</p>
     <script>
     const button=document.getElementById('send');
+    const code=document.getElementById('code');
+    const picker=document.getElementById('file');
+    const status=document.getElementById('status');
+    let uploading=false;
+    function inputHint() {
+      if (!/^[0-9]{6}$/.test(code.value)) return '请输入六位数字配对码。';
+      if (!picker.files[0]) return '请选择视频文件。';
+      if (picker.files[0].size === 0) return '文件为空，请重新选择。';
+      return '';
+    }
+    function update(message) {
+      const hint=inputHint();
+      button.disabled=uploading || Boolean(hint);
+      code.disabled=picker.disabled=uploading;
+      status.textContent=message || hint || '已就绪，可以上传。';
+    }
+    code.oninput=picker.onchange=()=>update();
+    update();
     const fmt=(b)=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(1)+' MB';
     button.onclick=()=>{
-      const file=document.getElementById('file').files[0];if(!file)return;
-      button.disabled=true;const status=document.getElementById('status');
-      status.textContent='正在上传 0%（0.0 MB / '+fmt(file.size)+'），请勿关闭此页…';
+      if (uploading) return;
+      if (inputHint()) { update(); return; }
+      const file=picker.files[0];
+      uploading=true;
+      update('正在上传 0%（0.0 MB / '+fmt(file.size)+'），请勿关闭此页…');
       const xhr=new XMLHttpRequest();
       xhr.open('PUT','/upload?name='+encodeURIComponent(file.name));
-      xhr.setRequestHeader('X-Yfuse-Pair-Code',document.getElementById('code').value);
+      xhr.setRequestHeader('X-Yfuse-Pair-Code',code.value);
       xhr.upload.onprogress=(ev)=>{
         const total=ev.lengthComputable&&ev.total>0?ev.total:file.size;
         const pct=total>0?Math.min(100,Math.floor(ev.loaded*100/total)):0;
         status.textContent='正在上传 '+pct+'%（'+fmt(ev.loaded)+' / '+fmt(total)+'），请勿关闭此页…';
       };
-      xhr.onload=()=>{status.textContent=xhr.responseText||'上传完成';button.disabled=false};
-      xhr.onerror=()=>{status.textContent='连接中断，请确认 Yfuse 接收页面仍在前台';button.disabled=false};
-      xhr.onabort=()=>{status.textContent='上传已取消';button.disabled=false};
+      function finish(message) { uploading=false; update(message); }
+      xhr.onload=()=>finish(xhr.responseText || (xhr.status>=200 && xhr.status<300 ? '上传完成' : '上传失败，请重试'));
+      xhr.onerror=()=>finish('连接中断，请确认 Yfuse 接收页面仍在前台');
+      xhr.onabort=()=>finish('上传已取消');
       xhr.send(file);
     };
     </script></html>

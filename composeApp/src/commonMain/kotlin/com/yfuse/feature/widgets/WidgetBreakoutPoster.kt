@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.LocalPalette
@@ -69,7 +70,7 @@ import com.yfuse.core.widget.widgetCutoutFailureAttributes
 import kotlin.math.abs
 import com.yfuse.core.designsystem.ThemeText as Text
 
-private val statusShape = RoundedCornerShape(12.dp)
+private val statusShape = AppShapes.control
 
 @Composable
 internal fun WidgetBreakoutPoster(
@@ -200,7 +201,7 @@ private fun BreakoutArtwork(
                         Alignment.BottomCenter,
                     ).fillMaxWidth()
                     .fillMaxHeight(1f - BREAKOUT_FRAME_TOP)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(AppShapes.card)
             if (source?.startsWith("http") == true) {
                 FallbackImage(listOf(source), item.title, modifier, contentScale = ContentScale.Crop)
             } else {
@@ -332,7 +333,7 @@ private fun BreakoutLayers(
         modifier =
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+                .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -376,7 +377,7 @@ private class BreakoutFrameShape : Shape {
                 top = size.height * BREAKOUT_FRAME_TOP,
                 right = size.width,
                 bottom = size.height,
-                cornerRadius = CornerRadius(with(density) { 18.dp.toPx() }),
+                cornerRadius = CornerRadius(with(density) { 16.dp.toPx() }),
             ),
         )
 }

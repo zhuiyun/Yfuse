@@ -22,7 +22,7 @@ fun appModule(
     feedCacheSettings: () -> Settings = { settings },
 ) = module {
     includes(
-        coreModule(settings, diagnosticPreferences),
+        coreModule(settings, diagnosticPreferences, feedCacheSettings),
         backendModule(),
         networkModule(appVersion),
         mediaServerModule(feedCacheSettings),

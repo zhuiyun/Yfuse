@@ -34,6 +34,8 @@ uniform float2 edge;
 uniform float strength;
 uniform float fluted;
 uniform float fluteWidth;
+uniform float dispersion;
+uniform float time;
 
 half4 main(float2 position) {
     float2 halfSize = max(size * 0.5, float2(1.0));
@@ -61,8 +63,10 @@ half4 main(float2 position) {
         normal = float2(0.0, p.y >= 0.0 ? 1.0 : -1.0);
     }
 
-    // Bevel width derived from edge fraction & surface size, clamped to a physical lens rim.
-    float bevel = clamp(min(size.x * edge.x, size.y * edge.y), 10.0, minHalf);
+    // Bevel width derived from edge fraction & surface size. The ceiling stops short of the
+    // half-extent so a short control keeps an undistorted centre — the lens rim may not eat
+    // the whole surface, or a 20dp-tall capsule has no legible middle left.
+    float bevel = clamp(min(size.x * edge.x, size.y * edge.y), 10.0, minHalf * 0.6);
     float depth = clamp(-dist / max(bevel, 1.0), 0.0, 1.0);
     float edgeFactor = 1.0 - sqrt(clamp((2.0 - depth) * depth, 0.0, 1.0));
     float2 offset = -normal * edgeFactor * strength;
@@ -73,8 +77,12 @@ half4 main(float2 position) {
         basePos.x += sin(position.x / period * 6.2831853) * period * 0.1375 * fluted;
     }
 
-    // Subtle chromatic dispersion along the curved bevel rim (R/G/B slightly separated).
-    float2 disp = offset * (0.045 * edgeFactor);
+    // The rim breathes: dispersion and the lateral bend drift slowly around the outline so a
+    // still surface reads as liquid rather than as a frozen lens. `time` is frozen at 0 under
+    // 减弱动效 / a reduced motion budget, which lands exactly on the static model.
+    float drift = sin(time * 0.35 + (p.x + p.y) * 0.012);
+    float2 disp = offset * (dispersion * edgeFactor * (1.0 + 0.18 * drift));
+
     float2 posR = clamp(basePos + disp, float2(0.0), size);
     float2 posG = clamp(basePos, float2(0.0), size);
     float2 posB = clamp(basePos - disp, float2(0.0), size);
@@ -98,10 +106,22 @@ actual fun refractiveBlurEffect(
     strengthPx: Float,
     fluteWidthPx: Float,
     saturation: Float,
+    dispersion: Float,
+    timeSeconds: Float,
 ): RenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
     if (widthPx <= 0f || heightPx <= 0f) return null
-    return buildRefractiveBlurEffect(blurRadiusPx, widthPx, heightPx, refraction, strengthPx, fluteWidthPx, saturation)
+    return buildRefractiveBlurEffect(
+        blurRadiusPx,
+        widthPx,
+        heightPx,
+        refraction,
+        strengthPx,
+        fluteWidthPx,
+        saturation,
+        dispersion,
+        timeSeconds,
+    )
 }
 
 actual fun saturatedBlurEffect(
@@ -110,6 +130,64 @@ actual fun saturatedBlurEffect(
 ): RenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     return buildSaturatedBlurEffect(blurRadiusPx, saturation)
+}
+
+/**
+ * A blur whose radius ramps along y in one pass — see [progressiveBlurEffect].
+ *
+ * A Vogel disc spreads its taps evenly at any radius, so the ramp has neither steps nor the
+ * banding a fixed tap count would give at the strong end. The radius is the ramp itself, so it
+ * reaches zero at the inner edge and meets the unblurred content below the band without a seam.
+ */
+private const val PROGRESSIVE_BLUR_SHADER = """
+uniform shader content;
+uniform float2 size;
+uniform float radius;
+uniform float fromTop;
+uniform float alphaEdge;
+uniform float alphaInner;
+
+half4 main(float2 position) {
+    float span = max(size.y, 1.0);
+    float t = clamp(position.y / span, 0.0, 1.0);
+    float ramp = mix(t, 1.0 - t, fromTop);
+    float reach = radius * ramp;
+    float4 sum = float4(content.eval(position));
+    for (int i = 0; i < 24; i++) {
+        float fi = float(i) + 0.5;
+        float angle = fi * 2.39996323;
+        float2 p = clamp(position + float2(cos(angle), sin(angle)) * (sqrt(fi / 24.0) * reach), float2(0.0), size);
+        sum += float4(content.eval(p));
+    }
+    return half4(sum / 25.0 * mix(alphaInner, alphaEdge, ramp));
+}
+"""
+
+actual val supportsProgressiveBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+actual fun progressiveBlurEffect(
+    blurRadiusPx: Float,
+    widthPx: Float,
+    heightPx: Float,
+    fromTop: Boolean,
+    alphaEdge: Float,
+    alphaInner: Float,
+    saturation: Float,
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    if (widthPx <= 0f || heightPx <= 0f) return null
+    val shader =
+        RuntimeShader(PROGRESSIVE_BLUR_SHADER).apply {
+            setFloatUniform("size", widthPx, heightPx)
+            setFloatUniform("radius", blurRadiusPx)
+            setFloatUniform("fromTop", if (fromTop) 1f else 0f)
+            setFloatUniform("alphaEdge", alphaEdge)
+            setFloatUniform("alphaInner", alphaInner)
+        }
+    return AndroidRenderEffect
+        .createRuntimeShaderEffect(shader, "content")
+        .saturated(saturation)
+        .asComposeRenderEffect()
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
@@ -130,6 +208,8 @@ private fun buildRefractiveBlurEffect(
     strengthPx: Float,
     fluteWidthPx: Float,
     saturation: Float,
+    dispersion: Float,
+    timeSeconds: Float,
 ): RenderEffect {
     val shader =
         RuntimeShader(REFRACTION_SHADER).apply {
@@ -138,6 +218,8 @@ private fun buildRefractiveBlurEffect(
             setFloatUniform("strength", strengthPx)
             setFloatUniform("fluted", refraction.fluted)
             setFloatUniform("fluteWidth", fluteWidthPx)
+            setFloatUniform("dispersion", dispersion)
+            setFloatUniform("time", timeSeconds)
         }
     val refract = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
     if (blurRadiusPx <= 0f) return refract.saturated(saturation).asComposeRenderEffect()

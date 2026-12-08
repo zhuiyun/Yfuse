@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.HapticSignal
@@ -303,12 +305,12 @@ internal fun DockQuickActionPopover(
         val popoverShape =
             remember {
                 com.yfuse.core.designsystem
-                    .ContinuousRoundedCornerShape(28.dp)
+                    .ContinuousRoundedCornerShape(com.yfuse.core.designsystem.Dimens.large)
             }
+        val material = com.yfuse.core.designsystem.glassMaterialFor()
         val popoverRefraction =
-            remember {
-                com.yfuse.core.designsystem
-                    .BackdropRefraction(edgeX = 0.18f, edgeY = 0.28f, strength = 16.dp)
+            remember(material) {
+                material.scaledRefraction(edgeX = 0.18f, edgeY = 0.28f, baseStrength = 16.dp)
             }
         Column(
             Modifier

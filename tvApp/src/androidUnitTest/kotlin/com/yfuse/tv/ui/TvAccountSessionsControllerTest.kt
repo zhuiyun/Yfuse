@@ -123,10 +123,9 @@ class TvAccountSessionsControllerTest {
             runCurrent()
             assertEquals(listOf(local, remote), f.controller.state.value.sessions)
             assertFalse(f.controller.state.value.busy)
-            assertTrue(
-                f.controller.state.value.status!!
-                    .startsWith("撤销失败"),
-            )
+            val notice = requireNotNull(f.controller.state.value.status)
+            assertTrue(notice.isError)
+            assertTrue(notice.message.startsWith("撤销失败"))
             f.failRevoke = false
             assertTrue(f.controller.revoke("remote"))
             runCurrent()

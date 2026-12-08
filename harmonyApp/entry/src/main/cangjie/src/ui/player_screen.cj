@@ -40,7 +40,7 @@ class PlayerScreen {
                 Column {
                     Text("播放器").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
                     Text("等待媒体源").fontColor(Color(DesignTokens.darkText))
-                    Button("返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
+                    Button("返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
                 }
             } else {
                 Video(src: source, currentProgressRate: playbackRate, controller: controller)
@@ -64,17 +64,17 @@ class PlayerScreen {
                         }
                     })
                     .onUpdate({ event => positionSeconds = Float64(event.time ?? 0); onCheckpoint(Int64(positionSeconds * 1000.0), !playing, false) })
-                    .onFinish(() => { playing = false; phase = "已结束"; onCheckpoint(Int64(durationSeconds * 1000.0), true, true) })
-                    .onError(() => { playing = false; phase = "系统播放器错误（平台未提供错误码）"; panel = 8 })
+                    .onFinish({ => playing = false; phase = "已结束"; onCheckpoint(Int64(durationSeconds * 1000.0), true, true) })
+                    .onError({ => playing = false; phase = "系统播放器错误（平台未提供错误码）"; panel = 8 })
             }
 
             if (controlsVisible) {
                 Column {
                     Row {
-                        Button("‹").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
+                        Button("‹").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
                         Text(phase).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
                         Blank()
-                        Button(if (locked) { "解锁" } else { "锁定" }).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { locked = !locked })
+                        Button(if (locked) { "解锁" } else { "锁定" }).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => locked = !locked })
                         Button("画中画 · 暂不支持").enabled(false).backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall)
                     }.padding(6).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusMedium)
                     Blank()
@@ -89,13 +89,13 @@ class PlayerScreen {
                                 Text(formatTime(durationSeconds)).fontColor(Color(DesignTokens.darkText))
                             }
                             Row {
-                                Button("弹幕·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick(() => { panel = 7 })
-                                Button("-10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { seek(positionSeconds - 10.0) })
-                                Button(if (playing) { "暂停" } else { "播放" }).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => {
+                                Button("弹幕·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick({ => panel = 7 })
+                                Button("-10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => seek(positionSeconds - 10.0) })
+                                Button(if (playing) { "暂停" } else { "播放" }).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick({ =>
                                     if (playing) { controller.pause() } else { controller.start() }
                                 })
-                                Button("+10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { seek(positionSeconds + 10.0) })
-                                Button("选集·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick(() => { panel = 4 })
+                                Button("+10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => seek(positionSeconds + 10.0) })
+                                Button("选集·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick({ => panel = 4 })
                             }
                             Row {
                                 PanelButton("画质", 1, false); PanelButton("音轨", 2, false); PanelButton("字幕", 3, false)
@@ -107,7 +107,7 @@ class PlayerScreen {
             }
 
             if (panel > 0) { PlayerPanel(panel).width(100.percent) }
-        }.width(100.percent).height(100.percent).onClick(() => { controlsVisible = !controlsVisible })
+        }.width(100.percent).height(100.percent).onClick({ => controlsVisible = !controlsVisible })
     }
 
     private func seek(value: Float64): Unit {
@@ -119,13 +119,20 @@ class PlayerScreen {
         Button(label + " · 暂不可用").enabled(false).backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary))
         Text(reason).fontColor(Color(DesignTokens.darkSecondary))
     }
+    @Builder func ChoiceButton(label: String, selected: Bool, available: Bool, onSelect: () -> Unit) {
+        Button(if (selected) { "✓ " + label } else { label })
+            .enabled(available)
+            .backgroundColor(Color(if (!available) { DesignTokens.darkSurface } else if (selected) { DesignTokens.darkAccent } else { DesignTokens.glassControl }))
+            .fontColor(Color(if (!available) { DesignTokens.darkSecondary } else if (selected) { DesignTokens.darkOnAccent } else { DesignTokens.darkText }))
+            .borderRadius(DesignTokens.radiusSmall)
+            .layoutWeight(1)
+            .onClick({ => onSelect() })
+    }
     @Builder func SpeedButton(label: String, value: PlaybackSpeed) {
-        Button(label).enabled(prepared).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent))
-            .onClick({ => playbackRate = value; speedLabel = label })
+        ChoiceButton(label, label == speedLabel, prepared, { => playbackRate = value; speedLabel = label })
     }
     @Builder func FitButton(label: String, value: ImageFit) {
-        Button(label).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent))
-            .onClick({ => imageFit = value; fitLabel = label })
+        ChoiceButton(label, label == fitLabel, true, { => imageFit = value; fitLabel = label })
     }
 
     @Builder func PanelButton(label: String, value: Int64, available: Bool) {
@@ -133,12 +140,12 @@ class PlayerScreen {
             .backgroundColor(Color(if (available) { DesignTokens.glassControl } else { DesignTokens.darkSurface }))
             .fontColor(Color(if (available) { DesignTokens.darkText } else { DesignTokens.darkSecondary }))
             .borderRadius(DesignTokens.radiusSmall)
-            .onClick(() => { panel = value })
+            .onClick({ => panel = value })
             .layoutWeight(1)
     }
     @Builder func PlayerPanel(value: Int64) {
         Column {
-            Row { Text(panelTitle(value)).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Button("关闭").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { panel = 0 }) }
+            Row { Text(panelTitle(value)).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Button("关闭").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => panel = 0 }) }
             if (value == 1) { Unavailable("播放中切换画质", "请返回媒体详情选择服务器实际提供的片源；本页未接入转码切换。") }
             else if (value == 2) { Unavailable("音轨选择 / 音频直通", "当前系统 Video 未接入音轨枚举与选择，无法确认默认音轨或直通状态。") }
             else if (value == 3) { Unavailable("主字幕 / 双字幕 / 样式与偏移", "字幕轨道与渲染接口尚未接入。") }
@@ -149,6 +156,8 @@ class PlayerScreen {
                     SpeedButton("0.75×", PlaybackSpeed.SpeedForward075X)
                     SpeedButton("1.0×", PlaybackSpeed.SpeedForward100X)
                     SpeedButton("1.25×", PlaybackSpeed.SpeedForward125X)
+                }
+                Row {
                     SpeedButton("1.75×", PlaybackSpeed.SpeedForward175X)
                     SpeedButton("2.0×", PlaybackSpeed.SpeedForward200X)
                 }

@@ -26,7 +26,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
  * any other icon and it sits on artwork or on the page equally.
  * The silhouette uses counters; two solid half-discs read as brackets.
  */
-private val DolbyDoubleD: ImageVector =
+internal val DolbyDoubleD: ImageVector =
     ImageVector
         .Builder(
             name = "dolby-double-d-correct",

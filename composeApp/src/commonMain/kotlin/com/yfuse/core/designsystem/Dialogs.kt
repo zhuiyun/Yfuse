@@ -3,6 +3,7 @@
 package com.yfuse.core.designsystem
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,15 +17,22 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -60,6 +70,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -204,6 +215,24 @@ fun <T : Any> DialogPresence(
 /** Longer than the slowest exit of any dialog style; only a non-dialog [DialogPresence] waits this. */
 private const val PRESENCE_RELEASE_AFTER_MS = 1_500L
 
+/** Keep the requested anchor while there is room for the header and at least one action. */
+internal fun popoverWindowPadding(
+    requested: PaddingValues,
+    viewport: Dp,
+    direction: LayoutDirection,
+    contentInset: Dp,
+): PaddingValues {
+    val spare = (viewport - (MinTouchTarget + contentInset) * 2).coerceAtLeast(0.dp)
+    val bottom = requested.calculateBottomPadding().coerceAtMost(spare)
+    val top = requested.calculateTopPadding().coerceAtMost(spare - bottom)
+    return PaddingValues(
+        start = requested.calculateStartPadding(direction),
+        top = top,
+        end = requested.calculateEndPadding(direction),
+        bottom = bottom,
+    )
+}
+
 /** The shared modal material. Content drags only scroll; pull dismissal belongs to player popups. */
 @Composable
 fun GlassDialog(
@@ -213,7 +242,7 @@ fun GlassDialog(
     liquidButtons: Boolean = true,
     contentPadding: Dp = Dimens.space.xl,
     alignment: Alignment = Alignment.Center,
-    windowPadding: PaddingValues = PaddingValues(horizontal = Dimens.space.xxl, vertical = Dimens.space.xl),
+    windowPadding: PaddingValues? = null,
     shape: Shape = OverlayShape,
     dismissEnabled: Boolean = true,
     maxWidth: Dp = OverlayMaxWidth,
@@ -230,6 +259,10 @@ fun GlassDialog(
     animation: DialogAnimation? = null,
     /** Reading and entry surfaces can use a stable body with no sampled backdrop. */
     opaqueSurface: Boolean = false,
+    /** Floating popover menus skip the full-screen dim scrim so underlying color glows through frost. */
+    scrimless: Boolean = false,
+    /** When set, expands and collapses smoothly from this pivot (e.g. top-right trigger button). */
+    anchorOrigin: TransformOrigin? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val parentSystemBarStyle = rememberDialogSystemBarStyle(fallbackDarkIcons = !LocalPalette.current.isDark)
@@ -292,7 +325,23 @@ fun GlassDialog(
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
         val recipePalette = if (materialDark) DarkPalette else LightPalette
         val material = LocalGlassMaterials.current.forTheme(materialDark).normalized(materialDark)
-        val scrimAlpha = if (opaqueSurface) maxOf(material.scrim, 0.54f) else material.scrim
+        val popoverMaterial =
+            if (scrimless && !materialDark && !opaqueSurface) {
+                material.copy(
+                    opacity = (material.opacity * 0.80f).coerceIn(0.46f, 0.76f),
+                    scrim = 0f,
+                )
+            } else if (scrimless) {
+                material.copy(scrim = 0f)
+            } else {
+                material
+            }
+        val scrimAlpha =
+            when {
+                scrimless -> 0f
+                opaqueSurface -> maxOf(material.scrim, 0.54f)
+                else -> material.scrim
+            }
         val scrimColor = palette.scrim.copy(alpha = scrimAlpha)
         // The grey pane is not the page: `body` and `sub2` were measured against `background`
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
@@ -300,8 +349,12 @@ fun GlassDialog(
         val opaqueGlass =
             opaqueSurface || !backdropBlurAvailable()
         val dialogPalette =
-            remember(palette, material, opaqueGlass) {
-                material.contentPalette(recipePalette.copy(background = palette.background), opaqueGlass)
+            if (scrimless) {
+                rememberPopupPalette(popoverMaterial, palette, materialDark, opaqueGlass)
+            } else {
+                remember(palette, popoverMaterial, opaqueGlass) {
+                    popoverMaterial.contentPalette(recipePalette.copy(background = palette.background), opaqueGlass)
+                }
             }
         val selectedAnimation = LocalDialogAnimation.current
         val chosenAnimation = remember { animation ?: selectedAnimation }
@@ -327,7 +380,11 @@ fun GlassDialog(
                 }
             }
         val progress =
-            rememberOverlayTransition(leaving = leaving, animation = chosenAnimation) {
+            rememberOverlayTransition(
+                leaving = leaving,
+                animation = chosenAnimation,
+                bouncy = anchorOrigin != null,
+            ) {
                 val owner = currentPresence
                 if (owner != null && !owner.visible) {
                     // The owner has already let go; the exit was all that was left to do — apart
@@ -392,18 +449,22 @@ fun GlassDialog(
                     contentAlignment = alignment,
                 ) {
                     val shortViewport = maxHeight < 480.dp
-                    val effectiveWindowPadding =
-                        if (shortViewport) {
-                            PaddingValues(horizontal = Dimens.space.xl, vertical = Dimens.space.md)
-                        } else {
-                            windowPadding
-                        }
                     val effectiveContentPadding =
                         if (shortViewport && contentPadding > Dimens.space.lg) {
                             Dimens.space.lg
                         } else {
                             contentPadding
                         }
+                    val effectiveWindowPadding = when {
+                        windowPadding != null && anchorOrigin != null -> {
+                            val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
+                            val usable = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                            popoverWindowPadding(windowPadding, usable, LocalLayoutDirection.current, effectiveContentPadding)
+                        }
+                        windowPadding != null -> windowPadding
+                        shortViewport -> PaddingValues(horizontal = Dimens.space.xl, vertical = Dimens.space.md)
+                        else -> PaddingValues(horizontal = Dimens.space.xxl, vertical = Dimens.space.xl)
+                    }
                     val effectiveMaxWidth =
                         if (maxWidth == OverlayMaxWidth && this.maxWidth >= WindowWidthBreakpoints.expanded) {
                             600.dp
@@ -419,6 +480,34 @@ fun GlassDialog(
                             },
                     )
                     val panelScrollState = rememberScrollState()
+                    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+                    val panelMotionModifier =
+                        if (anchorOrigin != null) {
+                            Modifier.graphicsLayer {
+                                val p = progress().coerceIn(0f, 1.14f)
+                                val clamped = p.coerceIn(0f, 1f)
+                                transformOrigin = anchorOrigin
+                                if (!reduceMotion) {
+                                    val s = 0.84f + 0.16f * p
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = (-10.dp).toPx() * (1f - clamped)
+                                }
+                                alpha = (clamped * 1.6f).coerceIn(0f, 1f)
+                            }
+                        } else {
+                            Modifier.dialogMotion(
+                                chosenAnimation,
+                                controlBounds = liquidOrigin,
+                                progress = progress,
+                            )
+                        }
+                    val panelShadowModifier =
+                        if (scrimless) {
+                            Modifier.shadow(Shadows.popover, shape)
+                        } else {
+                            Modifier.shadow(Shadows.sheet, shape)
+                        }
                     Column(
                         Modifier
                             .safeDrawingPadding()
@@ -432,14 +521,20 @@ fun GlassDialog(
                             .fillMaxWidth()
                             // TalkBack announces the pane by the title its [OverlayHeader] publishes.
                             .semantics { paneTitle.value?.let { this.paneTitle = it } }
-                            .dialogMotion(
-                                chosenAnimation,
-                                controlBounds = liquidOrigin,
-                                progress = progress,
-                            ).shadow(Shadows.sheet, shape)
-                            .mutedGlassPanel(shape, samplePage = !opaqueSurface, dark = materialDark)
-                            .dialogInteriorMotion(chosenAnimation, progress)
-                            .phaseLightEdge(progress, phaseLights)
+                            .then(panelMotionModifier)
+                            .then(panelShadowModifier)
+                            .mutedGlassPanel(
+                                shape,
+                                samplePage = !opaqueSurface,
+                                dark = materialDark,
+                                materialOverride = popoverMaterial,
+                            ).then(
+                                if (anchorOrigin != null) {
+                                    Modifier
+                                } else {
+                                    Modifier.dialogInteriorMotion(chosenAnimation, progress)
+                                },
+                            ).phaseLightEdge(progress, phaseLights)
                             .pointerInput(Unit) { detectTapGestures { } }
                             .padding(effectiveContentPadding)
                             .then(
@@ -527,11 +622,13 @@ internal fun rememberOverlayTransition(
     animation: DialogAnimation = LocalDialogAnimation.current,
     enterMillis: Int = animation.enterMillis,
     exitMillis: Int = animation.exitMillis,
+    bouncy: Boolean = false,
     onLeft: () -> Unit,
 ): () -> Float {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val calm = calmMotion()
     // 静息 keeps the dialog's fade and short rise, at 60% of the length.
-    val scale = if (calmMotion()) CALM_DURATION_SCALE else 1f
+    val scale = if (calm) CALM_DURATION_SCALE else 1f
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val finish by rememberUpdatedState(onLeft)
     // LaunchedEffect cancels an interrupted entrance. Exit also completes when dismissed
@@ -543,16 +640,29 @@ internal fun rememberOverlayTransition(
         } else {
             progress.animateTo(
                 target,
-                if (leaving) {
-                    tween(
-                        overlayRemainingDurationMillis(scaled(exitMillis, scale), progress.value, target),
-                        easing = Motion.Dialog.ExitCurve,
-                    )
-                } else {
-                    tween(
-                        overlayRemainingDurationMillis(scaled(enterMillis, scale), progress.value, target),
-                        easing = Motion.Dialog.EnterCurve,
-                    )
+                when {
+                    leaving ->
+                        tween(
+                            overlayRemainingDurationMillis(scaled(exitMillis, scale), progress.value, target),
+                            easing = Motion.Dialog.ExitCurve,
+                        )
+                    calm ->
+                        tween(
+                            overlayRemainingDurationMillis(scaled(enterMillis, scale), progress.value, target),
+                            easing = Motion.Dialog.EnterCurve,
+                        )
+                    bouncy ->
+                        spring(
+                            dampingRatio = 0.62f,
+                            stiffness = 420f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    else ->
+                        spring(
+                            dampingRatio = 0.68f,
+                            stiffness = 400f,
+                            visibilityThreshold = 0.001f,
+                        )
                 },
             )
         }

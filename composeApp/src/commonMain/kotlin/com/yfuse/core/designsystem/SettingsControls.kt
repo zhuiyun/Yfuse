@@ -147,7 +147,7 @@ fun SettingRow(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val alpha = if (enabled) 1f else 0.46f
+    val alpha = if (enabled) 1f else DisabledAlpha.Solid
     val titleColor = (if (destructive) palette.error else palette.text).copy(alpha = alpha)
     val chevronColor = (if (destructive) palette.error else palette.sub2).copy(alpha = alpha)
     // The account-page reading (title + one-line description + trailing label) never wore its

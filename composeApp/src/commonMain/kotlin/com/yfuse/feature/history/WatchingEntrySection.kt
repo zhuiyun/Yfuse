@@ -83,7 +83,7 @@ private fun WatchingEntry(
         modifier
             .clip(AppShapes.card)
             .background(cardSurface)
-            .border(0.75.dp, cardBorder, AppShapes.card)
+            .border(Dimens.hairline, cardBorder, AppShapes.card)
             .pressable(role = Role.Button, onClickLabel = "打开$title", focusShape = AppShapes.card, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 11.dp, vertical = 8.dp),
@@ -101,7 +101,7 @@ private fun WatchingEntry(
                             tint.copy(alpha = if (palette.isDark) 0.14f else 0.07f),
                         ),
                     ),
-                ).border(0.75.dp, badgeInk.copy(alpha = 0.18f), badgeShape),
+                ).border(Dimens.hairline, badgeInk.copy(alpha = 0.18f), badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, null, tint = badgeInk, modifier = Modifier.size(16.dp))
