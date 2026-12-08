@@ -10,12 +10,16 @@ mkdir -p "$evidence"
 adb logcat -b crash -b events -v threadtime am_crash:I am_anr:I am_proc_died:I boot_progress_start:I AndroidRuntime:E DEBUG:F '*:S' \
   > "$evidence/device-lifecycle.log" 2>&1 &
 device_log_pid=$!
+# Report the last test that actually started, even if the instrumentation process stops responding.
+adb logcat -b main -v brief 'TestRunner:I' '*:S' > >(tee "$evidence/test-progress.log") 2>&1 &
+test_log_pid=$!
 
 collect_evidence() {
   local result=$?
   trap - EXIT
-  kill "$device_log_pid" 2>/dev/null || true
+  kill "$device_log_pid" "$test_log_pid" 2>/dev/null || true
   wait "$device_log_pid" 2>/dev/null || true
+  wait "$test_log_pid" 2>/dev/null || true
   if (( result != 0 )); then
     # Host evidence survives even when the emulator process vanishes before ADB can pull logs.
     {

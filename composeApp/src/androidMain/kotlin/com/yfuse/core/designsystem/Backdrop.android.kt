@@ -77,9 +77,7 @@ half4 main(float2 position) {
         basePos.x += sin(position.x / period * 6.2831853) * period * 0.1375 * fluted;
     }
 
-    // The rim breathes: dispersion and the lateral bend drift slowly around the outline so a
-    // still surface reads as liquid rather than as a frozen lens. `time` is frozen at 0 under
-    // 减弱动效 / a reduced motion budget, which lands exactly on the static model.
+    // The phase follows actual redraws and stays at zero under reduced motion.
     float drift = sin(time * 0.35 + (p.x + p.y) * 0.012);
     float2 disp = offset * (dispersion * edgeFactor * (1.0 + 0.18 * drift));
 
@@ -132,34 +130,19 @@ actual fun saturatedBlurEffect(
     return buildSaturatedBlurEffect(blurRadiusPx, saturation)
 }
 
-/**
- * A blur whose radius ramps along y in one pass — see [progressiveBlurEffect].
- *
- * A Vogel disc spreads its taps evenly at any radius, so the ramp has neither steps nor the
- * banding a fixed tap count would give at the strong end. The radius is the ramp itself, so it
- * reaches zero at the inner edge and meets the unblurred content below the band without a seam.
- */
-private const val PROGRESSIVE_BLUR_SHADER = """
+/** Fade a hardware-blurred layer into the sharp source already drawn underneath it. */
+private const val PROGRESSIVE_BLUR_MASK = """
 uniform shader content;
-uniform float2 size;
-uniform float radius;
+uniform float height;
 uniform float fromTop;
 uniform float alphaEdge;
 uniform float alphaInner;
 
 half4 main(float2 position) {
-    float span = max(size.y, 1.0);
-    float t = clamp(position.y / span, 0.0, 1.0);
+    float t = clamp(position.y / max(height, 1.0), 0.0, 1.0);
     float ramp = mix(t, 1.0 - t, fromTop);
-    float reach = radius * ramp;
-    float4 sum = float4(content.eval(position));
-    for (int i = 0; i < 24; i++) {
-        float fi = float(i) + 0.5;
-        float angle = fi * 2.39996323;
-        float2 p = clamp(position + float2(cos(angle), sin(angle)) * (sqrt(fi / 24.0) * reach), float2(0.0), size);
-        sum += float4(content.eval(p));
-    }
-    return half4(sum / 25.0 * mix(alphaInner, alphaEdge, ramp));
+    float opacity = smoothstep(0.0, 1.0, ramp) * mix(alphaInner, alphaEdge, ramp);
+    return content.eval(position) * half(opacity);
 }
 """
 
@@ -177,17 +160,16 @@ actual fun progressiveBlurEffect(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
     if (widthPx <= 0f || heightPx <= 0f) return null
     val shader =
-        RuntimeShader(PROGRESSIVE_BLUR_SHADER).apply {
-            setFloatUniform("size", widthPx, heightPx)
-            setFloatUniform("radius", blurRadiusPx)
+        RuntimeShader(PROGRESSIVE_BLUR_MASK).apply {
+            setFloatUniform("height", heightPx)
             setFloatUniform("fromTop", if (fromTop) 1f else 0f)
             setFloatUniform("alphaEdge", alphaEdge)
             setFloatUniform("alphaInner", alphaInner)
         }
-    return AndroidRenderEffect
-        .createRuntimeShaderEffect(shader, "content")
-        .saturated(saturation)
-        .asComposeRenderEffect()
+    val mask = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
+    if (blurRadiusPx <= 0f) return mask.saturated(saturation).asComposeRenderEffect()
+    val blur = AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
+    return AndroidRenderEffect.createChainEffect(mask, blur.saturated(saturation)).asComposeRenderEffect()
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
