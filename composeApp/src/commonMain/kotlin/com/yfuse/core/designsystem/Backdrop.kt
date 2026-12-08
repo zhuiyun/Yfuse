@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -567,6 +568,9 @@ internal fun Modifier.backdropProgressiveBlur(
     var origin by remember { mutableStateOf(Offset.Zero) }
     return this
         .onGloballyPositioned { origin = it.backdropOrigin() }
+        // A captured frame invalidates its readers. Keep this band's draw in its own layer
+        // so that invalidating it cannot re-record the sibling source and publish another frame.
+        .clipToBounds()
         .drawBehind {
             // Sampled first: sampling is also the subscription — see [backdropBlur].
             val source = state.sample()
