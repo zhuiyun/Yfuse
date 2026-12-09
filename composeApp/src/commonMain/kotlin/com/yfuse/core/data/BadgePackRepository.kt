@@ -341,7 +341,15 @@ class BadgePackRepository(
                 .trim('-')
                 .take(24)
                 .ifEmpty { "pack" }
-        return "$slug-$timestampMs"
+        val base = "$slug-$timestampMs"
+        val existingIds = _packs.value.mapTo(hashSetOf()) { it.id }
+        var candidate = base
+        var suffix = 2
+        while (candidate in existingIds) {
+            candidate = "$base-$suffix"
+            suffix++
+        }
+        return candidate
     }
 }
 
