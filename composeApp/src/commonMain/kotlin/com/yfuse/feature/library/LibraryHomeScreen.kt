@@ -168,7 +168,8 @@ internal fun libraryHeroHeight(
     viewportHeight: androidx.compose.ui.unit.Dp,
     wideLayout: Boolean,
     hasIndicator: Boolean = true,
-): androidx.compose.ui.unit.Dp = livingPosterHeroHeight(viewportHeight, wideLayout, hasIndicator)
+): androidx.compose.ui.unit.Dp =
+    livingPosterHeroHeight(viewportHeight, wideLayout, hasIndicator) + (viewportHeight * 0.06f).coerceAtMost(48.dp)
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth

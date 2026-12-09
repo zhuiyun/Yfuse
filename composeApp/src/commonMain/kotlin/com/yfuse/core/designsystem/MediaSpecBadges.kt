@@ -196,14 +196,22 @@ fun MediaSpecBadgeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         resolvedBadges.forEach { item ->
-            when (item) {
-                is ResolvedSpecBadge.BuiltIn ->
-                    MediaSpecBadgeIcon(badge = item.badge, tint = tint, style = style)
-                is ResolvedSpecBadge.ExternalImage ->
-                    ExternalImageSpecBadge(badge = item, tint = tint, fallbackStyle = style)
-                is ResolvedSpecBadge.ExternalText -> ExternalTextSpecBadge(badge = item, tint = tint)
-            }
+            ResolvedMediaSpecBadgeIcon(badge = item, tint = tint, style = style)
         }
+    }
+}
+
+@Composable
+internal fun ResolvedMediaSpecBadgeIcon(
+    badge: ResolvedSpecBadge,
+    tint: Color,
+    style: BuiltInBadgeStyle = LocalBuiltInBadgeStyle.current,
+    onImageError: () -> Unit = {},
+) {
+    when (badge) {
+        is ResolvedSpecBadge.BuiltIn -> MediaSpecBadgeIcon(badge.badge, tint = tint, style = style)
+        is ResolvedSpecBadge.ExternalImage -> ExternalImageSpecBadge(badge, tint, style, onImageError)
+        is ResolvedSpecBadge.ExternalText -> ExternalTextSpecBadge(badge, tint)
     }
 }
 
@@ -1246,12 +1254,15 @@ private fun ExternalImageSpecBadge(
     badge: ResolvedSpecBadge.ExternalImage,
     tint: Color,
     fallbackStyle: BuiltInBadgeStyle,
+    onImageError: () -> Unit,
 ) {
-    var loadFailed by remember(badge.imageUrl) { mutableStateOf(false) }
+    var loadFailed by remember(badge) { mutableStateOf(false) }
     if (loadFailed) {
-        val fallback = badge.fallbackBadge
-        if (fallback != null) {
-            MediaSpecBadgeIcon(badge = fallback, tint = tint, style = fallbackStyle)
+        val fallback = badge.coveredBadges.ifEmpty { listOfNotNull(badge.fallbackBadge).toSet() }
+        if (fallback.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                fallback.forEach { MediaSpecBadgeIcon(badge = it, tint = tint, style = fallbackStyle) }
+            }
         } else {
             ExternalTextSpecBadge(
                 badge =
@@ -1272,45 +1283,33 @@ private fun ExternalImageSpecBadge(
     val styleLower = badge.tagStyle.trim().lowercase()
     val tagColor = remember(badge.tagColorHex) { parseBadgeHexColor(badge.tagColorHex) }
     val borderColor = remember(badge.borderColorHex) { parseBadgeHexColor(badge.borderColorHex) }
-    val fillColor = tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
+    // Mid-gray gives both light and dark logos contrast over transparent pixels.
+    val fillColor =
+        tagColor?.takeIf { styleLower != "bordered" && styleLower != "plain" && styleLower != "none" }
+            ?: Color(0xFF757575)
     val strokeColor = borderColor?.takeIf { styleLower != "filled" && styleLower != "plain" && styleLower != "none" }
+    val stroke = if (strokeColor == null) Modifier else Modifier.border(Dimens.hairline, strokeColor, AppShapes.micro)
 
-    if (fillColor != null || strokeColor != null) {
-        Box(
-            modifier =
-                Modifier
-                    .height(SpecBadgeHeight)
-                    .clip(AppShapes.micro)
-                    .then(if (fillColor != null) Modifier.background(fillColor) else Modifier)
-                    .then(
-                        if (strokeColor !=
-                            null
-                        ) {
-                            Modifier.border(Dimens.hairline, strokeColor, AppShapes.micro)
-                        } else {
-                            Modifier
-                        },
-                    ).padding(horizontal = 4.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = badge.imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.height(SpecBadgeHeight - 4.dp).widthIn(min = 12.dp, max = 96.dp),
-                onError = { loadFailed = true },
-            )
-        }
-    } else {
-        Box(Modifier.height(SpecBadgeHeight), contentAlignment = Alignment.Center) {
-            AsyncImage(
-                model = badge.imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.height(SpecBadgeHeight).widthIn(min = 14.dp, max = 108.dp),
-                onError = { loadFailed = true },
-            )
-        }
+    Box(
+        modifier =
+            Modifier
+                .height(SpecBadgeHeight)
+                .clip(AppShapes.micro)
+                .background(fillColor)
+                .then(stroke)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = badge.imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(SpecBadgeHeight - 4.dp).widthIn(min = 12.dp, max = 96.dp),
+            onError = {
+                loadFailed = true
+                onImageError()
+            },
+        )
     }
 }
 
@@ -1380,7 +1379,7 @@ private fun parseBadgeHexColor(raw: String): Color? {
     )
 }
 
-private fun MediaSpecBadge.accessibilityLabel(): String =
+internal fun MediaSpecBadge.accessibilityLabel(): String =
     when (this) {
         MediaSpecBadge.UHD_4K -> "4K 超高清"
         MediaSpecBadge.HD_1080P -> "1080P 全高清"

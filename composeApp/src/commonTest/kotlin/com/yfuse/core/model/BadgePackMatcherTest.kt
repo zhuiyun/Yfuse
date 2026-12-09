@@ -96,8 +96,8 @@ class BadgePackMatcherTest {
                 .toBadgeMatchInput(rawText = "Movie.2025.2160p.REMUX.DV.Atmos.mkv")
         val resolved = BadgePackMatcher.resolve(pack, input)
 
-        // audio-tech is disabled, bad-regex is skipped safely, resolution & video-tech match
-        assertEquals(2, resolved.size)
+        // A disabled external group falls back to the built-in spec when other rules match.
+        assertEquals(3, resolved.size)
         val first = assertIs<ResolvedSpecBadge.ExternalImage>(resolved[0])
         assertEquals("r-4k", first.id)
         assertEquals(MediaSpecBadge.UHD_4K, first.fallbackBadge)
@@ -106,6 +106,7 @@ class BadgePackMatcherTest {
         val second = assertIs<ResolvedSpecBadge.ExternalImage>(resolved[1])
         assertEquals("v-dv", second.id)
         assertEquals(MediaSpecBadge.DOLBY_VISION, second.fallbackBadge)
+        assertEquals(ResolvedSpecBadge.BuiltIn(MediaSpecBadge.DOLBY_ATMOS), resolved[2])
     }
 
     @Test
@@ -180,7 +181,9 @@ class BadgePackMatcherTest {
         val resolved = BadgePackMatcher.resolve(pack, input)
         assertEquals(3, resolved.size)
         assertEquals("r-4k", assertIs<ResolvedSpecBadge.ExternalImage>(resolved[0]).id)
-        assertEquals("a-at-dv", assertIs<ResolvedSpecBadge.ExternalImage>(resolved[1]).id)
+        val combined = assertIs<ResolvedSpecBadge.ExternalImage>(resolved[1])
+        assertEquals("a-at-dv", combined.id)
+        assertEquals(setOf(MediaSpecBadge.DOLBY_ATMOS, MediaSpecBadge.DOLBY_VISION), combined.coveredBadges)
         assertEquals("🇨🇳", assertIs<ResolvedSpecBadge.ExternalText>(resolved[2]).name)
     }
 

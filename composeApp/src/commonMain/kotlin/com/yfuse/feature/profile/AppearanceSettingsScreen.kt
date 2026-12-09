@@ -51,7 +51,12 @@ internal fun AppearanceSettingsScreen(
         ProfilePage.AppearanceLayout -> LayoutSettingsPage(preferences, onBack, onAction)
         ProfilePage.AppearanceMotion -> MotionSettingsPage(preferences, onBack, onAction)
         ProfilePage.AppearanceAccessibility -> AccessibilitySettingsPage(preferences, onBack)
-        ProfilePage.AppearanceBadges -> BadgeCenterScreen(preferences = preferences, onBack = onBack)
+        ProfilePage.AppearanceBadges ->
+            BadgeCenterScreen(
+                preferences = preferences,
+                onBack = onBack,
+                onAddPack = { onOpenPage(ProfilePage.AppearanceBadgeImport) },
+            )
         else -> AppearanceOverview(preferences, brandSummary, onBack, onOpenPage, onAction)
     }
 }

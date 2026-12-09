@@ -45,7 +45,7 @@ object BadgePackMatcher {
 
     /**
      * Resolves display badges for [input] using [pack], falling back to built-in [MediaSpecBadge]
-     * items whenever [pack] is null or produces no matches.
+     * items for the source specifications that no enabled external rule represents.
      */
     fun resolve(
         pack: ImportedBadgePack?,
@@ -59,6 +59,13 @@ object BadgePackMatcher {
         val markers = encodeBetterFormatterMarkers(input)
         val matched = ArrayList<ResolvedSpecBadge>()
         val seenIds = HashSet<String>()
+        val coveredBadges = HashSet<MediaSpecBadge>()
+        val markersWithoutBadge by lazy {
+            input.badges.associateWith { badge ->
+                val remaining = input.copy(badges = input.badges - badge)
+                encodeBetterFormatterMarkers(remaining)
+            }
+        }
 
         for (filter in pack.document.filters) {
             if (matched.size >= maxBadges) break
@@ -68,13 +75,37 @@ object BadgePackMatcher {
             if (filter.pattern.isBlank()) continue
             if (!seenIds.add(filter.id)) continue
 
-            val target = if (MARKER_FRAME in filter.pattern) markers else plainText
+            val markerRule = MARKER_FRAME in filter.pattern
+            val target = if (markerRule) markers else plainText
             if (target.isEmpty()) continue
             val regex = compileCached(filter.pattern) ?: continue
-            val hit = runCatching { regex.containsMatchIn(target) }.getOrDefault(false)
-            if (!hit) continue
 
-            val fallback = inferFallbackSpecBadge(filter)
+            fun matches(text: String): Boolean = runCatching { regex.containsMatchIn(text) }.getOrDefault(false)
+
+            val inferred = inferFallbackSpecBadge(filter)
+            if (!matches(target)) {
+                // A Dolby Vision priority rule can deliberately hide an HDR fallback layer.
+                if (markerRule &&
+                    (inferred == MediaSpecBadge.HDR10 || inferred == MediaSpecBadge.HDR10_PLUS) &&
+                    MediaSpecBadge.DOLBY_VISION in input.badges &&
+                    matches(markersWithoutBadge.getValue(MediaSpecBadge.DOLBY_VISION))
+                ) {
+                    coveredBadges.add(inferred)
+                }
+                continue
+            }
+            val canonicalMatch =
+                if (inferred == null && !markerRule) {
+                    input.badges.singleOrNull { matches(it.canonicalMatchToken()) }
+                } else {
+                    inferred
+                }
+            val represented =
+                input.badges.filterTo(linkedSetOf()) { badge ->
+                    badge == canonicalMatch || (markerRule && !matches(markersWithoutBadge.getValue(badge)))
+                }
+            val fallback = canonicalMatch?.takeIf { it in represented } ?: represented.firstOrNull()
+            coveredBadges.addAll(represented)
             val imageUrl = filter.imageURL.trim()
             if (imageUrl.isNotEmpty()) {
                 matched.add(
@@ -87,6 +118,7 @@ object BadgePackMatcher {
                         textColorHex = filter.textColor,
                         tagStyle = filter.tagStyle,
                         fallbackBadge = fallback,
+                        coveredBadges = represented,
                     ),
                 )
             } else {
@@ -104,8 +136,8 @@ object BadgePackMatcher {
             }
         }
 
-        if (matched.isEmpty()) {
-            return input.badges.map { ResolvedSpecBadge.BuiltIn(it) }
+        for (badge in input.badges) {
+            if (badge !in coveredBadges) matched.add(ResolvedSpecBadge.BuiltIn(badge))
         }
         return matched
     }
@@ -253,13 +285,13 @@ object BadgePackMatcher {
             MediaSpecBadge.HD_1080P -> "1080p FHD"
             MediaSpecBadge.HD_720P -> "720p"
             MediaSpecBadge.SD -> "480p SD"
-            MediaSpecBadge.DOLBY_VISION -> "Dolby Vision DoVi"
+            MediaSpecBadge.DOLBY_VISION -> "Dolby Vision DoVi DV"
             MediaSpecBadge.HDR10_PLUS -> "HDR10+"
             MediaSpecBadge.HDR10 -> "HDR10"
             MediaSpecBadge.HLG -> "HLG"
             MediaSpecBadge.SDR -> "SDR"
-            MediaSpecBadge.HEVC_H265 -> "HEVC H.265"
-            MediaSpecBadge.AVC_H264 -> "AVC H.264"
+            MediaSpecBadge.HEVC_H265 -> "HEVC H.265 H265 x265"
+            MediaSpecBadge.AVC_H264 -> "AVC H.264 H264 x264"
             MediaSpecBadge.AV1 -> "AV1"
             MediaSpecBadge.VP9 -> "VP9"
             MediaSpecBadge.DOLBY_ATMOS -> "Dolby Atmos"

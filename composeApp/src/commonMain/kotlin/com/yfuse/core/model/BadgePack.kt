@@ -93,6 +93,7 @@ sealed interface ResolvedSpecBadge {
         val textColorHex: String = TRANSPARENT_HEX,
         val tagStyle: String = BadgeFilter.DEFAULT_TAG_STYLE,
         val fallbackBadge: MediaSpecBadge? = null,
+        val coveredBadges: Set<MediaSpecBadge> = emptySet(),
     ) : ResolvedSpecBadge {
         override val accessibilityLabel: String get() = name
     }

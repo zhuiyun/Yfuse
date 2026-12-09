@@ -3,13 +3,17 @@ package com.yfuse.feature.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -31,25 +35,30 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalBuiltInBadgeStyle
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSpecBadgeRow
-import com.yfuse.core.designsystem.OverlayButton
-import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.PosterWatchedBadge
+import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
 import com.yfuse.core.designsystem.Section
 import com.yfuse.core.designsystem.SettingTint
 import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.YfChip
+import com.yfuse.core.designsystem.accessibilityLabel
 import com.yfuse.core.designsystem.motionItem
+import com.yfuse.core.model.BadgePackMatcher
 import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.MediaSpecBadge
+import com.yfuse.core.model.ResolvedSpecBadge
+import com.yfuse.core.model.toBadgeMatchInput
+import com.yfuse.feature.detail.DetailHeroBadgeIcon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
@@ -76,7 +85,6 @@ private data class PreviewSourceScenario(
 private data class BadgeGalleryGroup(
     val title: String,
     val badges: List<MediaSpecBadge>,
-    val rawHint: String,
 )
 
 private val PreviewScenarios =
@@ -127,7 +135,6 @@ private val FullBadgeGalleryGroups =
                     MediaSpecBadge.HD_720P,
                     MediaSpecBadge.SD,
                 ),
-            rawHint = "2160p 4K 1080p 720p 480p SD",
         ),
         BadgeGalleryGroup(
             title = "动态范围",
@@ -139,7 +146,6 @@ private val FullBadgeGalleryGroups =
                     MediaSpecBadge.HLG,
                     MediaSpecBadge.SDR,
                 ),
-            rawHint = "Dolby Vision HDR10+ HDR10 HLG SDR",
         ),
         BadgeGalleryGroup(
             title = "视频编码",
@@ -150,7 +156,6 @@ private val FullBadgeGalleryGroups =
                     MediaSpecBadge.AV1,
                     MediaSpecBadge.VP9,
                 ),
-            rawHint = "HEVC H.265 AVC H.264 AV1 VP9",
         ),
         BadgeGalleryGroup(
             title = "音频格式",
@@ -166,7 +171,6 @@ private val FullBadgeGalleryGroups =
                     MediaSpecBadge.FLAC,
                     MediaSpecBadge.AAC,
                 ),
-            rawHint = "Dolby Atmos TrueHD DDP EAC3 DD AC3 DTS:X DTS-HD MA DTS FLAC AAC",
         ),
         BadgeGalleryGroup(
             title = "声道、色深与帧率",
@@ -177,7 +181,6 @@ private val FullBadgeGalleryGroups =
                     MediaSpecBadge.BIT_10,
                     MediaSpecBadge.FPS_60,
                 ),
-            rawHint = "7.1 5.1 10bit 60fps",
         ),
     )
 
@@ -189,6 +192,7 @@ private val FullBadgeGalleryGroups =
 internal fun BadgeCenterScreen(
     preferences: ThemePreferences,
     onBack: () -> Unit,
+    onAddPack: () -> Unit,
 ) {
     val builtInStyle by preferences.builtInBadgeStyle.collectAsState()
     val posterRatingBadge by preferences.posterRatingBadge.collectAsState()
@@ -204,8 +208,7 @@ internal fun BadgeCenterScreen(
 
     var backdropMode by remember { mutableStateOf(BadgePreviewBackdrop.FollowTheme) }
     var showGroups by remember { mutableStateOf(false) }
-    var galleryExpanded by remember { mutableStateOf(true) }
-    var importSheetOpen by remember { mutableStateOf(false) }
+    var galleryExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
@@ -217,19 +220,25 @@ internal fun BadgeCenterScreen(
             BadgePreviewBackdrop.Light -> LightPalette
         }
 
-    if (importSheetOpen && repository != null) {
-        BadgePackSettingsSheet(
-            repository = repository,
-            builtInStyle = builtInStyle,
-            onSelectBuiltInStyle = preferences::setBuiltInBadgeStyle,
-            onDismiss = { importSheetOpen = false },
-        )
-    }
+    val currentScheme =
+        activePack?.name
+            ?: when (builtInStyle) {
+                BuiltInBadgeStyle.Colorful -> "内置影院铭牌"
+                BuiltInBadgeStyle.Monochrome -> "内置极简矢量"
+            }
 
     SettingsPage(
         title = "影音徽章",
-        subtitle = "方案切换、外部徽章包与实时预览",
+        subtitle = "当前方案 · $currentScheme",
         onBack = onBack,
+        headerActions = {
+            GlassToolbarIconButton(
+                icon = AppIcons.Add,
+                contentDescription = "添加徽章包",
+                onClick = onAddPack,
+                enabled = repository != null,
+            )
+        },
     ) {
         motionItem(key = "badge-center-preview") {
             Section("场景实时预览") {
@@ -374,24 +383,13 @@ internal fun BadgeCenterScreen(
                                 modifier = Modifier.padding(horizontal = Dimens.space.xs),
                             )
                         }
-
-                        if (repository != null) {
-                            Spacer(Modifier.height(Dimens.space.xs))
-                            OverlayButton(
-                                label = "导入外部徽章包（URL / JSON）",
-                                onClick = { importSheetOpen = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                tone = OverlayButtonTone.Primary,
-                                enabled = !busy,
-                            )
-                        }
                     }
                 }
             }
         }
 
         motionItem(key = "badge-center-gallery") {
-            Section("全部徽章图谱（26 项）") {
+            Section("徽章图谱（${FullBadgeGalleryGroups.sumOf { it.badges.size }} 项）") {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.xs)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -400,11 +398,7 @@ internal fun BadgeCenterScreen(
                     ) {
                         Text(
                             text =
-                                activePack?.let { "当前方案：${it.name}（未命中自动回退内置）" }
-                                    ?: when (builtInStyle) {
-                                        BuiltInBadgeStyle.Colorful -> "当前方案：内置影院铭牌（彩色）"
-                                        BuiltInBadgeStyle.Monochrome -> "当前方案：内置极简矢量（单色）"
-                                    },
+                                if (activePack != null) "逐项预览外部与内置徽章" else "预览内置徽章",
                             style = AppTypography.caption.medium,
                             color = appPalette.sub2,
                             maxLines = 1,
@@ -442,12 +436,25 @@ internal fun BadgeCenterScreen(
                                             style = AppTypography.caption.strong,
                                             color = previewPalette.sub,
                                         )
-                                        MediaSpecBadgeRow(
-                                            badges = group.badges,
-                                            tint = previewPalette.text,
-                                            rawHint = group.rawHint,
+                                        FlowRow(
                                             modifier = Modifier.fillMaxWidth(),
-                                        )
+                                            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+                                            verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+                                        ) {
+                                            group.badges.forEach { spec ->
+                                                val item =
+                                                    remember(activePack, spec) {
+                                                        val input = listOf(spec).toBadgeMatchInput()
+                                                        BadgePackMatcher
+                                                            .resolve(
+                                                                pack = activePack,
+                                                                input = input,
+                                                                maxBadges = 1,
+                                                            ).first()
+                                                    }
+                                                BadgePreviewTile(item = item, label = spec.accessibilityLabel())
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -487,6 +494,47 @@ internal fun BadgeCenterScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun BadgePreviewTile(
+    item: ResolvedSpecBadge,
+    label: String? = null,
+    hero: Boolean = false,
+) {
+    val palette = LocalPalette.current
+    var imageFailed by remember(item) { mutableStateOf(false) }
+    val builtIn = item as? ResolvedSpecBadge.BuiltIn
+    val image = item as? ResolvedSpecBadge.ExternalImage
+    val fallback = imageFailed && (image?.fallbackBadge != null || !image?.coveredBadges.isNullOrEmpty())
+    val badgeLabel = label ?: builtIn?.badge?.accessibilityLabel() ?: item.accessibilityLabel
+    Column(
+        modifier = Modifier.widthIn(min = 74.dp, max = 140.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            modifier = Modifier.heightIn(min = 36.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (hero) {
+                DetailHeroBadgeIcon(item, palette.text, onImageError = { imageFailed = true })
+            } else {
+                ResolvedMediaSpecBadgeIcon(item, palette.text, onImageError = { imageFailed = true })
+            }
+        }
+        Text(badgeLabel, style = AppTypography.caption.strong, color = palette.text)
+        Text(
+            when {
+                fallback -> "内置回退"
+                imageFailed -> "图标不可用"
+                builtIn != null -> "内置"
+                else -> "外部徽章"
+            },
+            style = AppTypography.caption.regular,
+            color = palette.sub2,
+        )
     }
 }
 

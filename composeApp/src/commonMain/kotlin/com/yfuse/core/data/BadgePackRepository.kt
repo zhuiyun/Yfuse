@@ -27,6 +27,13 @@ private const val KEY_BADGE_PACK_DOC_PREFIX = "badge.pack.doc.v1."
 private const val MAX_BADGE_PACK_BYTES = 8 * 1024 * 1024
 private const val MAX_URL_CHARS = 4_096
 
+internal data class BadgePackDraft(
+    val rawJson: String,
+    val pack: ImportedBadgePack,
+) {
+    val updatesExisting: Boolean get() = pack.id.isNotEmpty()
+}
+
 /**
  * Manages imported external badge packs (Fusion Filters / BetterFormatter / CapyPlayer JSON).
  *
@@ -63,14 +70,23 @@ class BadgePackRepository(
     suspend fun importFromUrl(
         rawUrl: String,
         customName: String? = null,
-    ): Result<BadgePackSummary> {
+    ): Result<BadgePackSummary> =
+        previewFromUrl(rawUrl, customName).fold(
+            onSuccess = { saveDraft(it, it.pack.name, activate = true) },
+            onFailure = { Result.failure(it) },
+        )
+
+    internal suspend fun previewFromUrl(
+        rawUrl: String,
+        customName: String? = null,
+    ): Result<BadgePackDraft> {
         val normalizedUrl =
             normalizeBadgePackUrl(rawUrl)
                 ?: return Result.failure(IllegalArgumentException("请输入有效的 http:// 或 https:// 徽章配置链接"))
         return try {
             val payload = fetchJson(normalizedUrl)
             val resolvedName = customName?.trim()?.takeIf(String::isNotEmpty) ?: deriveNameFromUrl(normalizedUrl)
-            importFromJson(
+            previewFromJson(
                 rawJson = payload,
                 name = resolvedName,
                 sourceUrl = normalizedUrl,
@@ -90,32 +106,67 @@ class BadgePackRepository(
         name: String,
         sourceUrl: String? = null,
     ): Result<BadgePackSummary> =
+        previewFromJson(rawJson, name, sourceUrl).fold(
+            onSuccess = { saveDraft(it, name, activate = true) },
+            onFailure = { Result.failure(it) },
+        )
+
+    internal fun previewFromJson(
+        rawJson: String,
+        name: String = "",
+        sourceUrl: String? = null,
+    ): Result<BadgePackDraft> =
         runCatching {
-            val document = BadgePackMatcher.parseDocument(rawJson)
-            val now = nowEpochMs()
-            val normalizedName = name.trim().ifEmpty { "自定义徽章包" }
-            val existing =
-                sourceUrl?.let { url ->
-                    _packs.value.firstOrNull { it.sourceUrl == url }
+            val payload = rawJson.trim()
+            val document =
+                try {
+                    BadgePackMatcher.parseDocument(payload)
+                } catch (error: IllegalArgumentException) {
+                    throw IllegalArgumentException("徽章 JSON 格式有误或没有可用规则", error)
                 }
-            val id = existing?.id ?: generatePackId(normalizedName, now)
+            val existing = _packs.value.firstOrNull { sourceUrl != null && it.sourceUrl == sourceUrl }
             val summary =
                 BadgePackSummary(
-                    id = id,
-                    name = normalizedName,
+                    id = existing?.id.orEmpty(),
+                    name = name.trim().ifEmpty { "自定义徽章包" },
                     sourceUrl = sourceUrl,
-                    importedAtEpochMs = now,
                     groupCount = document.groups.size,
                     filterCount = document.filters.size,
                     disabledGroupIds = existing?.disabledGroupIds.orEmpty(),
                 )
-            cacheSettings.value.putString(docKey(id), rawJson.trim())
+            BadgePackDraft(payload, ImportedBadgePack(summary, document))
+        }
+
+    internal fun saveDraft(
+        draft: BadgePackDraft,
+        name: String,
+        activate: Boolean,
+    ): Result<BadgePackSummary> =
+        runCatching {
+            val pack = draft.pack
+            val sourceUrl = pack.sourceUrl
+            val normalizedName = name.trim().ifEmpty { "自定义徽章包" }
+            val existing = _packs.value.firstOrNull { sourceUrl != null && it.sourceUrl == sourceUrl }
+            val now = nowEpochMs()
+            val id = existing?.id ?: generatePackId(normalizedName, now)
+            val summary =
+                pack.summary.copy(
+                    id = id,
+                    name = normalizedName,
+                    importedAtEpochMs = now,
+                    disabledGroupIds = existing?.disabledGroupIds.orEmpty(),
+                )
+            cacheSettings.value.putString(docKey(id), draft.rawJson)
             val updated = _packs.value.filterNot { it.id == id } + summary
             writeIndex(updated)
             _packs.value = updated
-            preferences.putString(KEY_BADGE_PACK_ACTIVE, id)
-            _activePackId.value = id
-            _activePack.value = ImportedBadgePack(summary = summary, document = document)
+            if (activate) {
+                preferences.putString(KEY_BADGE_PACK_ACTIVE, id)
+                _activePackId.value = id
+            }
+            if (_activePackId.value == id) {
+                _activePack.value = ImportedBadgePack(summary, pack.document)
+            }
             summary
         }
 

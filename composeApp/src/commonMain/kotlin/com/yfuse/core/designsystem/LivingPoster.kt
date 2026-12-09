@@ -81,11 +81,7 @@ fun heroMediaTypeLabel(type: String): String =
     }
 
 /**
- * Shared reel height for 首页 and 媒体库.
- *
- * Keep the living poster cinematic, but expose a little more of the first content rail on
- * compact phones. Both tabs still resolve from the same token so switching tabs never makes
- * the carousel jump in height.
+ * Base reel height for 首页 and 媒体库 before screen-specific adjustments.
  *
  * A short window leaves a fifth of the viewport for the first shelf and the floating dock.
  * A single poster ends below its actions, without reserving a row for page indicators.

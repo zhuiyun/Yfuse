@@ -605,7 +605,7 @@ private fun VersionCard(
                 border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
             ).then(
                 if (selected) {
-                    Modifier.detailSelectionOutline(true, accent)
+                    Modifier.detailSelectionOutline(true, accent, width = DetailCardSelectionBorderWidth)
                 } else {
                     Modifier
                 },
@@ -850,7 +850,7 @@ private fun SourceCard(
                 border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
             ).then(
                 if (selected) {
-                    Modifier.detailSelectionOutline(true, accent)
+                    Modifier.detailSelectionOutline(true, accent, width = DetailCardSelectionBorderWidth)
                 } else {
                     Modifier
                 },

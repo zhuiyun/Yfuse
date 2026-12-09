@@ -527,16 +527,15 @@ fun DetailScreen(component: DetailComponent) {
     ArtworkAccent(detailAccent) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
-            // Enough artwork to feel cinematic while still exposing the title and primary
-            // decision on compact phones. The old 60% crop hid too much of the useful page.
+            // Leave room for the caption and play button on short windows.
             val preferredHeroHeight =
                 if (maxHeight < 480.dp) {
-                    (maxHeight * 0.42f).coerceAtMost(240.dp)
+                    (maxHeight * 0.46f).coerceAtMost(260.dp)
                 } else {
                     when (windowWidthTier(maxWidth)) {
-                        WindowWidthTier.Compact -> (maxHeight * 0.48f).coerceAtMost(520.dp)
-                        WindowWidthTier.Medium -> (maxHeight * 0.44f).coerceAtMost(480.dp)
-                        WindowWidthTier.Expanded -> (maxHeight * 0.42f).coerceAtMost(440.dp)
+                        WindowWidthTier.Compact -> (maxHeight * 0.54f).coerceAtMost(568.dp)
+                        WindowWidthTier.Medium -> (maxHeight * 0.50f).coerceAtMost(528.dp)
+                        WindowWidthTier.Expanded -> (maxHeight * 0.48f).coerceAtMost(488.dp)
                     }
                 }
             // Lift the measured caption and the primary action over the artwork. The backdrop

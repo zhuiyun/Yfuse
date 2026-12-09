@@ -855,7 +855,12 @@ private fun EpisodeCard(
                 border = Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.22f),
             ).then(
                 if (selected) {
-                    Modifier.detailSelectionOutline(true, accent, AppShapes.thumb)
+                    Modifier.detailSelectionOutline(
+                        selected = true,
+                        accent = accent,
+                        shape = AppShapes.thumb,
+                        width = DetailCardSelectionBorderWidth,
+                    )
                 } else {
                     Modifier
                 },

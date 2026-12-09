@@ -78,13 +78,14 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
-import com.yfuse.core.designsystem.MediaSpecBadgeIcon
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.RatingBadges
+import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cssLinearGradient
@@ -107,11 +108,15 @@ import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.waitingPulse
+import com.yfuse.core.model.BadgeMatchInput
+import com.yfuse.core.model.BadgePackMatcher
+import com.yfuse.core.model.ImportedBadgePack
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.MediaVersion
+import com.yfuse.core.model.ResolvedSpecBadge
 import com.yfuse.core.model.displayRatings
-import com.yfuse.core.model.toSpecBadges
+import com.yfuse.core.model.toBadgeMatchInput
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -697,16 +702,12 @@ internal fun TitleBlock(
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
         }
-        val versionBadges = remember(version) { version?.toSpecBadges().orEmpty() }
-        val dolbyVision = version?.isDolbyVision == true || MediaSpecBadge.DOLBY_VISION in versionBadges
-        val dolbyAtmos = version?.hasDolbyAtmos == true || MediaSpecBadge.DOLBY_ATMOS in versionBadges
-        val coreSpecBadges =
-            remember(versionBadges) {
-                versionBadges
-                    .filter { it in HeroCoreSpecBadges }
-                    .take(HERO_CORE_SPEC_BADGE_LIMIT)
+        val pack = LocalBadgePack.current
+        val heroBadges =
+            remember(version, pack) {
+                version?.toBadgeMatchInput()?.let { resolveDetailHeroBadges(pack, it) }.orEmpty()
             }
-        if (detail.officialRating != null || dolbyVision || dolbyAtmos || coreSpecBadges.isNotEmpty()) {
+        if (detail.officialRating != null || heroBadges.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.oneTakeArrival(arrival, row),
@@ -714,11 +715,7 @@ internal fun TitleBlock(
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
                 detail.officialRating?.let { CertificationBadge(it, subInk) }
-                if (dolbyVision) DolbyBadge("VISION", primaryInk)
-                if (dolbyAtmos) DolbyBadge("ATMOS", primaryInk)
-                coreSpecBadges.forEach { badge ->
-                    MediaSpecBadgeIcon(badge = badge, tint = primaryInk)
-                }
+                heroBadges.forEach { DetailHeroBadgeIcon(it, primaryInk) }
             }
         }
     }
@@ -811,6 +808,35 @@ private val HeroCoreSpecBadges =
     )
 
 private const val HERO_CORE_SPEC_BADGE_LIMIT = 4
+
+internal fun resolveDetailHeroBadges(
+    pack: ImportedBadgePack?,
+    input: BadgeMatchInput,
+): List<ResolvedSpecBadge> {
+    val resolved = BadgePackMatcher.resolve(pack, input)
+    val (dolbyMarks, otherBadges) =
+        resolved.partition {
+            it is ResolvedSpecBadge.BuiltIn &&
+                (it.badge == MediaSpecBadge.DOLBY_VISION || it.badge == MediaSpecBadge.DOLBY_ATMOS)
+        }
+    return dolbyMarks +
+        otherBadges
+            .filter { it !is ResolvedSpecBadge.BuiltIn || it.badge in HeroCoreSpecBadges }
+            .take(HERO_CORE_SPEC_BADGE_LIMIT)
+}
+
+@Composable
+internal fun DetailHeroBadgeIcon(
+    item: ResolvedSpecBadge,
+    tint: Color,
+    onImageError: () -> Unit = {},
+) {
+    when ((item as? ResolvedSpecBadge.BuiltIn)?.badge) {
+        MediaSpecBadge.DOLBY_VISION -> DolbyBadge("VISION", tint)
+        MediaSpecBadge.DOLBY_ATMOS -> DolbyBadge("ATMOS", tint)
+        else -> ResolvedMediaSpecBadgeIcon(item, tint, onImageError = onImageError)
+    }
+}
 
 /** 分级 is a classification, not a score — it gets a neutral outline, not a brand colour. */
 @Composable

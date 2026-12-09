@@ -755,6 +755,15 @@ fun ProfileScreen(component: ProfileComponent) {
                                 },
                             )
 
+                        ProfilePage.AppearanceBadgeImport ->
+                            BadgePackImportScreen(
+                                onBack = component::closePage,
+                                onAdded = {
+                                    component.closePage()
+                                    notice = it
+                                },
+                            )
+
                         ProfilePage.DataAndDiagnostics ->
                             DataAndDiagnosticsScreen(
                                 onBack = component::closePage,

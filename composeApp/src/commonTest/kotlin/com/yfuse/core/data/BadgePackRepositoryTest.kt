@@ -62,11 +62,13 @@ class BadgePackRepositoryTest {
                 )
 
             val url = "https://media-badges.app.workbuddy.host/xinyue4capyplayer.json?sharecode=HM4GU4HHWC"
-            val result = repo.importFromUrl(url)
-            assertTrue(result.isSuccess)
+            val draft = repo.previewFromUrl(url).getOrThrow()
             assertEquals(url, requestedUrl)
+            assertTrue(repo.packs.value.isEmpty())
+            assertTrue(cache.keys.isEmpty())
+            assertNull(repo.activePackId.value)
 
-            val summary = result.getOrThrow()
+            val summary = repo.saveDraft(draft, draft.pack.name, activate = true).getOrThrow()
             assertEquals("xinyue4capyplayer", summary.name)
             assertEquals(2, summary.groupCount)
             assertEquals(1, summary.filterCount)
@@ -112,10 +114,13 @@ class BadgePackRepositoryTest {
                 )
 
             assertTrue(repo.importFromUrl("ftp://invalid.example/pack.json").isFailure)
-            val pasted = repo.importFromJson(sampleJson, name = "本地测试包")
+            val current = repo.importFromJson(sampleJson, name = "当前方案").getOrThrow()
+            val draft = repo.previewFromJson(sampleJson, name = "本地测试包").getOrThrow()
+            val pasted = repo.saveDraft(draft, draft.pack.name, activate = false)
             assertTrue(pasted.isSuccess)
             assertEquals("本地测试包", pasted.getOrThrow().name)
-            assertEquals(1, repo.packs.value.size)
+            assertEquals(2, repo.packs.value.size)
+            assertEquals(current.id, repo.activePackId.value)
             client.close()
         }
 }
