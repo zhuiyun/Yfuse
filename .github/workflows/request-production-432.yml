@@ -1,0 +1,25 @@
+name: Request production update 2.8.0
+on:
+  push:
+    branches: [ops/request-update-432]
+    paths: [.github/workflows/request-production-432.yml]
+permissions: {}
+jobs:
+  request:
+    if: github.repository == 'zhuiyun/Yfuse' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Request the repository's production publish workflow for the verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: "优化片库与详情海报、杜比徽章、音轨字幕选择和资源比较。支持片库预告片静音自动播放。改善播放器本地视频起播、拖动预览和章节提示，更新首页、搜索、组件编辑、平板和电视动效。"
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/zhuiyun/Yfuse/commits/master --jq .sha)" = "7940e3ab4a5947452ea7653d6cbffd8927b1bf2f"
+          test "$(gh api repos/zhuiyun/Yfuse/releases/tags/build-432 --jq '.assets[] | select(.name == "Yfuse-432-2.8.0.apk") | .digest')" = 'sha256:5aa36da655c5cd2c4023bf04db06fc783f3e52c06aa586485a3b70a6a681453b'
+          jq -n --arg notes "$RELEASE_NOTES" '{ref:"master",inputs:{version_code:"432",version_name:"2.8.0",release_notes:$notes,publish:"true"}}' |
+            gh api --method POST repos/zhuiyun/Yfuse/actions/workflows/publish-android.yml/dispatches --input -
