@@ -958,6 +958,8 @@ internal class AndroidCore2RouteEvaluator(
             val dolbyLabel =
                 when {
                     plan.extractsDolbyBaseLayer && plan.softwareVideoToneMap -> "DV compatible base tone-mapped to SDR"
+                    plan.extractsDolbyBaseLayer ->
+                        "DV compatible-base=${plan.inputHdrType}, GPU=${plan.renderPath == YRenderPath.Gpu}"
                     plan.inputHdrType == YHdrType.DolbyVision && plan.softwareVideoToneMap ->
                         "DV RPU colour conversion to SDR"
                     else -> dolbyDecision.diagnosticLabel()

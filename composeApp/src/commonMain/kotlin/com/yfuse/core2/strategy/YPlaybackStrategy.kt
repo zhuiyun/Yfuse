@@ -153,10 +153,35 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
             } else {
                 capabilities.preferredDecoder(request.video, effectiveDecoderPreference)
             }
+        val fallbackRequirement =
+            request.fallbackHdrType
+                ?.takeIf { it != request.video.hdrType }
+                ?.let {
+                    request.video.copy(
+                        hdrType = it,
+                        dolbyVisionProfile = null,
+                    )
+                }
+        val fallbackDecoder =
+            if (forceSoftware) {
+                null
+            } else {
+                fallbackRequirement?.let { capabilities.preferredDecoder(it, effectiveDecoderPreference) }
+            }
+        val fallbackNativeOutput =
+            fallbackDecoder != null &&
+                capabilities.supportsDisplayHdr(requireNotNull(fallbackRequirement).hdrType)
+        val preferHdr10OverDolbyConversion =
+            request.optimizationPreference == YOptimizationPreference.Compatibility &&
+                !request.video.secureDecodeRequired &&
+                fallbackRequirement?.hdrType == YHdrType.Hdr10 &&
+                fallbackDecoder?.hardwareAccelerated == true &&
+                fallbackNativeOutput
         val profile7To8Requirement =
             if (
                 !forceSoftware &&
                 originalDecoder == null &&
+                !preferHdr10OverDolbyConversion &&
                 request.enhancedDemuxSupported &&
                 request.video.hdrType == YHdrType.DolbyVision &&
                 request.video.dolbyVisionProfile == 7 &&
@@ -173,27 +198,9 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
         val profile7To8Decoder =
             profile7To8Requirement?.let { capabilities.preferredDecoder(it, effectiveDecoderPreference) }
         val convertsDolbyProfile7To8 = profile7To8Decoder != null
-        val fallbackRequirement =
-            request.fallbackHdrType
-                ?.takeIf { it != request.video.hdrType }
-                ?.let {
-                    request.video.copy(
-                        hdrType = it,
-                        dolbyVisionProfile = null,
-                    )
-                }
-        val fallbackDecoder =
-            if (forceSoftware) {
-                null
-            } else {
-                fallbackRequirement?.let { capabilities.preferredDecoder(it, effectiveDecoderPreference) }
-            }
         val originalNativeOutput =
             (originalDecoder != null || convertsDolbyProfile7To8) &&
                 capabilities.supportsDisplayHdr(request.video.hdrType)
-        val fallbackNativeOutput =
-            fallbackDecoder != null &&
-                capabilities.supportsDisplayHdr(requireNotNull(fallbackRequirement).hdrType)
         val usesHdrFallback =
             when {
                 originalNativeOutput -> false

@@ -193,7 +193,11 @@ fun DetailScreen(component: DetailComponent) {
     val playbackSelection by PlaybackSelection.state.collectAsState()
     val palette = LocalPalette.current
     val detail = rememberRatedDetail(state.detail, state.server?.id)
-    val cinemaArtwork = rememberCinemaDetailArtwork(state.server?.id ?: component.serverId, component.itemId)
+    val pageArtwork = state.pageArtwork
+    val artworkDetail = pageArtwork?.detail ?: detail
+    val artworkServer = if (pageArtwork != null) pageArtwork.server else state.server
+    val artworkServerId = artworkServer?.id ?: component.serverId
+    val cinemaArtwork = rememberCinemaDetailArtwork(artworkServerId, component.itemId)
     LaunchedEffect(component, detail != null) {
         if (detail != null) {
             // Record after a content composition has crossed a frame, not just after HTTP returned.
@@ -221,38 +225,30 @@ fun DetailScreen(component: DetailComponent) {
                 }
             }.orEmpty()
 
-    // The backdrop is the hero, the poster is what stands in when the item has none.
+    val artworkBaseUrl = artworkServer?.baseUrl.orEmpty()
+    val artworkAccessToken = artworkServer?.accessToken
+    val posterUrl =
+        artworkDetail?.let { EmbyImages.poster(artworkBaseUrl, it, accessToken = artworkAccessToken) }
     val heroUrls =
-        detail
+        artworkDetail
             ?.let {
                 listOf(
-                    EmbyImages.backdrop(baseUrl, it, accessToken = accessToken),
-                    EmbyImages.poster(baseUrl, it, accessToken = accessToken),
+                    EmbyImages.backdrop(artworkBaseUrl, it, accessToken = artworkAccessToken),
+                    posterUrl,
                 )
             }.orEmpty()
-    // The backdrop can fail while the poster succeeds. Wait for FallbackImage to report the
-    // candidate that is actually on screen so Palette never tints one picture from another.
-    // Include the server because different libraries may legitimately reuse the same item id.
-    val heroIdentity = remember(baseUrl, detail?.id) { baseUrl to detail?.id }
+    val heroIdentity = remember(artworkServerId, artworkDetail?.id) { artworkServerId to artworkDetail?.id }
     val sharedHeroKey =
-        detail?.let {
+        artworkDetail?.let {
             MediaSharedElementKey(
-                serverId = state.server?.id ?: component.serverId,
+                serverId = artworkServerId,
                 itemId = it.id,
             )
         }
-    var resolvedHeroUrl by remember(heroIdentity) { mutableStateOf<String?>(null) }
-    // The poster is what the page takes its colour from, and the backdrop is only the
-    // stand-in. A backdrop is a frame of the film — a night exterior, a white-sky wide —
-    // chosen for what it shows rather than for what the title *is*; the poster is the
-    // artwork somebody graded to say that. Falling back to whatever the hero actually
-    // resolved keeps items with no poster tinted from a picture that is on screen rather
-    // than from one that failed to load.
-    val posterUrl = detail?.let { EmbyImages.poster(baseUrl, it, accessToken = accessToken) }
-    val artworkColorUrl = resolvedHeroUrl ?: posterUrl
+    // Use the first candidate while it loads. A successful fallback becomes the palette source.
+    var resolvedHeroUrl by remember(heroIdentity, heroUrls) { mutableStateOf<String?>(null) }
+    val artworkColorUrl = resolvedHeroUrl ?: heroUrls.firstOrNull { !it.isNullOrBlank() }
     val artworkFallback = remember(heroIdentity) { detailArtworkFallbackColor(heroIdentity) }
-    // Use the image that actually resolved in the hero. Sampling a preferred poster URL even
-    // when the backdrop was on screen made the primary action look unrelated to the page.
     val detailAccentState =
         rememberAnimatedArtworkAccent(
             url = artworkColorUrl,
@@ -693,7 +689,7 @@ fun DetailScreen(component: DetailComponent) {
                                                     title = displayTitle,
                                                     height = heroHeight,
                                                     surfaceColor = detailSurfaceState,
-                                                    animationKey = "detail-hero-${detail.id}",
+                                                    animationKey = "detail-hero-${artworkDetail?.id}",
                                                     sharedKey = sharedHeroKey,
                                                     scroll = heroScroll,
                                                     trailerUrls = visibleTrailers,

@@ -82,7 +82,7 @@ internal fun PlaybackOptimizationMode.playbackOptionCopy(): PlaybackOptionCopy =
             PlaybackOptionCopy(
                 label = "兼容优先",
                 summary = "兼容优先",
-                description = "优先原生解封装和 FFmpeg 兼容管线，耗电可能增加",
+                description = "优先兼容管线。杜比视界 P7 需转换时，可用设备支持的 HDR10 基础层播放",
             )
     }
 

@@ -9,6 +9,11 @@ import com.yfuse.core.model.Season
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.sync.playback.PlaybackStateRecord
 
+data class DetailPageArtwork(
+    val detail: MediaDetail,
+    val server: SavedServer?,
+)
+
 data class DetailState(
     val loading: Boolean = false,
     /** The primary play action currently uses a component resource, not a media-server item. */
@@ -96,6 +101,8 @@ data class DetailState(
     val addingContainerIds: Set<String> = emptySet(),
     val addedContainerIds: Set<String> = emptySet(),
     val confirmedFavorite: Pair<String, String>? = null,
+    /** The artwork that establishes the visual theme of this detail page. */
+    val pageArtwork: DetailPageArtwork? = null,
 ) {
     /** Batch downloads must match files and subtitle tracks across episodes. */
     val episodesForDownload: List<Episode> get() = if (episodeFilesReady) episodes else emptyList()

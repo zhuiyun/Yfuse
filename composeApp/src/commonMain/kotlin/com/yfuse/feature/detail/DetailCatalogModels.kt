@@ -59,6 +59,7 @@ internal fun DetailState.withCatalogSnapshot(snapshot: DetailState): DetailState
     val common =
         copy(
             detail = metadata,
+            pageArtwork = if (server == null) metadata?.let { DetailPageArtwork(it, null) } else pageArtwork,
             sources = if (server == null) snapshot.sources else sources,
             sourcesLoading = if (server == null) snapshot.sourcesLoading else sourcesLoading,
             sourcesError = if (server == null) snapshot.sourcesError else sourcesError,

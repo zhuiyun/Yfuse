@@ -35,6 +35,37 @@ class DetailReducerTest {
         assertNull(waiting.after(DetailMsg.SelectionLoading(true)).pendingSource)
     }
 
+    @Test
+    fun switching_servers_keeps_the_entry_artwork_and_updates_the_playback_target() {
+        val otherServer = server.copy(id = "two", baseUrl = "http://two")
+        val otherCopy = movie.copy(id = "copy", posterTag = "other-poster", backdropTag = "other-backdrop")
+        val entry = DetailState().after(DetailMsg.Loaded(movie, server))
+
+        val switched =
+            entry.after(
+                DetailMsg.PlaybackSelectionLoaded(otherServer, otherCopy, otherCopy, positionTicks = 60_000_000L),
+                DetailMsg.Refreshed(otherCopy.copy(posterTag = "refreshed-poster"), otherServer),
+            )
+
+        assertEquals(DetailPageArtwork(movie, server), switched.pageArtwork)
+        assertEquals("refreshed-poster", switched.detail?.posterTag)
+        assertSame(otherCopy, switched.playTarget)
+        assertSame(otherServer, switched.playServer)
+        assertEquals(60_000_000L, switched.playPositionTicks)
+        assertEquals(otherServer.id, switched.selectedSourceServerId)
+    }
+
+    @Test
+    fun a_catalog_entry_keeps_its_artwork_when_a_library_copy_is_selected() {
+        val catalogMovie = movie.copy(id = "catalog-movie", backdropTag = "https://example.test/backdrop")
+        val entry = DetailState(detail = catalogMovie, catalogPlayback = true)
+
+        val switched = entry.after(DetailMsg.PlaybackSelectionLoaded(server, movie, movie, positionTicks = 0L))
+
+        assertEquals(DetailPageArtwork(catalogMovie, null), switched.pageArtwork)
+        assertSame(movie, switched.playTarget)
+    }
+
     private fun episode(
         id: String,
         seasonId: String,

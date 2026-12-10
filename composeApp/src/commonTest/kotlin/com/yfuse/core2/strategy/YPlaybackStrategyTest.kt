@@ -592,6 +592,66 @@ class YPlaybackStrategyTest {
         assertEquals(YDemuxPath.Enhanced, plan.demuxPath)
     }
 
+    @Test
+    fun `compatibility mode plays the verified P7 HDR10 base instead of converting to P8 point 1`() {
+        val request =
+            YPlaybackRequest(
+                container = YContainer.Matroska,
+                video =
+                    YVideoRequirement(
+                        codec = YVideoCodec.H265,
+                        width = 3840,
+                        height = 2160,
+                        frameRate = 23.976f,
+                        bitDepth = 10,
+                        hdrType = YHdrType.DolbyVision,
+                        dolbyVisionProfile = 7,
+                    ),
+                audio = YAudioRequirement(codec = YAudioCodec.TrueHdAtmos, channelCount = 8),
+                platformDemuxSupported = false,
+                fallbackHdrType = YHdrType.Hdr10,
+                optimizationPreference = YOptimizationPreference.Compatibility,
+            )
+        val dolbyDecoder = decoder(hdr = setOf(YHdrType.DolbyVision), dolbyProfiles = setOf(8))
+        val hdr10Decoder = decoder(hdr = setOf(YHdrType.Hdr10)).copy(name = "test.hevc.main10.decoder")
+        val capabilities =
+            YDeviceCapabilities(
+                videoDecoders = listOf(dolbyDecoder, hdr10Decoder),
+                displayHdrTypes = setOf(YHdrType.Sdr, YHdrType.Hdr10, YHdrType.DolbyVision),
+            )
+
+        val compatibility = strategy.plan(request, capabilities)
+
+        assertEquals(YPlaybackRoute.NativeEnhanced, compatibility.route)
+        assertEquals(YDecodePath.Hardware, compatibility.decodePath)
+        assertEquals(YRenderPath.SurfaceDirect, compatibility.renderPath)
+        assertEquals(hdr10Decoder.name, compatibility.decoderName)
+        assertEquals(YHdrType.Hdr10, compatibility.inputHdrType)
+        assertEquals(YHdrType.Hdr10, compatibility.outputHdrType)
+        assertTrue(compatibility.usesHdrFallback)
+        assertTrue(compatibility.softwareAudioDecode)
+        assertFalse(compatibility.convertsDolbyProfile7To8)
+
+        val noBase = strategy.plan(request.copy(fallbackHdrType = null), capabilities)
+        val noHdr10Decoder = strategy.plan(request, capabilities.copy(videoDecoders = listOf(dolbyDecoder)))
+        val noHdr10Display = strategy.plan(request, capabilities.copy(displayHdrTypes = setOf(YHdrType.DolbyVision)))
+        for (plan in listOf(noBase, noHdr10Decoder, noHdr10Display)) {
+            assertTrue(plan.convertsDolbyProfile7To8)
+            assertEquals(YHdrType.DolbyVision, plan.outputHdrType)
+        }
+
+        val nativeP7 =
+            strategy.plan(
+                request,
+                capabilities.copy(
+                    videoDecoders = listOf(dolbyDecoder.copy(dolbyVisionProfiles = setOf(7)), hdr10Decoder),
+                ),
+            )
+        assertEquals(YHdrType.DolbyVision, nativeP7.outputHdrType)
+        assertFalse(nativeP7.usesHdrFallback)
+        assertFalse(nativeP7.convertsDolbyProfile7To8)
+    }
+
     private fun decoder(
         hdr: Set<YHdrType>,
         dolbyProfiles: Set<Int> = emptySet(),

@@ -11,9 +11,19 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
             DetailMsg.Loading -> copy(loading = true, error = null)
             is DetailMsg.Refreshed ->
                 if (server?.id == msg.server.id && detail?.id == msg.detail.id) {
+                    val artwork = pageArtwork
+                    val refreshedArtwork =
+                        if (artwork == null ||
+                            (artwork.server?.id == msg.server.id && artwork.detail.id == msg.detail.id)
+                        ) {
+                            DetailPageArtwork(msg.detail, msg.server)
+                        } else {
+                            artwork
+                        }
                     copy(
                         // Cast is loaded independently; a lean metadata refresh must not erase it.
                         detail = msg.detail.copy(people = msg.detail.people.ifEmpty { detail.people }),
+                        pageArtwork = refreshedArtwork,
                         loading = false,
                         error = null,
                     )
@@ -43,6 +53,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     loading = false,
                     detail = msg.detail,
                     server = msg.server,
+                    pageArtwork = DetailPageArtwork(msg.detail, msg.server),
                     playServer = msg.server,
                     playSourceDetail = msg.detail,
                     selectionLoading = true,
@@ -311,6 +322,10 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     catalogPlayback = false,
                     detail = resolvedSource,
                     server = msg.server,
+                    pageArtwork =
+                        pageArtwork
+                            ?: detail?.let { DetailPageArtwork(it, server) }
+                            ?: DetailPageArtwork(resolvedSource, msg.server),
                     playServer = msg.server,
                     playSourceDetail = resolvedSource,
                     playTarget = msg.target,
