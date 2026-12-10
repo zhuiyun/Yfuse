@@ -191,11 +191,9 @@ internal fun BoxScope.PlayerPictureStatus(
         modifier = Modifier.align(Alignment.TopCenter).padding(start = 24.dp, top = 76.dp, end = 24.dp),
     )
 
-    // Where the title bar sits — it has stepped aside for the hold — and clear of the
-    // subtitles at the bottom and the gesture HUD in the middle.
     SpeedBoostPill(
         gear = gestureState.boostGear,
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
+        origin = gestureState.boostOrigin,
     )
 
     // Below the paused key or the ending's keys while they hold the middle, rather than hidden

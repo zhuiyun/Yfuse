@@ -225,15 +225,31 @@ private fun LibraryGridContent(
             animationSpec = if (reduceMotion) snap() else Motion.tween(Motion.STANDARD),
             label = "grid-refilter",
         )
-    // The new first page lands at the top. Left wherever the old order had been scrolled to,
-    // the start of what was just asked for was out of sight.
-    var awaitingRefilter by remember { mutableStateOf(false) }
-    LaunchedEffect(refiltering) {
-        if (refiltering) {
-            awaitingRefilter = true
-        } else if (awaitingRefilter) {
-            awaitingRefilter = false
-            if (state.error == null && state.loadedCount > 0) {
+    val filterKey = listOf(state.sort, state.genre, state.tag, state.resolution, state.unplayedOnly)
+    val anchors = remember(component) { mutableMapOf<List<Any?>, Pair<String, Int>>() }
+    var displayedFilters by remember(component) { mutableStateOf(filterKey) }
+    LaunchedEffect(refiltering, filterKey, state.loading, state.error) {
+        if (refiltering && filterKey != displayedFilters) {
+            val leading =
+                gridState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    it.index ==
+                        gridState.firstVisibleItemIndex
+                }
+            (leading?.key as? String)?.let { key ->
+                anchors[displayedFilters] = key to gridState.firstVisibleItemScrollOffset
+            }
+        } else if (!state.loading && state.error == null && displayedFilters != filterKey) {
+            displayedFilters = filterKey
+            val anchor = anchors[filterKey]
+            val index =
+                if (state.directoryKind == null) {
+                    state.items.indexOfFirst { it.id == anchor?.first }
+                } else {
+                    state.containers.indexOfFirst { "${it.serverId}-${it.kind}-${it.id}" == anchor?.first }
+                }
+            if (index >= 0 && anchor != null) {
+                gridState.scrollToItem(index, anchor.second)
+            } else if (state.loadedCount > 0) {
                 gridState.motionAwareScrollToItem(0, reduceMotion = reduceMotion)
             }
         }
@@ -479,6 +495,7 @@ private fun LibraryGridContent(
             }
             LibraryGridHeader(
                 title = component.title,
+                titleModifier = Modifier.libraryHeading(component.serverId, component.densityKey),
                 state = state,
                 hasOptions = hasOptions,
                 filterCount = filterCount,

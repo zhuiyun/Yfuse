@@ -43,6 +43,7 @@ class ThemePreferences(
         const val KEY_PARTICLE_LIGHT = "appearance.particleLight"
         const val KEY_PULSE_SWEEP = "appearance.pulseSweep"
         const val KEY_POSTER_NAMES = "appearance.posterNames"
+        const val KEY_MEDIA_SPEC_BADGES = "appearance.mediaSpecBadges"
         const val KEY_POSTER_RATING_BADGE = "appearance.posterRatingBadge"
         const val KEY_POSTER_WATCHED_BADGE = "appearance.posterWatchedBadge"
         const val KEY_BUILT_IN_BADGE_STYLE = "appearance.builtInBadgeStyle"
@@ -160,6 +161,14 @@ class ThemePreferences(
     fun setPosterNames(enabled: Boolean) {
         settings.putBoolean(KEY_POSTER_NAMES, enabled)
         _posterNames.value = enabled
+    }
+
+    private val _mediaSpecBadges = MutableStateFlow(settings.getBoolean(KEY_MEDIA_SPEC_BADGES, true))
+    val mediaSpecBadges = _mediaSpecBadges.asStateFlow()
+
+    fun setMediaSpecBadges(enabled: Boolean) {
+        settings.putBoolean(KEY_MEDIA_SPEC_BADGES, enabled)
+        _mediaSpecBadges.value = enabled
     }
 
     private val _posterRatingBadge = MutableStateFlow(settings.getBoolean(KEY_POSTER_RATING_BADGE, true))

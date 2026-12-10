@@ -84,9 +84,12 @@ private val panelVerticalInset = 10.dp
 internal val widgetPanelArtworkShape = AppShapes.card.inset(panelVerticalInset)
 
 @Composable
-internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .glass(AppShapes.card, LocalPalette.current.card, LocalPalette.current.border)
             .padding(horizontal = 14.dp, vertical = panelVerticalInset),

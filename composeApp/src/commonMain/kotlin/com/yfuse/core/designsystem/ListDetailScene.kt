@@ -6,7 +6,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.Scene
@@ -108,6 +110,7 @@ private data class ListDetailScene<T : Any>(
 ) : Scene<T> {
     override val key: Any = entries.first().contentKey
     override val content: @Composable () -> Unit = {
+        val fromSeam = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -1 else 1
         val posture = LocalWindowPosture.current
         val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
         val haptics = LocalHaptics.current
@@ -178,9 +181,8 @@ private data class ListDetailScene<T : Any>(
                                     } else {
                                         (
                                             fadeIn(Motion.tween(Motion.STANDARD)) +
-                                                slideInVertically(Motion.tween(Motion.STANDARD)) {
-                                                    it /
-                                                        28
+                                                slideInHorizontally(Motion.tween(Motion.STANDARD)) { width ->
+                                                    fromSeam * (width / 24)
                                                 }
                                         ) togetherWith fadeOut(Motion.tween(Motion.QUICK))
                                     }

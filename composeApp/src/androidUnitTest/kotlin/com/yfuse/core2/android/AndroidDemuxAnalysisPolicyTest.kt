@@ -22,6 +22,35 @@ class AndroidDemuxAnalysisPolicyTest {
     private val item = YMediaItem("movie", "https://host/movie", sourceHints = hints)
 
     @Test
+    fun localMp4WithoutServerHintsUsesShortAnalysisOnlyForConfirmedSdrAvc() {
+        val local = item.copy(uri = "content://documents/123", mimeType = "video/mp4", sourceHints = null)
+        assertTrue(local.allowsShortDemuxAnalysis())
+        assertFalse(local.copy(mimeType = null, title = "123").allowsShortDemuxAnalysis())
+        val video =
+            YDemuxTrack(
+                YTrackId(0),
+                YDemuxTrackType.Video,
+                video = YVideoTrackFormat(YVideoCodec.H264, "video/avc", 320, 240),
+            )
+        val audio =
+            YDemuxTrack(
+                YTrackId(1),
+                YDemuxTrackType.Audio,
+                audio = YAudioTrackFormat(YAudioCodec.Aac, "audio/mp4a-latm", 2, 48000),
+            )
+        val result = YDemuxOpenResult(container = YContainer.Mp4, tracks = listOf(video, audio))
+        assertTrue(result.hasRequiredStartupTracks(local))
+        assertFalse(result.copy(container = YContainer.Matroska).hasRequiredStartupTracks(local))
+        assertFalse(result.copy(tracks = listOf(video)).hasRequiredStartupTracks(local))
+        assertFalse(
+            result
+                .copy(
+                    tracks = listOf(video.copy(video = video.video?.copy(bitDepth = 10)), audio),
+                ).hasRequiredStartupTracks(local),
+        )
+    }
+
+    @Test
     fun remote_sdr_matroska_eac3_uses_enhanced_demux_without_claiming_decode_support() {
         val eac3 = item.copy(sourceHints = hints.copy(audioCodecs = listOf("eac3")))
         assertTrue(eac3.prefersEnhancedStartupDemux())

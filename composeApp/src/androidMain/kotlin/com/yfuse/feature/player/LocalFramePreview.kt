@@ -131,6 +131,19 @@ internal fun rememberLocalFrameStoryboard(
     }
 }
 
+@Composable
+internal fun BindScrubPreviewSurface(
+    board: TrickplayStoryboard?,
+    sampler: AmbientFrameSampler,
+) {
+    val id = board?.urlPattern?.removePrefix(PREVIEW_SCHEME)?.substringBefore('/')
+    val session = id?.let(previewSessions::get)
+    DisposableEffect(session, sampler) {
+        session?.surfaceSampler = sampler
+        onDispose { if (session?.surfaceSampler === sampler) session.surfaceSampler = null }
+    }
+}
+
 internal fun isLocalFramePreview(frame: TrickplayFrame) = frame.url.startsWith(PREVIEW_SCHEME)
 
 internal fun YBufferSnapshot.hasScrubPosition(position: Long): Boolean =
@@ -205,7 +218,7 @@ internal fun rememberScrubBitmap(
     positionMs: Long,
     probeCachedFrame: Boolean = false,
     trace: SeekPreviewTrace? = null,
-): ImageBitmap? {
+): ScrubPreviewImage? {
     val uri = remember(frame.url) { Uri.parse(frame.url) }
     val session = uri.host?.let(previewSessions::get)
     if (session == null) {
@@ -246,6 +259,28 @@ internal fun rememberScrubBitmap(
     }
 
     val latestFrameMs = rememberUpdatedState(frameMs)
+    // Seed a picture drag with its already rendered frame while the target thumbnail decodes.
+    // Treat the copy only as evidence for the sampled playhead, never as an arbitrary seek target.
+    var surfaceFrame by remember(session, evidence.sessionId, trace) { mutableStateOf<Pair<Long, ImageBitmap>?>(null) }
+    LaunchedEffect(session, evidence.sessionId, trace) {
+        if (trace == null || probeCachedFrame) return@LaunchedEffect
+        val start = session.playback.value
+        val target = latestFrameMs.value ?: return@LaunchedEffect
+        if (start.buffering ||
+            kotlin.math.abs(start.positionMs - target) > SCRUB_FRAME_INTERVAL_MS
+        ) {
+            return@LaunchedEffect
+        }
+        val copied = session.surfaceSampler?.snapshot(SCRUB_FRAME_WIDTH) ?: return@LaunchedEffect
+        val now = session.playback.value
+        if (now.buffering ||
+            kotlin.math.abs(now.positionMs - start.positionMs) > SCRUB_FRAME_INTERVAL_MS ||
+            session.bufferEvidence(now).sessionId != evidence.sessionId
+        ) {
+            return@LaunchedEffect
+        }
+        surfaceFrame = start.positionMs to copied
+    }
     val latestTrace = rememberUpdatedState(trace)
     LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace) {
         snapshotFlow { latestFrameMs.value }
@@ -301,13 +336,13 @@ internal fun rememberScrubBitmap(
                 trace.selectedSample(frameMs)
             }
         }
-        return cached
+        return ScrubPreviewImage(cached, exact = true)
     }
     // lastDecoded also publishes newly cached bitmaps to Compose.
     val recent = lastDecoded
     if (recent?.first == frameMs) {
         if (trace != null) SideEffect { trace.selectedSample(frameMs) }
-        return recent.second
+        return ScrubPreviewImage(recent.second, exact = true)
     }
     if (probeCachedFrame) return null
     val fallback =
@@ -319,9 +354,9 @@ internal fun rememberScrubBitmap(
             } else {
                 session.cachedBitmap(evidence.sessionId, sample)
             }
-        } ?: return null
+        } ?: surfaceFrame?.takeIf { kotlin.math.abs(frameMs - it.first) <= 3 * SCRUB_FRAME_INTERVAL_MS } ?: return null
     if (trace != null) SideEffect { trace.selectedSample(fallback.first) }
-    return fallback.second
+    return ScrubPreviewImage(fallback.second, exact = false)
 }
 
 /** Prefer adjacent samples. During a drag, keep the last decodable sample from this gesture. */
@@ -347,6 +382,7 @@ private class LocalFramePreviewSession(
     val playback: State<PlaybackState>,
 ) {
     val id = UUID.randomUUID().toString()
+    var surfaceSampler: AmbientFrameSampler? = null
 
     @Volatile private var buffer: BufferedScrubMedia.Session? = null
     private val source = if (item.startsWithServerTranscode()) item.transcodeUrl else item.url
@@ -654,8 +690,8 @@ private class LocalFramePreviewSession(
                 log?.invoke("platform_open", mapOf("reused" to "false"))
                 createdRetriever.setDataSource(created.first)
             }
-            val raw = extractScaledScrubFrame(retriever!!, timeUs, log)
             val data = activeInput!!
+            val raw = extractScaledScrubFrame(retriever!!, timeUs, log, retryExact = data::valid)
             val usable = data.frameUsable()
             log?.invoke(
                 "platform_result",
@@ -698,8 +734,8 @@ private class LocalFramePreviewSession(
         }
         if (bitmap != null) return ScrubDecodeResult(bitmap, "platform_frame")
         if (!session.current()) return ScrubDecodeResult(null, "session_closed")
-        if (reused) {
-            // Stale reused retriever failed or hit an uncached offset; retry fresh once before FFmpeg.
+        if (reused && activeInput?.firstMissPosition == -1L) {
+            // A stale cursor may recover on reopen. A known cache hole needs the native reader.
             return cachedScrubResult(session, positionUs, log)
         }
         return cachedNativeScrubResult(session, positionUs, log)
@@ -717,6 +753,7 @@ private fun extractScaledScrubFrame(
     decoder: MediaMetadataRetriever,
     timeUs: Long,
     log: PreviewStage?,
+    retryExact: () -> Boolean = { true },
 ): Bitmap? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
     log?.invoke("platform_extract", mapOf("option" to "closest_sync"))
@@ -726,6 +763,7 @@ private fun extractScaledScrubFrame(
         SCRUB_FRAME_WIDTH,
         SCRUB_FRAME_HEIGHT,
     ) ?: run {
+        if (!retryExact()) return null
         log?.invoke("platform_extract", mapOf("option" to "closest"))
         decoder.getScaledFrameAtTime(
             timeUs,

@@ -22,6 +22,17 @@ class YEnhancedDemuxSourceTest {
         )
 
     @Test
+    fun documentProxyUsesLocalBufferingAndNetworkSourcesKeepRemoteBuffering() {
+        val loopback = "http://127.0.0.1/media"
+        val document = item.copy(uri = "content://media/video/1")
+        val network = item.copy(uri = "https://media.example.test/video")
+        val cloud = item.copy(uri = "yfuse-cloud://source/video")
+        kotlin.test.assertFalse(enhancedDemuxSource(document) { loopback }.usesRemoteBuffering(document))
+        kotlin.test.assertTrue(enhancedDemuxSource(network) { loopback }.usesRemoteBuffering(network))
+        kotlin.test.assertTrue(enhancedDemuxSource(cloud) { loopback }.usesRemoteBuffering(cloud))
+    }
+
+    @Test
     fun probeAndPlaybackUseTheSameProxyAndUpstreamCredentials() {
         val localize: (YMediaItem) -> String = { upstream ->
             assertSame(item, upstream)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -29,6 +30,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.Shadows
@@ -117,6 +119,8 @@ internal fun NextUpCard(
     modifier: Modifier = Modifier,
     /** The episode's own [nextUpWindowMs]: the ring drains over it. */
     windowMs: Long = NEXT_UP_WINDOW_MS,
+    stillUrls: List<String?> = emptyList(),
+    number: Int? = null,
 ) {
     val accent = rememberAccentColorsForSurface(dark = true)
     val remaining = rememberNextUpRemaining(playbackKey, remainingMs, advancing, speed)
@@ -131,13 +135,25 @@ internal fun NextUpCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (stillUrls.any { !it.isNullOrBlank() }) {
+            FallbackImage(
+                urls = stillUrls,
+                contentDescription = null,
+                modifier = Modifier.size(width = 56.dp, height = 36.dp).clip(AppShapes.thumb),
+                progressive = false,
+            )
+        }
         // Said once as the card arrives; the seconds live on the key below, where a spoken
         // cursor can ask for them without every tick being read out.
         Column(
             Modifier.semantics(mergeDescendants = true) {}.liveStatus(),
             horizontalAlignment = Alignment.Start,
         ) {
-            Text("即将播放", style = AppTypography.caption.strong, color = PlayerTokens.footerText)
+            Text(
+                number?.let { "即将播放 · 第 $it 集" } ?: "即将播放",
+                style = AppTypography.caption.strong,
+                color = PlayerTokens.footerText,
+            )
             if (title.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(

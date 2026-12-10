@@ -34,6 +34,7 @@ import com.yfuse.core.designsystem.CinemaSelectionCheck
 import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.DolbyChip
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OverlayButton
@@ -91,7 +92,6 @@ internal fun SourceListDialog(
                     ?.serverId
             }
 
-    val unavailable = remember(sources, available) { sources.filter { it !in available } }
     val selectedEntry =
         remember(available, selectedServerId, selectedItemId) {
             available.firstOrNull { it.serverId == selectedServerId && it.itemId == selectedItemId }
@@ -166,23 +166,6 @@ internal fun SourceListDialog(
                                 )
                             }
                         }
-                        items(
-                            count = unavailable.size,
-                            key = { index -> "unavailable:${unavailable[index].serverId}" },
-                        ) { index ->
-                            val entry = unavailable[index]
-                            Text(
-                                entry.serverName + " · " +
-                                    when {
-                                        !entry.reachable -> "暂时无法连接"
-                                        entry.itemId == null -> "未找到对应作品或集数"
-                                        else -> "服务器未提供版本信息"
-                                    },
-                                style = AppTypography.caption.regular,
-                                color = palette.sub2,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                         if (!pinAction && selectedEntry != null) {
                             item(key = "source-play") { playButton() }
                         }
@@ -204,7 +187,14 @@ private fun SourceRow(
 ) {
     val palette = LocalPalette.current
     val source = entry.source
-    val specBadges = remember(source) { source?.toSpecBadges().orEmpty() }
+    val specBadges =
+        if (LocalMediaSpecBadgesVisible.current) {
+            remember(source) {
+                source?.toSpecBadges().orEmpty()
+            }
+        } else {
+            emptyList()
+        }
     Column(
         Modifier
             .fillMaxWidth()

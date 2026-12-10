@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import kotlin.time.Duration.Companion.milliseconds
@@ -69,6 +71,31 @@ private val TouchAnchorWindow = 1_500.milliseconds
 
 internal val LocalDialogMotionHost = staticCompositionLocalOf { DialogMotionHost() }
 
+/** Captures the visible bounds when a control opens its own panel, including keyboard activation. */
+internal class DialogControlAnchor(
+    private val host: DialogMotionHost,
+) {
+    var coordinates: LayoutCoordinates? = null
+
+    fun open(action: () -> Unit) {
+        coordinates
+            ?.takeIf { it.isAttached }
+            ?.boundsInWindow()
+            ?.takeUnless { it.isEmpty }
+            ?.let(host::openFromControl)
+        action()
+    }
+}
+
+@Composable
+internal fun rememberDialogControlAnchor(): DialogControlAnchor {
+    val host = LocalDialogMotionHost.current
+    return remember(host) { DialogControlAnchor(host) }
+}
+
+internal fun Modifier.dialogControlAnchor(anchor: DialogControlAnchor): Modifier =
+    onGloballyPositioned { anchor.coordinates = it }
+
 /** Observe without consuming: clicks, drags and scrolling keep their existing handlers. */
 internal fun Modifier.trackDialogOrigin(host: DialogMotionHost): Modifier =
     onGloballyPositioned {
@@ -112,6 +139,7 @@ internal fun Modifier.dialogMotion(
      * drawn over that control, so the eye never has to leave it to find the panel.
      */
     controlBounds: Rect? = null,
+    morphControlSize: Boolean = false,
     progress: () -> Float,
 ): Modifier {
     val host = LocalDialogMotionHost.current
@@ -146,6 +174,11 @@ internal fun Modifier.dialogMotion(
             scaleX = 1f - grow + bounce
             scaleY = 1f - grow + bounce
             if (controlBounds != null && !flung && entered < 1f && size.width > 0f && size.height > 0f) {
+                if (morphControlSize) {
+                    transformOrigin = TransformOrigin.Center
+                    scaleX = entered + hidden * (controlBounds.width / size.width).coerceIn(0f, 1f)
+                    scaleY = entered + hidden * (controlBounds.height / size.height).coerceIn(0f, 1f)
+                }
                 val centre = controlBounds.center - position.origin - Offset(size.width / 2f, size.height / 2f)
                 translationX = centre.x * hidden
                 translationY = centre.y * hidden

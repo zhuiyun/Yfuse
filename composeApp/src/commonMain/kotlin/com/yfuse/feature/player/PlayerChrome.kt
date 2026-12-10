@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -639,7 +640,7 @@ internal fun TrickplayPreview(
     }
     val frame = storyboard.frameAt(positionMs)
     val image =
-        bufferedScrubBitmap(frame, positionMs, probeCachedFrame = stepSeek != null && !stepSeek.fromDrag, trace = trace)
+        bufferedScrubImage(frame, positionMs, probeCachedFrame = stepSeek != null && !stepSeek.fromDrag, trace = trace)
     val previewShape = AppShapes.card
     Box(
         modifier
@@ -667,13 +668,8 @@ internal fun TrickplayPreview(
             .background(TrickplayBackdropBrush)
             .border(com.yfuse.core.designsystem.Dimens.hairline, Color.White.copy(alpha = 0.22f), previewShape),
     ) {
-        if (image != null) {
-            androidx.compose.foundation.Image(
-                image,
-                "${formatTime(positionMs)} 预览",
-                Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            )
+        key(storyboard, trace) {
+            ScrubPreviewPicture(image, formatTime(positionMs))
         }
         Box(
             Modifier

@@ -25,8 +25,8 @@ import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.model.MediaTrailer
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.TmdbItem
+import com.yfuse.feature.extras.InlineTrailerSurface
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,9 +65,9 @@ internal fun TvHeroTrailerPreview(
     LaunchedEffect(previewKey, wanted) {
         playing = null
         if (!wanted || previewKey == null) return@LaunchedEffect
-        val found = async { TvTrailerPreviewCache.lookup(previewKey) { latestLookup() } }
         delay(TRAILER_PREVIEW_DWELL_MS)
-        val trailer = found.await() ?: return@LaunchedEffect
+        if (powerSaving()) return@LaunchedEffect
+        val trailer = TvTrailerPreviewCache.lookup(previewKey) { latestLookup() } ?: return@LaunchedEffect
         if (powerSaving()) return@LaunchedEffect
         playing = trailer
     }
@@ -79,7 +79,7 @@ internal fun TvHeroTrailerPreview(
             animationSpec = if (firstFrame) Motion.tween(fadeMs) else snap(),
             label = "tv-trailer-preview",
         )
-        TvTrailerPreviewSurface(
+        InlineTrailerSurface(
             url = trailer.streamUrl,
             onFirstFrame = { firstFrame = true },
             // Played through: back to the still, and no second showing until focus comes again.
@@ -122,14 +122,14 @@ internal object TvTrailerPreviewCache {
         load: suspend () -> MediaTrailer.Local?,
     ): MediaTrailer.Local? {
         lock.withLock { if (found.containsKey(key)) return found[key] }
-        // A look-up that fails costs the preview and nothing else; the answer is kept all the same.
+        // A transient lookup failure may recover the next time the viewer rests on this title.
         val trailer =
             try {
                 load()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                null
+                return null
             }
         lock.withLock {
             found[key] = trailer

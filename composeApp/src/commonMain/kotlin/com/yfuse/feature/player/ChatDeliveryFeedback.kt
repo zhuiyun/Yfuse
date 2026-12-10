@@ -21,6 +21,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionSwap
 import com.yfuse.core.designsystem.ThemeText
+import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.sync.ChatDeliveryState
@@ -54,10 +55,14 @@ internal fun ChatDeliveryFeedback(
     val still = LocalAccessibilityOptions.current.reduceMotion
     val alpha by animateFloatAsState(if (visible) 1f else 0f, Motion.tween(if (still) 0 else Motion.QUICK))
     Box(
-        Modifier.height(48.dp).then(if (visible) Modifier else Modifier.clearAndSetSemantics {}).graphicsLayer {
-            this.alpha =
-                alpha
-        },
+        Modifier
+            .height(
+                48.dp,
+            ).then(if (visible) Modifier.liveStatus() else Modifier.clearAndSetSemantics {})
+            .graphicsLayer {
+                this.alpha =
+                    alpha
+            },
     ) {
         MotionSwap(message.deliveryState) { state ->
             ThemeText(

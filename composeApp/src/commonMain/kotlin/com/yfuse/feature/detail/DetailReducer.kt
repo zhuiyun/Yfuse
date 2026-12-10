@@ -46,6 +46,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     playServer = msg.server,
                     playSourceDetail = msg.detail,
                     selectionLoading = true,
+                    pendingSource = null,
                     watchLater = false,
                     watchLaterLoading = true,
                     watchLaterMutating = false,
@@ -59,12 +60,14 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     loading = false,
                     resolvingPlay = false,
                     selectionLoading = false,
+                    pendingSource = null,
                     error = msg.message,
                 )
             is DetailMsg.Resolving -> copy(resolvingPlay = msg.value)
             is DetailMsg.SelectionLoading ->
                 copy(
                     selectionLoading = msg.value,
+                    pendingSource = msg.source.takeIf { msg.value },
                     sourceFailure = if (msg.value) null else sourceFailure,
                 )
             is DetailMsg.VersionSelected -> withSelectedVersion(msg.versionId)
@@ -227,7 +230,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
             // used to wait behind whatever notice was up and then return after every later one.
             DetailMsg.MessageDismissed -> copy(actionMessage = null, sourceFailure = null)
             is DetailMsg.SourceFailure ->
-                copy(sourceFailure = msg.value, selectionLoading = false, actionMessage = null)
+                copy(sourceFailure = msg.value, selectionLoading = false, pendingSource = null, actionMessage = null)
             is DetailMsg.AudioLanguageSelected ->
                 copy(
                     preferredAudioLanguage = msg.language,
@@ -343,6 +346,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     episodesLoading = msg.episodes == null && episodesLoading,
                     episodesError = if (msg.episodes != null) null else episodesError,
                     selectionLoading = false,
+                    pendingSource = null,
                     related = if (sourceChanged) emptyList() else related,
                     actionMessage = null,
                     sourceFailure = null,

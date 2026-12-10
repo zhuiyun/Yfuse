@@ -57,6 +57,7 @@ internal fun CinemaDetailHero(
     height: Dp,
     surface: State<Color>,
     scroll: State<Float>,
+    trailerUrls: List<String>,
     onResolvedUrl: (String) -> Unit,
 ) {
     Box(
@@ -77,6 +78,7 @@ internal fun CinemaDetailHero(
             onResolvedUrl = onResolvedUrl,
             standInUrls = artwork.urls,
             continuous = true,
+            trailerUrls = trailerUrls,
         )
     }
 }

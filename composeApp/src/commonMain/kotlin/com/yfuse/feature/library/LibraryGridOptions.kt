@@ -1,5 +1,6 @@
 package com.yfuse.feature.library
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -28,11 +31,14 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.LocalSharedTransitionScope
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.YfChip
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.LibraryResolution
@@ -42,10 +48,35 @@ import com.yfuse.feature.profile.SettingsBackButton
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun Modifier.libraryHeading(
+    serverId: String?,
+    libraryId: String?,
+): Modifier {
+    val scope = LocalSharedTransitionScope.current ?: return this
+    if (serverId == null ||
+        libraryId == null ||
+        LocalWideWindow.current ||
+        LocalAccessibilityOptions.current.reduceMotion ||
+        calmMotion()
+    ) {
+        return this
+    }
+    val visibility = LocalNavAnimatedContentScope.current
+    return with(scope) {
+        this@libraryHeading.sharedElement(
+            sharedContentState = rememberSharedContentState(listOf("library-heading", serverId, libraryId)),
+            animatedVisibilityScope = visibility,
+        )
+    }
+}
+
 @Composable
 internal fun LibraryPageHeader(
     title: String,
     onBack: () -> Unit,
+    titleModifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -60,7 +91,7 @@ internal fun LibraryPageHeader(
             title,
             style = AppTypography.section.strong,
             color = LocalPalette.current.text,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(titleModifier),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -72,6 +103,7 @@ internal fun LibraryPageHeader(
 internal fun LibraryGridHeader(
     title: String,
     state: GridState,
+    titleModifier: Modifier = Modifier,
     hasOptions: Boolean,
     filterCount: Int,
     pending: Boolean,
@@ -84,7 +116,7 @@ internal fun LibraryGridHeader(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     Column(modifier.fillMaxWidth().background(palette.background).statusBarsPadding()) {
-        LibraryPageHeader(title, onBack) {
+        LibraryPageHeader(title, onBack, titleModifier) {
             if (hasOptions) {
                 // A capsule around a single key is 56×48dp of glass holding one 18dp glyph. The key
                 // stands alone, so it paints its own disc. It is also 筛选 rather than 更多 — the

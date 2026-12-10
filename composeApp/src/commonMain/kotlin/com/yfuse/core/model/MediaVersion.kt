@@ -110,7 +110,7 @@ data class MediaVersion(
     val hasDolbyAtmos: Boolean
         get() =
             audioTracks.any { track ->
-                track.profile.mentionsAtmos() || track.displayTitle.mentionsAtmos()
+                track.profile.mentionsAtmos() || track.displayTitle.mentionsAtmos() || track.codec.mentionsAtmos()
             }
 
     /**
@@ -222,7 +222,9 @@ private fun String?.mentionsDolbyVision(): Boolean {
         value.startsWith("dav1")
 }
 
-private fun String?.mentionsAtmos(): Boolean = this?.contains("atmos", ignoreCase = true) == true
+private val atmosDescriptor = Regex("""(?i)atmos|\bjoc\b|e[-_ ]?ac[-_ ]?3[-_ ]?joc""")
+
+internal fun String?.mentionsAtmos(): Boolean = this != null && atmosDescriptor.containsMatchIn(this)
 
 /**
  * The picture stream, spelled out.

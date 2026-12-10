@@ -80,8 +80,8 @@ private fun IptvDialog(onDismiss: () -> Unit) {
 
     fun perform(block: suspend () -> Unit) {
         if (busy) return
+        busy = true
         scope.launch {
-            busy = true
             message = null
             try {
                 block()

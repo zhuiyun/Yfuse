@@ -288,7 +288,7 @@ internal fun PlayerControls(
         )
 
     /** Starts 临时倍速 at 2× for a held middle; false when it may not, having said why where there is a reason. */
-    fun startSpeedBoost(originX: Float): Boolean {
+    fun startSpeedBoost(origin: Offset): Boolean {
         val refusal = currentSpeedBoostRefusal()
         if (refusal != null) {
             refusal.message?.let { message ->
@@ -297,7 +297,7 @@ internal fun PlayerControls(
             }
             return false
         }
-        latestOnSpeedBoost(gestureState.startBoost(originX))
+        latestOnSpeedBoost(gestureState.startBoost(origin.x, origin.y))
         // The point of holding is to watch: the chrome steps aside and only the pill stays up.
         chrome.visible = false
         haptics.play(HapticSignal.Confirm)
@@ -1187,7 +1187,7 @@ internal fun PlayerControls(
                                     PictureHoldAction.Rewind -> startRewind()
                                     PictureHoldAction.SpeedBoost ->
                                         latestGestures.centerHoldSpeedBoost &&
-                                            startSpeedBoost(offset.x)
+                                            startSpeedBoost(offset)
                                     PictureHoldAction.None -> false
                                 }
                             if (started) {

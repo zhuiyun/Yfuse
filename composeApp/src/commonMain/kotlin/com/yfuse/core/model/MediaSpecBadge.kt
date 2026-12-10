@@ -243,7 +243,7 @@ private fun parseAudioFormatBadges(
     if (descriptor.isBlank()) return emptyList()
 
     return buildList {
-        if ("atmos" in descriptor) {
+        if (descriptor.mentionsAtmos()) {
             add(MediaSpecBadge.DOLBY_ATMOS)
         }
         val baseFormat =

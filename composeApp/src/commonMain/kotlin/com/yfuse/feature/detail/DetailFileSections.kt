@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,10 +45,12 @@ import com.yfuse.core.data.ServerHealth
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.DecorativeTints
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.Palette
@@ -54,6 +58,7 @@ import com.yfuse.core.designsystem.RecommendBadge
 import com.yfuse.core.designsystem.SKELETON_PHASE_STEP_MS
 import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.SkeletonBlock
+import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.contentColorForSurface
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.liquidGlass
@@ -420,7 +425,7 @@ private fun SpecCard(
                     textAlign = TextAlign.End,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.detailValueReveal(value).weight(1f, fill = false),
                 )
             }
         }
@@ -452,18 +457,20 @@ internal fun VersionSection(
             modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
             actionLabel = "${versions.size} 个版本",
         )
-        LazyRow(
-            modifier = Modifier.selectableGroup(),
-            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-        ) {
-            motionItems(versions, key = { it.id }) { version ->
-                VersionCard(
-                    version = version,
-                    selected = version.id == selected.id,
-                    accent = accent,
-                    onSelect = { onSelect(version.id) },
-                )
+        CinemaSelectionGroup(color = detailSelectionHighlight(accent), outline = AppShapes.card) {
+            LazyRow(
+                modifier = Modifier.selectableGroup(),
+                contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+            ) {
+                motionItems(versions, key = { it.id }) { version ->
+                    VersionCard(
+                        version = version,
+                        selected = version.id == selected.id,
+                        accent = accent,
+                        onSelect = { onSelect(version.id) },
+                    )
+                }
             }
         }
     }
@@ -529,46 +536,49 @@ private fun TrackChipRow(
 ) {
     val palette = LocalPalette.current
     val stateColors = detailStateColors(accent, palette.background, palette.isDark)
-    LazyRow(
-        modifier = Modifier.selectableGroup(),
-        contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-    ) {
-        // Positional keys on purpose: a file can carry two tracks the server tags with the
-        // same language, so the value is not unique and cannot be one.
-        motionItems(options) { option ->
-            val active = isSelected(option)
-            val optionFocus = rememberTouchTargetFocus(AppShapes.chip)
-            Text(
-                option.label,
-                style = if (active) AppTypography.body.strong else AppTypography.body.medium,
-                color = if (active) stateColors.foreground else palette.body,
-                maxLines = 1,
-                modifier =
-                    Modifier
-                        // Match 外部链接: the same lifted liquid-glass body in both themes.
-                        // Selection changes only the text and one solid-colour edge.
-                        .pressable(
-                            focusShape = optionFocus,
-                            role = Role.RadioButton,
-                            onClickLabel = "选择${option.label}",
-                            onClick = { onSelect(option) },
-                        ).semantics { this.selected = active }
-                        .touchTarget(focus = optionFocus)
-                        .shadow(GlassLift.control, AppShapes.chip)
-                        .liquidGlass(
-                            shape = AppShapes.chip,
-                            fill =
-                                if (palette.isDark) {
-                                    Color.White.copy(alpha = 0.075f)
-                                } else {
-                                    Color.White.copy(alpha = 0.20f)
-                                },
-                            border = if (active) Color.Transparent else palette.border.copy(alpha = 0.55f),
-                            sheen = 0.7f,
-                        ).detailSelectionOutline(active, accent, AppShapes.chip)
-                        .padding(horizontal = Dimens.space.md, vertical = 7.dp),
-            )
+    CinemaSelectionGroup(color = detailSelectionHighlight(accent), outline = AppShapes.chip) {
+        LazyRow(
+            modifier = Modifier.selectableGroup(),
+            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+        ) {
+            // Positional keys on purpose: a file can carry two tracks the server tags with the
+            // same language, so the value is not unique and cannot be one.
+            motionItemsIndexed(options) { index, option ->
+                val active = isSelected(option)
+                val optionFocus = rememberTouchTargetFocus(AppShapes.chip)
+                Text(
+                    option.label,
+                    style = AppTypography.body.medium,
+                    color = if (active) stateColors.foreground else palette.body,
+                    maxLines = 1,
+                    modifier =
+                        Modifier
+                            // Match 外部链接: the same lifted liquid-glass body in both themes.
+                            // Selection changes only the text and one solid-colour edge.
+                            .pressable(
+                                focusShape = optionFocus,
+                                role = Role.RadioButton,
+                                onClickLabel = "选择${option.label}",
+                                onClick = { onSelect(option) },
+                            ).semantics { this.selected = active }
+                            .touchTarget(focus = optionFocus)
+                            .shadow(GlassLift.control, AppShapes.chip)
+                            .liquidGlass(
+                                shape = AppShapes.chip,
+                                fill =
+                                    if (palette.isDark) {
+                                        Color.White.copy(alpha = 0.075f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.20f)
+                                    },
+                                border = if (active) Color.Transparent else palette.border.copy(alpha = 0.55f),
+                                sheen = 0.7f,
+                            ).cinemaSelectionTarget(index, active)
+                            .detailValueReveal(option.label)
+                            .padding(horizontal = Dimens.space.md, vertical = 7.dp),
+                )
+            }
         }
     }
 }
@@ -603,13 +613,8 @@ private fun VersionCard(
                         Color.White.copy(alpha = 0.28f)
                     },
                 border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
-            ).then(
-                if (selected) {
-                    Modifier.detailSelectionOutline(true, accent, width = DetailCardSelectionBorderWidth)
-                } else {
-                    Modifier
-                },
-            ).padding(horizontal = Dimens.space.md, vertical = 11.dp),
+            ).cinemaSelectionTarget(version.id, selected)
+            .padding(horizontal = Dimens.space.md, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -657,6 +662,7 @@ private fun VersionCard(
 @Composable
 internal fun SourceSection(
     sources: List<ServerSource>,
+    pendingSource: Pair<String, String>?,
     selectedServerId: String?,
     selectedItemId: String?,
     accent: Color,
@@ -666,7 +672,6 @@ internal fun SourceSection(
     presentation: SourceSelectionPresentation? = null,
     sourceHealth: Map<String, ServerHealth> = emptyMap(),
     loading: Boolean = false,
-    error: String? = null,
     onRetry: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
@@ -687,13 +692,9 @@ internal fun SourceSection(
             SourceSkeletonRow()
             return@Column
         }
-        if (loading || error != null || availableSources.isEmpty()) {
+        if (availableSources.isEmpty()) {
             Text(
-                when {
-                    loading -> "正在查找各服务器的可用版本…"
-                    error != null -> error
-                    else -> "暂未找到可比较的版本，点击重试"
-                },
+                "暂无可比较的版本，点击重试",
                 style = AppTypography.caption.regular,
                 color = palette.sub2,
                 modifier =
@@ -717,35 +718,38 @@ internal fun SourceSection(
                         ?.serverId
                 }
         BoxWithConstraints {
-            val cardWidth = (maxWidth - Dimens.pageHorizontal * 2 - 10.dp) / 2
-            LazyRow(
-                modifier = Modifier.selectableGroup(),
-                contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
-            ) {
-                motionItemsIndexed(
-                    availableSources,
-                    key = { _, entry -> "source-${entry.serverId}-${entry.itemId}" },
-                ) { _, entry ->
-                    SourceCard(
-                        entry = entry,
-                        selected =
-                            entry.serverId == selectedServerId &&
-                                entry.itemId == selectedItemId,
-                        accent = accent,
-                        best =
-                            if (presentation !=
-                                null
-                            ) {
-                                entry.serverId == presentation.recommendedServerId &&
-                                    entry.itemId == presentation.recommendedItemId
-                            } else {
-                                entry.serverId == bestServerId
-                            },
-                        health = sourceHealth[entry.serverId],
-                        width = cardWidth,
-                        onSelect = { entry.itemId?.let { onSelect(entry.serverId, it) } },
-                    )
+            val cardWidth = ((maxWidth - Dimens.pageHorizontal * 2) * 0.66f).coerceAtMost(320.dp)
+            CinemaSelectionGroup(color = detailSelectionHighlight(accent), outline = AppShapes.card) {
+                LazyRow(
+                    modifier = Modifier.selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
+                ) {
+                    motionItemsIndexed(
+                        availableSources,
+                        key = { _, entry -> "source-${entry.serverId}-${entry.itemId}" },
+                    ) { _, entry ->
+                        SourceCard(
+                            entry = entry,
+                            pendingSource = pendingSource,
+                            selected =
+                                entry.serverId == selectedServerId &&
+                                    entry.itemId == selectedItemId,
+                            accent = accent,
+                            best =
+                                if (presentation !=
+                                    null
+                                ) {
+                                    entry.serverId == presentation.recommendedServerId &&
+                                        entry.itemId == presentation.recommendedItemId
+                                } else {
+                                    entry.serverId == bestServerId
+                                },
+                            health = sourceHealth[entry.serverId],
+                            width = cardWidth,
+                            onSelect = { entry.itemId?.let { onSelect(entry.serverId, it) } },
+                        )
+                    }
                 }
             }
         }
@@ -756,14 +760,13 @@ internal fun SourceSection(
 private fun SourceSkeletonRow() {
     val palette = LocalPalette.current
     BoxWithConstraints(Modifier.fillMaxWidth().skeletonSweep()) {
-        val cardWidth = (maxWidth - Dimens.pageHorizontal * 2 - 10.dp) / 2
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageHorizontal),
+        val cardWidth = ((maxWidth - Dimens.pageHorizontal * 2) * 0.66f).coerceAtMost(320.dp)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
+            userScrollEnabled = false,
         ) {
-            repeat(2) { index ->
+            items(2) { index ->
                 val phase = SKELETON_PHASE_STEP_MS * (index + 1)
                 Column(
                     Modifier
@@ -777,8 +780,8 @@ private fun SourceSkeletonRow() {
                                     Color.White.copy(alpha = 0.24f)
                                 },
                             border = palette.border.copy(alpha = 0.45f),
-                        ).padding(horizontal = 11.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                        ).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -817,6 +820,7 @@ private fun SourceSkeletonRow() {
 @Composable
 private fun SourceCard(
     entry: ServerSource,
+    pendingSource: Pair<String, String>?,
     selected: Boolean,
     accent: Color,
     best: Boolean,
@@ -826,8 +830,17 @@ private fun SourceCard(
 ) {
     val palette = LocalPalette.current
     val stateColors = detailStateColors(accent, palette.background, palette.isDark)
+    val sourceKey = entry.serverId to entry.itemId
+    val highlighted = pendingSource?.let { it == sourceKey } ?: selected
     val source = entry.source
-    val specBadges = remember(source) { source?.toSpecBadges().orEmpty() }
+    val specBadges =
+        if (LocalMediaSpecBadgesVisible.current) {
+            remember(source) {
+                source?.toSpecBadges().orEmpty()
+            }
+        } else {
+            emptyList()
+        }
     val badgeTint = if (selected) stateColors.onPage else palette.sub
     Column(
         Modifier
@@ -836,8 +849,10 @@ private fun SourceCard(
                 role = Role.RadioButton,
                 onClickLabel = "选择${entry.serverName}资源",
                 onClick = onSelect,
-            ).semantics { this.selected = selected }
-            .solidGlass(
+            ).semantics {
+                this.selected = selected
+                if (pendingSource == sourceKey) stateDescription = "正在切换资源"
+            }.solidGlass(
                 shape = AppShapes.card,
                 fill =
                     if (selected) {
@@ -847,15 +862,12 @@ private fun SourceCard(
                     } else {
                         Color.White.copy(alpha = 0.24f)
                     },
-                border = if (selected) Color.Transparent else palette.border.copy(alpha = 0.55f),
-            ).then(
-                if (selected) {
-                    Modifier.detailSelectionOutline(true, accent, width = DetailCardSelectionBorderWidth)
-                } else {
-                    Modifier
-                },
-            ).padding(horizontal = 11.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+                border = if (highlighted) Color.Transparent else palette.border.copy(alpha = 0.55f),
+            ).cinemaSelectionTarget(
+                sourceKey,
+                highlighted,
+            ).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -954,7 +966,9 @@ private fun SourceCard(
                     Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
                     Text(
                         "${latencyMs}ms",
-                        style = AppTypography.caption.medium,
+                        modifier = Modifier.widthIn(min = 50.dp).detailValueReveal(latencyMs.toString()),
+                        textAlign = TextAlign.End,
+                        style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"),
                         color = palette.sub,
                         maxLines = 1,
                     )

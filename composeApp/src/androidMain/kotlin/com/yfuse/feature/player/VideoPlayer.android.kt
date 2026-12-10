@@ -66,6 +66,7 @@ actual fun PlayerLauncher(
     startIndex: Int,
     startPositionMs: Long,
     startPlaybackRequested: Boolean,
+    onLaunchFailure: (() -> Unit)?,
     onLaunched: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -117,6 +118,7 @@ actual fun PlayerLauncher(
                 message = "Failed to launch player activity",
                 throwable = it,
             )
+            onLaunchFailure?.invoke()
         }
     }
 }

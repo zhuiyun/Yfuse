@@ -122,6 +122,7 @@ fun DeviceHandoffScreen(
                                 SettingRow(
                                     if (state.signedIn) "连接状态" else "登录鱼服账号",
                                     if (state.signedIn) state.connectionLabel else "登录后可连接其他设备",
+                                    modifier = Modifier.contentHandoff(state.connectionLabel),
                                     embedded = true,
                                     onClick = onOpenAccount.takeUnless { state.signedIn },
                                 )

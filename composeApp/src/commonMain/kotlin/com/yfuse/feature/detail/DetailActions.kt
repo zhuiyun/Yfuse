@@ -3,6 +3,7 @@
 package com.yfuse.feature.detail
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -38,11 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -805,6 +808,20 @@ private fun DetailActionKeyTile(
         ) {
             if (action.checked == null) {
                 Icon(action.icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+            } else if (action.id == DetailActionKeyIds.WATCH_LATER && action.checkedIcon != null) {
+                val fill = animateFloatAsState(if (on) 1f else 0f, Motion.settle(reduceMotion), label = "bookmarkFill")
+                Icon(action.icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+                Icon(
+                    action.checkedIcon,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier =
+                        Modifier.size(17.dp).drawWithContent {
+                            clipRect(
+                                top = size.height * (1f - fill.value.coerceIn(0f, 1f)),
+                            ) { this@drawWithContent.drawContent() }
+                        },
+                )
             } else {
                 BurstIcon(
                     icon = if (on) action.checkedIcon ?: action.icon else action.icon,

@@ -3,6 +3,7 @@ package com.yfuse.feature.detail
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.model.MediaTrailer
 import com.yfuse.feature.extras.TrailerLauncher
+import com.yfuse.feature.extras.inlineTrailerUrls
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -44,6 +45,12 @@ class DetailTrailersTest {
         assertNull(holder.launcher.queued)
         assertEquals("预告片，共 2 个", holder.key?.description)
         assertEquals("预告片，在 YouTube 打开", trailerKeyDescription(listOf(link)))
+    }
+
+    @Test
+    fun autoplay_uses_local_or_direct_video_and_keeps_web_pages_out_of_the_decoder() {
+        val direct = link.copy(url = "https://media.example/clip.MP4?signature=test")
+        assertEquals(listOf(local.streamUrl, direct.url), inlineTrailerUrls(listOf(link, direct, local, direct)))
     }
 
     private fun trailers(

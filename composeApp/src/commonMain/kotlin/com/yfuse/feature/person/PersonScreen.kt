@@ -74,6 +74,7 @@ import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
 import com.yfuse.core.designsystem.rememberAnimatedColorState
 import com.yfuse.core.designsystem.rememberArtworkPageColor
 import com.yfuse.core.designsystem.sharedMediaArtwork
+import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.TmdbItem
@@ -405,13 +406,16 @@ private fun LibraryWorkTile(
     onOpen: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    Column(Modifier.pressable(onClickLabel = "打开${item.title}", onClick = onOpen)) {
+    val sharedKey = MediaSharedElementKey(server.id, item.id)
+    val openPoster = sharedMediaOnClick(sharedKey, AppShapes.thumb, onOpen)
+    Column(Modifier.pressable(onClickLabel = "打开${item.title}", onClick = openPoster)) {
         Poster(
             url = EmbyImages.poster(server.baseUrl, item, accessToken = server.accessToken),
             blurHash = item.posterBlurHash,
             rating = item.communityRating,
             progress = item.playedPercentage?.div(100.0)?.toFloat(),
             contentDescription = "${item.title}，可播放",
+            sharedTransitionKey = sharedKey,
             modifier = Modifier.fillMaxWidth().aspectRatio(POSTER_RATIO),
             overlay = { PlayableBadge(Modifier.align(Alignment.TopStart).padding(6.dp)) },
         )

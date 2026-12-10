@@ -98,6 +98,7 @@ internal fun ServerActionsDialog(
         }
     }
     GlassDialog(
+        growFromControl = true,
         onDismiss = onDismiss,
         modifier =
             Modifier

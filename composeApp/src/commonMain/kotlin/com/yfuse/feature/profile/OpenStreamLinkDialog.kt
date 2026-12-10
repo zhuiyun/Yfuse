@@ -31,6 +31,9 @@ import com.yfuse.core.designsystem.ThemeText as Text
  */
 @Composable
 internal fun OpenStreamLinkDialog(
+    opening: Boolean,
+    launchError: String?,
+    clearError: () -> Unit,
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -51,6 +54,7 @@ internal fun OpenStreamLinkDialog(
             onValueChange = { value ->
                 // One character over the limit is kept, so an over-long paste is refused with a
                 // reason rather than silently cut into a different address.
+                clearError()
                 draft =
                     value
                         .replace("\r", "")
@@ -58,21 +62,29 @@ internal fun OpenStreamLinkDialog(
                         .take(MAX_EXTERNAL_STREAM_URL_CHARS + 1)
             },
             label = "视频链接",
+            enabled = !opening,
             placeholder = "https://…/video.m3u8",
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            rejection ?: "只向这个地址本身取流，不附带任何服务器账号或令牌。",
+            launchError ?: rejection ?: "只向这个地址本身取流，不附带任何服务器账号或令牌。",
             style = AppTypography.caption.regular,
-            color = if (rejection != null) palette.error else palette.sub2,
+            color = if (rejection != null || launchError != null) palette.error else palette.sub2,
         )
         OverlayButtonRow(
             dismissLabel = "取消",
-            confirmLabel = "播放",
+            confirmLabel =
+                if (opening) {
+                    "正在打开…"
+                } else if (launchError != null) {
+                    "重试播放"
+                } else {
+                    "播放"
+                },
             onDismiss = onDismiss,
             onConfirm = { (verdict as? ExternalStreamUrl.Accepted)?.let { onOpen(it.url) } },
-            confirmEnabled = verdict is ExternalStreamUrl.Accepted,
+            confirmEnabled = !opening && verdict is ExternalStreamUrl.Accepted,
         )
     }
 }

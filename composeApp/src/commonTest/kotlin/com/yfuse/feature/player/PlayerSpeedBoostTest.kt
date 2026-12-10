@@ -1,5 +1,8 @@
 package com.yfuse.feature.player
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,6 +14,16 @@ class PlayerSpeedBoostTest {
     private val slow = 0
     private val middle = SPEED_BOOST_DEFAULT_GEAR
     private val fast = SPEED_BOOST_GEARS.lastIndex
+
+    @Test
+    fun pillFollowsThePressAndFitsAtScreenEdges() {
+        val screen = IntSize(300, 180)
+        val pill = IntSize(72, 28)
+        assertEquals(IntOffset(114, 52), heldSpeedPillOffset(Offset(150f, 100f), screen, pill, 8, 20))
+        assertEquals(IntOffset(8, 22), heldSpeedPillOffset(Offset(0f, 2f), screen, pill, 8, 20))
+        assertEquals(IntOffset(220, 131), heldSpeedPillOffset(Offset(299f, 179f), screen, pill, 8, 20))
+        assertEquals(IntOffset.Zero, heldSpeedPillOffset(Offset.Zero, pill, pill, 8, 20))
+    }
 
     @Test
     fun holdStartsAtTwiceSpeedWithFasterGearsToTheRight() {

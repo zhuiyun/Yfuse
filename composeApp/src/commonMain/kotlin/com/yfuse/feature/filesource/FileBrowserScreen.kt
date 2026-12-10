@@ -90,7 +90,7 @@ internal fun FileBrowserScreen(controller: FileSourcesController) {
     OfficialNavDisplay(
         backStack = (0..browser.path.size).map { depth -> browser.path.take(depth) },
         onBack = controller::navigateUp,
-        contentKey = { path -> "folder:" + path.joinToString("/") },
+        contentKey = { path -> "folder:${browser.source.id}:" + path.joinToString("/") { "${it.length}:$it" } },
         modifier = Modifier.fillMaxSize(),
     ) { path ->
         FolderPage(

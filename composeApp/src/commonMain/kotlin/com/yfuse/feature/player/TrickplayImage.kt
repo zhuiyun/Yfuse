@@ -2,6 +2,7 @@ package com.yfuse.feature.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 
 @Composable
 internal expect fun TrickplayImage(
@@ -40,10 +41,23 @@ internal fun trickplayRegion(
     return region
 }
 
+internal data class ScrubPreviewImage(
+    val bitmap: ImageBitmap,
+    val exact: Boolean,
+)
+
 @Composable
-internal expect fun bufferedScrubBitmap(
+internal fun bufferedScrubBitmap(
     frame: TrickplayFrame,
     positionMs: Long,
     probeCachedFrame: Boolean = false,
     trace: SeekPreviewTrace? = null,
-): androidx.compose.ui.graphics.ImageBitmap?
+): ImageBitmap? = bufferedScrubImage(frame, positionMs, probeCachedFrame, trace)?.bitmap
+
+@Composable
+internal expect fun bufferedScrubImage(
+    frame: TrickplayFrame,
+    positionMs: Long,
+    probeCachedFrame: Boolean = false,
+    trace: SeekPreviewTrace? = null,
+): ScrubPreviewImage?

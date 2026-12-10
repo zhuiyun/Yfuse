@@ -1,6 +1,9 @@
 package com.yfuse.feature.player
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
@@ -13,11 +16,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.MinTouchTarget
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackChapter
 import kotlinx.coroutines.delay
@@ -60,28 +68,24 @@ internal fun PictureScrubPreview(
     val reduceMotion = com.yfuse.core.designsystem.LocalAccessibilityOptions.current.reduceMotion
     val enterMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
     val exitMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
+    val reveal =
+        androidx.compose.animation.core.animateFloatAsState(
+            if (visible) 1f else 0f,
+            Motion.tween(if (visible) enterMs else exitMs),
+            label = "seek-preview-from-thumb",
+        )
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         enter =
             androidx.compose.animation.fadeIn(
                 androidx.compose.animation.core
                     .tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
-            ) +
-                androidx.compose.animation.scaleIn(
-                    androidx.compose.animation.core
-                        .tween(enterMs, easing = com.yfuse.core.designsystem.Motion.Curve),
-                    initialScale = 0.94f,
-                ),
+            ),
         exit =
             androidx.compose.animation.fadeOut(
                 androidx.compose.animation.core
                     .tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
-            ) +
-                androidx.compose.animation.scaleOut(
-                    androidx.compose.animation.core
-                        .tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
-                    targetScale = 0.96f,
-                ),
+            ),
     ) {
         val board = storyboard ?: return@AnimatedVisibility
         val shownPosition = if (visible && position != null) position else retainedPosition[0]
@@ -90,7 +94,15 @@ internal fun PictureScrubPreview(
             TrickplayPreview(
                 board,
                 shownPosition,
-                modifier = placement,
+                modifier =
+                    placement.graphicsLayer {
+                        val scale = 0.94f + 0.06f * reveal.value
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin =
+                            androidx.compose.ui.graphics
+                                .TransformOrigin(0.5f, 1f)
+                    },
                 chapter = fileChapterNameAt(chapters, shownPosition),
                 chapterLine = chapters.isNotEmpty(),
                 stepSeek = shownStep,
@@ -163,3 +175,41 @@ internal fun Modifier.traceSeekRail(): Modifier {
     }
     return onGloballyPositioned { bounds = it.boundsInWindow() }
 }
+
+/** Crossfade only the first exact frame of the gesture. Subsequent targets render immediately. */
+@Composable
+internal fun ScrubPreviewPicture(
+    sample: ScrubPreviewImage?,
+    time: String,
+) {
+    val reduced = LocalAccessibilityOptions.current.reduceMotion
+    val firstReveal = remember { Animatable(0.2f) }
+    var revealStarted by remember { mutableStateOf(false) }
+    var revealed by remember { mutableStateOf(false) }
+    var standIn by remember { mutableStateOf<ImageBitmap?>(null) }
+    val firstExact = sample?.exact == true
+    SideEffect {
+        if (firstExact) revealStarted = true
+        if (sample != null && !sample.exact && !revealStarted) standIn = sample.bitmap
+    }
+    LaunchedEffect(revealStarted, reduced) {
+        if (!revealStarted || revealed) return@LaunchedEffect
+        if (!reduced) firstReveal.animateTo(1f, Motion.tween(SCRUB_FIRST_FRAME_FADE_MS))
+        revealed = true
+        standIn = null
+    }
+    if (sample == null) return
+    if (firstExact && !revealed && !reduced) {
+        standIn?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+    Image(
+        sample.bitmap,
+        "$time 预览",
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = if (firstExact && !revealed && !reduced) firstReveal.value else 1f
+        },
+        contentScale = ContentScale.Crop,
+    )
+}
+
+private const val SCRUB_FIRST_FRAME_FADE_MS = 80

@@ -1,7 +1,6 @@
 package com.yfuse.feature.detail
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,17 +35,20 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
+import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
-import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.SectionHeader
+import com.yfuse.core.designsystem.dialogControlAnchor
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.railCardWidth
+import com.yfuse.core.designsystem.rememberDialogControlAnchor
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
@@ -270,54 +271,54 @@ internal fun externalLinks(
     }
 }
 
-/** 简介 — capped at three lines so the episode list stays reachable. */
 @Composable
-internal fun OverviewSection(
+internal fun HeroOverview(
     text: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    /** Read while drawing the 展开 link, so the artwork's colour blends in without a recomposition. */
-    accent: () -> Color,
-    modifier: Modifier = Modifier,
+    onRead: () -> Unit,
 ) {
-    val palette = LocalPalette.current
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    var overflowed by remember(text) { mutableStateOf(false) }
-    val canToggle = overflowed || expanded
+    val anchor = rememberDialogControlAnchor()
+    var truncated by remember(text) { mutableStateOf(false) }
     Column(
-        modifier
-            .animateContentSize(
-                animationSpec = if (reduceMotion) snap() else Motion.settle(),
-            ).then(
-                if (canToggle) {
-                    Modifier
-                        .pressable(
-                            onClickLabel = if (expanded) "收起剧情简介" else "展开剧情简介",
-                            onClick = onToggle,
-                        ).semantics {
-                            stateDescription = if (expanded) "已展开" else "已收起"
-                        }
-                } else {
-                    Modifier
-                },
-            ),
+        Modifier
+            .clip(AppShapes.thumb)
+            .background(Color.Black.copy(alpha = 0.64f))
+            .dialogControlAnchor(anchor)
+            .pressable(enabled = truncated, onClickLabel = "展开剧情简介", onClick = { anchor.open(onRead) })
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
-        SectionHeader("剧情简介")
         Text(
             text,
             style = AppTypography.body.reading,
-            color = palette.body,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            color = Color.White,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!expanded) overflowed = it.hasVisualOverflow },
+            onTextLayout = { truncated = it.hasVisualOverflow },
         )
-        if (overflowed || expanded) {
-            Spacer(Modifier.height(6.dp))
-            val background = palette.background
-            BasicText(
-                if (expanded) "收起" else "展开",
-                style = AppTypography.body.strong,
-                color = { readableStateAccent(accent(), background, minimumRatio = 4.5f) },
+        if (truncated) Text("展开", style = AppTypography.caption.strong, color = Color.White)
+    }
+}
+
+@Composable
+internal fun DetailOverviewDialog(
+    text: String,
+    onDismiss: () -> Unit,
+) {
+    GlassDialog(onDismiss = onDismiss, growFromControl = true) {
+        val entrance = LocalOverlayEntrance.current
+        Column {
+            OverlayHeader(title = "剧情简介", onClose = onDismiss)
+            Text(
+                text,
+                style = AppTypography.body.reading,
+                color = LocalPalette.current.text,
+                modifier =
+                    Modifier.drawWithContent {
+                        val progress = (entrance?.invoke() ?: 1f).coerceIn(0f, 1f)
+                        val start = 48.dp.toPx().coerceAtMost(size.height)
+                        clipRect(
+                            bottom = start + (size.height - start) * progress,
+                        ) { this@drawWithContent.drawContent() }
+                    },
             )
         }
     }

@@ -318,7 +318,7 @@ private fun BadgeImportPreview(draft: BadgePackDraft) {
                     verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                 ) {
                     resolved.forEach { item ->
-                        BadgePreviewTile(item = item, hero = true)
+                        BadgePreviewTile(item = item)
                     }
                 }
             }

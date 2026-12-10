@@ -827,7 +827,9 @@ class SearchStoreFactory(
                 } else {
                     emptyList()
                 }
-            val completedGroups = mutableMapOf<String, ServerSearchGroup>()
+            // Append late servers below groups already on screen. Replacing a group's
+            // result keeps its slot through retries and through the final publication.
+            val completedGroups = linkedMapOf<String, ServerSearchGroup>()
             val completedGroupsMutex = Mutex()
             val titleJob =
                 scope.launch {
@@ -887,13 +889,13 @@ class SearchStoreFactory(
                                     val partial =
                                         completedGroupsMutex.withLock {
                                             completedGroups[server.id] = group
-                                            servers.mapNotNull { completedGroups[it.id] }
+                                            completedGroups.values.toList()
                                         }
                                     dispatch(SearchMsg.PartialLoaded(query, partial, aggregated(partial)))
                                 }
                             }.joinAll()
                     }
-                    val groups = completedGroupsMutex.withLock { servers.mapNotNull { completedGroups[it.id] } }
+                    val groups = completedGroupsMutex.withLock { completedGroups.values.toList() }
                     currentCoroutineContext().ensureActive()
                     if (generation != searchGeneration) return@launch
                     // Preserve per-server failures even when every server failed. The result page

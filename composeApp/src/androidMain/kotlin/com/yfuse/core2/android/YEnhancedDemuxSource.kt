@@ -3,6 +3,9 @@ package com.yfuse.core2.android
 import com.yfuse.core2.api.YMediaItem
 import com.yfuse.core2.demux.YDemuxSource
 
+internal fun YDemuxSource.usesRemoteBuffering(item: YMediaItem?): Boolean =
+    item?.uri?.startsWith("content://", ignoreCase = true) != true && uri.isCore2RemoteMediaUri()
+
 /** Probe and playback must use the same redirect, range and credential boundary. */
 internal fun enhancedDemuxSource(
     item: YMediaItem,

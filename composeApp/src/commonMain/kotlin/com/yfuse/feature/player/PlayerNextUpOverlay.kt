@@ -100,7 +100,8 @@ private fun NextUpContent(
         remember(playback) {
             { if (latestActive && playback.value.currentIndex == latestIndex) latestOnDismiss() }
         }
-    val title = episodes.getOrNull(currentIndex + 1)?.title.orEmpty()
+    val next = episodes.getOrNull(currentIndex + 1)
+    val title = next?.title.orEmpty()
     val windowMs = nextUpWindowMs(state.durationMs)
     val remainingMs = (state.durationMs - state.positionMs).coerceIn(0L, windowMs)
     val countdown = nextUpCountdownLabel(autoAdvance, remainingMs, state.speed)
@@ -121,6 +122,8 @@ private fun NextUpContent(
             onPlayNow = playNow,
             onDismiss = dismiss,
             windowMs = windowMs,
+            stillUrls = remember(next) { listOf(next?.stillUrl, next?.posterUrl) },
+            number = next?.number,
         )
     }
 }

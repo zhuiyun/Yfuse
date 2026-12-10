@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,7 +40,7 @@ internal actual fun TrickplayImage(
                     ?.toLongOrNull() ?: return
             ) * 1000L,
         )?.let {
-            Image(it, description, modifier, contentScale = ContentScale.Fit)
+            Image(it.bitmap, description, modifier, contentScale = ContentScale.Fit)
         }
         return
     }
@@ -113,9 +112,9 @@ internal actual fun TrickplayImage(
 }
 
 @Composable
-internal actual fun bufferedScrubBitmap(
+internal actual fun bufferedScrubImage(
     frame: TrickplayFrame,
     positionMs: Long,
     probeCachedFrame: Boolean,
     trace: SeekPreviewTrace?,
-): ImageBitmap? = rememberScrubBitmap(frame, positionMs, probeCachedFrame, trace)
+): ScrubPreviewImage? = rememberScrubBitmap(frame, positionMs, probeCachedFrame, trace)

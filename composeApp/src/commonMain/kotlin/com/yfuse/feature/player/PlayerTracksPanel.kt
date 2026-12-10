@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
@@ -179,6 +182,27 @@ internal fun TracksPanel(
             )
         }
         GroupLabel("字幕样式")
+        if (subtitleControls.appearanceAvailable) {
+            val appearance = subtitleControls.appearance
+            val outline = Color(appearance.outlineColorArgb.toInt())
+            Text(
+                "字幕预览",
+                color = Color(appearance.textColorArgb.toInt()),
+                fontSize = (18 * subtitleControls.scale).sp,
+                style =
+                    AppTypography.body.medium.copy(
+                        shadow =
+                            if (appearance.outlineWidth >
+                                0f
+                            ) {
+                                Shadow(outline, Offset.Zero, appearance.outlineWidth)
+                            } else {
+                                null
+                            },
+                    ),
+                modifier = Modifier.background(Color(appearance.backgroundColorArgb.toInt())).padding(6.dp),
+            )
+        }
         if (
             subtitleControls.scaleAvailable &&
             subtitleControls.brightnessAvailable &&

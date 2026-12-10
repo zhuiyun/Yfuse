@@ -5,6 +5,8 @@ import com.yfuse.core2.api.YTrack
 import com.yfuse.core2.api.YTrackType
 import com.yfuse.core2.api.matchingPreference
 import com.yfuse.core2.capability.YAudioCodec
+import com.yfuse.core2.capability.YContainer
+import com.yfuse.core2.capability.YHdrType
 import com.yfuse.core2.capability.YVideoCodec
 import com.yfuse.core2.demux.YDemuxOpenResult
 import com.yfuse.core2.demux.YDemuxTrackType
@@ -23,6 +25,13 @@ internal fun YMediaItem.prefersEnhancedStartupDemux(): Boolean {
 }
 
 internal fun YMediaItem.allowsShortDemuxAnalysis(): Boolean {
+    if (sourceHints == null && disc == null && drmConfiguration == null && uri.startsWith("content://", true)) {
+        // SAF document IDs need not have an extension. The media picker may supply a MIME or title.
+        return mimeType.equals("video/mp4", true) ||
+            listOfNotNull(title, uri.substringBefore('?')).any {
+                it.endsWith(".mp4", true) || it.endsWith(".m4v", true)
+            }
+    }
     val hints = sourceHints ?: return false
     return disc == null &&
         drmConfiguration == null &&
@@ -34,10 +43,12 @@ internal fun YMediaItem.allowsShortDemuxAnalysis(): Boolean {
 }
 
 internal fun YDemuxOpenResult.hasRequiredStartupTracks(item: YMediaItem): Boolean =
-    tracks.any {
-        it.type == YDemuxTrackType.Video &&
-            it.video?.let { video -> video.codec != YVideoCodec.Unknown && video.width > 0 && video.height > 0 } == true
-    } &&
+    (item.sourceHints != null || isOrdinaryLocalMp4()) &&
+        tracks.any {
+            it.type == YDemuxTrackType.Video &&
+                it.video?.let { video -> video.codec != YVideoCodec.Unknown && video.width > 0 && video.height > 0 } ==
+                true
+        } &&
         tracks.count {
             it.type == YDemuxTrackType.Audio &&
                 it.audio?.let { audio ->
@@ -49,6 +60,17 @@ internal fun YDemuxOpenResult.hasRequiredStartupTracks(item: YMediaItem): Boolea
         } >=
         (item.sourceHints?.audioTrackCount ?: 1) &&
         hasRequestedStartupTracks(item)
+
+private fun YDemuxOpenResult.isOrdinaryLocalMp4(): Boolean =
+    container == YContainer.Mp4 &&
+        tracks.filter { it.type == YDemuxTrackType.Video }.all { track ->
+            val video = track.video
+            video != null &&
+                video.codec == YVideoCodec.H264 &&
+                video.hdrType == YHdrType.Sdr &&
+                video.bitDepth == 8 &&
+                video.dolbyVisionConfig == null
+        }
 
 private fun YDemuxOpenResult.hasRequestedStartupTracks(item: YMediaItem): Boolean {
     val initial = item.initialTrackSelection ?: return true

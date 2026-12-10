@@ -83,6 +83,10 @@ class MediaSpecBadgeTest {
             eac3Atmos.toSpecBadges(),
         )
 
+        val joc = eac3Atmos.copy(codec = "eac3_joc", profile = null)
+        assertTrue(MediaSpecBadge.DOLBY_ATMOS in joc.toSpecBadges())
+        assertTrue(MediaSpecBadge.DOLBY_ATMOS !in joc.copy(codec = "truehd").toSpecBadges())
+
         val dtsX =
             AudioTrackInfo(
                 codec = "dts",

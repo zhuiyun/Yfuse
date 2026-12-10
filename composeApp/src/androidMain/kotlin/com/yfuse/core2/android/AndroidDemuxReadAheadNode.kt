@@ -6,6 +6,7 @@ import com.yfuse.core2.demux.YDemuxOpenResult
 import com.yfuse.core2.demux.YDemuxSource
 import com.yfuse.core2.demux.YDemuxTrack
 import com.yfuse.core2.demux.YDemuxer
+import com.yfuse.core2.demux.YSampleFlag
 import com.yfuse.core2.demux.YSubtitlePacketDecoder
 import com.yfuse.core2.demux.YTrackId
 import com.yfuse.core2.subtitle.YSubtitleCue
@@ -205,6 +206,55 @@ internal class AndroidDemuxReadAheadNode(
             return YQueuedDemuxResult.Empty
         }
     }
+
+    /** Restart decoding from a sync packet we still own without moving the demuxer's read cursor. */
+    fun seekInQueue(
+        positionUs: Long,
+        videoId: YTrackId,
+    ): Boolean =
+        synchronized(monitor) {
+            if (!tracksSelected || videoId !in selectedTrackIds || failure != null) return false
+            val targetMs = positionUs / 1_000L
+            val anchor =
+                samples.lastOrNull {
+                    it.value.trackId == videoId &&
+                        it.value.presentationTimeUs <= positionUs &&
+                        YSampleFlag.Sync in it.value.flags
+                } ?: return false
+            val anchorUs = anchor.value.presentationTimeUs
+            val anchorMs = (anchorUs + 999L) / 1_000L
+            // A gap, or an audio track that has already drained past the target, needs a real seek.
+            for (id in selectedTrackIds - subtitleTracks) {
+                val startMs = if (id == videoId) anchorMs else targetMs
+                val ranges = trackTimeSpans[id]?.ranges() ?: return false
+                if (ranges.none { it.startMs <= startMs && targetMs < it.endMs }) return false
+            }
+            var reachedAnchor = false
+            val iterator = samples.iterator()
+            while (iterator.hasNext()) {
+                val packet = iterator.next()
+                if (packet === anchor) reachedAnchor = true
+                // Video packets are in decode order (B-frames can have earlier presentation times).
+                // Keep audio preroll from the keyframe and active subtitles spanning it.
+                val value = packet.value
+                val discard =
+                    if (value.trackId == videoId) {
+                        !reachedAnchor
+                    } else {
+                        value.presentationTimeUs < anchorUs &&
+                            (value.durationUs ?: 0L) < anchorUs - value.presentationTimeUs
+                    }
+                if (discard) {
+                    iterator.remove()
+                    val span = trackTimeSpans.getValue(value.trackId)
+                    span.remove(value)
+                    if (span.isEmpty) trackTimeSpans.remove(value.trackId)
+                    queuedBytes -= packet.memoryBytes
+                }
+            }
+            requestFillLocked()
+            true
+        }
 
     fun seekTo(
         positionUs: Long,

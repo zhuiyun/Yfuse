@@ -68,7 +68,6 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
-import com.yfuse.core.designsystem.DolbyBadge
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HeroInk
 import com.yfuse.core.designsystem.HeroPageFade
@@ -79,6 +78,7 @@ import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
+import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
@@ -115,8 +115,10 @@ import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.MediaVersion
 import com.yfuse.core.model.ResolvedSpecBadge
+import com.yfuse.core.model.SourceInfo
 import com.yfuse.core.model.displayRatings
 import com.yfuse.core.model.toBadgeMatchInput
+import com.yfuse.feature.extras.HeroTrailer
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -251,6 +253,7 @@ internal fun Hero(
     onResolvedUrl: (String) -> Unit,
     standInUrls: List<String> = emptyList(),
     continuous: Boolean = false,
+    trailerUrls: List<String> = emptyList(),
 ) {
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     val sharedEntrance = isSharedMediaArtworkActive(sharedKey)
@@ -322,6 +325,7 @@ internal fun Hero(
                     modifier = imageModifier,
                 )
             }
+            HeroTrailer(trailerUrls, Modifier.fillMaxSize().fadeIntoPage())
             Box(
                 Modifier
                     .fillMaxSize()
@@ -627,6 +631,8 @@ internal fun TitleBlock(
     version: MediaVersion?,
     modifier: Modifier = Modifier,
     logoUrl: String? = null,
+    onReadOverview: () -> Unit,
+    source: SourceInfo?,
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
@@ -702,12 +708,19 @@ internal fun TitleBlock(
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
         }
+        val badgesVisible = LocalMediaSpecBadgesVisible.current
         val pack = LocalBadgePack.current
         val heroBadges =
-            remember(version, pack) {
-                version?.toBadgeMatchInput()?.let { resolveDetailHeroBadges(pack, it) }.orEmpty()
+            remember(version, source, pack, badgesVisible) {
+                if (badgesVisible) {
+                    (version?.toBadgeMatchInput() ?: source?.toBadgeMatchInput())
+                        ?.let { resolveDetailHeroBadges(pack, it) }
+                        .orEmpty()
+                } else {
+                    emptyList()
+                }
             }
-        if (detail.officialRating != null || heroBadges.isNotEmpty()) {
+        if (badgesVisible && (detail.officialRating != null || heroBadges.isNotEmpty())) {
             Spacer(Modifier.height(6.dp))
             androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.oneTakeArrival(arrival, row),
@@ -715,8 +728,12 @@ internal fun TitleBlock(
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
                 detail.officialRating?.let { CertificationBadge(it, subInk) }
-                heroBadges.forEach { DetailHeroBadgeIcon(it, primaryInk) }
+                heroBadges.forEach { ResolvedMediaSpecBadgeIcon(it, primaryInk) }
             }
+        }
+        detail.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+            Spacer(Modifier.height(8.dp))
+            HeroOverview(overview, onReadOverview)
         }
     }
 }
@@ -790,7 +807,7 @@ private val HeroLightTextShadow =
         blurRadius = 12f,
     )
 
-/** Headline technical badges surfaced in the Hero title block; Dolby Vision/Atmos use [DolbyBadge]. */
+/** Headline technical badges surfaced in the Hero title block; Dolby Vision and Atmos take priority. */
 private val HeroCoreSpecBadges =
     setOf(
         MediaSpecBadge.UHD_4K,
@@ -823,19 +840,6 @@ internal fun resolveDetailHeroBadges(
         otherBadges
             .filter { it !is ResolvedSpecBadge.BuiltIn || it.badge in HeroCoreSpecBadges }
             .take(HERO_CORE_SPEC_BADGE_LIMIT)
-}
-
-@Composable
-internal fun DetailHeroBadgeIcon(
-    item: ResolvedSpecBadge,
-    tint: Color,
-    onImageError: () -> Unit = {},
-) {
-    when ((item as? ResolvedSpecBadge.BuiltIn)?.badge) {
-        MediaSpecBadge.DOLBY_VISION -> DolbyBadge("VISION", tint)
-        MediaSpecBadge.DOLBY_ATMOS -> DolbyBadge("ATMOS", tint)
-        else -> ResolvedMediaSpecBadgeIcon(item, tint, onImageError = onImageError)
-    }
 }
 
 /** 分级 is a classification, not a score — it gets a neutral outline, not a brand colour. */

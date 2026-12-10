@@ -1279,12 +1279,12 @@ private fun DownloadProgressTrack(
 ) {
     val completed = item.status == DownloadStatus.Completed
     val initiallyCompleted = remember { completed }
-    if (initiallyCompleted) return
+    if (initiallyCompleted && completed) return
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val progress =
         animateFloatAsState(
             targetValue = item.progress.coerceIn(0f, 1f),
-            animationSpec = Motion.settle(reduceMotion),
+            animationSpec = Motion.settle(reduceMotion || item.status != DownloadStatus.Downloading),
             label = "downloadProgress",
         )
     val collapse =

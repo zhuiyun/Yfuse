@@ -1,5 +1,6 @@
 package com.yfuse.feature.calendar
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +37,7 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.SkeletonBlock
@@ -278,6 +282,12 @@ internal fun CalendarWeekNavigator(
     ) {
         days.forEach { day ->
             val active = day.date == selectedDate
+            val underline =
+                animateFloatAsState(
+                    if (active) 1f else 0f,
+                    Motion.settle(LocalAccessibilityOptions.current.reduceMotion),
+                    label = "calendar-selected-day",
+                )
             val isToday = day.date == today
             val hasEntries = day.entries.isNotEmpty()
             val hasTracked =
@@ -313,7 +323,18 @@ internal fun CalendarWeekNavigator(
                         onClickLabel = "查看${day.date}排期",
                     ) { onSelect(day) }
                     .semantics { selected = active }
-                    .padding(vertical = Dimens.space.xs),
+                    .drawBehind {
+                        val half = size.width * 0.23f * underline.value
+                        if (half > 0f) {
+                            val y = size.height - 1.dp.toPx()
+                            drawLine(
+                                accent.accent,
+                                Offset(size.width / 2 - half, y),
+                                Offset(size.width / 2 + half, y),
+                                2.dp.toPx(),
+                            )
+                        }
+                    }.padding(vertical = Dimens.space.xs),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {

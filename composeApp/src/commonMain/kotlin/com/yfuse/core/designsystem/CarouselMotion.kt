@@ -52,8 +52,8 @@ fun carouselArtworkVisual(
     if (reduceMotion) {
         CarouselArtworkVisual(1f, 0f)
     } else {
-        // Three percent overscan on either side covers the full 2.5% image travel.
-        CarouselArtworkVisual(1.06f, offset.coerceIn(-1f, 1f) * 0.025f)
+        // Two percent of image travel stays inside the overscan at either edge.
+        CarouselArtworkVisual(1.04f, offset.coerceIn(-1f, 1f) * 0.02f)
     }
 
 internal fun carouselCaptionOffset(

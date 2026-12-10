@@ -118,7 +118,6 @@ import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liftedCardOpen
 import com.yfuse.core.designsystem.livingPosterArtwork
 import com.yfuse.core.designsystem.livingPosterCaptionPadding
-import com.yfuse.core.designsystem.livingPosterHeroHeight
 import com.yfuse.core.designsystem.mediaLazyItemKey
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -164,12 +163,7 @@ internal val libraryHeroPresentation =
         playActionLabel = "播放影片",
     )
 
-internal fun libraryHeroHeight(
-    viewportHeight: androidx.compose.ui.unit.Dp,
-    wideLayout: Boolean,
-    hasIndicator: Boolean = true,
-): androidx.compose.ui.unit.Dp =
-    livingPosterHeroHeight(viewportHeight, wideLayout, hasIndicator) + (viewportHeight * 0.06f).coerceAtMost(48.dp)
+internal fun libraryHeroHeight(viewportHeight: androidx.compose.ui.unit.Dp) = viewportHeight * 0.75f
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth
@@ -313,12 +307,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             // The reel is switched on, but the first load has not brought anything to show in it.
             val heroPending = libraryCarousel && state.loading && state.content.isEmpty
             val hasIndicator = slides.size > 1
-            val heroHeight =
-                libraryHeroHeight(
-                    maxHeight,
-                    wideLayout = maxWidth >= 600.dp,
-                    hasIndicator = hasIndicator || heroPending,
-                )
+            val heroHeight = libraryHeroHeight(maxHeight)
             val lightPageReached by rememberScrolledPastHero(listState, heroHeight)
             val showSidePreview = maxWidth >= 600.dp || maxWidth > maxHeight
             val artwork = livingPosterArtwork(maxWidth, heroHeight, showSidePreview)
@@ -1459,6 +1448,7 @@ private fun CategorySection(
         SectionHeader(
             row.title,
             Modifier.padding(horizontal = Dimens.pageHorizontal),
+            titleModifier = Modifier.libraryHeading(serverId, row.libraryId),
             actionLabel = "全部",
             onAction = onSeeAll,
         )

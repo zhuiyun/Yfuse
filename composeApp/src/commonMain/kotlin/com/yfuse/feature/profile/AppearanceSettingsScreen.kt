@@ -1,17 +1,30 @@
 package com.yfuse.feature.profile
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionTheme
 import com.yfuse.core.designsystem.Section
 import com.yfuse.core.designsystem.SettingRow
@@ -297,12 +310,44 @@ private fun MotionSettingsPage(
                         trailingLabel = theme.label,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                     )
+                    ThemeMotionPreview(theme, reduced || systemOff)
                 }
             }
         }
         motionItem(key = "motion-details") {
             Section("单项动效") { MotionDetailRows(prefs, theme, reduced || systemOff, onAction) }
         }
+    }
+}
+
+@Composable
+private fun ThemeMotionPreview(
+    theme: MotionTheme,
+    reduced: Boolean,
+) {
+    val amount = remember { Animatable(1f) }
+    val ink = LocalAccentColors.current.accent
+    val rail = LocalPalette.current.card3
+    LaunchedEffect(theme, reduced) {
+        if (reduced) {
+            amount.snapTo(1f)
+        } else {
+            amount.snapTo(0f)
+            amount.animateTo(1f, Motion.tween(Motion.PUSH))
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(24.dp)) {
+        val radius = CornerRadius(size.height / 2f)
+        drawRoundRect(rail, cornerRadius = radius)
+        val p = amount.value
+        val width = size.height * (1f + if (theme == MotionTheme.Cinema) 1.5f * p else 0f)
+        val position = if (theme == MotionTheme.Calm) 1f else p
+        drawRoundRect(
+            ink.copy(alpha = if (theme == MotionTheme.Calm) p else 1f),
+            topLeft = Offset((size.width - width).coerceAtLeast(0f) * position, 0f),
+            size = Size(width, size.height),
+            cornerRadius = radius,
+        )
     }
 }
 

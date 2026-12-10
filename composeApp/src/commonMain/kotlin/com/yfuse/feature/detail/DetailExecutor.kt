@@ -843,7 +843,7 @@ internal class DetailExecutor(
         pendingSourceServerId = serverId
         pendingSourceItemId = sourceItemId
         dispatch(DetailMsg.ActionMessage(null))
-        dispatch(DetailMsg.SelectionLoading(true))
+        dispatch(DetailMsg.SelectionLoading(true, serverId to sourceItemId))
         sourceSelection.launch(request) {
             try {
                 val result =

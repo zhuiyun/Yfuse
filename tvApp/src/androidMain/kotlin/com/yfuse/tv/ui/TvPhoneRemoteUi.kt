@@ -177,7 +177,8 @@ internal fun TvPhoneRemoteOverlay(remote: TvPhoneRemote) {
     TvTheme(preferences) {
         val phones by remote.phones.collectAsState()
         val inFront = rememberTvPageInFront()
-        val status = tvPhoneRemoteStatus(phones.count { it.allowed })
+        val connected = phones.filter { it.allowed }
+        val status = tvPhoneRemoteStatus(connected.size, connected.singleOrNull()?.name)
         Box(Modifier.fillMaxSize()) {
             if (inFront && status != null) {
                 TvPhoneRemoteMark(
@@ -191,10 +192,13 @@ internal fun TvPhoneRemoteOverlay(remote: TvPhoneRemote) {
 }
 
 /** 手机遥控中, or how many phones are in; null while none is. */
-internal fun tvPhoneRemoteStatus(connected: Int): String? =
+internal fun tvPhoneRemoteStatus(
+    connected: Int,
+    deviceName: String? = null,
+): String? =
     when {
         connected <= 0 -> null
-        connected == 1 -> "手机遥控中"
+        connected == 1 -> deviceName?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it · 手机遥控中" } ?: "手机遥控中"
         else -> "$connected 部手机遥控中"
     }
 
@@ -229,7 +233,8 @@ internal fun TvPhoneRemoteIndicator(
     modifier: Modifier = Modifier,
 ) {
     val phones by remote.phones.collectAsState()
-    val status = tvPhoneRemoteStatus(phones.count { it.allowed }) ?: return
+    val connected = phones.filter { it.allowed }
+    val status = tvPhoneRemoteStatus(connected.size, connected.singleOrNull()?.name) ?: return
     val label = "$status · 断开"
     val focusManager = LocalFocusManager.current
     TvFocusableSurface(

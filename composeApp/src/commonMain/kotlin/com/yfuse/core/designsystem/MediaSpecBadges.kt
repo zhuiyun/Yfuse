@@ -66,6 +66,8 @@ import com.yfuse.core.designsystem.ThemeText as Text
  */
 val LocalBadgePack = compositionLocalOf<ImportedBadgePack?> { null }
 
+val LocalMediaSpecBadgesVisible = compositionLocalOf { true }
+
 /**
  * Built-in vector badge visual style when no external badge pack is active (or as fallback):
  * [BuiltInBadgeStyle.Colorful] ("Cinema Emblem · 影院铭牌") or [BuiltInBadgeStyle.Monochrome].
@@ -128,7 +130,7 @@ fun MediaSpecBadgeRow(
     rawHint: String = "",
     style: BuiltInBadgeStyle = LocalBuiltInBadgeStyle.current,
 ) {
-    if (badges.isEmpty() && rawHint.isBlank()) return
+    if (!LocalMediaSpecBadgesVisible.current || (badges.isEmpty() && rawHint.isBlank())) return
     val activePack = LocalBadgePack.current
     val resolvedBadges =
         remember(activePack, badges, rawHint) {

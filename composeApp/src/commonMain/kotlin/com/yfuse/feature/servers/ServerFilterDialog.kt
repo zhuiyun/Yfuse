@@ -48,6 +48,7 @@ internal fun ServerFilterDialog(
                 .sorted()
         }
     GlassDialog(
+        growFromControl = true,
         onDismiss = onDismiss,
         alignment = Alignment.TopEnd,
         windowPadding =

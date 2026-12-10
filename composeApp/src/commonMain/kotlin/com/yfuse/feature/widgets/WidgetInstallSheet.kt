@@ -1,5 +1,6 @@
 package com.yfuse.feature.widgets
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,12 +20,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.YfFormField
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.widget.InstalledWidget
@@ -53,6 +58,8 @@ internal fun WidgetInstallSheet(
     var installing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val database by repository.database.collectAsState()
+    val confirmation = remember(source) { Animatable(0f) }
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val importFile =
         rememberWidgetFileImport(
             onFile = { text, origin -> onSource(text to origin) },
@@ -118,6 +125,14 @@ internal fun WidgetInstallSheet(
                 onChangeSource = { onSource(null) },
                 changeSourceLabel = if (local) "重新选择文件" else "更换链接",
                 changeSourceEnabled = !busy,
+                modifier =
+                    Modifier.graphicsLayer {
+                        val p = confirmation.value
+                        transformOrigin = TransformOrigin(0.12f, 0.18f)
+                        scaleX = 1f - 0.72f * p
+                        scaleY = scaleX
+                        alpha = 1f - 0.5f * p
+                    },
             )
             database.widgets.firstOrNull { it.metadata.id == widget.metadata.id }?.let { old ->
                 Spacer(Modifier.height(8.dp))
@@ -169,6 +184,7 @@ internal fun WidgetInstallSheet(
                     scope.launch {
                         try {
                             repository.install(widget)
+                            if (!reduceMotion) confirmation.animateTo(1f, Motion.tween(Motion.QUICK))
                             onInstalled()
                         } catch (e: CancellationException) {
                             throw e
@@ -204,13 +220,13 @@ internal fun WidgetInstallSheet(
                 if (installing) {
                     "正在安装…"
                 } else if (widget != null) {
-                    "安装组件"
+                    if (error != null) "重试安装" else "安装组件"
                 } else if (reading || inspecting) {
                     "正在读取…"
                 } else if (local) {
                     "选择文件"
                 } else {
-                    "读取组件"
+                    if (error != null) "重新读取" else "读取组件"
                 },
             )
         }

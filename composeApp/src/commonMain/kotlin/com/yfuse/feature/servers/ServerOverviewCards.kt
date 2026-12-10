@@ -43,14 +43,14 @@ import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
+import com.yfuse.core.designsystem.dialogControlAnchor
 import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
+import com.yfuse.core.designsystem.rememberDialogControlAnchor
 import com.yfuse.core.designsystem.serverTintColor
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaServerKind
@@ -89,7 +89,6 @@ internal fun ServersHeader(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -111,12 +110,8 @@ internal fun ServersHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // One key, not a capsule of two. The capsule was 106dp wide and held two 11dp
-                // glyphs, so 38.6dp of it was empty glass between them — and the 刷新 key beside
-                // the filter had nothing to say that the list's own pull-to-refresh, with its
-                // indicator, does not say better. What is left is a 48dp disc whose glyph is
-                // concentric with its rim.
                 val activeFilters = filter.activeCount()
+                val filterAnchor = rememberDialogControlAnchor()
                 GlassToolbarIconButton(
                     // 筛选, not 更多: the key opens the sort/filter sheet, and the three dots
                     // promised a menu it never showed.
@@ -127,17 +122,9 @@ internal fun ServersHeader(
                         } else {
                             "筛选与排序"
                         },
-                    onClick = onFilter,
-                    modifier =
-                        if (filterOpen) {
-                            Modifier.background(
-                                palette.text.copy(alpha = if (palette.isDark) 0.16f else 0.09f),
-                                CircleShape,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    tint = if (filterOpen || activeFilters > 0) accent.accent else palette.text,
+                    modifier = Modifier.dialogControlAnchor(filterAnchor),
+                    onClick = { filterAnchor.open(onFilter) },
+                    tint = if (filterOpen || activeFilters > 0) palette.text else palette.body,
                     standalone = true,
                     backdrop = backdrop,
                     badge = activeFilters,
@@ -209,6 +196,7 @@ internal fun ServerCard(
         } else {
             palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.90f)
         }
+    val menuAnchor = rememberDialogControlAnchor()
     val borderWidth = if (isCurrent) 1.5.dp else 1.dp
 
     Box(
@@ -222,7 +210,7 @@ internal fun ServerCard(
                         isCurrent -> "打开${server.serverName}媒体库"
                         else -> "切换到${server.serverName}"
                     },
-                onLongClick = onMore,
+                onLongClick = { menuAnchor.open(onMore) },
                 onLongClickLabel = "打开${server.serverName}操作",
                 onClick = onClick,
             ).clip(AppShapes.card)
@@ -280,7 +268,7 @@ internal fun ServerCard(
                     ServerConnectionMark(status, checking, ink, 5.dp)
                     Text(
                         if (hasLatency) "${health?.latencyMs} ms" else connectionLabel(health),
-                        style = AppTypography.caption.medium,
+                        style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"),
                         color = palette.statusText(ink),
                         maxLines = 1,
                     )
@@ -376,7 +364,7 @@ internal fun ServerCard(
                         ServerConnectionMark(status, checking, pillColor, 5.dp)
                         Text(
                             health?.latencyMs?.let { "${it}ms" } ?: connectionLabel(health),
-                            style = AppTypography.caption.strong,
+                            style = AppTypography.caption.strong.copy(fontFeatureSettings = "tnum"),
                             color = palette.statusText(pillColor),
                             maxLines = 1,
                         )
@@ -393,10 +381,11 @@ internal fun ServerCard(
         Box(
             Modifier
                 .align(Alignment.TopEnd)
+                .dialogControlAnchor(menuAnchor)
                 .pressable(
                     focusShape = CircleShape,
                     label = "${server.serverName}更多操作",
-                    onClick = onMore,
+                    onClick = { menuAnchor.open(onMore) },
                 ).touchTarget()
                 .padding(10.dp),
             contentAlignment = Alignment.Center,
@@ -485,7 +474,6 @@ internal fun latencyLabel(health: ServerHealth?): String =
 @Composable
 internal fun EmptyServers(onAdd: () -> Unit) {
     val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -503,16 +491,11 @@ internal fun EmptyServers(onAdd: () -> Unit) {
             color = palette.sub2,
         )
         Spacer(Modifier.height(16.dp))
-        Text(
-            "添加服务器",
-            style = AppTypography.body.strong,
-            color = accent.onAccent,
-            modifier =
-                Modifier
-                    .pressable(onClick = onAdd)
-                    .heightIn(min = MinTouchTarget)
-                    .glass(AppShapes.chip, accent.accent, glassControlHighlight(accent, palette.isDark))
-                    .padding(horizontal = 22.dp, vertical = 13.dp),
+        PrimaryToolbarPill(
+            icon = AppIcons.Add,
+            label = "添加服务器",
+            contentDescription = "添加服务器",
+            onClick = onAdd,
         )
     }
 }

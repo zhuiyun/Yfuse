@@ -240,11 +240,15 @@ internal class PlayerGestureState(
         get() = boostGear != null
 
     // Where the finger was when the hold took; the gears are counted from there.
-    private var boostOriginX = 0f
+    var boostOrigin = Offset.Zero
+        private set
 
     /** The middle took hold with the finger at [x]: 2× to start, and the HUD makes way. Returns the rate. */
-    fun startBoost(x: Float): Float {
-        boostOriginX = x
+    fun startBoost(
+        x: Float,
+        y: Float = 0f,
+    ): Float {
+        boostOrigin = Offset(x, y)
         boostGear = SPEED_BOOST_DEFAULT_GEAR
         reading = null
         return SPEED_BOOST_GEARS[SPEED_BOOST_DEFAULT_GEAR]
@@ -256,7 +260,7 @@ internal class PlayerGestureState(
         stepPx: Float,
     ): Float? {
         val gear = boostGear ?: return null
-        val next = speedBoostGearFor(dragX = x - boostOriginX, stepPx = stepPx, current = gear)
+        val next = speedBoostGearFor(dragX = x - boostOrigin.x, stepPx = stepPx, current = gear)
         if (next == gear) return null
         boostGear = next
         return SPEED_BOOST_GEARS[next]

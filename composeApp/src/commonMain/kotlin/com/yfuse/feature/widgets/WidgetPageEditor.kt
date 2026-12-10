@@ -2,6 +2,7 @@ package com.yfuse.feature.widgets
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -34,8 +36,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -45,10 +49,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalMutedGlass
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.ThemeIcon
@@ -102,7 +108,11 @@ internal fun WidgetPageEditor(
     val database by repository.database.collectAsState()
     val scope = rememberCoroutineScope()
     val latestPage by rememberUpdatedState(page)
-    val dragStep = with(LocalDensity.current) { 100.dp.toPx() }
+    val listState = rememberLazyListState()
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragCenter by remember { mutableStateOf(0f) }
+    var undoOrder by remember(initial.id) { mutableStateOf<List<String>?>(null) }
     val leave = { if (page != initial) discard = true else onBack() }
     if (editing == null) {
         SideEffect {
@@ -130,6 +140,54 @@ internal fun WidgetPageEditor(
         val index = sections.indexOfFirst { it.id == id }
         if (index >= 0) sections.add((index + delta).coerceIn(0, sections.lastIndex), sections.removeAt(index))
         page = latestPage.copy(sections = sections)
+    }
+
+    fun placeAtDragCenter(id: String) {
+        val sections = page.sections
+        val from = sections.indexOfFirst { it.id == id }
+        val hit =
+            listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                dragCenter >= it.offset && dragCenter < it.offset + it.size
+            }
+        val to = sections.indexOfFirst { it.id == hit?.key }
+        if (from >= 0 &&
+            to >= 0 &&
+            from != to &&
+            hit != null &&
+            (
+                (to > from && dragCenter >= hit.offset + hit.size / 2f) ||
+                    (to < from && dragCenter <= hit.offset + hit.size / 2f)
+            )
+        ) {
+            val reordered = sections.toMutableList()
+            reordered.add(to, reordered.removeAt(from))
+            page = page.copy(sections = reordered)
+        }
+    }
+
+    val edge = with(LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(draggingId) {
+        val id = draggingId ?: return@LaunchedEffect
+        var previous = withFrameNanos { it }
+        while (draggingId == id) {
+            val now = withFrameNanos { it }
+            val seconds = ((now - previous) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            previous = now
+            val layout = listState.layoutInfo
+            val speed =
+                when {
+                    dragCenter < layout.viewportStartOffset + edge ->
+                        -(
+                            (layout.viewportStartOffset + edge - dragCenter) /
+                                edge
+                        )
+                    dragCenter > layout.viewportEndOffset - edge ->
+                        (dragCenter - layout.viewportEndOffset + edge) /
+                            edge
+                    else -> 0f
+                }.coerceIn(-1f, 1f)
+            if (speed != 0f && listState.scrollBy(speed * edge * 9f * seconds) != 0f) placeAtDragCenter(id)
+        }
     }
 
     fun save(block: suspend () -> Unit) {
@@ -181,6 +239,7 @@ internal fun WidgetPageEditor(
         }) {
             LazyColumn(
                 Modifier.weight(1f),
+                state = listState,
                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -203,6 +262,14 @@ internal fun WidgetPageEditor(
                                 )
                             }
                         }
+                        undoOrder?.let { previous ->
+                            TextButton(onClick = {
+                                val byId = page.sections.associateBy { it.id }
+                                val older = previous.mapNotNull(byId::get)
+                                page = page.copy(sections = older + page.sections.filterNot { it.id in previous })
+                                undoOrder = null
+                            }) { Text("撤销排序") }
+                        }
                         WidgetIconButton(AppIcons.Add, "添加栏目", { adding = true })
                     }
                 }
@@ -218,7 +285,20 @@ internal fun WidgetPageEditor(
                     }
                 }
                 items(page.sections, key = { it.id }) { section ->
-                    Panel {
+                    val dragging = draggingId == section.id
+                    val placement = if (dragging || reduceMotion) Modifier else Modifier.animateItem()
+                    Panel(
+                        placement.zIndex(if (dragging) 1f else 0f).graphicsLayer {
+                            if (dragging) {
+                                val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == section.id }
+                                if (item != null) translationY = dragCenter - item.offset - item.size / 2f
+                                if (!reduceMotion) {
+                                    scaleX = 1.015f
+                                    scaleY = 1.015f
+                                }
+                            }
+                        },
+                    ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(
                                 Modifier
@@ -245,16 +325,36 @@ internal fun WidgetPageEditor(
                                     .size(48.dp)
                                     .semantics { contentDescription = "长按拖动${section.title}，调整栏目顺序" }
                                     .pointerInput(section.id) {
-                                        var distance = 0f
+                                        var original = emptyList<WidgetSection>()
                                         detectDragGesturesAfterLongPress(
-                                            onDragStart = { distance = 0f },
+                                            onDragStart = {
+                                                val row =
+                                                    listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                                                        it.key ==
+                                                            section.id
+                                                    }
+                                                if (row != null) {
+                                                    original = page.sections
+                                                    draggingId = section.id
+                                                    dragCenter = row.offset + row.size / 2f
+                                                }
+                                            },
                                             onDrag = { change, amount ->
                                                 change.consume()
-                                                distance += amount.y
-                                                if (kotlin.math.abs(distance) >= dragStep) {
-                                                    move(section.id, if (distance > 0) 1 else -1)
-                                                    distance = 0f
+                                                if (draggingId == section.id) {
+                                                    dragCenter += amount.y
+                                                    placeAtDragCenter(section.id)
                                                 }
+                                            },
+                                            onDragEnd = {
+                                                if (original.isNotEmpty() && page.sections != original) {
+                                                    undoOrder = original.map { it.id }
+                                                }
+                                                draggingId = null
+                                            },
+                                            onDragCancel = {
+                                                if (draggingId == section.id) page = page.copy(sections = original)
+                                                draggingId = null
                                             },
                                         )
                                     },

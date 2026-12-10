@@ -243,14 +243,15 @@ internal class AndroidEnhancedMediaProbe(
             } else if (packing != null && (video.dolbyVisionConfig != null || item.sourceHints?.dolbyVision == true)) {
                 sampledVideo = true
                 demuxer.selectTracks(setOf(videoTrack.id))
-                repeat(DOLBY_PROBE_SAMPLE_LIMIT) {
+                for (sampleIndex in 0 until DOLBY_PROBE_SAMPLE_LIMIT) {
                     budget?.ensureActive()
-                    val sample = demuxer.readSample() ?: return@repeat
-                    if (sample.trackId == videoTrack.id) {
-                        val evidence = YBitstream.dolbyVisionEvidence(sample.data, packing)
-                        rpuCount += evidence.rpuCount
-                        enhancementLayerCount += evidence.enhancementLayerCount
-                    }
+                    val sample = demuxer.readSample() ?: break
+                    if (sample.trackId != videoTrack.id) continue
+                    val evidence = YBitstream.dolbyVisionEvidence(sample.data, packing)
+                    rpuCount += evidence.rpuCount
+                    enhancementLayerCount += evidence.enhancementLayerCount
+                    // Routing uses presence. Once both kinds are observed, more packets cannot change it.
+                    if (rpuCount > 0 && enhancementLayerCount > 0) break
                 }
             }
             val dolbyEvidence =

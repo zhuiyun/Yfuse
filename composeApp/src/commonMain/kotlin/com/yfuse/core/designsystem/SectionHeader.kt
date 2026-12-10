@@ -34,6 +34,15 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+) = SectionHeader(title, modifier, Modifier, actionLabel, onAction)
+
+@Composable
+internal fun SectionHeader(
+    title: String,
+    modifier: Modifier,
+    titleModifier: Modifier,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
 ) {
     val palette = LocalPalette.current
     Row(
@@ -47,7 +56,7 @@ fun SectionHeader(
             color = palette.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+            modifier = Modifier.weight(1f, fill = false).then(titleModifier).semantics { heading() },
         )
         if (actionLabel != null) {
             Row(

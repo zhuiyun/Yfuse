@@ -17,6 +17,7 @@ internal fun DrawScope.drawSeekRail(
     cachedRanges: List<YBufferedRange>,
     durationMs: Long,
     chapterCuts: List<Float>,
+    scrubEmphasis: Float = 0f,
 ) {
     val playedWidth = size.width * played
     val chapterGap = SeekChapterGap.toPx()
@@ -28,7 +29,7 @@ internal fun DrawScope.drawSeekRail(
             endX = playedWidth.coerceAtLeast(1f),
         )
     // Without chapters this is one part from end to end: the rail as it always was.
-    forEachRailPart(size.width, chapterCuts, chapterGap) { left, right ->
+    forEachRailPart(size.width, chapterCuts, chapterGap, playedWidth, scrubEmphasis, 24.dp.toPx()) { left, right ->
         // Dark underlay keeps the unplayed rail visible over pure white frames without a full-screen scrim.
         drawRect(
             Color.Black.copy(alpha = 0.28f),
@@ -80,13 +81,18 @@ private inline fun forEachRailPart(
     width: Float,
     cuts: List<Float>,
     gap: Float,
+    playhead: Float,
+    emphasis: Float,
+    reach: Float,
     part: (left: Float, right: Float) -> Unit,
 ) {
     var left = 0f
     for (cut in cuts) {
         val at = width * cut
-        if (at - gap / 2f > left) part(left, at - gap / 2f)
-        left = at + gap / 2f
+        val proximity = (1f - kotlin.math.abs(at - playhead) / reach).coerceIn(0f, 1f)
+        val halfGap = gap * (1f + proximity * emphasis.coerceIn(0f, 1f)) / 2f
+        if (at - halfGap > left) part(left, at - halfGap)
+        left = maxOf(left, at + halfGap)
     }
     if (width > left) part(left, width)
 }

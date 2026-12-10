@@ -255,10 +255,18 @@ fun GlassDialog(
      * decides which point it grows out of.
      */
     anchorOrigin: TransformOrigin? = null,
+    growFromControl: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val parentSystemBarStyle = rememberDialogSystemBarStyle(fallbackDarkIcons = !LocalPalette.current.isDark)
     val parentMotionHost = LocalDialogMotionHost.current
+    val source =
+        remember(parentMotionHost, growFromControl) { parentMotionHost.recentControlBounds.takeIf { growFromControl } }
+    val useSource =
+        growFromControl &&
+            !LocalAccessibilityOptions.current.reduceMotion &&
+            !calmMotion() &&
+            !LocalMotionBudget.current.reduced
     var leaving by remember { mutableStateOf(false) }
     var afterExit by remember { mutableStateOf<(() -> Unit)?>(null) }
     var exitsCompleted by remember { mutableIntStateOf(0) }
@@ -433,6 +441,8 @@ fun GlassDialog(
                     val panelMotionModifier =
                         Modifier.dialogMotion(
                             anchorOrigin = resolvedAnchor,
+                            controlBounds = source.takeIf { useSource },
+                            morphControlSize = useSource,
                             progress = progress,
                         )
                     Column(

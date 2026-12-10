@@ -59,7 +59,6 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OverlayPage
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
-import com.yfuse.core.designsystem.WindowWidthTier
 import com.yfuse.core.designsystem.ZoomBackAnchor
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.cinemaDetailArrival
@@ -71,7 +70,6 @@ import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
 import com.yfuse.core.designsystem.rememberAnimatedColorState
 import com.yfuse.core.designsystem.rememberArtworkPageColor
 import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.windowWidthTier
 import com.yfuse.core.designsystem.zoomBackAnchor
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.MediaDetail
@@ -91,6 +89,7 @@ import com.yfuse.core.sync.watchMatchKeys
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.core.util.rememberShareHandler
 import com.yfuse.feature.extras.DetailThemeSong
+import com.yfuse.feature.extras.inlineTrailerUrls
 import com.yfuse.feature.library.posterShareCard
 import com.yfuse.feature.player.PlaybackSelection
 import com.yfuse.feature.player.PlaybackSelectionState
@@ -272,7 +271,7 @@ fun DetailScreen(component: DetailComponent) {
     // The season whose episodes the rail is showing. It trails the selection while a newly picked
     // season loads: the header already names that season, the cards are still the last one's.
     val listedSeasonId = state.listedSeasonId
-    var overviewExpanded by remember { mutableStateOf(false) }
+    var overviewExpanded by remember(component.itemId) { mutableStateOf(false) }
     // Hoisted out of the list: the hero badges what this copy is, and 媒体信息 at the foot
     // of the page spells the same file out — one answer to "which file", read twice.
     val serverVersions = state.playTarget?.versions.orEmpty()
@@ -527,17 +526,7 @@ fun DetailScreen(component: DetailComponent) {
     ArtworkAccent(detailAccent) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
-            // Leave room for the caption and play button on short windows.
-            val preferredHeroHeight =
-                if (maxHeight < 480.dp) {
-                    (maxHeight * 0.46f).coerceAtMost(260.dp)
-                } else {
-                    when (windowWidthTier(maxWidth)) {
-                        WindowWidthTier.Compact -> (maxHeight * 0.54f).coerceAtMost(568.dp)
-                        WindowWidthTier.Medium -> (maxHeight * 0.50f).coerceAtMost(528.dp)
-                        WindowWidthTier.Expanded -> (maxHeight * 0.48f).coerceAtMost(488.dp)
-                    }
-                }
+            val preferredHeroHeight = maxHeight * 0.75f
             // Lift the measured caption and the primary action over the artwork. The backdrop
             // continues 20dp below 播放, while the blend into the page still begins at the
             // artwork's physical lower edge.
@@ -605,6 +594,21 @@ fun DetailScreen(component: DetailComponent) {
                         LocalAccessibilityOptions.current.reduceMotion,
                     )
                 val heroScroll = rememberHeroScroll(listState, heroHeightPx, overscrollPull)
+                val heroInView by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+                val trailerUrls = remember(trailers.trailers) { inlineTrailerUrls(trailers.trailers) }
+                val visibleTrailers =
+                    if (routeVisible &&
+                        heroInView &&
+                        !state.resolvingPlay &&
+                        !allEpisodesOpen &&
+                        !overviewExpanded &&
+                        !trailers.choosing &&
+                        trailers.launcher.queued == null
+                    ) {
+                        trailerUrls
+                    } else {
+                        emptyList()
+                    }
                 val topBarProgress =
                     rememberTopBarProgress(
                         listState = listState,
@@ -653,6 +657,7 @@ fun DetailScreen(component: DetailComponent) {
                             heroHeight,
                             detailSurfaceState,
                             heroScroll,
+                            visibleTrailers,
                         ) {
                             resolvedHeroUrl = it
                         }
@@ -691,6 +696,7 @@ fun DetailScreen(component: DetailComponent) {
                                                     animationKey = "detail-hero-${detail.id}",
                                                     sharedKey = sharedHeroKey,
                                                     scroll = heroScroll,
+                                                    trailerUrls = visibleTrailers,
                                                     onResolvedUrl = { resolvedHeroUrl = it },
                                                 )
                                             }
@@ -710,6 +716,8 @@ fun DetailScreen(component: DetailComponent) {
                                             TitleBlock(
                                                 detail = detail,
                                                 title = displayTitle,
+                                                source = state.playSourceDetail?.source ?: detail.source,
+                                                onReadOverview = { overviewExpanded = true },
                                                 // A series has no file of its own, so its 杜比 facts belong to
                                                 // the episode 继续观看 would open — which is the copy the badge
                                                 // would be describing anyway.
@@ -756,19 +764,6 @@ fun DetailScreen(component: DetailComponent) {
                                                     keyAccent = detailAccent,
                                                 )
                                             }
-                                        }
-                                    }
-
-                                    val overview = detail.overview
-                                    if (!overview.isNullOrBlank()) {
-                                        motionItem(key = "overview") {
-                                            OverviewSection(
-                                                text = overview,
-                                                expanded = overviewExpanded,
-                                                onToggle = { overviewExpanded = !overviewExpanded },
-                                                accent = { detailAccentState.value },
-                                                modifier = Modifier.sectionPadding(),
-                                            )
                                         }
                                     }
 
@@ -845,10 +840,10 @@ fun DetailScreen(component: DetailComponent) {
                                         motionItem(key = "sources") {
                                             SourceSection(
                                                 sources = comparableSources,
+                                                pendingSource = state.pendingSource,
                                                 presentation = sourcePresentation,
                                                 sourceHealth = sourceHealth,
                                                 loading = state.sourcesLoading,
-                                                error = state.sourcesError,
                                                 onRetry = { component.store.accept(DetailIntent.RetrySources) },
                                                 selectedServerId = state.selectedSourceServerId,
                                                 selectedItemId = state.selectedSourceItemId,
@@ -857,7 +852,7 @@ fun DetailScreen(component: DetailComponent) {
                                                     component.store.accept(DetailIntent.SelectSource(serverId, itemId))
                                                 },
                                                 onSeeAll = { sourceListOpen = true },
-                                                modifier = Modifier.padding(top = Dimens.sectionGap),
+                                                modifier = Modifier.padding(top = 12.dp),
                                             )
                                         }
                                     }
@@ -1463,6 +1458,11 @@ fun DetailScreen(component: DetailComponent) {
                     },
                     accent = detailAccent,
                 )
+                if (overviewExpanded) {
+                    detail?.overview?.let { text ->
+                        DetailOverviewDialog(text, onDismiss = { overviewExpanded = false })
+                    }
+                }
                 DetailTrailerHost(trailers, detailAccent)
             }
         }

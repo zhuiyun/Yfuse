@@ -77,6 +77,7 @@ internal fun WidgetMetadataCard(
     onChangeSource: (() -> Unit)? = null,
     changeSourceLabel: String = "更换来源",
     changeSourceEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val uriHandler = LocalUriHandler.current
@@ -92,7 +93,7 @@ internal fun WidgetMetadataCard(
         }
     val edge = palette.text.copy(alpha = if (palette.isDark) 0.18f else 0.12f)
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(underlay, AppShapes.card)
             .glass(AppShapes.card, plate, edge)

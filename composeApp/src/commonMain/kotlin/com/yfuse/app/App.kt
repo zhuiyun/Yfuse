@@ -69,6 +69,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalBuiltInBadgeStyle
 import com.yfuse.core.designsystem.LocalLiftMenu
+import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalOverlayVisibility
 import com.yfuse.core.designsystem.LocalPosterBadgeConfig
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
@@ -740,6 +741,7 @@ internal fun AppTheme(
     }
     val mode by preferences.mode.collectAsState()
     val posterNames by preferences.posterNames.collectAsState()
+    val mediaSpecBadges by preferences.mediaSpecBadges.collectAsState()
     val posterRatingBadge by preferences.posterRatingBadge.collectAsState()
     val posterWatchedBadge by preferences.posterWatchedBadge.collectAsState()
     val builtInBadgeStyle by preferences.builtInBadgeStyle.collectAsState()
@@ -774,6 +776,7 @@ internal fun AppTheme(
             LocalInAppTheme provides true,
             LocalPosterCaptionsVisible provides posterNames,
             LocalPosterBadgeConfig provides posterBadgeConfig,
+            LocalMediaSpecBadgesVisible provides mediaSpecBadges,
             LocalBadgePack provides activeBadgePack,
             LocalBuiltInBadgeStyle provides builtInBadgeStyle,
             content = content,

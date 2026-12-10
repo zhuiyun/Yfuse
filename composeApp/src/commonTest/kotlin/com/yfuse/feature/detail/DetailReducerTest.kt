@@ -17,6 +17,24 @@ class DetailReducerTest {
     private fun DetailState.after(vararg messages: DetailMsg): DetailState =
         messages.fold(this) { state, msg -> with(DetailReducer) { state.reduce(msg) } }
 
+    @Test
+    fun resourceOutlineFollowsTheLatestRequestWhileThePlayableItemStaysCommitted() {
+        val original = DetailState(selectedSourceServerId = "old", selectedSourceItemId = "movie", playTarget = movie)
+        val waiting =
+            original.after(
+                DetailMsg.SelectionLoading(true, "a" to "one"),
+                DetailMsg.SelectionLoading(
+                    true,
+                    "b" to "two",
+                ),
+            )
+        assertEquals("b" to "two", waiting.pendingSource)
+        assertSame(movie, waiting.playTarget)
+        assertEquals("old", waiting.selectedSourceServerId)
+        assertNull(waiting.after(DetailMsg.SelectionLoading(false)).pendingSource)
+        assertNull(waiting.after(DetailMsg.SelectionLoading(true)).pendingSource)
+    }
+
     private fun episode(
         id: String,
         seasonId: String,

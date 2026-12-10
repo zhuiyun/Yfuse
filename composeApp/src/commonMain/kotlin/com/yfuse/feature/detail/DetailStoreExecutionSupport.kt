@@ -82,6 +82,7 @@ internal sealed interface DetailMsg {
 
     data class SelectionLoading(
         val value: Boolean,
+        val source: Pair<String, String>? = null,
     ) : DetailMsg
 
     data class VersionSelected(

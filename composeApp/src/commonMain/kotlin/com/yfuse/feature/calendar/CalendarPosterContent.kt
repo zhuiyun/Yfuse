@@ -22,13 +22,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,7 @@ import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.network.TmdbImages
 import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -255,7 +260,26 @@ internal fun CalendarPosterResults(
                 }
             }
         }
-        CalendarWeekNavigator(week, today, selectedDate) { selectDateWithHaptic(it.date) }
+        val weekStarts =
+            remember(firstWeek, lastWeek) {
+                generateSequence(firstWeek) { date -> if (date < lastWeek) shiftIsoDate(date, 7) else null }.toList()
+            }
+        val selectedWeek = weekStarts.indexOf(week.first().date).coerceAtLeast(0)
+        val pager = rememberPagerState(initialPage = selectedWeek) { weekStarts.size }
+        val weekday by rememberUpdatedState(week.indexOfFirst { it.date == selectedDate }.coerceAtLeast(0))
+        val chooseDate by rememberUpdatedState(selectDateWithHaptic)
+        LaunchedEffect(selectedWeek, weekStarts) {
+            if (pager.currentPage != selectedWeek) pager.scrollToPage(selectedWeek)
+        }
+        LaunchedEffect(pager, weekStarts) {
+            snapshotFlow { pager.settledPage }.drop(1).collect { index ->
+                weekStarts.getOrNull(index)?.let { start -> chooseDate(shiftIsoDate(start, weekday)) }
+            }
+        }
+        HorizontalPager(state = pager, key = { weekStarts[it] }) { index ->
+            val visibleWeek = remember(days, weekStarts[index]) { calendarWeekDays(days, weekStarts[index]) }
+            CalendarWeekNavigator(visibleWeek, today, selectedDate) { chooseDate(it.date) }
+        }
         Box(
             Modifier
                 .fillMaxWidth()

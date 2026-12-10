@@ -237,7 +237,7 @@ fun LivingPosterHeroCarousel(
                         page = page,
                         index = loopingCarouselItemIndex(page, pageCount),
                         current = page == pagerState.currentPage,
-                        settled = page == pagerState.settledPage,
+                        settled = !pagerState.isScrollInProgress && page == pagerState.settledPage,
                         offset = { (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction },
                         modifier =
                             Modifier

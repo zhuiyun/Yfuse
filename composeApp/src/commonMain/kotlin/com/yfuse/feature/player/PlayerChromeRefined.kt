@@ -13,8 +13,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
@@ -109,7 +107,6 @@ import com.yfuse.core.designsystem.ambientSeekAccent
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
-import com.yfuse.core.designsystem.lightOnAppear
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
@@ -403,7 +400,6 @@ private fun RefinedBottomBarContent(
                             EnterTransition.None
                         } else {
                             fadeIn(tween(Motion.QUICK, easing = Motion.Curve)) +
-                                scaleIn(Motion.settle(), initialScale = 0.92f) +
                                 // Unclipped: the card rises with the finger, out of the room it opened.
                                 expandVertically(Motion.settle(), expandFrom = Alignment.Bottom, clip = false)
                         },
@@ -412,7 +408,6 @@ private fun RefinedBottomBarContent(
                             ExitTransition.None
                         } else {
                             fadeOut(tween(Motion.QUICK, easing = Motion.Curve)) +
-                                scaleOut(tween(Motion.QUICK, easing = Motion.Curve), targetScale = 0.96f) +
                                 shrinkVertically(
                                     tween(Motion.QUICK, easing = Motion.Curve),
                                     shrinkTowards = Alignment.Bottom,
@@ -469,7 +464,7 @@ private fun RefinedBottomBarContent(
                                                             .coerceIn(0, (trackWidthPx - cardPx).coerceAtLeast(0)),
                                                     y = RailPreviewOffset.roundToPx(),
                                                 )
-                                            }.lightOnAppear(enabled = !reduceMotion),
+                                            },
                                 )
                             }
                             // 胶片条 takes the card's place once the finger is high enough, centred
@@ -1387,7 +1382,14 @@ internal fun StandardSeekBar(
                 .drawBehind {
                     // Read the engine's latest sample while drawing. Paused playback still buffers;
                     // a seek or engine change can also clear it without waiting for an animation.
-                    drawSeekRail(accent(), shownFraction.value, latestBufferedRanges(), durationMs, chapterCuts)
+                    drawSeekRail(
+                        accent(),
+                        shownFraction.value,
+                        latestBufferedRanges(),
+                        durationMs,
+                        chapterCuts,
+                        interaction.value,
+                    )
                 },
         )
 

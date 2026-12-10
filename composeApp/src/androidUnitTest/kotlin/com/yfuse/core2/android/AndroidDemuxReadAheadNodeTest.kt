@@ -8,6 +8,7 @@ import com.yfuse.core2.demux.YDemuxSource
 import com.yfuse.core2.demux.YDemuxTrack
 import com.yfuse.core2.demux.YDemuxTrackType
 import com.yfuse.core2.demux.YDemuxer
+import com.yfuse.core2.demux.YSampleFlag
 import com.yfuse.core2.demux.YSubtitlePacketDecoder
 import com.yfuse.core2.demux.YSubtitleTrackFormat
 import com.yfuse.core2.demux.YTrackId
@@ -23,6 +24,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -422,6 +424,39 @@ class AndroidDemuxReadAheadNodeTest {
             assertEquals(0L, first.presentationTimeUs)
             assertNotEquals(callerThread, fake.lastReadThread)
             assertTrue(fake.lastReadThread.startsWith("YCore-Demux-"))
+        } finally {
+            node.release()
+        }
+    }
+
+    @Test
+    fun queued_seek_requires_continuous_av_and_starts_video_at_the_retained_sync_packet() {
+        val audio = YTrackId(1)
+        val packets =
+            (0..6).flatMap { index ->
+                val video =
+                    YCompressedSample(
+                        TRACK,
+                        byteArrayOf(1),
+                        index * 100_000L,
+                        durationUs = 100_000L,
+                        flags = if (index == 2) setOf(YSampleFlag.Sync) else emptySet(),
+                    )
+                if (index < 5) listOf(video, video.copy(trackId = audio, flags = emptySet())) else listOf(video)
+            }
+        val fake = FakeDemuxer(packets)
+        val node = AndroidDemuxReadAheadNode(fake)
+        try {
+            node.open(YDemuxSource("file:///buffered-seek.mkv"))
+            node.selectTracks(setOf(TRACK, audio))
+            awaitQueuedSamples(node, fake, packets.size)
+            assertFalse(node.seekInQueue(100_000L, TRACK))
+            assertFalse(node.seekInQueue(550_000L, TRACK))
+            assertEquals(packets.size, node.snapshot().queuedSamples)
+            assertTrue(node.seekInQueue(350_000L, TRACK))
+            val first = (node.pollSample(setOf(audio)) as YQueuedDemuxResult.Sample).value
+            assertEquals(200_000L, first.presentationTimeUs)
+            assertTrue(YSampleFlag.Sync in first.flags)
         } finally {
             node.release()
         }

@@ -276,7 +276,9 @@ internal class AndroidEnhancedPlaybackSession(
         }
         require(surface.isValid) { "Enhanced session requires a valid Surface" }
 
-        val remote = source.uri.isCore2RemoteMediaUri()
+        // The loopback demux URL is HTTP for local documents as well. Buffer and
+        // failure policies follow the original media, not the transport adapter.
+        val remote = source.usesRemoteBuffering(diagnosticItem)
         val result =
             yPlaybackStage(
                 category = if (remote) YPlaybackFailureCategory.Network else YPlaybackFailureCategory.Container,
@@ -1013,6 +1015,7 @@ internal class AndroidEnhancedPlaybackSession(
             positionUs = positionUs,
             tailRetry = false,
             resetVideoDecoder = false,
+            allowQueuedSeek = true,
         )
     }
 
@@ -1022,6 +1025,7 @@ internal class AndroidEnhancedPlaybackSession(
         resetVideoDecoder: Boolean,
         selectedTracks: Set<YTrackId>? = null,
         trackSelectionTimeoutMs: Long? = null,
+        allowQueuedSeek: Boolean = false,
     ) {
         check(prepared) { "Enhanced session is not prepared" }
         renderedFrameRateSampler.reset()
@@ -1040,10 +1044,23 @@ internal class AndroidEnhancedPlaybackSession(
             val controlTimeoutMs = trackSelectionTimeoutMs ?: REMOTE_SEEK_CONTROL_TIMEOUT_MS.takeIf { sourceRemote }
             try {
                 if (selectedTracks == null) {
-                    if (controlTimeoutMs != null) {
-                        demuxReadAhead.seekTo(target, controlTimeoutMs)
-                    } else {
-                        demuxReadAhead.seekTo(target)
+                    val retained =
+                        allowQueuedSeek && sourceVideoTrack?.id?.let { demuxReadAhead.seekInQueue(target, it) } == true
+                    AppLog.info(
+                        category = "player.core2",
+                        event = "enhanced_seek_source",
+                        attributes =
+                            mapOf(
+                                "targetMs" to (target / 1_000L).toString(),
+                                "retainedQueue" to retained.toString(),
+                            ),
+                    )
+                    if (!retained) {
+                        if (controlTimeoutMs != null) {
+                            demuxReadAhead.seekTo(target, controlTimeoutMs)
+                        } else {
+                            demuxReadAhead.seekTo(target)
+                        }
                     }
                 } else if (controlTimeoutMs != null) {
                     demuxReadAhead.selectTracks(selectedTracks, target, controlTimeoutMs)

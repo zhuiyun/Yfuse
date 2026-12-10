@@ -174,6 +174,27 @@ class AmbientFrameSampler {
             ).takeIf { requestRevision == revision && target === view }
     }
 
+    /** A tiny diagnostic readback; report only whether the surface provided non-dark pixels. */
+    internal suspend fun pictureStatus(): String {
+        val target = view ?: return "no_view"
+        if (!target.holder.surface.isValid) return "surface_invalid"
+        val generation = revision
+        return copies.copy(
+            create = { Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888) },
+            request = { bitmap, complete ->
+                PixelCopy.request(target, bitmap, { complete(it == PixelCopy.SUCCESS) }, handler)
+            },
+            read = {
+                when {
+                    view !== target || revision != generation -> "surface_changed"
+                    looksBlank(it) -> "dark_sample"
+                    else -> "non_dark_sample"
+                }
+            },
+            release = Bitmap::recycle,
+        ) ?: "copy_unavailable"
+    }
+
     /** A new item or a disabled light starts from nothing: no colour, no failure history. */
     private fun forget() {
         policy.reset()

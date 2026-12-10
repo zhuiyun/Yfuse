@@ -24,5 +24,6 @@ expect fun PlayerLauncher(
     startIndex: Int,
     startPositionMs: Long,
     startPlaybackRequested: Boolean = true,
+    onLaunchFailure: (() -> Unit)? = null,
     onLaunched: () -> Unit,
 )

@@ -388,7 +388,7 @@ private fun ViewingSummaryCard(
                                 value,
                                 style = AppTypography.body.strong,
                                 color = palette.text,
-                                modifier = Modifier.weight(1.4f),
+                                modifier = Modifier.weight(1.4f).contentHandoff(value),
                                 textAlign = TextAlign.End,
                             )
                         }
@@ -401,7 +401,12 @@ private fun ViewingSummaryCard(
                             Modifier.weight(if (index == 2) 1.35f else 1f),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(value, style = AppTypography.body.strong, color = palette.text)
+                            Text(
+                                value,
+                                modifier = Modifier.contentHandoff(value),
+                                style = AppTypography.body.strong.copy(fontFeatureSettings = "tnum"),
+                                color = palette.text,
+                            )
                             Text(label, style = AppTypography.caption.regular, color = palette.sub)
                         }
                     }

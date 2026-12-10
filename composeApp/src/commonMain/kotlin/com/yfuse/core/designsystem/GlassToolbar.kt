@@ -72,10 +72,7 @@ fun GlassToolbarCluster(
     )
 }
 
-/**
- * Compact accent-highlighted primary action pill paired beside a secondary [GlassToolbarCluster]
- * (Option A hierarchy: primary CTA stands out cleanly while secondary icons stay light and quiet).
- */
+/** Shared compact action with a full-size touch target. */
 @Composable
 fun PrimaryToolbarPill(
     icon: ImageVector,
@@ -85,39 +82,34 @@ fun PrimaryToolbarPill(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val accent = LocalAccentColors.current
-    val fill = if (enabled) accent.accent else accent.accent.copy(alpha = DisabledAlpha.SOLID)
-    val contentTint = if (enabled) accent.onAccent else accent.onAccent.copy(alpha = 0.72f)
-    Row(
-        modifier =
-            modifier
-                .heightIn(min = MinTouchTarget)
-                .then(if (enabled) Modifier.shadow(GlassLift.control, AppShapes.pill) else Modifier)
-                .clip(AppShapes.pill)
-                .background(fill)
-                .pressable(
-                    enabled = enabled,
-                    haptic = HapticSignal.Select,
-                    role = Role.Button,
-                    focusShape = AppShapes.pill,
-                    onClickLabel = contentDescription,
-                    onClick = onClick,
-                ).padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
-        verticalAlignment = Alignment.CenterVertically,
+    val palette = LocalPalette.current
+    val ink = if (enabled) palette.text else palette.sub2
+    Box(
+        modifier
+            .heightIn(min = MinTouchTarget)
+            .pressable(
+                enabled = enabled,
+                role = Role.Button,
+                focusShape = AppShapes.pill,
+                haptic = HapticSignal.Select,
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = contentTint,
-            modifier = Modifier.size(15.dp),
-        )
-        Text(
-            label,
-            style = AppTypography.caption.strong,
-            color = contentTint,
-            maxLines = 1,
-        )
+        Row(
+            Modifier
+                .glassControlSurface(
+                    role = GlassSurfaceRole.Regular,
+                    shape = AppShapes.pill,
+                    darkSurface = palette.isDark,
+                ).padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+            Text(label, style = AppTypography.caption.strong, color = ink, maxLines = 1)
+        }
     }
 }
 
@@ -212,12 +204,21 @@ fun GlassToolbarIconButton(
     badge: Int = 0,
 ) {
     val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(MinTouchTarget)
-            .clip(CircleShape)
+            .pressable(
+                enabled = enabled,
+                pressedScale = 1f,
+                role = Role.Button,
+                focusShape = CircleShape,
+                onClickLabel = contentDescription,
+                interactionSource = interactionSource,
+                onClick = onClick,
+            ).then(
+                if (standalone) Modifier.padding(6.dp) else Modifier,
+            ).clip(CircleShape)
             .then(
                 if (standalone) {
                     Modifier.glassControlSurface(
@@ -230,15 +231,7 @@ fun GlassToolbarIconButton(
                     Modifier
                 },
             ).liquidGlassInteractive(CircleShape, interactionSource, enabled = enabled)
-            .pressable(
-                enabled = enabled,
-                pressedScale = 1f,
-                role = Role.Button,
-                focusShape = CircleShape,
-                onClickLabel = contentDescription,
-                interactionSource = interactionSource,
-                onClick = onClick,
-            ).semantics { if (loading) stateDescription = "正在刷新" },
+            .semantics { if (loading) stateDescription = "正在刷新" },
         contentAlignment = Alignment.Center,
     ) {
         InlineLoadingContent(loading = loading, slotSize = iconSize, color = loadingColor) {
@@ -264,21 +257,21 @@ private fun ToolbarCountBadge(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
-    val accent = LocalAccentColors.current
+    val palette = LocalPalette.current
     Box(
         modifier
             .offset(x = (-4).dp, y = 4.dp)
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .clip(CircleShape)
-            .background(accent.accent)
-            .border(Dimens.hairline, accent.onAccent, CircleShape)
+            .background(palette.text)
+            .border(Dimens.hairline, palette.background, CircleShape)
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 9) "9+" else "$count",
             style = AppTypography.caption.strong,
-            color = accent.onAccent,
+            color = palette.background,
             maxLines = 1,
         )
     }

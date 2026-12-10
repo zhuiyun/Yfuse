@@ -58,7 +58,6 @@ import com.yfuse.core.model.BuiltInBadgeStyle
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ResolvedSpecBadge
 import com.yfuse.core.model.toBadgeMatchInput
-import com.yfuse.feature.detail.DetailHeroBadgeIcon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
@@ -195,6 +194,7 @@ internal fun BadgeCenterScreen(
     onAddPack: () -> Unit,
 ) {
     val builtInStyle by preferences.builtInBadgeStyle.collectAsState()
+    val mediaSpecBadges by preferences.mediaSpecBadges.collectAsState()
     val posterRatingBadge by preferences.posterRatingBadge.collectAsState()
     val posterWatchedBadge by preferences.posterWatchedBadge.collectAsState()
     val repository =
@@ -289,6 +289,16 @@ internal fun BadgeCenterScreen(
         motionItem(key = "badge-center-scheme") {
             Section("徽章方案与外部包") {
                 SettingsCard {
+                    SwitchRow(
+                        "显示影音徽章",
+                        mediaSpecBadges,
+                        true,
+                        icon = AppIcons.Movie,
+                        iconTint = SettingTint.appearance,
+                        description = "显示杜比、分辨率和影音编码等规格",
+                        onChange = preferences::setMediaSpecBadges,
+                    )
+                    SettingsDivider()
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(Dimens.space.sm),
                         verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
@@ -501,7 +511,6 @@ internal fun BadgeCenterScreen(
 internal fun BadgePreviewTile(
     item: ResolvedSpecBadge,
     label: String? = null,
-    hero: Boolean = false,
 ) {
     val palette = LocalPalette.current
     var imageFailed by remember(item) { mutableStateOf(false) }
@@ -518,11 +527,7 @@ internal fun BadgePreviewTile(
             modifier = Modifier.heightIn(min = 36.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (hero) {
-                DetailHeroBadgeIcon(item, palette.text, onImageError = { imageFailed = true })
-            } else {
-                ResolvedMediaSpecBadgeIcon(item, palette.text, onImageError = { imageFailed = true })
-            }
+            ResolvedMediaSpecBadgeIcon(item, palette.text, onImageError = { imageFailed = true })
         }
         Text(badgeLabel, style = AppTypography.caption.strong, color = palette.text)
         Text(

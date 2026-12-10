@@ -1,5 +1,6 @@
 package com.yfuse.feature.personal
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.designsystem.AppIcons
@@ -44,7 +49,10 @@ import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.SwipeActionsRow
@@ -61,6 +69,8 @@ import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
 import com.yfuse.core.designsystem.selectionColor
+import com.yfuse.core.designsystem.sharedMediaArtwork
+import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.EmbyImages
@@ -282,6 +292,12 @@ private fun PersonalContentCard(
     onRemove: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val media = entry.media
+    val sharedKey =
+        media.serverId?.takeIf { it.isNotBlank() }?.let { server ->
+            media.serverItemId?.takeIf { it.isNotBlank() }?.let { MediaSharedElementKey(server, it) }
+        }
+    val openPoster = sharedMediaOnClick(sharedKey, AppShapes.card, onOpen)
     SwipeActionsRow(
         modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
         tipId = Tips.SWIPE_ROW_HISTORY,
@@ -308,12 +324,12 @@ private fun PersonalContentCard(
                         onClickLabel = "查看作品",
                         onLongClick = onOptions,
                         onLongClickLabel = "作品操作",
-                        onClick = onOpen,
+                        onClick = openPoster,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                PersonalContentPoster(entry.media, servers)
+                PersonalContentPoster(entry.media, servers, sharedKey)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         entry.media.title,
@@ -347,11 +363,16 @@ private fun PersonalContentCard(
 private fun PersonalContentPoster(
     media: PersonalMediaRef,
     servers: List<SavedServer>,
+    sharedKey: MediaSharedElementKey?,
 ) {
     val palette = LocalPalette.current
     val urls = remember(media, servers) { personalPosterUrls(media, servers) }
     Box(
-        Modifier.size(width = 64.dp, height = 96.dp).clip(AppShapes.card).background(palette.card3),
+        Modifier
+            .size(width = 64.dp, height = 96.dp)
+            .sharedMediaArtwork(sharedKey, AppShapes.card, urls)
+            .clip(AppShapes.card)
+            .background(palette.card3),
         contentAlignment = Alignment.Center,
     ) {
         Icon(AppIcons.Bookmark, null, tint = palette.sub2, modifier = Modifier.size(24.dp))
@@ -401,6 +422,13 @@ private fun PersonalHistoryProgress(entry: PersonalEntry) {
     )
     if (entry.durationMs > 0L) {
         val progress = if (entry.completed) 1f else (position.toDouble() / entry.durationMs).toFloat().coerceIn(0f, 1f)
+        val displayed =
+            animateFloatAsState(
+                progress,
+                Motion.settle(LocalAccessibilityOptions.current.reduceMotion),
+                label = "historyProgress",
+            )
+        val ink = LocalAccentColors.current.accent
         Box(
             Modifier
                 .fillMaxWidth()
@@ -408,7 +436,13 @@ private fun PersonalHistoryProgress(entry: PersonalEntry) {
                 .clip(AppShapes.track)
                 .background(palette.card3),
         ) {
-            Box(Modifier.fillMaxWidth(progress).height(3.dp).background(LocalAccentColors.current.accent))
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val width = size.width * displayed.value.coerceIn(0f, 1f)
+                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                    drawRect(ink, Offset(left, 0f), Size(width, size.height))
+                },
+            )
         }
     }
 }

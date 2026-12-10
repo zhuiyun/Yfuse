@@ -1,5 +1,11 @@
 package com.yfuse.feature.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -8,16 +14,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.glass
 import kotlin.math.abs
@@ -128,16 +142,11 @@ internal fun speedBoostRefusal(
         else -> null
     }
 
-/**
- * The pill that stays up for as long as the boost does: the current gear, and the other two
- * dimmed beside it so the slide has somewhere visible to go.
- *
- * The controls hide when the hold starts — the point of holding is to watch — so this sits
- * where the title bar would be, clear of the subtitles.
- */
+/** The active gear stays near the press until the user releases it. */
 @Composable
 internal fun SpeedBoostPill(
     gear: Int?,
+    origin: Offset,
     modifier: Modifier = Modifier,
 ) {
     // The pill leaves showing the gear it was released in, not an empty shell. A plain holder,
@@ -145,7 +154,38 @@ internal fun SpeedBoostPill(
     val lastGear = remember { IntArray(1) { SPEED_BOOST_DEFAULT_GEAR } }
     if (gear != null) lastGear[0] = gear
     val shown = gear ?: lastGear[0]
-    ChromeVisibility(visible = gear != null, edge = ChromeEdge.Top, modifier = modifier) {
+    val reduced = LocalAccessibilityOptions.current.reduceMotion
+    val fade = fadeIn(Motion.tween<Float>(Motion.QUICK))
+    AnimatedVisibility(
+        visible = gear != null,
+        enter =
+            when {
+                reduced -> EnterTransition.None
+                calmMotion() -> fade
+                else ->
+                    fade +
+                        scaleIn(
+                            Motion.tween(Motion.QUICK),
+                            initialScale = 0.86f,
+                            transformOrigin = TransformOrigin(0.5f, 1f),
+                        )
+            },
+        exit = if (reduced) ExitTransition.None else fadeOut(Motion.tween(Motion.QUICK)),
+        modifier =
+            modifier.layout { measurable, constraints ->
+                val pill = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val screen = IntSize(constraints.maxWidth, constraints.maxHeight)
+                val at =
+                    heldSpeedPillOffset(
+                        origin,
+                        screen,
+                        IntSize(pill.width, pill.height),
+                        12.dp.roundToPx(),
+                        28.dp.roundToPx(),
+                    )
+                layout(screen.width, screen.height) { pill.place(at.x, at.y) }
+            },
+    ) {
         val current = SPEED_BOOST_GEARS[shown.coerceIn(0, SPEED_BOOST_GEARS.lastIndex)]
         Row(
             Modifier
@@ -164,14 +204,27 @@ internal fun SpeedBoostPill(
             if (cinemaMotion()) {
                 CinemaSpeedReadout(shown, held = gear != null)
             } else {
-                SPEED_BOOST_GEARS.forEachIndexed { index, speed ->
-                    Text(
-                        speedBoostLabel(speed),
-                        style = if (index == shown) AppTypography.body.strong else AppTypography.caption.regular,
-                        color = if (index == shown) Color.White else Color.White.copy(alpha = 0.5f),
-                    )
-                }
+                Text(speedBoostLabel(current), style = AppTypography.body.strong, color = Color.White)
             }
         }
     }
+}
+
+/** Keep the readout above the finger, or below it if the upper edge leaves no room. */
+internal fun heldSpeedPillOffset(
+    origin: Offset,
+    screen: IntSize,
+    pill: IntSize,
+    margin: Int,
+    gap: Int,
+): IntOffset {
+    val x = origin.x.roundToInt() - pill.width / 2
+    val above = origin.y.roundToInt() - gap - pill.height
+    val y = if (above >= margin) above else origin.y.roundToInt() + gap
+    val left = margin.coerceAtMost((screen.width - pill.width).coerceAtLeast(0) / 2)
+    val top = margin.coerceAtMost((screen.height - pill.height).coerceAtLeast(0) / 2)
+    return IntOffset(
+        x.coerceIn(left, (screen.width - pill.width - left).coerceAtLeast(left)),
+        y.coerceIn(top, (screen.height - pill.height - top).coerceAtLeast(top)),
+    )
 }

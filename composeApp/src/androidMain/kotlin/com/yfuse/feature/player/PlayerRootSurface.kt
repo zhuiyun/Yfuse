@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,7 +34,9 @@ import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformPredictiveBackHandler
+import com.yfuse.core.logging.AppLog
 import com.yfuse.core2.legacy.YPlayerVideoEngineAdapter
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -55,6 +58,7 @@ internal fun PlayerRootSurface(
     state: PlaybackState,
     livePlayback: State<PlaybackState>,
     currentItem: PlayerMediaItem?,
+    trickplay: TrickplayStoryboard?,
     startIndex: Int,
     choices: PlayerViewerChoices,
     presentationSubtitleControls: SubtitleControlState,
@@ -86,6 +90,7 @@ internal fun PlayerRootSurface(
             inPictureInPicture,
             ambientPowerLimited = ambientPowerLimited,
         )
+    BindScrubPreviewSurface(trickplay, ambient.sampler)
     // The way out carries the paused frame, and only this composition can read the surface.
     DisposableEffect(transition, ambient.sampler) {
         transition?.snapshotSource = { ambient.sampler.snapshot() }
@@ -207,6 +212,31 @@ internal fun PlayerRootSurface(
             Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp)
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
+            if (pictureReady &&
+                state.diagnostics.dolbyVisionOutput &&
+                !inPictureInPicture &&
+                currentItem?.drmConfiguration == null &&
+                currentItem?.activeVersion?.drmConfiguration == null
+            ) {
+                LaunchedEffect(currentItem?.id, engine, state.diagnostics.outputEvidenceGeneration) {
+                    repeat(2) { sample ->
+                        delay(if (sample == 0) 1_000L else 2_000L)
+                        val status = ambient.sampler.pictureStatus()
+                        AppLog.info(
+                            "player.core2",
+                            "video_surface_sample",
+                            attributes =
+                                mapOf(
+                                    "pixels" to status,
+                                    "positionMs" to livePlayback.value.positionMs.toString(),
+                                    "outputGeneration" to state.diagnostics.outputEvidenceGeneration.toString(),
+                                    "transitionCover" to (transition?.coversPicture() == true).toString(),
+                                ),
+                        )
+                        if (status != "dark_sample") return@LaunchedEffect
+                    }
+                }
+            }
             // Sound with no picture to wait for: ready the moment it is heard, for the
             // continuity overlay and the entrance's stand-in alike.
             val audioOnly =

@@ -349,6 +349,7 @@ fun ProfileScreen(component: ProfileComponent) {
     var settingsLocatorPage by remember { mutableStateOf<ProfilePage?>(null) }
     var offlineToPlay by remember { mutableStateOf<OfflineMedia?>(null) }
     var openLinkDialog by remember { mutableStateOf(false) }
+    var linkLaunchError by remember { mutableStateOf<String?>(null) }
     var linkToPlay by remember { mutableStateOf<PlayerMediaItem?>(null) }
     val palette = LocalPalette.current
     val mainListState = rememberLazyListState()
@@ -541,7 +542,10 @@ fun ProfileScreen(component: ProfileComponent) {
                                         "打开链接",
                                         if (personalPolicy.child) "儿童资料不可用" else "",
                                         embedded = true,
-                                        onClick = { openLinkDialog = true },
+                                        onClick = {
+                                            linkLaunchError = null
+                                            openLinkDialog = true
+                                        },
                                         icon = AppIcons.SettingsLink,
                                         iconTint = SettingTint.subtitle,
                                         enabled = !personalPolicy.child,
@@ -903,16 +907,29 @@ fun ProfileScreen(component: ProfileComponent) {
                 items = listOf(item),
                 startIndex = 0,
                 startPositionMs = 0L,
-                onLaunched = { linkToPlay = null },
+                onLaunched = {
+                    linkToPlay = null
+                    openLinkDialog = false
+                },
+                onLaunchFailure = {
+                    linkToPlay = null
+                    linkLaunchError = "播放器未能打开，请重试。"
+                },
             )
         }
         if (openLinkDialog) {
             OpenStreamLinkDialog(
+                opening = linkToPlay != null,
+                launchError = linkLaunchError,
+                clearError = { linkLaunchError = null },
                 onOpen = { url ->
-                    openLinkDialog = false
+                    linkLaunchError = null
                     linkToPlay = externalPlaybackItem(url = url, title = externalStreamTitle(url))
                 },
-                onDismiss = { openLinkDialog = false },
+                onDismiss = {
+                    linkToPlay = null
+                    openLinkDialog = false
+                },
             )
         }
 

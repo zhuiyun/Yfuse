@@ -18,6 +18,8 @@ data class DetailState(
     val resolvingPlay: Boolean = false,
     /** A newly selected resource/episode is being resolved into a concrete playable file. */
     val selectionLoading: Boolean = false,
+    /** Resource being resolved; playback and track metadata still use the committed selection. */
+    val pendingSource: Pair<String, String>? = null,
     /**
      * Which of [playTarget]'s files plays. Null means "whatever the server lists first",
      * which is also what a library with a single file always resolves to.
