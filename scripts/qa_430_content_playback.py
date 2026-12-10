@@ -75,6 +75,33 @@ def visible_rail(frame):
     y = candidates[len(candidates)//2]
     return (w * 10 // 100, y-1, w * 90 // 100, y+1)
 
+import numpy as np
+def thumbTimes(im):
+    height = im.height
+    y = int(.78*height)
+    # Search only for miniature synthetic video markers. The full-screen video's bit spacing is far larger.
+    arr=np.asarray(im.convert('L')).astype(np.int16);ans={}
+    for gap in np.arange(8.5,12,.25):
+        delta=np.rint(np.arange(18)*gap).astype(int)
+        n=arr.shape[1]-delta[-1]
+        if n<=0:continue
+        for yy in range(max(15,int(height*.1)),min(y-3,height),4):
+            row=arr[yy];seed=(row[:n]>175)&(row[delta[1]:delta[1]+n]<70)&(row[delta[2]:delta[2]+n]>175)&(row[delta[15]:delta[15]+n]<70)&(row[delta[16]:delta[16]+n]>175)&(row[delta[17]:delta[17]+n]<70)
+            for xx in np.flatnonzero(seed)[::2]:
+                vals=row[xx+delta]
+                if np.any((vals>70)&(vals<175)):continue
+                bits=vals>140
+                if int(bits[3:14].sum())%2!=int(bits[14]):continue
+                val=sum(int(b)*(2**(10-k)) for k,b in enumerate(bits[3:14]))/8
+                if val<0 or val>=150:continue
+                # Both sides of the strip are the known blue fixture background (reject buttons/text).
+                xa=int(xx-1.3*gap);xb=int(xx+18.4*gap)
+                if xa<0 or xb>=im.width:continue
+                rgb=[im.getpixel((i,yy)) for i in (xa,xb)]
+                if not all(b-r>12 and g-r>7 for r,g,b in rgb):continue
+                key=(val,round(yy/15),round(xx/25));ans[key]=ans.get(key,0)+1
+    return sorted({k[0] for k,c in ans.items() if c>=6})
+
 rect = None
 for attempt in range(8):
     im = screen()
@@ -98,20 +125,25 @@ try:
         adb('shell', 'input motionevent MOVE %d %d' % (at(.15+.19*step/8),y))
     settle = time.monotonic()
     moments = []
+    held_markers = []
     for index in range(8):
         snap = screen()
         moments.append(round(time.monotonic()-settle,3))
         snap.save(out / ('preview-%02d.png' % index))
+        held_markers.append(thumbTimes(snap))
         time.sleep(.12)
     report['preview_capture_seconds_after_last_move'] = moments
+    report['preview_frame_seconds'] = held_markers
 finally:
     adb('shell', 'input motionevent UP %d %d' % (at(.34),y))
 save()
-target = .34 * 150
+if not held_markers[-1]:
+    raise RuntimeError('No timecoded preview survived the held drag')
+target = held_markers[-1][0]
 for _ in range(28):
     snap = screen()
     pts = marker(snap)
-    if pts is not None and target-6 <= pts <= target+12:
+    if pts is not None and abs(pts - target) <= 3.5:
         report['seek_landed_at_seconds'] = pts
         snap.save(out/'after-seek.png')
         save()
