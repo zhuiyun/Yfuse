@@ -148,11 +148,20 @@ internal fun PlayerTabletopDeck(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    if (casting) "悬停模式 · 投屏副屏" else "悬停模式 · 下屏独立控制",
-                    style = AppTypography.caption.regular,
-                    color = Color.White.copy(alpha = 0.56f),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerNetworkSpeed()
+                    Text(
+                        if (casting) "悬停模式 · 投屏副屏" else "悬停模式 · 下屏独立控制",
+                        style = AppTypography.caption.regular,
+                        color = Color.White.copy(alpha = 0.56f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
             Row(
                 Modifier

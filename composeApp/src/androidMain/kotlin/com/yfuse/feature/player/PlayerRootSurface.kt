@@ -18,7 +18,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,7 +41,7 @@ import kotlin.math.roundToInt
 
 /**
  * The picture and everything drawn over it: the engine's surface in its 氛围光, the continuity
- * artwork, the status chip and 弹幕 over the timeline, the controls, the layers over the chrome and
+ * artwork, next-episode notice and 弹幕 over the timeline, the controls, the layers over the chrome and
  * both halves of the transition. [controls] is handed the 氛围光 binding this surface owns, which
  * the controls switch and report their visibility to.
  *
@@ -69,7 +68,6 @@ internal fun PlayerRootSurface(
     rotationLocked: Boolean,
     transition: PlayerTransitionState?,
     creditsTakeover: State<Boolean>,
-    networkRecovery: PlaybackNetworkRecoveryState,
     danmaku: PlayerDanmakuController,
     danmakuPicker: DanmakuPicker,
     chromeExtras: PlayerChromeExtras,
@@ -194,9 +192,10 @@ internal fun PlayerRootSurface(
                 )
         }
 
-        // Keep the warning clear of the bottom subtitle area.
-        val networkWarningModifier =
-            Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp)
+        val entry =
+            remember(state.currentIndex, currentItem?.serverId, currentItem?.id) {
+                currentItem?.let { PlaybackTimelineIdentity(state.currentIndex, it.serverId, it.id) }
+            }
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
             if (pictureReady &&
@@ -243,16 +242,6 @@ internal fun PlayerRootSurface(
                 visible = showContinuityArtwork,
                 modifier = Modifier.fillMaxSize(),
             )
-            CinemaEpisodeOverlay(
-                identity = currentItem?.let { it.serverId to it.id },
-                title = currentItem?.title.orEmpty(),
-                awaitingPicture = waitingForPicture,
-                suppressed = inPictureInPicture || ambientPowerLimited,
-                modifier =
-                    Modifier
-                        .align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = 116.dp),
-            )
             PlayerTransitionLayer(
                 state = transition,
                 ready = state.error != null || pictureReady || audioOnly,
@@ -260,15 +249,12 @@ internal fun PlayerRootSurface(
                 aspectRatio = transitionAspectRatio(choices.scaleMode, state, currentItem),
                 layer = PlayerTransitionLayerKind.Entrance,
             )
-            if (!inPictureInPicture &&
-                currentItem != null &&
-                (pictureReady || showContinuityArtwork) &&
-                showPlaybackNetworkWarning(state, waitingForPicture, networkRecovery.pending)
-            ) {
-                key(currentItem.serverId, currentItem.id, currentItem.activeVersion?.id) {
-                    PlaybackNetworkWarning(modifier = networkWarningModifier)
-                }
-            }
+            PlayerNextEpisodeNotice(
+                entry = entry,
+                awaitingPicture = waitingForPicture,
+                inPictureInPicture = inPictureInPicture,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp),
+            )
 
             if (danmaku.enabled && danmaku.visibleComments.isNotEmpty()) {
                 // Entering 画中画 used to cut the comment layer out between two frames, which

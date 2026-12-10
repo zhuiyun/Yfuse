@@ -6,15 +6,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaMotion
 import com.yfuse.core.designsystem.FallbackImage
@@ -22,10 +19,7 @@ import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.cinemaMotion
-import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Holds the artwork until the player has a verified picture. */
@@ -131,25 +125,5 @@ internal fun OledPauseProtectionOverlay(
                 color = Color.White.copy(alpha = 0.78f),
             )
         }
-    }
-}
-
-/** Leave short stalls alone. Only a sustained, measured bandwidth shortfall warrants text. */
-@Composable
-internal fun PlaybackNetworkWarning(modifier: Modifier = Modifier) {
-    if (rememberDelayedBusy(true, showAfterMillis = 3_000)) {
-        Text(
-            "网速低于片源码率",
-            style = AppTypography.caption.medium,
-            color = Color.White,
-            modifier =
-                modifier
-                    .liveStatus()
-                    .glass(
-                        shape = AppShapes.pill,
-                        fill = Color.Black.copy(alpha = 0.64f),
-                        border = Color.White.copy(alpha = 0.20f),
-                    ).padding(horizontal = 13.dp, vertical = 8.dp),
-        )
     }
 }

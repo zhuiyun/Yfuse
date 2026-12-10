@@ -547,7 +547,6 @@ internal fun PlayerRuntimeFaultRecovery(
                             "attempt" to longBufferRecoveryAttempts.toString(),
                         ),
                 )
-                PlayerNotices.show("网络数据长时间未到达，正在重新连接")
             }
 
             PlaybackRuntimeFaultStep.RestartNativePipeline -> {

@@ -1458,7 +1458,6 @@ internal fun PlayerRoot(
                     rotationLocked = rotationLock?.locked == true,
                     transition = transition,
                     creditsTakeover = creditsTakeover,
-                    networkRecovery = networkRecovery,
                     danmaku = danmaku,
                     danmakuPicker = danmakuPicker,
                     chromeExtras = chromeExtras,
