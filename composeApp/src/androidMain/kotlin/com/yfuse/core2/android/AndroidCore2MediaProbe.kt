@@ -31,10 +31,7 @@ import com.yfuse.core2.dolby.YMatroskaTrackCodec
 import com.yfuse.core2.dolby.YMatroskaTrackCodecParser
 import com.yfuse.core2.dolby.YMatroskaTrackCodecResult
 import com.yfuse.core2.quirk.YDeviceIdentity
-import com.yfuse.core2.quirk.YDeviceQuirkAction
 import com.yfuse.core2.quirk.YDeviceQuirkDatabase
-import com.yfuse.core2.quirk.YDeviceQuirkRule
-import com.yfuse.core2.quirk.YTextMatch
 import com.yfuse.core2.render.YNativeGpuRuntimeProbe
 import com.yfuse.core2.strategy.DefaultYPlaybackStrategy
 import com.yfuse.core2.strategy.YDecodePath
@@ -1017,24 +1014,6 @@ private fun androidDeviceIdentity(): YDeviceIdentity =
         model = Build.MODEL.orEmpty(),
         soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.orEmpty() else Build.HARDWARE.orEmpty(),
         androidApi = Build.VERSION.SDK_INT,
-    )
-
-/** Conservative built-in rules. Product/device lab results can append versioned rules here. */
-private fun androidCore2QuirkDatabase(): YDeviceQuirkDatabase =
-    YDeviceQuirkDatabase(
-        rules =
-            listOf(
-                YDeviceQuirkRule(
-                    id = "platform-software-c2-no-tunnel-v1",
-                    decoder = YTextMatch.Prefix("c2.android."),
-                    actions = setOf(YDeviceQuirkAction.DisableTunnel),
-                ),
-                YDeviceQuirkRule(
-                    id = "platform-software-omx-no-tunnel-v1",
-                    decoder = YTextMatch.Prefix("OMX.google."),
-                    actions = setOf(YDeviceQuirkAction.DisableTunnel),
-                ),
-            ),
     )
 
 /** Do not retry a demuxer already proven to omit an expected audio stream. */

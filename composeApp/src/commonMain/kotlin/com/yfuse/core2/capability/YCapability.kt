@@ -108,6 +108,7 @@ data class YVideoDecoderCapability(
     val lowLatencyPlayback: Boolean = false,
     val surfaceOutput: Boolean = true,
     val hardwareAccelerated: Boolean = true,
+    val preferHdr10ToConvertedProfile7: Boolean = false,
 ) {
     fun supports(requirement: YVideoRequirement): Boolean {
         if (codec != requirement.codec) return false

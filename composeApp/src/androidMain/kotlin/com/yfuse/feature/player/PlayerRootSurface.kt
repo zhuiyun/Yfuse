@@ -213,7 +213,7 @@ internal fun PlayerRootSurface(
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
             if (pictureReady &&
-                state.diagnostics.dolbyVisionOutput &&
+                (state.diagnostics.dolbyVisionOutput || currentItem?.activeVersion?.dolbyProfile == 7) &&
                 !inPictureInPicture &&
                 currentItem?.drmConfiguration == null &&
                 currentItem?.activeVersion?.drmConfiguration == null
@@ -228,6 +228,7 @@ internal fun PlayerRootSurface(
                             attributes =
                                 mapOf(
                                     "pixels" to status,
+                                    "videoDecoder" to livePlayback.value.diagnostics.outputEvidence.videoDecoder,
                                     "positionMs" to livePlayback.value.positionMs.toString(),
                                     "outputGeneration" to state.diagnostics.outputEvidenceGeneration.toString(),
                                     "transitionCover" to (transition?.coversPicture() == true).toString(),
