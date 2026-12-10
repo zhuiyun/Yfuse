@@ -22,18 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -281,59 +273,28 @@ internal fun externalLinks(
 @Composable
 internal fun HeroOverview(
     text: String,
+    ink: Color,
     onRead: () -> Unit,
 ) {
     val anchor = rememberDialogControlAnchor()
     var truncated by remember(text) { mutableStateOf(false) }
     Column(
         Modifier
-            .clip(AppShapes.thumb)
             .dialogControlAnchor(anchor)
             .pressable(enabled = truncated, onClickLabel = "展开剧情简介", onClick = { anchor.open(onRead) })
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        ArtworkOverviewText(
-            text = text,
+        Text(
+            text,
             style = AppTypography.synopsisPreview,
+            color = ink,
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             onTextLayout = { truncated = it.hasVisualOverflow },
         )
-        if (truncated) ArtworkOverviewText("展开", AppTypography.body.strong, maxLines = 1)
+        if (truncated) Text("展开", style = AppTypography.body.strong, color = ink, maxLines = 1)
     }
-}
-
-@Composable
-private fun ArtworkOverviewText(
-    text: String,
-    style: TextStyle,
-    maxLines: Int,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
-) {
-    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        text,
-        style = style,
-        color = Color.White,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        onTextLayout = {
-            layout = it
-            onTextLayout(it)
-        },
-        modifier =
-            Modifier.drawWithCache {
-                val outline = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round)
-                val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 0.75.dp.toPx()), 1.5.dp.toPx())
-                onDrawWithContent {
-                    // The halo follows the same glyphs and ellipsis as the visible, accessible text.
-                    layout?.let {
-                        drawText(it, color = Color.Black.copy(alpha = 0.82f), shadow = shadow, drawStyle = outline)
-                    }
-                    drawContent()
-                }
-            },
-    )
 }
 
 @Composable

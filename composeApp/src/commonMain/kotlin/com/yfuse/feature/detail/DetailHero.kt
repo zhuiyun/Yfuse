@@ -627,6 +627,7 @@ private object TopBarKeyFocusShape : Shape {
 @Composable
 internal fun TitleBlock(
     detail: MediaDetail,
+    overviewInk: Color,
     title: String,
     version: MediaVersion?,
     modifier: Modifier = Modifier,
@@ -733,7 +734,7 @@ internal fun TitleBlock(
         }
         detail.overview?.takeIf { it.isNotBlank() }?.let { overview ->
             Spacer(Modifier.height(8.dp))
-            HeroOverview(overview, onReadOverview)
+            HeroOverview(overview, overviewInk, onReadOverview)
         }
     }
 }
