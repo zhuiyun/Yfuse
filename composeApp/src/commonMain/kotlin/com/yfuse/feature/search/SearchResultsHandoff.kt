@@ -37,6 +37,33 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Update existing rows in place; append late sources after the rows the user has already seen. */
+internal fun <T> stableSearchRows(
+    rows: List<T>,
+    previous: List<String>,
+    id: (T) -> String,
+): List<T> {
+    if (previous.isEmpty() || rows.isEmpty()) return rows
+    val pending = rows.associateByTo(linkedMapOf(), id)
+    return buildList {
+        previous.forEach { key -> pending.remove(key)?.let(::add) }
+        addAll(pending.values)
+    }
+}
+
+@Composable
+internal fun <T> rememberSearchRows(
+    rows: List<T>,
+    queryKey: List<Any?>,
+    id: (T) -> String,
+): List<T> {
+    val last = remember(queryKey) { arrayOf(emptyList<String>()) }
+    val ordered = remember(last, rows) { stableSearchRows(rows, last[0], id) }
+    val keys = remember(ordered) { ordered.map(id) }
+    SideEffect { if (keys.isNotEmpty()) last[0] = keys }
+    return ordered
+}
+
 /** How long one result row takes to float in, and the step between neighbouring rows. */
 internal const val SEARCH_ROW_MS = Motion.ARRIVAL_REVEAL
 internal const val SEARCH_ROW_STAGGER_MS = Motion.SEARCH_ROW_STAGGER

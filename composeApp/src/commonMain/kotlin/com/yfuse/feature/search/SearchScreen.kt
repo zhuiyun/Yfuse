@@ -245,9 +245,24 @@ private fun SearchHomeScreen(
     // Every letter typed is a new state. The filtered and ranked lists are worked out once per
     // change to what they come from, not on each of the several reads a recomposition makes, and
     // the rows handed the same lists stay skippable.
-    val visibleAggregated =
-        remember(state.aggregated, state.type, state.sort, state.searchedQuery) { state.visibleAggregated }
-    val visibleGroups = remember(state.groups, state.type) { state.visibleGroups }
+    val queryKey =
+        listOf(
+            state.searchedQuery,
+            state.playlistName,
+            state.type,
+            state.sort,
+            state.serverId,
+            state.libraryId,
+            state.genre,
+            state.year,
+            state.watchStatus,
+            state.person,
+            state.mergesServers,
+        )
+    val ranked = remember(state.aggregated, state.type, state.sort, state.searchedQuery) { state.visibleAggregated }
+    val filtered = remember(state.groups, state.type) { state.visibleGroups }
+    val visibleAggregated = rememberSearchRows(ranked, queryKey) { it.identity }
+    val visibleGroups = rememberSearchRows(filtered, queryKey) { it.serverId }
     val availableTypes = remember(state.groups, state.type) { state.availableTypes }
     val visibleResultCount =
         if (state.aggregated.isNotEmpty()) visibleAggregated.size else visibleGroups.sumOf { it.items.size }

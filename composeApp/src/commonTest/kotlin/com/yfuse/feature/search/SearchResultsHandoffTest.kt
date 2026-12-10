@@ -10,6 +10,18 @@ import kotlin.test.assertTrue
 
 class SearchResultsHandoffTest {
     @Test
+    fun lateGroupsAppendWhileUpdatedRowsRetainTheirVisiblePositions() {
+        val rows = listOf("slow" to 3, "fast" to 2, "last" to 1)
+        assertEquals(
+            listOf("fast" to 2, "slow" to 3, "last" to 1),
+            stableSearchRows(rows, listOf("removed", "fast")) {
+                it.first
+            },
+        )
+        assertEquals(rows, stableSearchRows(rows, emptyList()) { it.first })
+    }
+
+    @Test
     fun incremental_server_results_do_not_fade_an_existing_card_back_out() {
         val schedule = SearchRevealSchedule()
         schedule.open(SearchRevealBatch(startMs = 0f), fresh = true)
