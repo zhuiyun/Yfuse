@@ -1,12 +1,14 @@
 package com.yfuse.feature.calendar
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.essenty.lifecycle.Lifecycle
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import com.arkivanov.essenty.lifecycle.doOnResume
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.yfuse.core.data.AiringCalendarRepository
 import com.yfuse.core.data.CalendarFollowStore
 import com.yfuse.core.data.CalendarReminderMode
+import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.FollowedSeries
 import com.yfuse.core.data.OfficialScheduleChange
 import com.yfuse.core.data.ServerRegistry
@@ -20,6 +22,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+internal fun calendarPlaybackAction(
+    lifecycle: Lifecycle,
+    repo: EmbyRepository,
+    registry: ServerRegistry,
+    onOpenItem: (String?, String) -> Unit,
+    onOpenPlayer: (String, String, Long) -> Unit,
+): (String?, String) -> Unit {
+    val scope = componentScope(lifecycle)
+    return play@{ serverId, itemId ->
+        val server =
+            (if (serverId == null) registry.defaultServer else registry.serverById(serverId))
+                ?: return@play
+        scope.launch {
+            val detail = repo.playbackItemDetail(server, itemId).getOrNull()
+            if (detail == null) {
+                onOpenItem(server.id, itemId)
+            } else {
+                onOpenPlayer(server.id, itemId, detail.resumePositionTicks ?: 0L)
+            }
+        }
+    }
+}
 
 class CalendarComponent(
     componentContext: ComponentContext,

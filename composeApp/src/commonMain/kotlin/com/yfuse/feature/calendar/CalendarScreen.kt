@@ -48,7 +48,6 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
-import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -70,6 +69,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
+
+private val CalendarToolbarControlHeight = 30.dp
 
 /**
  * 追剧日历 — broadcasts by day, each marked with what this library has.
@@ -198,7 +199,11 @@ fun CalendarScreen(component: CalendarComponent) {
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Start,
                 )
-                GlassToolbarCluster {
+                val toolbarFill = palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (state.section == CalendarSection.Schedule && canUseWeekBoard) {
                         Text(
                             if (weekBoardEnabled) "周看板" else "单日",
@@ -216,10 +221,10 @@ fun CalendarScreen(component: CalendarComponent) {
                                         if (weekBoardEnabled) {
                                             accent.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
                                         } else {
-                                            palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
+                                            toolbarFill
                                         },
-                                    ).heightIn(min = 32.dp)
-                                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                                    ).heightIn(min = CalendarToolbarControlHeight)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
                         )
                     }
                     if (state.section == CalendarSection.Schedule) {
@@ -235,10 +240,10 @@ fun CalendarScreen(component: CalendarComponent) {
                                     if (filtersExpanded || state.filter != CalendarFilter.All) {
                                         accent.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
                                     } else {
-                                        palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
+                                        toolbarFill
                                     },
-                                ).heightIn(min = 32.dp)
-                                .padding(horizontal = 9.dp),
+                                ).heightIn(min = CalendarToolbarControlHeight)
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
@@ -276,7 +281,9 @@ fun CalendarScreen(component: CalendarComponent) {
                                 enabled = !state.loading,
                                 onClickLabel = "刷新追剧日历",
                             ) { component.store.accept(CalendarIntent.Refresh) }
-                            .size(32.dp),
+                            .size(CalendarToolbarControlHeight)
+                            .clip(CircleShape)
+                            .background(toolbarFill),
                         contentAlignment = Alignment.Center,
                     ) {
                         InlineLoadingContent(loading = state.loading, slotSize = 15.dp, color = accent.accent) {

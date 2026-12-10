@@ -159,7 +159,6 @@ class RootComponent(
             onReauthenticate = ::signInAgain,
             tmdb = tmdb,
             onOpenDiscovery = ::openDiscovery,
-            onOpenCalendar = ::openCalendar,
             onOpenDiscoveryTitle = { item, target ->
                 discoveryOrigin = Tab.Browse
                 home.openDiscoveryTitle(item, target)
@@ -253,7 +252,6 @@ class RootComponent(
             onAddServer = ::openAddServer,
             onReauthenticate = ::signInAgain,
             onOpenDiscovery = ::openDiscovery,
-            onOpenCalendar = ::openCalendar,
             onOpenDiscoveryTitle = { item, target ->
                 discoveryOrigin = Tab.Watching
                 home.openDiscoveryTitle(item, target)
@@ -467,12 +465,6 @@ class RootComponent(
     private fun openDiscovery() {
         discoveryOrigin = activeTab.value.takeUnless { it == Tab.Home } ?: discoveryOrigin
         home.openDiscovery()
-        selectTab(Tab.Home)
-    }
-
-    private fun openCalendar() {
-        discoveryOrigin = activeTab.value.takeUnless { it == Tab.Home } ?: discoveryOrigin
-        home.openCalendar()
         selectTab(Tab.Home)
     }
 

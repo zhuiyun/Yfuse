@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.OfficialNavDisplay
+import com.yfuse.feature.calendar.CalendarScreen
 import com.yfuse.feature.detail.DetailScreen
 import com.yfuse.feature.history.PlaybackHistoryScreen
 import com.yfuse.feature.history.WatchingEntrySection
@@ -54,6 +55,7 @@ fun LibraryScreen(component: LibraryComponent) {
                             null
                         },
                 )
+            is LibraryComponent.Child.Calendar -> CalendarScreen(instance.component)
             is LibraryComponent.Child.WatchingCenter ->
                 WatchingCenterScreen(
                     component = instance.component,

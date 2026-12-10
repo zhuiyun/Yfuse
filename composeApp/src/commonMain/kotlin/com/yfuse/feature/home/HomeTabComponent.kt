@@ -20,18 +20,17 @@ import com.yfuse.core.data.TmdbRepository
 import com.yfuse.core.model.TmdbItem
 import com.yfuse.core.navigation.SingleFlightNavigationGuard
 import com.yfuse.core.sync.playback.PlaybackSyncStore
-import com.yfuse.core.util.componentScope
 import com.yfuse.core.widget.WidgetSourceContext
 import com.yfuse.core.widget.widgetDetailSeed
 import com.yfuse.core.widget.widgetRepository
 import com.yfuse.feature.calendar.CalendarComponent
+import com.yfuse.feature.calendar.calendarPlaybackAction
 import com.yfuse.feature.detail.DetailCatalog
 import com.yfuse.feature.detail.DetailComponent
 import com.yfuse.feature.player.PlayerComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import org.koin.core.context.GlobalContext
@@ -161,12 +160,6 @@ class HomeTabComponent(
     fun openDiscovery() {
         returnToLibraryOnRoot = false
         popToRoot()
-    }
-
-    fun openCalendar() {
-        returnToLibraryOnRoot = true
-        popToRoot()
-        navigation.pushToFront(Config.Calendar)
     }
 
     fun openDiscoveryTitle(
@@ -368,7 +361,9 @@ class HomeTabComponent(
                 )
             }
             Config.Calendar -> {
-                val calendarScope = componentScope(context.lifecycle)
+                val openItem: (String?, String) -> Unit = { serverId, itemId ->
+                    navigation.openFrom(config, Config.Detail(serverId ?: registry.defaultServer?.id, itemId))
+                }
                 Child.Calendar(
                     CalendarComponent(
                         componentContext = context,
@@ -377,22 +372,11 @@ class HomeTabComponent(
                         followStore = dependencies.calendarFollowStore,
                         registry = registry,
                         onBack = ::navigateBack,
-                        onOpenItem = { serverId, itemId ->
-                            navigation.openFrom(config, Config.Detail(serverId ?: registry.defaultServer?.id, itemId))
-                        },
-                        onPlayItem = { serverId, itemId ->
-                            val server = if (serverId == null) registry.defaultServer else registry.serverById(serverId)
-                            if (server != null) {
-                                calendarScope.launch {
-                                    val detail = repo.playbackItemDetail(server, itemId).getOrNull()
-                                    if (detail != null) {
-                                        openPlayer(Config.Player(server.id, itemId, detail.resumePositionTicks ?: 0L))
-                                    } else {
-                                        navigation.openFrom(config, Config.Detail(server.id, itemId))
-                                    }
-                                }
-                            }
-                        },
+                        onOpenItem = openItem,
+                        onPlayItem =
+                            calendarPlaybackAction(context.lifecycle, repo, registry, openItem) { serverId, itemId, ticks ->
+                                openPlayer(Config.Player(serverId, itemId, ticks))
+                            },
                     ),
                 )
             }

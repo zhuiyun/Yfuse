@@ -468,6 +468,36 @@ class DetailBackNavigationInstrumentedTest {
         }
     }
 
+    @Test
+    fun calendar_opened_from_playback_history_returns_on_the_watching_stack() {
+        launchMainActivityForInput().use { scenario ->
+            scenario.onActivity { activity ->
+                val field = MainActivity::class.java.getDeclaredField("rootComponent").apply { isAccessible = true }
+                val root = field.get(activity) as RootComponent
+                root.watching.popToRoot()
+                root.selectTab(Tab.Watching)
+                val discoveryStack = root.home.stack.value
+                val calendarStack = listOf(LibraryComponent.Config.History, LibraryComponent.Config.Calendar)
+
+                root.watching.openCalendar()
+                assertEquals(Tab.Watching, root.activeTab.value)
+                assertEquals(calendarStack, root.watching.stack.value.items.map { it.configuration })
+                assertSame(discoveryStack, root.home.stack.value)
+
+                val calendar = root.watching.stack.value.active.instance as LibraryComponent.Child.Calendar
+                calendar.component.onBack()
+                assertEquals(Tab.Watching, root.activeTab.value)
+                assertEquals(LibraryComponent.Config.History, root.watching.stack.value.active.configuration)
+
+                root.watching.openCalendar()
+                assertTrue(root.navigateBackFromModel())
+                assertEquals(Tab.Watching, root.activeTab.value)
+                assertEquals(LibraryComponent.Config.History, root.watching.stack.value.active.configuration)
+                assertSame(discoveryStack, root.home.stack.value)
+            }
+        }
+    }
+
     @Test(timeout = 60_000L)
     fun real_model_handles_back_without_a_route_ui_and_requires_two_backs_to_exit() {
         withGestureNavigation {

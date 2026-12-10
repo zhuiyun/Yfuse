@@ -90,8 +90,8 @@ internal fun RefinedTopBar(
             CircleControl(
                 AppIcons.Close,
                 "关闭播放器",
-                PlayerTopControlSize,
-                PlayerTopControlIconSize,
+                size = 28.dp,
+                iconSize = 20.dp,
                 onClick = onBack,
             )
             Column(Modifier.weight(1f)) {
@@ -248,5 +248,5 @@ internal fun RefinedTopBar(
     }
 }
 
-internal val PlayerTopControlSize = 28.dp
-internal val PlayerTopControlIconSize = 20.dp
+internal val PlayerTopControlSize = 24.dp
+internal val PlayerTopControlIconSize = 16.dp

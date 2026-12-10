@@ -21,6 +21,8 @@ import com.yfuse.core.model.TmdbItem
 import com.yfuse.core.sync.playback.PlaybackSyncManager
 import com.yfuse.core.sync.watchKey
 import com.yfuse.core.sync.watchMatchKeys
+import com.yfuse.feature.calendar.CalendarComponent
+import com.yfuse.feature.calendar.calendarPlaybackAction
 import com.yfuse.feature.detail.DetailComponent
 import com.yfuse.feature.history.PlaybackHistoryComponent
 import com.yfuse.feature.home.HomeComponent
@@ -48,7 +50,6 @@ class LibraryComponent(
             .get()
             .get(),
     private val onOpenDiscovery: () -> Unit = {},
-    private val onOpenCalendar: () -> Unit = {},
     private val onOpenDiscoveryTitle: (TmdbItem, String?) -> Unit = { _, _ -> },
     initialConfiguration: Config = Config.Home,
     private val onExit: () -> Unit = {},
@@ -79,6 +80,8 @@ class LibraryComponent(
         @Serializable data object Unified : Config
 
         @Serializable data object History : Config
+
+        @Serializable data object Calendar : Config
 
         @Serializable data object WatchingCenter : Config
 
@@ -112,6 +115,10 @@ class LibraryComponent(
 
         class History(
             val component: PlaybackHistoryComponent,
+        ) : Child
+
+        class Calendar(
+            val component: CalendarComponent,
         ) : Child
 
         class WatchingCenter(
@@ -149,7 +156,9 @@ class LibraryComponent(
 
     fun openDiscovery() = onOpenDiscovery()
 
-    fun openCalendar() = onOpenCalendar()
+    fun openCalendar() {
+        navigation.openFrom(Config.History, Config.Calendar)
+    }
 
     private fun openHistory() {
         if (historyIsRoot) popToRoot() else navigation.openFrom(Config.WatchingCenter, Config.History)
@@ -277,6 +286,26 @@ class LibraryComponent(
                         onOpenWidget = onOpenWidgetTitle,
                     ),
                 )
+            Config.Calendar -> {
+                val openItem: (String?, String) -> Unit = { serverId, itemId ->
+                    navigation.openFrom(config, Config.Detail(serverId ?: registry.defaultServer?.id, itemId))
+                }
+                Child.Calendar(
+                    CalendarComponent(
+                        componentContext = context,
+                        storeFactory = storeFactory,
+                        repository = dependencies.calendarRepository,
+                        followStore = dependencies.calendarFollowStore,
+                        registry = registry,
+                        onBack = ::navigateBack,
+                        onOpenItem = openItem,
+                        onPlayItem =
+                            calendarPlaybackAction(context.lifecycle, repo, registry, openItem) { serverId, itemId, ticks ->
+                                openPlayer(Config.Player(serverId, itemId, ticks))
+                            },
+                    ),
+                )
+            }
             Config.WatchingCenter ->
                 Child.WatchingCenter(
                     component =
@@ -311,7 +340,7 @@ class LibraryComponent(
                             onOpenSearch = {},
                             onOpenLibrary = ::popToRoot,
                             onOpenProfile = onExit,
-                            onOpenCalendar = onOpenCalendar,
+                            onOpenCalendar = { navigation.openFrom(config, Config.Calendar) },
                         ),
                     onBack = ::navigateBack,
                     onOpenHistory = ::openHistory,

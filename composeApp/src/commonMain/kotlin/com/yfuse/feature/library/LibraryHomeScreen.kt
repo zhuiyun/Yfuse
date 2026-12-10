@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
@@ -163,7 +164,7 @@ internal val libraryHeroPresentation =
         playActionLabel = "播放影片",
     )
 
-internal fun libraryHeroHeight(viewportHeight: androidx.compose.ui.unit.Dp) = viewportHeight * 0.75f
+internal fun libraryHeroHeight(viewportHeight: Dp) = viewportHeight * 0.75f
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth
@@ -363,11 +364,10 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                         .arrivalSweep(refreshArrival)
                                         .launchWaveInterrupt(launchWave),
                                 state = listState,
-                                verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap),
                                 contentPadding = PaddingValues(bottom = bottomContentInset),
                             ) {
                                 if (!libraryCarousel || slide == null) {
-                                    waveItem(key = "library-header") {
+                                    waveItem(key = "library-header", topSpacing = 0.dp) {
                                         // While the first load runs with the reel switched on, the
                                         // header holds the reel's height: the rows under it start
                                         // where they will stay, instead of being pushed down a whole
@@ -544,7 +544,10 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                     )
                                 }
                                 if (state.content.resume.isNotEmpty()) {
-                                    waveItem(key = "library-resume") {
+                                    waveItem(
+                                        key = "library-resume",
+                                        topSpacing = if (artworkVisible) 8.dp else Dimens.sectionGap,
+                                    ) {
                                         PlaybackHistory(
                                             baseUrl = baseUrl,
                                             accessToken = accessToken,
@@ -601,7 +604,9 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                 // Where the shelves will land: under the category cards, not above
                                 // them, so the page does not reshuffle on arrival.
                                 if (state.loading && state.content.isEmpty) {
-                                    motionItem(key = "library-loading") { SkeletonRow() }
+                                    motionItem(key = "library-loading") {
+                                        Box(Modifier.padding(top = Dimens.sectionGap)) { SkeletonRow() }
+                                    }
                                 }
                                 // The same 浮起菜单 as 首页's shelves: play, and the favourite this
                                 // store can write.
@@ -1568,10 +1573,11 @@ private fun LibraryArrivalScope(
 private fun LazyListScope.waveItem(
     key: Any?,
     contentType: Any? = null,
+    topSpacing: Dp = Dimens.sectionGap,
     content: @Composable LazyItemScope.() -> Unit,
 ) {
     motionItem(key = key, contentType = contentType) {
         val itemScope = this
-        Box(Modifier.launchWaveItem()) { itemScope.content() }
+        Box(Modifier.padding(top = topSpacing).launchWaveItem()) { itemScope.content() }
     }
 }

@@ -122,16 +122,7 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
         capabilities: YDeviceCapabilities,
     ): YPlaybackPlan {
         if (request.audioOnly) return planAudioOnly(request, capabilities)
-        val platformDemuxCoversSelectedAudio =
-            if (request.audio == null) !request.sourceDeclaresAudio else request.platformAudioDemuxSupported
-        val demuxPath =
-            when {
-                request.optimizationPreference == YOptimizationPreference.Compatibility &&
-                    request.enhancedDemuxSupported -> YDemuxPath.Enhanced
-                request.platformDemuxSupported && platformDemuxCoversSelectedAudio -> YDemuxPath.Platform
-                request.enhancedDemuxSupported -> YDemuxPath.Enhanced
-                else -> null
-            }
+        val demuxPath = selectDemuxPath(request)
 
         // DRM/secure video cannot leave the protected platform decoder path. In that one case the
         // user's software preference is safely overridden instead of creating an impossible route.
@@ -321,6 +312,18 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
             usesHdrFallback,
             nativeAudio,
         )
+    }
+
+    private fun selectDemuxPath(request: YPlaybackRequest): YDemuxPath? {
+        val platformDemuxCoversSelectedAudio =
+            if (request.audio == null) !request.sourceDeclaresAudio else request.platformAudioDemuxSupported
+        return when {
+            request.optimizationPreference == YOptimizationPreference.Compatibility &&
+                request.enhancedDemuxSupported -> YDemuxPath.Enhanced
+            request.platformDemuxSupported && platformDemuxCoversSelectedAudio -> YDemuxPath.Platform
+            request.enhancedDemuxSupported -> YDemuxPath.Enhanced
+            else -> null
+        }
     }
 
     private fun planSoftwareFallback(
