@@ -22,8 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -288,14 +291,15 @@ internal fun HeroOverview(
             .dialogControlAnchor(anchor)
             .pressable(enabled = truncated, onClickLabel = "展开剧情简介", onClick = { anchor.open(onRead) })
             .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         ArtworkOverviewText(
             text = text,
-            style = AppTypography.body.reading,
+            style = AppTypography.synopsisPreview,
             maxLines = 2,
             onTextLayout = { truncated = it.hasVisualOverflow },
         )
-        if (truncated) ArtworkOverviewText("展开", AppTypography.caption.strong, maxLines = 1)
+        if (truncated) ArtworkOverviewText("展开", AppTypography.body.strong, maxLines = 1)
     }
 }
 
@@ -318,16 +322,16 @@ private fun ArtworkOverviewText(
             onTextLayout(it)
         },
         modifier =
-            Modifier.drawWithContent {
-                // Outline the shaped glyphs, including the ellipsis, without duplicating accessible text.
-                layout?.let {
-                    drawText(
-                        it,
-                        color = Color.Black,
-                        drawStyle = Stroke(width = 1.75.dp.toPx(), join = StrokeJoin.Round),
-                    )
+            Modifier.drawWithCache {
+                val outline = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round)
+                val shadow = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 0.75.dp.toPx()), 1.5.dp.toPx())
+                onDrawWithContent {
+                    // The halo follows the same glyphs and ellipsis as the visible, accessible text.
+                    layout?.let {
+                        drawText(it, color = Color.Black.copy(alpha = 0.82f), shadow = shadow, drawStyle = outline)
+                    }
+                    drawContent()
                 }
-                drawContent()
             },
     )
 }
@@ -343,7 +347,7 @@ internal fun DetailOverviewDialog(
             OverlayHeader(title = "剧情简介", onClose = onDismiss)
             Text(
                 text,
-                style = AppTypography.body.reading,
+                style = AppTypography.synopsisReading,
                 color = LocalPalette.current.text,
                 modifier =
                     Modifier.drawWithContent {

@@ -3,6 +3,7 @@ package com.yfuse.core.designsystem
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 
 /** Fixed weights inside one semantic type role. Feature code should not invent new sizes. */
@@ -62,6 +63,9 @@ object AppTypography {
             // (20/20.6/21/21.5sp across home/servers/watch/detail/designsystem call sites).
             reading = sc(13f, 400).copy(lineHeight = 20.8.sp),
         )
+
+    internal val synopsisPreview = sc(15f, 500, 23f).copy(letterSpacing = 0.sp)
+    internal val synopsisReading = sc(16f, 400, 26f).copy(letterSpacing = 0.sp, lineBreak = LineBreak.Paragraph)
 
     val caption =
         TextRoleStyles(
