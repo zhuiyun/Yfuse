@@ -53,7 +53,7 @@ fun carouselArtworkVisual(
         CarouselArtworkVisual(1f, 0f)
     } else {
         // Two percent of image travel stays inside the overscan at either edge.
-        CarouselArtworkVisual(1.04f, offset.coerceIn(-1f, 1f) * 0.02f)
+        CarouselArtworkVisual(1.05f, offset.coerceIn(-1f, 1f) * 0.02f)
     }
 
 internal fun carouselCaptionOffset(
