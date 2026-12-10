@@ -481,7 +481,8 @@ class DetailBackNavigationInstrumentedTest {
 
                 root.watching.openCalendar()
                 assertEquals(Tab.Watching, root.activeTab.value)
-                assertEquals(calendarStack, root.watching.stack.value.items.map { it.configuration })
+                val openedStack = root.watching.stack.value
+                assertEquals(calendarStack, openedStack.items.map { it.configuration })
                 assertSame(discoveryStack, root.home.stack.value)
 
                 val calendar = root.watching.stack.value.active.instance as LibraryComponent.Child.Calendar

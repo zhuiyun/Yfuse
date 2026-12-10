@@ -300,7 +300,12 @@ class LibraryComponent(
                         onBack = ::navigateBack,
                         onOpenItem = openItem,
                         onPlayItem =
-                            calendarPlaybackAction(context.lifecycle, repo, registry, openItem) { serverId, itemId, ticks ->
+                            calendarPlaybackAction(
+                                context.lifecycle,
+                                repo,
+                                registry,
+                                openItem,
+                            ) { serverId, itemId, ticks ->
                                 openPlayer(Config.Player(serverId, itemId, ticks))
                             },
                     ),
