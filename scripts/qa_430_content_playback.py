@@ -58,13 +58,32 @@ report['observed_video_markers'] = seen
 save()
 if len(seen) < 2 or seen[-1][1] <= seen[0][1]:
     raise RuntimeError('Moving timecode not detected in the local source')
+def visible_rail(frame):
+    # The fixture's quiet lower area makes the neutral seek track visible on both sides of the thumb.
+    w, h = frame.size
+    xs = range(w * 32 // 100, w * 74 // 100, max(1, w // 80))
+    candidates = []
+    for y in range(h * 72 // 100, h * 85 // 100):
+        score = sum(
+            all(frame.getpixel((x, y))[i] > frame.getpixel((x, y-9))[i] + t for i,t in ((0,20),(1,10)))
+            for x in xs
+        ) / len(xs)
+        if score > .85:
+            candidates.append(y)
+    if not candidates:
+        return None
+    y = candidates[len(candidates)//2]
+    return (w * 10 // 100, y-1, w * 90 // 100, y+1)
+
 rect = None
-for _ in range(7):
-    rect = rail(dump())
+for attempt in range(8):
+    im = screen()
+    rect = visible_rail(im)
     if rect:
         break
-    tap(im.width * .51, im.height * .38)
-    time.sleep(.25)
+    im.save(out / ('rail-probe-%d.png' % attempt))
+    tap(im.width * .52, im.height * .4)
+    time.sleep(.3)
 if not rect:
     raise RuntimeError('Visible seek control not found')
 x0,y0,x1,y1=rect
