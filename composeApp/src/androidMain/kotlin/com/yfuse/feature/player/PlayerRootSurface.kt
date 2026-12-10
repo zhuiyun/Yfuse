@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,7 +60,6 @@ internal fun PlayerRootSurface(
     livePlayback: State<PlaybackState>,
     currentItem: PlayerMediaItem?,
     trickplay: TrickplayStoryboard?,
-    startIndex: Int,
     choices: PlayerViewerChoices,
     presentationSubtitleControls: SubtitleControlState,
     playbackPreferences: PlaybackPreferences,
@@ -108,22 +108,9 @@ internal fun PlayerRootSurface(
             modifier = Modifier.fillMaxSize(),
         )
     }
-    // The continuity artwork and the two status strings are built here, outside the timeline
-    // scope below, and handed down as values that do not change per tick: the list and the
-    // reader lambdas kept being reallocated twice a second, and the strings — 「已缓冲 N 秒」
-    // among them — were formatted on every one of those ticks whether or not anything was
-    // on screen to read them. The readers take their snapshots where they are drawn instead.
     val continuityArtwork =
         remember(currentItem?.stillUrl, currentItem?.posterUrl) {
             listOf(currentItem?.stillUrl, currentItem?.posterUrl)
-        }
-    val continuityMessage =
-        remember(livePlayback, networkRecovery, startIndex) {
-            { playbackContinuityLine(livePlayback.value, networkRecovery.pending, startIndex) }
-        }
-    val statusChipMessage =
-        remember(livePlayback, networkRecovery) {
-            { playbackStatusChipLine(livePlayback.value.diagnostics, networkRecovery.pending) }
         }
     // Every layer that only belongs to the full-size window crosses the 画中画 boundary on the
     // same short fade, so the overlays leave together instead of blinking out one by one.
@@ -207,8 +194,8 @@ internal fun PlayerRootSurface(
                 )
         }
 
-        // Placed outside the timeline scope so the chip's anchor is not rebuilt per tick.
-        val statusChipModifier =
+        // Keep the warning clear of the bottom subtitle area.
+        val networkWarningModifier =
             Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp)
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
@@ -244,31 +231,22 @@ internal fun PlayerRootSurface(
                 state.diagnostics.effectiveAudioReadiness == PlaybackOutputReadiness.Rendering &&
                     state.videoHeight <= 0 &&
                     currentItem?.activeVersion?.sourceVideoCodec.isNullOrBlank()
+            val waitingForPicture =
+                currentItem != null && !pictureReady && !audioOnly && state.error == null && !state.ended
+            val showContinuityArtwork = waitingForPicture && transition?.coversPicture() != true
             PlaybackContinuityOverlay(
                 artworkUrls = continuityArtwork,
                 title = currentItem?.title.orEmpty(),
                 mediaKey = currentItem?.let { it.serverId to it.id } ?: "empty",
                 cinemaEnabled = !inPictureInPicture && !ambientPowerLimited,
                 pictureReady = pictureReady && state.error == null && !state.ended,
-                visible =
-                    transition?.coversPicture() != true &&
-                        currentItem != null &&
-                        state.error == null &&
-                        !state.ended &&
-                        !audioOnly &&
-                        !pictureReady,
-                message = continuityMessage,
+                visible = showContinuityArtwork,
                 modifier = Modifier.fillMaxSize(),
             )
             CinemaEpisodeOverlay(
                 identity = currentItem?.let { it.serverId to it.id },
                 title = currentItem?.title.orEmpty(),
-                awaitingPicture =
-                    currentItem != null &&
-                        !pictureReady &&
-                        !audioOnly &&
-                        state.error == null &&
-                        !state.ended,
+                awaitingPicture = waitingForPicture,
                 suppressed = inPictureInPicture || ambientPowerLimited,
                 modifier =
                     Modifier
@@ -282,11 +260,15 @@ internal fun PlayerRootSurface(
                 aspectRatio = transitionAspectRatio(choices.scaleMode, state, currentItem),
                 layer = PlayerTransitionLayerKind.Entrance,
             )
-            PlaybackStatusChip(
-                visible = pictureReady && (state.buffering || networkRecovery.pending),
-                message = statusChipMessage,
-                modifier = statusChipModifier,
-            )
+            if (!inPictureInPicture &&
+                currentItem != null &&
+                (pictureReady || showContinuityArtwork) &&
+                showPlaybackNetworkWarning(state, waitingForPicture, networkRecovery.pending)
+            ) {
+                key(currentItem.serverId, currentItem.id, currentItem.activeVersion?.id) {
+                    PlaybackNetworkWarning(modifier = networkWarningModifier)
+                }
+            }
 
             if (danmaku.enabled && danmaku.visibleComments.isNotEmpty()) {
                 // Entering 画中画 used to cut the comment layer out between two frames, which

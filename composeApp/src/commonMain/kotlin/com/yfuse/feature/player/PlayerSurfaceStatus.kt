@@ -1,42 +1,16 @@
 package com.yfuse.feature.player
 
-/**
- * What the continuity overlay says while the picture is prepared: a network recovery resuming, the
- * next episode being joined — another item than the one opened, in its first seconds — a link too
- * slow for the source, or plain preparation.
- */
-internal fun playbackContinuityLine(
-    live: PlaybackState,
-    networkRecoveryPending: Boolean,
-    startIndex: Int,
-): PlaybackStatusLine =
-    when {
-        networkRecoveryPending -> PlaybackStatusLine("正在重新连接片源")
-        live.currentIndex != startIndex && live.positionMs < 3_000L -> PlaybackStatusLine("正在衔接下一集")
-        else ->
-            networkShortfallMessage(
-                live.diagnostics.networkBitsPerSecond,
-                live.diagnostics.bitrateBitsPerSecond,
-            )?.let { PlaybackStatusLine("网速低于片源码率", it) } ?: PlaybackStatusLine("正在准备画面")
-    }
-
-/** What the chip over a picture that is rebuffering says, with how much is already buffered. */
-internal fun playbackStatusChipLine(
-    diagnostics: PlaybackDiagnostics,
-    networkRecoveryPending: Boolean,
-): PlaybackStatusLine {
-    val bufferedSeconds =
-        maxOf(
-            diagnostics.bufferedDurationMs,
-            diagnostics.sourceBufferedMs,
-        ) / 1_000
-    return when {
-        networkRecoveryPending -> PlaybackStatusLine("正在重新连接片源")
-        networkCannotCarrySource(diagnostics.networkBitsPerSecond, diagnostics.bitrateBitsPerSecond) ->
-            PlaybackStatusLine("网络速度不足", "网络速度不足 · 已缓冲 $bufferedSeconds 秒")
-        else -> PlaybackStatusLine("正在重新缓冲", "正在重新缓冲 · 已缓冲 $bufferedSeconds 秒")
-    }
-}
+/** Routine waits and automatic reconnects have no text over the picture. */
+internal fun showPlaybackNetworkWarning(
+    state: PlaybackState,
+    waitingForPicture: Boolean,
+    reconnecting: Boolean,
+): Boolean =
+    (waitingForPicture || state.buffering) &&
+        !reconnecting &&
+        !state.ended &&
+        state.error == null &&
+        networkCannotCarrySource(state.diagnostics.networkBitsPerSecond, state.diagnostics.bitrateBitsPerSecond)
 
 /**
  * The fitted video rectangle a transition lands in; the whole surface when the picture fills it.

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,7 +91,6 @@ internal fun CinemaEpisodeOverlay(
     Box(modifier.widthIn(max = 420.dp).fillMaxWidth().clearAndSetSemantics {}) {
         CinemaEpisodeCard(
             title = shown.from.title,
-            label = "上一项",
             modifier =
                 Modifier.graphicsLayer {
                     alpha = 1f - progress.value
@@ -102,7 +100,6 @@ internal fun CinemaEpisodeOverlay(
         )
         CinemaEpisodeCard(
             title = shown.to.title,
-            label = "正在切换",
             modifier =
                 Modifier.graphicsLayer {
                     alpha = progress.value
@@ -116,9 +113,9 @@ internal fun CinemaEpisodeOverlay(
 @Composable
 private fun CinemaEpisodeCard(
     title: String,
-    label: String,
     modifier: Modifier,
 ) {
+    if (title.isBlank()) return
     Row(
         modifier
             .fillMaxWidth()
@@ -128,15 +125,13 @@ private fun CinemaEpisodeCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = AppTypography.caption.regular, color = Color.White.copy(alpha = 0.7f))
-            Text(
-                title,
-                style = AppTypography.body.medium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            title,
+            style = AppTypography.body.medium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

@@ -1448,7 +1448,6 @@ internal fun PlayerRoot(
                     state = state,
                     livePlayback = livePlayback,
                     currentItem = currentItem,
-                    startIndex = startIndex,
                     choices = choices,
                     presentationSubtitleControls = presentationSubtitleControls,
                     playbackPreferences = playbackPreferences,

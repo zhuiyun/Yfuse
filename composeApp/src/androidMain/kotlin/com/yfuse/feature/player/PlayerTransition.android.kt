@@ -484,7 +484,6 @@ internal fun PlayerTransitionLayer(
             OrbProgress(
                 size = if (ring) 60.dp else 28.dp,
                 color = Color.White,
-                contentDescription = "正在准备画面",
                 modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = scene.orbAlpha() },
             )
         }

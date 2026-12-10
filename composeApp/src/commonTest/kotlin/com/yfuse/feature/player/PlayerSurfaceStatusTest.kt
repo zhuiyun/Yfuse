@@ -2,67 +2,42 @@ package com.yfuse.feature.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PlayerSurfaceStatusTest {
     private val slowLink = PlaybackDiagnostics(networkBitsPerSecond = 2_080_000L, bitrateBitsPerSecond = 13_347_310L)
     private val fastLink = PlaybackDiagnostics(networkBitsPerSecond = 18_000_000L, bitrateBitsPerSecond = 6_224_456L)
 
     @Test
-    fun a_recovering_network_is_announced_before_anything_else() {
-        val line =
-            playbackContinuityLine(
-                live = PlaybackState(currentIndex = 1, positionMs = 0L, diagnostics = slowLink),
-                networkRecoveryPending = true,
-                startIndex = 0,
-            )
-        assertEquals(PlaybackStatusLine("正在重新连接片源"), line)
+    fun starting_switching_items_and_rebuffering_do_not_show_routine_messages() {
+        for (index in listOf(0, 1)) {
+            val state = PlaybackState(currentIndex = index, buffering = false, diagnostics = fastLink)
+            assertFalse(showPlaybackNetworkWarning(state, waitingForPicture = true, reconnecting = false))
+            val rebuffering = state.copy(buffering = true)
+            assertFalse(showPlaybackNetworkWarning(rebuffering, waitingForPicture = false, reconnecting = false))
+        }
+        assertFalse(showPlaybackNetworkWarning(PlaybackState(), waitingForPicture = true, reconnecting = false))
     }
 
     @Test
-    fun the_first_seconds_of_another_item_say_the_next_episode_is_being_joined() {
-        assertEquals(
-            PlaybackStatusLine("正在衔接下一集"),
-            playbackContinuityLine(PlaybackState(currentIndex = 1, positionMs = 2_999L), false, startIndex = 0),
-        )
-        // The item it opened on, or later in the next one, is plain preparation.
-        assertEquals(
-            PlaybackStatusLine("正在准备画面"),
-            playbackContinuityLine(PlaybackState(currentIndex = 0, positionMs = 0L), false, startIndex = 0),
-        )
-        assertEquals(
-            PlaybackStatusLine("正在准备画面"),
-            playbackContinuityLine(PlaybackState(currentIndex = 1, positionMs = 3_000L), false, startIndex = 0),
-        )
+    fun a_measured_shortfall_only_matters_while_waiting_for_playback() {
+        val state = PlaybackState(buffering = false, diagnostics = slowLink)
+        assertFalse(showPlaybackNetworkWarning(state, waitingForPicture = false, reconnecting = false))
+        assertTrue(showPlaybackNetworkWarning(state, waitingForPicture = true, reconnecting = false))
+        val rebuffering = state.copy(buffering = true)
+        assertTrue(showPlaybackNetworkWarning(rebuffering, waitingForPicture = false, reconnecting = false))
     }
 
     @Test
-    fun a_link_slower_than_the_source_is_named_while_the_picture_is_prepared() {
-        assertEquals(
-            PlaybackStatusLine("网速低于片源码率", "网速约 2.1 Mbps，低于片源 13.3 Mbps"),
-            playbackContinuityLine(PlaybackState(diagnostics = slowLink), false, startIndex = 0),
-        )
-        assertEquals(
-            PlaybackStatusLine("正在准备画面"),
-            playbackContinuityLine(PlaybackState(diagnostics = fastLink), false, startIndex = 0),
-        )
-    }
-
-    @Test
-    fun the_chip_counts_the_longer_of_the_two_buffers_in_whole_seconds() {
-        val buffering = fastLink.copy(bufferedDurationMs = 4_900L, sourceBufferedMs = 7_300L)
-        assertEquals(
-            PlaybackStatusLine("正在重新缓冲", "正在重新缓冲 · 已缓冲 7 秒"),
-            playbackStatusChipLine(buffering, networkRecoveryPending = false),
-        )
-        assertEquals(
-            PlaybackStatusLine("网络速度不足", "网络速度不足 · 已缓冲 2 秒"),
-            playbackStatusChipLine(slowLink.copy(bufferedDurationMs = 2_500L), networkRecoveryPending = false),
-        )
-        assertEquals(
-            PlaybackStatusLine("正在重新连接片源"),
-            playbackStatusChipLine(slowLink, networkRecoveryPending = true),
-        )
+    fun reconnects_and_terminal_states_do_not_show_a_bandwidth_warning() {
+        val state = PlaybackState(buffering = true, diagnostics = slowLink)
+        assertFalse(showPlaybackNetworkWarning(state, waitingForPicture = true, reconnecting = true))
+        val ended = state.copy(ended = true)
+        val failed = state.copy(error = "片源不可用")
+        assertFalse(showPlaybackNetworkWarning(ended, waitingForPicture = false, reconnecting = false))
+        assertFalse(showPlaybackNetworkWarning(failed, waitingForPicture = false, reconnecting = false))
     }
 
     @Test
