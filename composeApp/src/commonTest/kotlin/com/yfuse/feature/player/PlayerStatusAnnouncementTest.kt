@@ -14,9 +14,4 @@ class PlayerStatusAnnouncementTest {
         assertEquals("3 秒后跳过片头 · 按确定键取消", skipCountdownLabel("跳过片头", 3, remote = true))
         assertFalse(announcement.any(Char::isDigit))
     }
-
-    @Test
-    fun a_status_line_without_figures_is_drawn_as_it_is_announced() {
-        assertEquals("正在准备画面", PlaybackStatusLine("正在准备画面").text)
-    }
 }

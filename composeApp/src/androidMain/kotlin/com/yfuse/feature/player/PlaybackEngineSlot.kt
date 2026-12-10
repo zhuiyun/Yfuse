@@ -419,7 +419,6 @@ internal class PreparingVideoEngine(
                 itemCount = items.size.coerceAtLeast(1),
                 positionMs = handover.positionMs,
                 speed = handover.speed,
-                diagnostics = PlaybackDiagnostics(engine = "正在切换播放器"),
             ),
         )
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()

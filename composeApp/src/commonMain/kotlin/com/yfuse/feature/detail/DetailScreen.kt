@@ -70,6 +70,7 @@ import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
 import com.yfuse.core.designsystem.rememberAnimatedColorState
 import com.yfuse.core.designsystem.rememberArtworkPageColor
 import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.resolveArtworkPagePalette
 import com.yfuse.core.designsystem.zoomBackAnchor
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.MediaDetail
@@ -570,6 +571,10 @@ fun DetailScreen(component: DetailComponent) {
                 artworkAccent = detailAccent,
             ) {
                 val pagePalette = LocalPalette.current
+                val overviewInk =
+                    remember(sampledDetailPageColor, pagePalette.text) {
+                        sampledDetailPageColor?.let { resolveArtworkPagePalette(it).text } ?: pagePalette.text
+                    }
 
                 // A different detail route must always start at its hero. Keying the state by the
                 // route item also prevents a newly opened title inheriting the previous title's offset.
@@ -711,6 +716,7 @@ fun DetailScreen(component: DetailComponent) {
                                         ) {
                                             TitleBlock(
                                                 detail = detail,
+                                                overviewInk = overviewInk,
                                                 title = displayTitle,
                                                 source = state.playSourceDetail?.source ?: detail.source,
                                                 onReadOverview = { overviewExpanded = true },

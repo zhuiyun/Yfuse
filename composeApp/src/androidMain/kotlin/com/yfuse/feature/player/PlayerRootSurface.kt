@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
 
 /**
  * The picture and everything drawn over it: the engine's surface in its 氛围光, the continuity
- * artwork, the status chip and 弹幕 over the timeline, the controls, the layers over the chrome and
+ * artwork, next-episode notice and 弹幕 over the timeline, the controls, the layers over the chrome and
  * both halves of the transition. [controls] is handed the 氛围光 binding this surface owns, which
  * the controls switch and report their visibility to.
  *
@@ -59,7 +59,6 @@ internal fun PlayerRootSurface(
     livePlayback: State<PlaybackState>,
     currentItem: PlayerMediaItem?,
     trickplay: TrickplayStoryboard?,
-    startIndex: Int,
     choices: PlayerViewerChoices,
     presentationSubtitleControls: SubtitleControlState,
     playbackPreferences: PlaybackPreferences,
@@ -69,7 +68,6 @@ internal fun PlayerRootSurface(
     rotationLocked: Boolean,
     transition: PlayerTransitionState?,
     creditsTakeover: State<Boolean>,
-    networkRecovery: PlaybackNetworkRecoveryState,
     danmaku: PlayerDanmakuController,
     danmakuPicker: DanmakuPicker,
     chromeExtras: PlayerChromeExtras,
@@ -108,22 +106,9 @@ internal fun PlayerRootSurface(
             modifier = Modifier.fillMaxSize(),
         )
     }
-    // The continuity artwork and the two status strings are built here, outside the timeline
-    // scope below, and handed down as values that do not change per tick: the list and the
-    // reader lambdas kept being reallocated twice a second, and the strings — 「已缓冲 N 秒」
-    // among them — were formatted on every one of those ticks whether or not anything was
-    // on screen to read them. The readers take their snapshots where they are drawn instead.
     val continuityArtwork =
         remember(currentItem?.stillUrl, currentItem?.posterUrl) {
             listOf(currentItem?.stillUrl, currentItem?.posterUrl)
-        }
-    val continuityMessage =
-        remember(livePlayback, networkRecovery, startIndex) {
-            { playbackContinuityLine(livePlayback.value, networkRecovery.pending, startIndex) }
-        }
-    val statusChipMessage =
-        remember(livePlayback, networkRecovery) {
-            { playbackStatusChipLine(livePlayback.value.diagnostics, networkRecovery.pending) }
         }
     // Every layer that only belongs to the full-size window crosses the 画中画 boundary on the
     // same short fade, so the overlays leave together instead of blinking out one by one.
@@ -207,9 +192,10 @@ internal fun PlayerRootSurface(
                 )
         }
 
-        // Placed outside the timeline scope so the chip's anchor is not rebuilt per tick.
-        val statusChipModifier =
-            Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp)
+        val entry =
+            remember(state.currentIndex, currentItem?.serverId, currentItem?.id) {
+                currentItem?.let { PlaybackTimelineIdentity(state.currentIndex, it.serverId, it.id) }
+            }
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
             if (pictureReady &&
@@ -244,36 +230,17 @@ internal fun PlayerRootSurface(
                 state.diagnostics.effectiveAudioReadiness == PlaybackOutputReadiness.Rendering &&
                     state.videoHeight <= 0 &&
                     currentItem?.activeVersion?.sourceVideoCodec.isNullOrBlank()
+            val waitingForPicture =
+                currentItem != null && !pictureReady && !audioOnly && state.error == null && !state.ended
+            val showContinuityArtwork = waitingForPicture && transition?.coversPicture() != true
             PlaybackContinuityOverlay(
                 artworkUrls = continuityArtwork,
                 title = currentItem?.title.orEmpty(),
                 mediaKey = currentItem?.let { it.serverId to it.id } ?: "empty",
                 cinemaEnabled = !inPictureInPicture && !ambientPowerLimited,
                 pictureReady = pictureReady && state.error == null && !state.ended,
-                visible =
-                    transition?.coversPicture() != true &&
-                        currentItem != null &&
-                        state.error == null &&
-                        !state.ended &&
-                        !audioOnly &&
-                        !pictureReady,
-                message = continuityMessage,
+                visible = showContinuityArtwork,
                 modifier = Modifier.fillMaxSize(),
-            )
-            CinemaEpisodeOverlay(
-                identity = currentItem?.let { it.serverId to it.id },
-                title = currentItem?.title.orEmpty(),
-                awaitingPicture =
-                    currentItem != null &&
-                        !pictureReady &&
-                        !audioOnly &&
-                        state.error == null &&
-                        !state.ended,
-                suppressed = inPictureInPicture || ambientPowerLimited,
-                modifier =
-                    Modifier
-                        .align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = 116.dp),
             )
             PlayerTransitionLayer(
                 state = transition,
@@ -282,10 +249,11 @@ internal fun PlayerRootSurface(
                 aspectRatio = transitionAspectRatio(choices.scaleMode, state, currentItem),
                 layer = PlayerTransitionLayerKind.Entrance,
             )
-            PlaybackStatusChip(
-                visible = pictureReady && (state.buffering || networkRecovery.pending),
-                message = statusChipMessage,
-                modifier = statusChipModifier,
+            PlayerNextEpisodeNotice(
+                entry = entry,
+                awaitingPicture = waitingForPicture,
+                inPictureInPicture = inPictureInPicture,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 68.dp),
             )
 
             if (danmaku.enabled && danmaku.visibleComments.isNotEmpty()) {

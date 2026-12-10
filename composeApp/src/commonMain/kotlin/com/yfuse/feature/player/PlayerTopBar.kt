@@ -130,28 +130,30 @@ internal fun RefinedTopBar(
                         DolbyChip("ATMOS", Color.White.copy(alpha = 0.88f))
                     }
                 }
-                // The readout is assembled from engine diagnostics, so it arrives after the title
-                // and goes away again whenever a source stops reporting. Growing the line rather
-                // than inserting it keeps the title from hopping up and down the bar. The last
-                // non-empty text is kept so the line still has something to say on its way out.
                 val shownSubtitle = rememberLastPlayerChromeLine(subtitle.takeIf(String::isNotEmpty)).orEmpty()
-                AnimatedVisibility(
-                    visible = subtitle.isNotEmpty(),
-                    enter = barLineEnter(reduceMotion),
-                    exit = barLineExit(reduceMotion),
+                Row(
+                    Modifier
+                        .padding(top = 2.dp)
+                        .videoLabelPlate(AppShapes.thumb)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        shownSubtitle,
-                        style = AppTypography.caption.regular.copy(shadow = PlayerVideoTextShadow),
-                        color = Color.White.copy(alpha = 0.90f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .padding(top = 2.dp)
-                                .videoLabelPlate(AppShapes.thumb)
-                                .padding(horizontal = 6.dp),
-                    )
+                    PlayerNetworkSpeed()
+                    AnimatedVisibility(
+                        visible = subtitle.isNotEmpty(),
+                        enter = barLineEnter(reduceMotion),
+                        exit = barLineExit(reduceMotion),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        Text(
+                            shownSubtitle,
+                            style = AppTypography.caption.regular.copy(shadow = PlayerVideoTextShadow),
+                            color = Color.White.copy(alpha = 0.90f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
             }
         }

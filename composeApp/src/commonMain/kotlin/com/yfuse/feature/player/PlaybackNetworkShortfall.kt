@@ -9,11 +9,7 @@ internal fun networkCannotCarrySource(
     sourceBitsPerSecond: Long,
 ): Boolean = networkBitsPerSecond in 1L until sourceBitsPerSecond
 
-/**
- * What a viewer waiting for the first frame is told when the link is the reason. A 13 Mbps title
- * on a 2 Mbps server used to sit under 「正在准备画面」 until the viewer gave up, with nothing to
- * say that waiting would not help.
- */
+/** Reports the measured network and source rates to the handoff receiver. */
 internal fun networkShortfallMessage(
     networkBitsPerSecond: Long,
     sourceBitsPerSecond: Long,
