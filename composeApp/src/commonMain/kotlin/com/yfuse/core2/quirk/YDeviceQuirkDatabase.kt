@@ -33,6 +33,7 @@ enum class YDeviceQuirkAction {
     DisableTunnel,
     DisableDecoder,
     DisableDolbyVision,
+    PreferHdr10ToConvertedProfile7,
     DisableAudioPassthrough,
     ForceEnhancedDemux,
     ForceSoftwareFallback,
@@ -124,6 +125,9 @@ class YDeviceQuirkDatabase(
                                 } else {
                                     decoder.dolbyVisionProfiles
                                 },
+                            preferHdr10ToConvertedProfile7 =
+                                decoder.preferHdr10ToConvertedProfile7 ||
+                                    YDeviceQuirkAction.PreferHdr10ToConvertedProfile7 in actions,
                             tunneledPlayback =
                                 decoder.tunneledPlayback && YDeviceQuirkAction.DisableTunnel !in actions,
                         )

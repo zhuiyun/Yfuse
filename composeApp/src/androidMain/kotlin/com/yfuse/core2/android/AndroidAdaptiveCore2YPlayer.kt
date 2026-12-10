@@ -638,6 +638,13 @@ internal class AndroidAdaptiveCore2YPlayer(
                         decision.probe.playbackRequest.enhancedDemuxSupported
                             .toString(),
                     "videoCodec" to decision.probe.playbackRequest.video.codec.name,
+                    "sourceDolbyProfile" to
+                        decision.probe.dolbyVisionConfig
+                            ?.profile
+                            .toString(),
+                    "convertsP7To81" to plan.convertsDolbyProfile7To8.toString(),
+                    "usesHdrBase" to plan.extractsDolbyBaseLayer.toString(),
+                    "plannedOutputHdr" to plan.outputHdrType.name,
                     "audioCodec" to
                         (
                             decision.probe.playbackRequest.audio

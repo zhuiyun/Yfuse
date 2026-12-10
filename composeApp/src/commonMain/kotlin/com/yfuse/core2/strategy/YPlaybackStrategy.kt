@@ -6,6 +6,7 @@ import com.yfuse.core2.capability.YAudioRequirement
 import com.yfuse.core2.capability.YContainer
 import com.yfuse.core2.capability.YDeviceCapabilities
 import com.yfuse.core2.capability.YHdrType
+import com.yfuse.core2.capability.YVideoCodec
 import com.yfuse.core2.capability.YVideoDecoderCapability
 import com.yfuse.core2.capability.YVideoRequirement
 import com.yfuse.core2.hdr.YHdrRouteDecision
@@ -162,33 +163,20 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
         val fallbackNativeOutput =
             fallbackDecoder != null &&
                 capabilities.supportsDisplayHdr(requireNotNull(fallbackRequirement).hdrType)
-        val preferHdr10OverDolbyConversion =
-            request.optimizationPreference == YOptimizationPreference.Compatibility &&
+        val profile7To8Requirement = request.profile81Requirement(capabilities, forceSoftware, originalDecoder)
+        val profile7To8Decoder =
+            profile7To8Requirement?.let { capabilities.preferredDecoder(it, effectiveDecoderPreference) }
+        val preferHdr10Base =
+            profile7To8Decoder != null &&
                 !request.video.secureDecodeRequired &&
                 fallbackRequirement?.hdrType == YHdrType.Hdr10 &&
                 fallbackDecoder?.hardwareAccelerated == true &&
-                fallbackNativeOutput
-        val profile7To8Requirement =
-            if (
-                !forceSoftware &&
-                originalDecoder == null &&
-                !preferHdr10OverDolbyConversion &&
-                request.enhancedDemuxSupported &&
-                request.video.hdrType == YHdrType.DolbyVision &&
-                request.video.dolbyVisionProfile == 7 &&
-                request.video.codec == com.yfuse.core2.capability.YVideoCodec.H265 &&
-                capabilities.supportsDisplayHdr(YHdrType.DolbyVision)
-            ) {
-                request.video.copy(
-                    bitDepth = maxOf(request.video.bitDepth, 10),
-                    dolbyVisionProfile = 8,
+                fallbackNativeOutput &&
+                (
+                    request.optimizationPreference == YOptimizationPreference.Compatibility ||
+                        profile7To8Decoder.preferHdr10ToConvertedProfile7
                 )
-            } else {
-                null
-            }
-        val profile7To8Decoder =
-            profile7To8Requirement?.let { capabilities.preferredDecoder(it, effectiveDecoderPreference) }
-        val convertsDolbyProfile7To8 = profile7To8Decoder != null
+        val convertsDolbyProfile7To8 = profile7To8Decoder != null && !preferHdr10Base
         val originalNativeOutput =
             (originalDecoder != null || convertsDolbyProfile7To8) &&
                 capabilities.supportsDisplayHdr(request.video.hdrType)
@@ -218,7 +206,12 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
                 else -> originalDecoder ?: fallbackDecoder
             }
         val effectiveDemuxPath =
-            if (convertsDolbyProfile7To8) YDemuxPath.Enhanced else demuxPath
+            if (convertsDolbyProfile7To8 || preferHdr10Base) {
+                // Both transformations operate on compressed packets in the enhanced demuxer.
+                YDemuxPath.Enhanced
+            } else {
+                demuxPath
+            }
         val decodePath =
             if (selectedDecoder?.hardwareAccelerated == false) {
                 YDecodePath.PlatformSoftware
@@ -480,6 +473,24 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
         )
     }
 }
+
+private fun YPlaybackRequest.profile81Requirement(
+    capabilities: YDeviceCapabilities,
+    forceSoftware: Boolean,
+    originalDecoder: YVideoDecoderCapability?,
+): YVideoRequirement? =
+    if (!forceSoftware &&
+        originalDecoder == null &&
+        enhancedDemuxSupported &&
+        video.hdrType == YHdrType.DolbyVision &&
+        video.dolbyVisionProfile == 7 &&
+        video.codec == YVideoCodec.H265 &&
+        capabilities.supportsDisplayHdr(YHdrType.DolbyVision)
+    ) {
+        video.copy(bitDepth = maxOf(video.bitDepth, 10), dolbyVisionProfile = 8)
+    } else {
+        null
+    }
 
 private fun YDeviceCapabilities.preferredDecoder(
     requirement: YVideoRequirement,
