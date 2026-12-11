@@ -19,7 +19,8 @@ class NarrowArtworkFitTest {
     }
 
     @Test
-    fun a_landscape_picture_always_crops() {
+    fun landscape_art_keeps_its_composition_in_a_tall_poster_frame() {
+        assertTrue(fitsNarrowArtwork(imageAspect = 16f / 9f, frameAspect = 2f / 3f))
         assertFalse(fitsNarrowArtwork(imageAspect = 4f / 3f, frameAspect = 16f / 9f))
         assertFalse(fitsNarrowArtwork(imageAspect = 16f / 9f, frameAspect = 2.4f))
     }

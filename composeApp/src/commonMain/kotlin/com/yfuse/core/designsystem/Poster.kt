@@ -59,23 +59,20 @@ import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-/**
- * How much narrower than its frame an upright picture may be before it is fitted rather than
- * cropped. A 9:16 短剧 poster in a 2:3 tile is past it, and so is an upright still, or a poster
- * standing in for a missing still, in a 16:9 card; a 3:4 poster is not, and a landscape picture
- * always crops.
- */
+/** A large aspect mismatch would crop away most of the subject or the printed title. */
 private const val NARROW_ARTWORK_FIT_FACTOR = 1.15f
 
-/** Whether a picture of [imageAspect] (width / height) is fitted in a frame of [frameAspect]. */
 internal fun fitsNarrowArtwork(
     imageAspect: Float,
     frameAspect: Float,
-): Boolean =
-    imageAspect > 0f &&
-        frameAspect > 0f &&
-        imageAspect < 1f &&
+): Boolean {
+    if (imageAspect <= 0f || frameAspect <= 0f) return false
+    return if (imageAspect < 1f) {
         imageAspect * NARROW_ARTWORK_FIT_FACTOR < frameAspect
+    } else {
+        frameAspect < 1f && imageAspect > frameAspect * NARROW_ARTWORK_FIT_FACTOR
+    }
+}
 
 /**
  * The soft fill behind a fitted picture is the picture itself decoded this small and stretched:
@@ -148,9 +145,8 @@ fun FallbackImage(
     /** Reports the fallback candidate whose drawable actually reached the screen. */
     onResolvedUrl: (String) -> Unit = {},
     /**
-     * An upright picture much narrower than the frame is shown whole, fitted over a soft fill of
-     * itself, instead of cropped to a band across its middle; see [fitsNarrowArtwork]. Only for
-     * a frame that is not itself a portrait's: an avatar's circle would fit a portrait too.
+     * Show narrow posters and landscape stand-ins whole when the frame would cut off much
+     * of the picture. Compact avatars retain their caller-selected crop.
      */
     fitNarrow: Boolean = false,
     /**
@@ -233,7 +229,7 @@ fun FallbackImage(
                 key(candidates, candidate) {
                     var imageAspect by remember { mutableFloatStateOf(KnownArtworkAspects[candidate] ?: 0f) }
                     val fitted = fitNarrow && fitsNarrowArtwork(imageAspect, frameAspect)
-                    if (fitted) SoftArtworkFill(candidate) { settle }
+                    if (fitted && imageAspect < 1f) SoftArtworkFill(candidate) { settle }
                     AsyncImage(
                         model = candidate,
                         contentDescription = contentDescription,
@@ -314,6 +310,7 @@ private fun SoftArtworkFill(
                 .Builder(context)
                 .data(url)
                 .size(SOFT_FILL_PX)
+                .memoryCacheKeyExtra("yfuse-artwork-role", "soft-fill")
                 .build()
         }
     AsyncImage(

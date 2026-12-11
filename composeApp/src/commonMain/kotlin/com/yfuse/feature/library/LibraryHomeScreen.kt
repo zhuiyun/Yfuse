@@ -148,6 +148,7 @@ import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.displayRatings
 import com.yfuse.core.model.validRatings
 import com.yfuse.core.network.EmbyImages
+import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -221,16 +222,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
     val hero = key(currentServerId, slideIds) { rememberLivingPosterHeroState(slideIds) }
     val slideIndex = hero.currentIndex(slides.size)
     val slide = slides.getOrNull(slideIndex)
-    val slideUrls =
-        slide
-            ?.let {
-                listOf(
-                    EmbyImages.backdrop(baseUrl, it, accessToken = accessToken),
-                    EmbyImages.poster(baseUrl, it, accessToken = accessToken),
-                )
-            }.orEmpty()
-    val slideUrl = slideUrls.firstOrNull { it != null }
-    var resolvedSlideUrl by remember(slide?.id) { mutableStateOf<String?>(null) }
+    var resolvedSlideUrl by remember(currentServerId, slide?.id) { mutableStateOf<String?>(null) }
     val retainedPageColor =
         rememberRetainedArtworkPageColor("library:${state.currentServer?.id.orEmpty()}", cinemaDark = true)
     val slideSurfaces = remember(currentServerId) { androidx.compose.runtime.mutableStateMapOf<String, Color>() }
@@ -257,7 +249,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             .hasPinnedSmartPlaylists()
     val accent =
         rememberArtworkAccentTarget(
-            url = resolvedSlideUrl ?: slideUrl,
+            url = resolvedSlideUrl,
             fallback = Brand.Primary, // design-system: brand-identity
             darkTheme = LocalPalette.current.isDark,
             identity = slide?.id,
@@ -312,6 +304,12 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             val lightPageReached by rememberScrolledPastHero(listState, heroHeight)
             val showSidePreview = maxWidth >= 600.dp || maxWidth > maxHeight
             val artwork = livingPosterArtwork(maxWidth, heroHeight, showSidePreview)
+            val heightPx = with(density) { heroHeight.toPx() }
+            val request = HeroArtworkRequest.forFrame(heightPx * artwork.aspectRatio, heightPx)
+            val slideUrls =
+                remember(slide, baseUrl, accessToken, request) {
+                    slide?.let { request.urls(baseUrl, it, accessToken) }.orEmpty()
+                }
             StatusBarIconStyle(darkIcons = (!artworkVisible || lightPageReached) && !palette.isDark)
             when {
                 state.currentServer == null && access.canManageServers ->
@@ -427,23 +425,9 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             beyondViewportPageCount = 1,
                                         ) { page ->
                                             val animatedItem = slides.getOrNull(page.index) ?: slide
-                                            // Backdrop first, poster as the understudy: an item can
-                                            // carry a backdrop id whose image the server no longer has,
-                                            // and the hero used to go blank rather than fall back.
                                             val animatedUrls =
-                                                remember(animatedItem, baseUrl, accessToken) {
-                                                    listOf(
-                                                        EmbyImages.backdrop(
-                                                            baseUrl,
-                                                            animatedItem,
-                                                            accessToken = accessToken,
-                                                        ),
-                                                        EmbyImages.poster(
-                                                            baseUrl,
-                                                            animatedItem,
-                                                            accessToken = accessToken,
-                                                        ),
-                                                    )
+                                                remember(animatedItem, baseUrl, accessToken, request) {
+                                                    request.urls(baseUrl, animatedItem, accessToken)
                                                 }
                                             // The settled slide is the reel's copy of its title. The
                                             // pages beside it are copies of their own — of the same
@@ -457,6 +441,12 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             HeroCarousel(
                                                 item = animatedItem,
                                                 urls = animatedUrls,
+                                                blurHash =
+                                                    if (request.portrait || animatedUrls.firstOrNull() == null) {
+                                                        animatedItem.posterBlurHash
+                                                    } else {
+                                                        animatedItem.backdropBlurHash
+                                                    },
                                                 logoUrl =
                                                     EmbyImages.logo(
                                                         baseUrl,
@@ -811,6 +801,7 @@ private fun LibraryCountFooter(
 private fun HeroCarousel(
     item: MediaItem,
     urls: List<String?>,
+    blurHash: String?,
     logoUrl: String? = null,
     accent: Color,
     /** This slide's own key; the detail page's only while it is the copy last opened. */
@@ -874,6 +865,9 @@ private fun HeroCarousel(
             (baseRatings + listOfNotNull(extraTmdbRating)).validRatings()
         }
     val reserveRatingSlot = slideRatings.isNotEmpty() || tmdbId != null
+    LaunchedEffect(current, resolvedArtworkUrl) {
+        if (current) resolvedArtworkUrl?.let(onResolvedUrl)
+    }
     PublishLivingPosterPageColor(resolvedArtworkUrl, artwork, current, onPageColor, onSampledColor)
     Box(
         modifier
@@ -885,12 +879,9 @@ private fun HeroCarousel(
                 FallbackImage(
                     urls = urls,
                     contentDescription = item.title,
-                    onResolvedUrl = {
-                        resolvedArtworkUrl = it
-                        onResolvedUrl(it)
-                    },
-                    // The hash belongs to whichever picture leads the list.
-                    blurHash = if (urls.firstOrNull() != null) item.backdropBlurHash else item.posterBlurHash,
+                    onResolvedUrl = { resolvedArtworkUrl = it },
+                    fitNarrow = true,
+                    blurHash = blurHash,
                     modifier =
                         Modifier
                             .sharedMediaArtwork(sharedKey, sourceShape = artworkShape, sourceUrls = urls)

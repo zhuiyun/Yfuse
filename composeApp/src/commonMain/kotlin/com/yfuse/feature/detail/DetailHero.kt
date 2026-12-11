@@ -314,6 +314,7 @@ internal fun Hero(
             } else {
                 FallbackImage(
                     urls = urls,
+                    fitNarrow = true,
                     contentDescription = title,
                     progressive = true,
                     alphaOnly = true,

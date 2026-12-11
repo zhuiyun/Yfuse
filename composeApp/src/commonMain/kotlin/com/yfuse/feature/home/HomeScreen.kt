@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -153,6 +154,7 @@ import com.yfuse.core.model.TmdbItem
 import com.yfuse.core.model.TmdbRow
 import com.yfuse.core.model.showsReleaseDate
 import com.yfuse.core.network.EmbyImages
+import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.network.TmdbImages
 import com.yfuse.core.util.currentHourOfDay
 import com.yfuse.core.util.rememberPosterCardSharer
@@ -988,7 +990,6 @@ private fun HomeHeroCarousel(
 ) {
     val hero = rememberHomeRecommendationHeroState(items)
     val ambientItem = items.getOrNull(hero.currentIndex(items.size))
-    val ambientUrls = remember(ambientItem) { tmdbHeroArtworkUrls(ambientItem) }
 
     BoxWithConstraints(
         Modifier
@@ -996,6 +997,9 @@ private fun HomeHeroCarousel(
             .height(height),
     ) {
         val artwork = livingPosterArtwork(maxWidth, maxHeight, showSidePreview)
+        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val request = HeroArtworkRequest.forFrame(heightPx * artwork.aspectRatio, heightPx)
+        val ambientUrls = remember(ambientItem, request) { request.urls(ambientItem) }
         LivingPosterHeroCarousel(
             state = hero,
             pageCount = items.size,
@@ -1045,6 +1049,7 @@ private fun HomeHeroCarousel(
             HeroSlide(
                 listState = listState,
                 item = item,
+                artworkUrls = remember(item, request) { request.urls(item) },
                 hasIndicator = items.size > 1,
                 onPlay = { onPlay(item) },
                 onDetails = { onDetails(item) },
@@ -1064,22 +1069,11 @@ private fun HomeHeroCarousel(
     }
 }
 
-private fun tmdbHeroArtworkUrls(item: TmdbItem?): List<String?> =
-    if (item == null) {
-        emptyList()
-    } else {
-        listOf(
-            TmdbImages.backdrop(item.backdropPath),
-            TmdbImages.media(item.backdropPath, "w1280"),
-            TmdbImages.poster(item.posterPath, "w780"),
-            TmdbImages.media(item.posterPath, "w780"),
-        )
-    }
-
 @Composable
 private fun HeroSlide(
     listState: LazyListState,
     item: TmdbItem?,
+    artworkUrls: List<String?> = emptyList(),
     hasIndicator: Boolean,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
@@ -1098,8 +1092,6 @@ private fun HeroSlide(
     val palette = LocalPalette.current
     val artworkBackdrop = if (current && item != null) rememberBackdropState() else null
     val playerArtworkKey = item?.let { MediaSharedElementKey(null, "tmdb:${it.id}") }
-    val artworkUrls: List<String?> =
-        remember(item) { tmdbHeroArtworkUrls(item) }
     var resolvedArtworkUrl by remember(item?.id, artworkUrls) { mutableStateOf<String?>(null) }
     val artworkAccent =
         rememberArtworkAccentTarget(
@@ -1134,6 +1126,7 @@ private fun HeroSlide(
                     FallbackImage(
                         urls = artworkUrls,
                         contentDescription = item.title,
+                        fitNarrow = true,
                         onResolvedUrl = { resolvedArtworkUrl = it },
                         modifier =
                             Modifier

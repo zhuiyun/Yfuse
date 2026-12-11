@@ -68,8 +68,9 @@ internal fun Modifier.heroScrollCollapse(
                 (state.firstVisibleItemScrollOffset / height.toPx().coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
         transformOrigin = TransformOrigin(0.5f, 0f)
-        scaleX = 1f - 0.04f * amount
-        scaleY = 1f - 0.16f * amount
+        val scale = 1f - 0.04f * amount
+        scaleX = scale
+        scaleY = scale
         translationY = height.toPx() * 0.12f * amount
         alpha = 1f - amount * amount
         clip = amount > 0f

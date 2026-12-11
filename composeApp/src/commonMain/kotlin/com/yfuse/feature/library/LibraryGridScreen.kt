@@ -95,6 +95,7 @@ import com.yfuse.core.model.LibraryResolution
 import com.yfuse.core.model.MediaContainerKind
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyImages
+import com.yfuse.core.network.artworkEdge
 import org.koin.core.context.GlobalContext
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -312,7 +313,7 @@ private fun LibraryGridContent(
                         )
 
                     else -> {
-                        Box(
+                        BoxWithConstraints(
                             Modifier
                                 .fillMaxSize()
                                 .onSizeChanged { size ->
@@ -322,6 +323,12 @@ private fun LibraryGridContent(
                                     !refiltering && !screenReader && liftMenu?.isOpen != true
                                 },
                         ) {
+                            val spacing = with(pixels) { GridSpacing.toPx() }
+                            val available = constraints.maxWidth - 2f * with(pixels) { Dimens.pageHorizontal.toPx() }
+                            val columns =
+                                effectiveColumns
+                                    ?: adaptiveGridColumns(available, with(pixels) { PosterMinWidth.toPx() }, spacing)
+                            val posterHeight = artworkEdge(gridTileWidth(available, columns, spacing) / POSTER_RATIO)
                             LazyVerticalGrid(
                                 columns =
                                     effectiveColumns?.let { GridCells.Fixed(it) }
@@ -360,7 +367,7 @@ private fun LibraryGridContent(
                                                 baseUrl = baseUrl,
                                                 itemId = container.id,
                                                 tag = container.posterTag,
-                                                maxHeight = 450,
+                                                maxHeight = posterHeight,
                                                 accessToken = accessToken,
                                             )
                                         GridTile(
@@ -407,7 +414,13 @@ private fun LibraryGridContent(
                                                 )
                                             }
                                             GridTile(
-                                                url = EmbyImages.poster(baseUrl, item, accessToken = accessToken),
+                                                url =
+                                                    EmbyImages.poster(
+                                                        baseUrl,
+                                                        item,
+                                                        maxHeight = posterHeight,
+                                                        accessToken = accessToken,
+                                                    ),
                                                 title = item.title,
                                                 caption = item.year?.toString(),
                                                 showRating = showRating,

@@ -101,7 +101,7 @@ internal fun CinemaHeroImage(
     )
     Box(modifier) {
         if (reveal < 1f && standInUrls.isNotEmpty()) {
-            FallbackImage(standInUrls, null, Modifier.fillMaxSize(), revealDurationMillis = 0)
+            FallbackImage(standInUrls, null, Modifier.fillMaxSize(), revealDurationMillis = 0, fitNarrow = true)
         }
         if (urls.any { !it.isNullOrBlank() } || standInUrls.isEmpty()) {
             FallbackImage(
@@ -109,6 +109,7 @@ internal fun CinemaHeroImage(
                 title,
                 Modifier.fillMaxSize().graphicsLayer { alpha = if (standInUrls.isEmpty()) 1f else reveal },
                 revealDurationMillis = 0,
+                fitNarrow = true,
                 onResolvedUrl = {
                     ready = true
                     onResolvedUrl(it)

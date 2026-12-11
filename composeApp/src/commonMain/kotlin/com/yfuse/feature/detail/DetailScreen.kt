@@ -78,6 +78,7 @@ import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.capabilities
 import com.yfuse.core.network.EmbyImages
+import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.network.currentPlaybackNetworkClass
 import com.yfuse.core.network.playbackNetworkClasses
 import com.yfuse.core.network.toUserMessage
@@ -230,14 +231,6 @@ fun DetailScreen(component: DetailComponent) {
     val artworkAccessToken = artworkServer?.accessToken
     val posterUrl =
         artworkDetail?.let { EmbyImages.poster(artworkBaseUrl, it, accessToken = artworkAccessToken) }
-    val heroUrls =
-        artworkDetail
-            ?.let {
-                listOf(
-                    EmbyImages.backdrop(artworkBaseUrl, it, accessToken = artworkAccessToken),
-                    posterUrl,
-                )
-            }.orEmpty()
     val heroIdentity = remember(artworkServerId, artworkDetail?.id) { artworkServerId to artworkDetail?.id }
     val sharedHeroKey =
         artworkDetail?.let {
@@ -246,9 +239,10 @@ fun DetailScreen(component: DetailComponent) {
                 itemId = it.id,
             )
         }
-    // Use the first candidate while it loads. A successful fallback becomes the palette source.
-    var resolvedHeroUrl by remember(heroIdentity, heroUrls) { mutableStateOf<String?>(null) }
-    val artworkColorUrl = resolvedHeroUrl ?: heroUrls.firstOrNull { !it.isNullOrBlank() }
+    var resolvedHeroUrl by remember(heroIdentity, artworkDetail?.posterTag, artworkDetail?.backdropTag) {
+        mutableStateOf<String?>(null)
+    }
+    val artworkColorUrl = resolvedHeroUrl
     val artworkFallback = remember(heroIdentity) { detailArtworkFallbackColor(heroIdentity) }
     val detailAccentState =
         rememberAnimatedArtworkAccent(
@@ -536,6 +530,17 @@ fun DetailScreen(component: DetailComponent) {
             val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
             val heroHeight = preferredHeroHeight.coerceAtLeast(captionLift + statusBarHeight + TopBarHeight)
             val heroHeightPx = with(density) { heroHeight.toPx() }
+            val request = HeroArtworkRequest.forFrame(with(density) { maxWidth.toPx() }, heroHeightPx)
+            val heroUrls =
+                remember(artworkBaseUrl, artworkAccessToken, artworkDetail, request) {
+                    artworkDetail
+                        ?.let {
+                            request.urls(
+                                EmbyImages.poster(artworkBaseUrl, it, request.posterHeight, artworkAccessToken),
+                                EmbyImages.backdrop(artworkBaseUrl, it, request.backdropWidth, artworkAccessToken),
+                            )
+                        }.orEmpty()
+                }
 
             // Automatically sample the lower dissolve band of the active hero artwork so the
             // page background blends seamlessly into the top poster in both light and dark modes.
@@ -780,7 +785,7 @@ fun DetailScreen(component: DetailComponent) {
                                                     baseUrl = playBaseUrl,
                                                     accessToken = playAccessToken,
                                                     episodes = state.episodes,
-                                                    seriesPosterUrl = heroUrls.getOrNull(1),
+                                                    seriesPosterUrl = posterUrl,
                                                     selectedEpisodeId = state.selectedEpisodeId,
                                                     accent = detailAccent,
                                                     seasonLabel =
@@ -1336,7 +1341,7 @@ fun DetailScreen(component: DetailComponent) {
                         heroUrls = heroUrls,
                         baseUrl = playBaseUrl,
                         accessToken = playAccessToken,
-                        seriesPosterUrl = heroUrls.getOrNull(1),
+                        seriesPosterUrl = posterUrl,
                         accent = detailAccent,
                         currentEpisodeId = state.selectedEpisodeId,
                         onPlayEpisode = { episode ->
@@ -1364,7 +1369,7 @@ fun DetailScreen(component: DetailComponent) {
                         episodes = state.episodes,
                         baseUrl = playBaseUrl,
                         accessToken = playAccessToken,
-                        seriesPosterUrl = heroUrls.getOrNull(1),
+                        seriesPosterUrl = posterUrl,
                         selectedIds = state.progressSelection,
                         saving = state.progressSaving,
                         savingCompleted = state.progressCompleted,

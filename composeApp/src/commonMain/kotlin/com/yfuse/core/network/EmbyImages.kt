@@ -137,7 +137,7 @@ object EmbyImages {
     fun poster(
         baseUrl: String,
         item: MediaItem,
-        maxHeight: Int = 450,
+        maxHeight: Int = 780,
         accessToken: String? = null,
     ): String? = primary(baseUrl, item.posterItemId, item.posterTag, maxHeight, accessToken)
 
