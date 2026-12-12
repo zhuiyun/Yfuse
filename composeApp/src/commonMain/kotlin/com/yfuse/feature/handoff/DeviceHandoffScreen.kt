@@ -76,136 +76,146 @@ fun DeviceHandoffScreen(
     val closeChild: () -> Unit = {
         if (signInSessionId != null) signInSessionId = null else remoteSessionId = null
     }
-    OfficialNavDisplay(
-        backStack = pages,
-        onBack = closeChild,
-        contentKey = { "${it.kind}:${it.sessionId}" },
-    ) { page ->
-        when (page.kind) {
-            "remote" -> PhoneRemoteScreen(page.sessionId, page.name, onBack = closeChild)
-            "sign-in" -> RemoteSignInScreen(page.sessionId, page.name, onBack = closeChild)
-            else -> {
-                // Only this page, not a remote or a sign-in in its place, has the devices asked for more often.
-                VisibleUiEffect(store) {
-                    store.accept(DeviceHandoffIntent.PageShown)
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        store.accept(DeviceHandoffIntent.PageHidden)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The settings sidebar already uses some of a tablet's width. Measure this region
+        // before leaving the device list beside the remote or login form.
+        val split =
+            com.yfuse.core.designsystem
+                .useDualPaneLayout(maxWidth, maxHeight)
+        OfficialNavDisplay(
+            backStack = pages,
+            listPane = if (split) ({ it.kind == "devices" }) else null,
+            onBack = closeChild,
+            contentKey = { "${it.kind}:${it.sessionId}" },
+        ) { page ->
+            when (page.kind) {
+                "remote" -> PhoneRemoteScreen(page.sessionId, page.name, onBack = closeChild)
+                "sign-in" -> RemoteSignInScreen(page.sessionId, page.name, onBack = closeChild)
+                else -> {
+                    // Only this page, not a remote or a sign-in in its place, has the devices asked for more often.
+                    VisibleUiEffect(store) {
+                        store.accept(DeviceHandoffIntent.PageShown)
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            store.accept(DeviceHandoffIntent.PageHidden)
+                        }
                     }
-                }
-                SettingsPage(title = "设备接力", subtitle = "接力可换设备续播，遥控器只控制电视", onBack = onBack) {
-                    if (state.signInAsks.isNotEmpty()) {
-                        item {
-                            Section(title = "等待登录的电视") {
-                                SettingsCard {
-                                    state.signInAsks.forEachIndexed { index, waiting ->
-                                        if (index > 0) SettingsDivider()
-                                        SettingRow(
-                                            "登录服务器到 ${waiting.name}",
-                                            embedded = true,
-                                            onClick = {
-                                                signInName = waiting.name
-                                                signInSessionId = waiting.sessionId
-                                            },
-                                            icon = AppIcons.Server,
-                                            supporting = "电视正在等待，选一台服务器发给它",
-                                        )
+                    SettingsPage(title = "设备接力", subtitle = "接力可换设备续播，遥控器只控制电视", onBack = onBack) {
+                        if (state.signInAsks.isNotEmpty()) {
+                            item {
+                                Section(title = "等待登录的电视") {
+                                    SettingsCard {
+                                        state.signInAsks.forEachIndexed { index, waiting ->
+                                            if (index > 0) SettingsDivider()
+                                            SettingRow(
+                                                "登录服务器到 ${waiting.name}",
+                                                embedded = true,
+                                                onClick = {
+                                                    remoteSessionId = null
+                                                    signInName = waiting.name
+                                                    signInSessionId = waiting.sessionId
+                                                },
+                                                icon = AppIcons.Server,
+                                                supporting = "电视正在等待，选一台服务器发给它",
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    item {
-                        Section(title = "在线设备") {
-                            SettingsCard {
-                                SettingRow(
-                                    if (state.signedIn) "连接状态" else "登录鱼服账号",
-                                    if (state.signedIn) state.connectionLabel else "登录后可连接其他设备",
-                                    modifier = Modifier.contentHandoff(state.connectionLabel),
-                                    embedded = true,
-                                    onClick = onOpenAccount.takeUnless { state.signedIn },
-                                )
-                                if (state.online && state.devices.isEmpty()) {
-                                    SettingsDivider()
-                                    SettingRow("可用设备", "暂未发现可接收的在线设备", embedded = true)
-                                }
-                                state.devices.forEach { device ->
-                                    SettingsDivider()
+                        item {
+                            Section(title = "在线设备") {
+                                SettingsCard {
                                     SettingRow(
-                                        device.name,
-                                        if (device.sessionId == state.targetSessionId) {
-                                            state.error ?: state.message ?: device.platform
-                                        } else {
-                                            device.platform + " · 接力播放"
-                                        },
+                                        if (state.signedIn) "连接状态" else "登录鱼服账号",
+                                        if (state.signedIn) state.connectionLabel else "登录后可连接其他设备",
+                                        modifier = Modifier.contentHandoff(state.connectionLabel),
                                         embedded = true,
-                                        icon = AppIcons.Play,
-                                        loading = state.busy && device.sessionId == state.targetSessionId,
-                                        modifier =
-                                            Modifier.contentHandoff(
-                                                if (device.sessionId ==
-                                                    state.targetSessionId
-                                                ) {
-                                                    state.message to state.error
-                                                } else {
-                                                    device.platform
-                                                },
-                                            ),
-                                        onClick =
-                                            if (state.busy) {
-                                                null
+                                        onClick = onOpenAccount.takeUnless { state.signedIn },
+                                    )
+                                    if (state.online && state.devices.isEmpty()) {
+                                        SettingsDivider()
+                                        SettingRow("可用设备", "暂未发现可接收的在线设备", embedded = true)
+                                    }
+                                    state.devices.forEach { device ->
+                                        SettingsDivider()
+                                        SettingRow(
+                                            device.name,
+                                            if (device.sessionId == state.targetSessionId) {
+                                                state.error ?: state.message ?: device.platform
                                             } else {
-                                                ({ store.accept(DeviceHandoffIntent.Send(device.sessionId)) })
+                                                device.platform + " · 接力播放"
                                             },
-                                    )
-                                }
-                                // Only televisions that host 手机遥控 are listed, and only on a device that is not one.
-                                state.remotes.forEach { remote ->
-                                    SettingsDivider()
-                                    SettingRow(
-                                        "遥控 ${remote.name}",
-                                        "手机当遥控器和键盘",
-                                        embedded = true,
-                                        icon = AppIcons.Grid,
-                                        onClick = {
-                                            remoteName = remote.name
-                                            remoteSessionId = remote.sessionId
-                                        },
-                                    )
-                                }
-                                if (state.busy) {
-                                    SettingsDivider()
-                                    SettingRow("取消接力", "停止本次传输", embedded = true, onClick = {
-                                        store.accept(DeviceHandoffIntent.CancelTransfer)
-                                    })
+                                            embedded = true,
+                                            icon = AppIcons.Play,
+                                            loading = state.busy && device.sessionId == state.targetSessionId,
+                                            modifier =
+                                                Modifier.contentHandoff(
+                                                    if (device.sessionId ==
+                                                        state.targetSessionId
+                                                    ) {
+                                                        state.message to state.error
+                                                    } else {
+                                                        device.platform
+                                                    },
+                                                ),
+                                            onClick =
+                                                if (state.busy) {
+                                                    null
+                                                } else {
+                                                    ({ store.accept(DeviceHandoffIntent.Send(device.sessionId)) })
+                                                },
+                                        )
+                                    }
+                                    // Only televisions that host 手机遥控 are listed, and only on a device that is not one.
+                                    state.remotes.forEach { remote ->
+                                        SettingsDivider()
+                                        SettingRow(
+                                            "遥控 ${remote.name}",
+                                            "手机当遥控器和键盘",
+                                            embedded = true,
+                                            icon = AppIcons.Grid,
+                                            onClick = {
+                                                signInSessionId = null
+                                                remoteName = remote.name
+                                                remoteSessionId = remote.sessionId
+                                            },
+                                        )
+                                    }
+                                    if (state.busy) {
+                                        SettingsDivider()
+                                        SettingRow("取消接力", "停止本次传输", embedded = true, onClick = {
+                                            store.accept(DeviceHandoffIntent.CancelTransfer)
+                                        })
+                                    }
                                 }
                             }
                         }
-                    }
-                    item {
-                        Section(title = "使用说明") {
-                            ThemeText(
-                                "两台设备需登录同一鱼服账号并保持在线。接收设备确认就绪后，本机才会暂停。",
-                                style = AppTypography.caption.regular,
-                                color = palette.sub2,
-                            )
-                        }
-                    }
-                    listOfNotNull(state.message, state.connectionError, state.error).forEach { notice ->
                         item {
-                            ThemeText(
-                                notice,
-                                color =
-                                    if (notice == state.error ||
-                                        notice == state.connectionError
-                                    ) {
-                                        palette.error
-                                    } else {
-                                        palette.sub
-                                    },
-                                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal).liveStatus(),
-                            )
+                            Section(title = "使用说明") {
+                                ThemeText(
+                                    "两台设备需登录同一鱼服账号并保持在线。接收设备确认就绪后，本机才会暂停。",
+                                    style = AppTypography.caption.regular,
+                                    color = palette.sub2,
+                                )
+                            }
+                        }
+                        listOfNotNull(state.message, state.connectionError, state.error).forEach { notice ->
+                            item {
+                                ThemeText(
+                                    notice,
+                                    color =
+                                        if (notice == state.error ||
+                                            notice == state.connectionError
+                                        ) {
+                                            palette.error
+                                        } else {
+                                            palette.sub
+                                        },
+                                    modifier = Modifier.padding(horizontal = Dimens.pageHorizontal).liveStatus(),
+                                )
+                            }
                         }
                     }
                 }

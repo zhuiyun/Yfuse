@@ -1322,7 +1322,7 @@ internal fun PlayerControls(
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (!creditsTakeover &&
-                    !nextUpCardShowing &&
+                    !nextUpCardShowing.value &&
                     remotePanel == null &&
                     skip.countdownSeconds == null &&
                     skip.undoLabel == null &&

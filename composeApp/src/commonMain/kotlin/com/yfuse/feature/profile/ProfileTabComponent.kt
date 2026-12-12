@@ -53,6 +53,11 @@ class ProfileTabComponent(
         ) : Child
     }
 
+    fun openAccount() {
+        popToRoot()
+        (stack.value.active.instance as? Child.Home)?.component?.selectCategory(ProfilePage.Account)
+    }
+
     fun openDownloads() {
         popToRoot()
         (stack.value.active.instance as? Child.Home)?.component?.openDownloads()

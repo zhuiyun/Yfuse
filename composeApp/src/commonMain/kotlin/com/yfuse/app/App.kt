@@ -200,6 +200,20 @@ fun App(root: RootComponent) {
         val accountState by root.dependencies.account.state
             .collectAsState()
         val watchAvailable = accountState.canUseWatchTogether()
+        // Only the live invitation may resume after signing in. Never persist a link, auto-join
+        // a room or surface an abandoned login on a subsequent visit.
+        var awaitingInviteLogin by remember(pendingInvite) { mutableStateOf(false) }
+        LaunchedEffect(awaitingInviteLogin, active, watchAvailable, pendingInvite) {
+            if (!awaitingInviteLogin) return@LaunchedEffect
+            when {
+                watchAvailable -> awaitingInviteLogin = false
+                active != Tab.Profile -> root.dismissInvite()
+                else -> {
+                    kotlinx.coroutines.delay(10L * 60_000L)
+                    if (awaitingInviteLogin && root.pendingInvite.value == pendingInvite) root.dismissInvite()
+                }
+            }
+        }
 
         var inviteResolution by remember {
             mutableStateOf<InviteResolution>(InviteResolution.Resolving)
@@ -702,14 +716,15 @@ fun App(root: RootComponent) {
                                     onSearchByName = root::openSearchForInvite,
                                     onDismiss = root::dismissInvite,
                                 )
-                            } else if (accountState !is AccountState.Restoring) {
+                            } else if (!awaitingInviteLogin && accountState !is AccountState.Restoring) {
                                 ConfirmDialog(
                                     title = "登录后使用一起看",
-                                    message = "一起看房间会绑定你的 Yfuse 账号。请先到“我的”登录，再重新打开邀请。",
+                                    message = "登录后将返回邀请，由你确认加入。离开“我的”或等待超过 10 分钟会取消本次邀请。",
                                     confirmLabel = "去登录",
                                     onConfirm = {
-                                        root.dismissInvite()
+                                        awaitingInviteLogin = true
                                         root.selectTab(Tab.Profile)
+                                        root.profile.openAccount()
                                     },
                                     onDismiss = root::dismissInvite,
                                 )
