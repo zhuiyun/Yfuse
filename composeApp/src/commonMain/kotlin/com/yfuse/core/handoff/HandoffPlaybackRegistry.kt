@@ -46,6 +46,9 @@ class HandoffPlaybackRegistry : HandoffPlaybackBridge {
     interface Source {
         fun snapshot(): HandoffMedia?
 
+        /** Presence is read-only. A room host can advertise playback but must never be taken over. */
+        fun presence(): HandoffMedia? = snapshot()
+
         suspend fun pauseAndSnapshot(): HandoffMedia?
 
         suspend fun resume()
@@ -142,7 +145,7 @@ class HandoffPlaybackRegistry : HandoffPlaybackBridge {
     override fun snapshot() = source?.snapshot()
 
     override fun nowPlaying(): HandoffMedia? =
-        activePlayback.value?.takeIf { it.ready && it.playing && !it.failed }?.let { snapshot() }
+        activePlayback.value?.takeIf { it.ready && it.playing && !it.failed }?.let { source?.presence() }
 
     override suspend fun pauseAndSnapshot(): HandoffMedia? {
         val current = source ?: return null

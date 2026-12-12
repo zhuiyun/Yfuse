@@ -4,9 +4,11 @@ import com.yfuse.app.ProductSession
 import com.yfuse.core.cast.CastManager
 import com.yfuse.core.cast.createCastManager
 import com.yfuse.core.handoff.AccountHandoffApi
+import com.yfuse.core.handoff.AccountWatchRooms
 import com.yfuse.core.handoff.HandoffController
 import com.yfuse.core.handoff.HandoffPlaybackRegistry
 import com.yfuse.core.handoff.HandoffVaultCipher
+import com.yfuse.core.sync.WatchTogetherClient
 import com.yfuse.core.util.platformName
 import com.yfuse.deviceModel
 import com.yfuse.feature.player.ActivePlayback
@@ -25,6 +27,7 @@ internal fun handoffModule(): Module =
         single {
             val session = get<ProductSession>()
             val bridge = get<HandoffPlaybackRegistry>()
+            val watch = get<WatchTogetherClient>()
             val activeOwner =
                 combine(
                     session.owner,
@@ -37,6 +40,7 @@ internal fun handoffModule(): Module =
                 api = get<AccountHandoffApi>(),
                 cipher = get<HandoffVaultCipher>(),
                 playback = bridge,
+                rooms = AccountWatchRooms(watch),
                 owner = activeOwner,
                 scope = session.scope,
                 deviceName = deviceModel().take(64),
@@ -44,7 +48,8 @@ internal fun handoffModule(): Module =
                 canReceive = {
                     session.foreground.value &&
                         bridge.receiver != null &&
-                        !ActivePlayback.state.value.active
+                        !ActivePlayback.state.value.active &&
+                        watch.state.value.let { !it.connected && !it.connecting && !it.reconnecting }
                 },
             )
         }

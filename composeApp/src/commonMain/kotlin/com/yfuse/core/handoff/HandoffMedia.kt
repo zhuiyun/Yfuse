@@ -36,8 +36,10 @@ data class HandoffMedia(
     val secondarySubtitleTitle: String? = null,
     val secondarySubtitleCodec: String? = null,
     val secondarySubtitlesEnabled: Boolean? = null,
+    val together: TogetherCard? = null,
 ) {
     fun valid(): Boolean {
+        if (together?.valid() == false) return false
         if (mediaKey.length !in 1..512 || title.length > 512) return false
         if (serverId.length !in 1..256 || itemId.length !in 1..256) return false
         if (positionMs < 0 || durationMs < 0 || durationMs > 0 && positionMs > durationMs) return false
@@ -86,7 +88,8 @@ class HandoffVaultCipher(
     private val json =
         Json {
             ignoreUnknownKeys = true
-            encodeDefaults = true
+            // Leave out unused tracks and offsets so the encrypted presence stays below 1,600 characters.
+            encodeDefaults = false
         }
 
     override fun encrypt(

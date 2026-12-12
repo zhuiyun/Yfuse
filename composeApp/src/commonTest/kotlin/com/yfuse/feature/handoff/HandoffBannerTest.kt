@@ -24,6 +24,21 @@ class HandoffBannerTest {
     ) = handoffBannerContent(state, closed, hidden, rejectFailure, canContinue)
 
     @Test
+    fun joiningAndFailureDoNotOfferTakeover() {
+        val state = idle.copy(playingElsewhere = listOf(television))
+        assertEquals(
+            HandoffBannerContent.Continuing(television, preparing = false, together = true),
+            content(state.copy(busy = true, joiningTogether = television)),
+        )
+        assertEquals(
+            HandoffBannerContent.Failure("未响应", together = true),
+            content(state.copy(togetherFailure = "未响应")),
+        )
+        val room = television.copy(roomOnly = true)
+        assertNull(content(idle.copy(playingElsewhere = listOf(room))) { it.profileId == "child" })
+    }
+
+    @Test
     fun an_offered_transfer_comes_first_and_steps_aside_while_it_is_being_refused() {
         val offered = idle.copy(incoming = request, playingElsewhere = listOf(television))
         assertEquals(HandoffBannerContent.Incoming(request), content(offered))

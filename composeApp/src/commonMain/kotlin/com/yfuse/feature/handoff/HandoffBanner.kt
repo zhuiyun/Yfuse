@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,13 +111,15 @@ internal sealed interface HandoffBannerContent {
     data class Continuing(
         val device: HandoffElsewhere,
         val preparing: Boolean,
+        val together: Boolean = false,
     ) : HandoffBannerContent {
-        override val key: String get() = "continuing:${device.sessionId}"
+        override val key: String get() = "continuing:$together:${device.sessionId}"
     }
 
     /** Why the last transfer to this device did not happen. */
     data class Failure(
         val reason: String,
+        val together: Boolean = false,
     ) : HandoffBannerContent {
         override val key: String get() = "failure:$reason"
     }
@@ -148,6 +151,10 @@ internal fun handoffBannerContent(
     state.incoming?.takeIf { !state.busy }?.let { offered ->
         return if (offered.id == hiddenRequestId) null else HandoffBannerContent.Incoming(offered, rejectFailure)
     }
+    state.joiningTogether?.let {
+        return HandoffBannerContent.Continuing(it, preparing = false, together = true)
+    }
+    state.togetherFailure?.let { return HandoffBannerContent.Failure(it, together = true) }
     state.continuing?.let { return HandoffBannerContent.Continuing(it, preparing = state.busy) }
     state.receiveFailure?.takeIf { state.incoming == null }?.let { return HandoffBannerContent.Failure(it) }
     if (state.busy || !state.canReceive) return null
@@ -205,8 +212,10 @@ class HandoffBannerState internal constructor(
     internal fun dismiss(shown: HandoffBannerContent) {
         when (shown) {
             is HandoffBannerContent.Incoming -> reject(shown.request)
-            is HandoffBannerContent.Continuing -> controller.cancelContinue()
-            is HandoffBannerContent.Failure -> controller.dismissReceiveFailure()
+            is HandoffBannerContent.Continuing ->
+                if (shown.together) controller.cancelTransfer() else controller.cancelContinue()
+            is HandoffBannerContent.Failure ->
+                if (shown.together) controller.dismissTogetherFailure() else controller.dismissReceiveFailure()
             is HandoffBannerContent.Elsewhere -> closed = closed + shown.key
         }
     }
@@ -339,6 +348,10 @@ private fun HandoffBannerCard(
     val detail: String?
     val secondary: BannerAction
     val primary: BannerAction?
+    val together =
+        (shown as? HandoffBannerContent.Elsewhere)?.let {
+            BannerAction("一起看", confirms = true) { banner.controller.watchTogether(it.device) }
+        }
     when (shown) {
         is HandoffBannerContent.Incoming -> {
             icon = AppIcons.Cast
@@ -350,7 +363,9 @@ private fun HandoffBannerCard(
         is HandoffBannerContent.Continuing -> {
             icon = AppIcons.Cast
             title =
-                if (shown.preparing) {
+                if (shown.together) {
+                    "正在加入一起看"
+                } else if (shown.preparing) {
                     "正在接过《${shown.device.title}》"
                 } else {
                     "正在请求${shown.device.deviceName}接力"
@@ -361,7 +376,7 @@ private fun HandoffBannerCard(
         }
         is HandoffBannerContent.Failure -> {
             icon = AppIcons.Info
-            title = "未能接收播放"
+            title = if (shown.together) "未能加入一起看" else "未能接收播放"
             detail = shown.reason
             secondary = BannerAction("知道了", confirms = false) { banner.dismiss(shown) }
             primary = null
@@ -371,7 +386,14 @@ private fun HandoffBannerCard(
             title = "${shown.device.deviceName}正在播放《${shown.device.title}》"
             detail = "看到 ${handoffBannerClock(shown.device.positionMs)}"
             secondary = BannerAction("关闭", confirms = false) { banner.dismiss(shown) }
-            primary = BannerAction("在此继续", confirms = true) { banner.confirm(shown) }
+            primary =
+                if (shown.device.roomOnly) {
+                    null
+                } else {
+                    BannerAction("在此继续", confirms = true) {
+                        banner.confirm(shown)
+                    }
+                }
         }
     }
     val warning =
@@ -418,7 +440,7 @@ private fun HandoffBannerCard(
                 paneTitle = "设备接力"
                 liveRegion = LiveRegionMode.Polite
                 customActions =
-                    listOfNotNull(primary, secondary).map { action ->
+                    listOfNotNull(primary, together, secondary).map { action ->
                         CustomAccessibilityAction(action.label) {
                             if (action.confirms) haptics.play(HapticSignal.Confirm)
                             action.run()
@@ -432,40 +454,58 @@ private fun HandoffBannerCard(
             }.shadow(Shadows.tabBar, AppShapes.card)
             .then(surface),
     ) {
-        Row(
+        Column(
             Modifier.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(accent.container),
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(icon, contentDescription = null, tint = accent.accent, modifier = Modifier.size(18.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = AppTypography.body.strong,
-                    color = palette.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                detail?.let {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accent.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent.accent, modifier = Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f)) {
                     Text(
-                        it,
-                        style = AppTypography.caption.regular,
-                        color = if (warning) palette.error else palette.sub2,
+                        title,
+                        style = AppTypography.body.strong,
+                        color = palette.text,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    detail?.let {
+                        Text(
+                            it,
+                            style = AppTypography.caption.regular,
+                            color = if (warning) palette.error else palette.sub2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (together == null) {
+                    BannerButton(secondary, prominent = false)
+                    primary?.let { BannerButton(it, prominent = true) }
                 }
             }
-            BannerButton(secondary, prominent = false)
-            primary?.let { BannerButton(it, prominent = true) }
+            if (together != null) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BannerButton(secondary, prominent = false)
+                    BannerButton(together, prominent = true)
+                    primary?.let { BannerButton(it, prominent = true) }
+                }
+            }
         }
         // The grip says the banner can be pushed away.
         Box(
