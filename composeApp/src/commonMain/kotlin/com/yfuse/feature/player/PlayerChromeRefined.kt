@@ -69,7 +69,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -99,10 +98,12 @@ import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.Tips
+import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.ambientSeekAccent
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
@@ -428,6 +429,7 @@ private fun RefinedBottomBarContent(
                             // with the finger, which would otherwise cover it in the finer tiers.
                             val trackWidthPx = constraints.maxWidth
                             val tier = scrubUi.tier
+                            TrackMotion(MotionAction.Seek, activeHoverFraction == null)
                             val scrubFadeMs = if (reduceMotion) 0 else Motion.QUICK
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = tier != SeekScrubTier.Filmstrip || activeHoverFraction != null,
@@ -454,17 +456,7 @@ private fun RefinedBottomBarContent(
                                                 tier == SeekScrubTier.Fine
                                         },
                                     modifier =
-                                        Modifier
-                                            .offset {
-                                                val cardPx = TrickplayPreviewWidth.roundToPx()
-                                                IntOffset(
-                                                    x =
-                                                        (trackWidthPx * previewFraction - cardPx / 2f)
-                                                            .toInt()
-                                                            .coerceIn(0, (trackWidthPx - cardPx).coerceAtLeast(0)),
-                                                    y = RailPreviewOffset.roundToPx(),
-                                                )
-                                            },
+                                        Modifier.previewAnchor(trackWidthPx, TrickplayPreviewWidth, previewFraction),
                                 )
                             }
                             // 胶片条 takes the card's place once the finger is high enough, centred
@@ -492,16 +484,11 @@ private fun RefinedBottomBarContent(
                                         selected = scrubUi.frame,
                                         slots = slots,
                                         modifier =
-                                            Modifier.offset {
-                                                val stripPx = filmstripWidth(slots).roundToPx()
-                                                IntOffset(
-                                                    x =
-                                                        (trackWidthPx * shownFraction.value - stripPx / 2f)
-                                                            .toInt()
-                                                            .coerceIn(0, (trackWidthPx - stripPx).coerceAtLeast(0)),
-                                                    y = RailPreviewOffset.roundToPx(),
-                                                )
-                                            },
+                                            Modifier.previewAnchor(
+                                                trackWidthPx,
+                                                filmstripWidth(slots),
+                                                shownFraction.value,
+                                            ),
                                     )
                                 }
                             }
@@ -779,7 +766,7 @@ private fun PlayerMenuKey(
     val host = LocalDialogMotionHost.current
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     content(Modifier.onGloballyPositioned { coordinates = it }) {
-        coordinates?.takeIf { it.isAttached }?.boundsInWindow()?.let(host::openFromControl)
+        host.captureControl(coordinates)
         onOpen()
     }
 }

@@ -203,13 +203,24 @@ class SoftFeedbackInstrumentedTest {
                 val preview = requireNotNull(card.get())
                 val gapPx = track.width * 8f / 280f
                 assertEquals(gapPx, track.center.y - preview.bottom, 2f)
+                // The card keeps 6 dp clearance. Its tip, not its edge, tracks the two endpoints.
+                val insetPx = track.width * 6f / 280f
                 val expectedX =
                     when (time) {
-                        0L -> track.left
+                        0L -> track.left + insetPx
                         5_000L -> track.center.x - preview.width / 2f
-                        else -> track.right - preview.width
+                        else -> track.right - insetPx - preview.width
                     }
                 assertEquals(expectedX, preview.left, 2f)
+                val fraction = time / 10_000f
+                val position =
+                    previewPlacement(
+                        track.width.toInt(),
+                        preview.width.toInt(),
+                        fraction,
+                        (insetPx + 0.5f).toInt(),
+                    )
+                assertEquals(track.left + track.width * fraction, preview.left + position.tip, 2f)
             }
         }
     }

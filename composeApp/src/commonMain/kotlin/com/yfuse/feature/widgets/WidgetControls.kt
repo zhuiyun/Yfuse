@@ -45,12 +45,12 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalMutedGlass
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.ThemeIcon
 import com.yfuse.core.designsystem.controlBorder
 import com.yfuse.core.designsystem.controlSurface
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlHighlight
@@ -246,7 +246,7 @@ internal fun WidgetProgress(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val moving = progress == null && !LocalAccessibilityOptions.current.reduceMotion && LocalRouteVisible.current
+    val moving = progress == null && decorationAllowed()
     val travel =
         if (moving) {
             rememberInfiniteTransition(label = "widgetProgress").animateFloat(

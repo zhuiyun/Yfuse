@@ -8,6 +8,7 @@ function receiver() {
   const listeners = new Map();
   const interceptors = new Map();
   const messages = [];
+  const overlay = { hidden: true };
   const profile = { videoCodec: 'dvhe.05.06', audioCodec: 'ec-3', dolbyVision: true, dolbyAtmos: true };
   const mediaFor = (revision) => ({
     contentId: 'https://example.invalid/movie-' + revision + '.mp4',
@@ -43,12 +44,12 @@ function receiver() {
         ErrorType: { LOAD_FAILED: 'LOAD_FAILED' }, ErrorReason: { INVALID_REQUEST: 'INVALID_REQUEST' },
       },
     } },
-    document: { getElementById: () => null },
+    document: { getElementById: (id) => id === 'yfuse-error' ? overlay : null },
     URL,
   });
   const emit = (type, event = {}) => listeners.get(type).forEach((fn) => fn(event));
   return {
-    messages, emit,
+    messages, emit, overlay, mediaFor,
     loadRequest: (request) => interceptors.get('LOAD')(request),
     receipt: () => messages.filter((message) => message.type === 'output.receipt').at(-1),
     load(revision, intercept = true) {
@@ -130,4 +131,18 @@ test('malformed HTTP URLs are rejected before CAF starts a stalled load', () => 
     const request = { media: { contentId } };
     assert.equal(app.loadRequest(request), request, 'user media URLs including LAN addresses remain supported');
   }
+});
+
+test('only matching media can fail or recover an active cast session', () => {
+  const app = receiver();
+  app.load(2);
+  app.emit('ERROR', { media: app.mediaFor(1) });
+  assert.equal(app.overlay.hidden, true);
+  app.emit('ERROR', { media: app.mediaFor(2) });
+  assert.equal(app.overlay.hidden, false);
+  app.status(1);
+  app.emit('PLAYING');
+  assert.equal(app.overlay.hidden, false);
+  app.status(2);
+  assert.equal(app.overlay.hidden, true);
 });

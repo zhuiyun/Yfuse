@@ -62,6 +62,8 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogBackdrop
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
+import com.yfuse.core.designsystem.MotionPulse
 import com.yfuse.core.designsystem.ParticleLight
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core.network.LocalNetworkAccessNotice
@@ -267,6 +269,7 @@ fun TvRoot(component: RootComponent) {
     // 焦点视差 asks which way focus came. Every D-pad press passes through the root on its way to
     // focus, before focus moves, so the root writes it down for the card it lands on.
     val focusTravel = remember { TvFocusTravel() }
+    MotionPulse(MotionAction.Focus, focusTravel.inputEpoch.longValue)
 
     // 焦点固定位: focus holds its place on the screen and rows and pages slide under it — see
     // TvFocusPivot. Provided here, so every page, list and dialog of the shell agrees on it.

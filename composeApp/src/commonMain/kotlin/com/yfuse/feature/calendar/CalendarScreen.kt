@@ -87,7 +87,8 @@ fun CalendarScreen(component: CalendarComponent) {
     val days = state.visibleDays
     val dayDates = remember(days) { days.map(CalendarDay::date) }
     var selectedDate by rememberSaveable(state.today) { mutableStateOf(state.today) }
-    LaunchedEffect(state.filter, state.platform, state.contentFilter, dayDates) {
+    LaunchedEffect(state.filter, state.platform, state.contentFilter, dayDates, state.loading) {
+        if (state.loading && dayDates.isEmpty()) return@LaunchedEffect
         selectedDate = calendarDateAfterFiltering(days, state.today, selectedDate, state.filter)
     }
     val bottomContentInset = systemNavigationContentInset()
@@ -95,7 +96,7 @@ fun CalendarScreen(component: CalendarComponent) {
     var scheduleChanges by remember(state.loading, state.days) {
         mutableStateOf(component.scheduleChanges())
     }
-    var changesExpanded by remember { mutableStateOf(false) }
+    var changesExpanded by rememberSaveable { mutableStateOf(false) }
     var dialogEntry by remember { mutableStateOf<CalendarEntry?>(null) }
     var dialogSeriesDays by remember { mutableStateOf<List<CalendarDay>?>(null) }
     var dialogRefreshing by remember { mutableStateOf(false) }

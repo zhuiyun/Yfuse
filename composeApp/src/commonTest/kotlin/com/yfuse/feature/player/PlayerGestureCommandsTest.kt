@@ -1,5 +1,6 @@
 package com.yfuse.feature.player
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -12,6 +13,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerGestureCommandsTest {
+    @Test
+    fun thirtyNewTargetsWhileAReceiverIsBusyOnlyDeliverTheLastOne() =
+        runTest {
+            backgroundScope.launch {
+                commands.deliverSeeks {
+                    delivered += it
+                    delay(1000L)
+                }
+            }
+            commands.seek(100L, commands.contextKey, committed = true)
+            runCurrent()
+            repeat(30) {
+                commands.seek((it + 1) * 1000L)
+                advanceTimeBy(8L)
+            }
+            advanceTimeBy(3000L)
+            assertEquals(listOf(100L, 30000L), delivered)
+        }
+
     private var context: PlaybackInteractionContext? = null
     private val commands = PlayerGestureCommands { context }
     private val delivered = mutableListOf<Long>()

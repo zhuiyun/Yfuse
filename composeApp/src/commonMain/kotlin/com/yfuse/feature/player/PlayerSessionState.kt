@@ -51,6 +51,8 @@ internal class PlayerViewerChoices(
     var requestedPlaybackSpeed: Float by mutableFloatStateOf(1f)
     var handoverItemId: String? by mutableStateOf(null)
     var audioRestore: TrackRestorePreference? by mutableStateOf(null)
+    var audioRequest: Any? by mutableStateOf(null)
+    var subtitleRequest: Any? by mutableStateOf(null)
     var subtitleRestore: TrackRestorePreference? by mutableStateOf(null)
     var secondarySubtitleRestore: TrackRestorePreference? by mutableStateOf(null)
     var secondarySubtitleTrackId: String? by mutableStateOf(null)

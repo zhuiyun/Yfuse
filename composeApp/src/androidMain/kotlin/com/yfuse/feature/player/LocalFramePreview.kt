@@ -322,6 +322,7 @@ internal fun rememberScrubBitmap(
                 val now = session.bufferEvidence(session.playback.value)
                 if (bitmap != null &&
                     latestFrameMs.value == targetMs &&
+                    latestTrace.value === request &&
                     now.sessionId == evidence.sessionId &&
                     session.frameTime(now, targetMs, probeCachedFrame) != null
                 ) {
@@ -333,6 +334,7 @@ internal fun rememberScrubBitmap(
                         when {
                             now.sessionId != evidence.sessionId -> "session_changed"
                             latestFrameMs.value != targetMs -> "target_changed"
+                            latestTrace.value !== request -> "request_changed"
                             else -> "range_changed"
                         },
                     )

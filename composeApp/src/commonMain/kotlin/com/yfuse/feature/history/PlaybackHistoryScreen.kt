@@ -601,7 +601,13 @@ private fun PlaybackHistoryCard(
                     .clip(AppShapes.track)
                     .background(palette.card3),
             ) {
-                Box(Modifier.fillMaxWidth(row.progress).height(3.dp).background(LocalAccentColors.current.accent))
+                Box(
+                    Modifier
+                        .fillMaxWidth(
+                            historyProgress(row),
+                        ).height(3.dp)
+                        .background(LocalAccentColors.current.accent),
+                )
             }
             if (onContinue != null) {
                 TextButton(onClick = onContinue) {

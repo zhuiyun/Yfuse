@@ -1033,6 +1033,7 @@ internal class AndroidEnhancedPlaybackSession(
         val target = positionUs.coerceAtLeast(0L)
         videoOutputEpoch.reset()
         if (playing) pausedPreview.clear() else pausedPreview.begin(target)
+        var retained = false
         if (!tailRetry) emptyTailSeekRetries = 0
         yPlaybackStage(
             category = sourceFailureCategory(),
@@ -1044,8 +1045,9 @@ internal class AndroidEnhancedPlaybackSession(
             val controlTimeoutMs = trackSelectionTimeoutMs ?: REMOTE_SEEK_CONTROL_TIMEOUT_MS.takeIf { sourceRemote }
             try {
                 if (selectedTracks == null) {
-                    val retained =
-                        allowQueuedSeek && sourceVideoTrack?.id?.let { demuxReadAhead.seekInQueue(target, it) } == true
+                    retained =
+                        allowQueuedSeek &&
+                        sourceVideoTrack?.id?.let { demuxReadAhead.seekInQueue(target, it) } == true
                     AppLog.info(
                         category = "player.core2",
                         event = "enhanced_seek_source",
@@ -1156,7 +1158,8 @@ internal class AndroidEnhancedPlaybackSession(
         p7EnhancementLayerQueued = false
         wallClock.seek(target, System.nanoTime())
         outputActive = false
-        bufferGate.reset()
+        bufferGate.reposition(retained)
+        lastGatePositionUs = target
         if (!playing) wallClock.pause(target, System.nanoTime())
     }
 

@@ -210,6 +210,10 @@ class WatchTogetherClient internal constructor(
         start(endpoint, roomCode.uppercase(), mediaKey, name)
     }
 
+    internal fun cancelPendingInvite(code: String) {
+        if (pendingRoomCode == code && !state.value.connected && !state.value.isHost) leave()
+    }
+
     fun requestControl() {
         val state = _state.value
         if (!state.connected || state.canControl) return

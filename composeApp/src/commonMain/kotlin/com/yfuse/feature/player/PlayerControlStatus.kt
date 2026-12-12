@@ -124,8 +124,8 @@ internal fun BoxScope.PlayerPictureStatus(
      * 重播 runs the ending's split backwards before its keys go, and they stay up for that.
      */
     var endingFlowsBack by remember { mutableStateOf(false) }
-    val pausedKeyVisible = showPausedKey && !overlayOpen
     val showEndedKeys = !overlayOpen && (stoppedAtItemEnd || endingFlowsBack)
+    val pausedKeyVisible = showPausedKey && !overlayOpen && !showEndedKeys && stillWatchingEpisodes == null
     PlayerCenterKeys(
         showPausedKey = pausedKeyVisible,
         showEndedKeys = showEndedKeys,

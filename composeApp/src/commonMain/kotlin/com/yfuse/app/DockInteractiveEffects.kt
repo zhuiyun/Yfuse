@@ -64,13 +64,13 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
@@ -171,11 +171,7 @@ internal fun Modifier.dockActiveSessionHalo(
         this
     } else {
         composed {
-            val staticHalo =
-                reduceMotion ||
-                    calmMotion() ||
-                    LocalMotionBudget.current.reduced ||
-                    !LocalRouteVisible.current
+            val staticHalo = reduceMotion || !decorationAllowed()
             val haloAlphaState: State<Float>? =
                 if (staticHalo) {
                     null

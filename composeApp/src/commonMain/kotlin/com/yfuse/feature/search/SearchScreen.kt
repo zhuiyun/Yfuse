@@ -77,7 +77,9 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalInListPane
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.LocalRouteTransitionRunning
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MinTouchTarget
@@ -171,6 +173,7 @@ fun SearchScreen(component: SearchComponent) {
                     component = instance.component,
                     focusRequest = focusRequest,
                     consumeFocusRequest = component::consumeFocusRequest,
+                    requestFocus = component::requestFocus,
                 )
             is SearchComponent.Child.Detail -> DetailScreen(instance.component)
             is SearchComponent.Child.Player -> PlayerScreen(instance.component)
@@ -198,10 +201,11 @@ private fun SearchHomeScreen(
     component: SearchHomeComponent,
     focusRequest: Int,
     consumeFocusRequest: (Int) -> Boolean,
+    requestFocus: () -> Unit,
 ) {
-    var showPeople by remember { mutableStateOf(false) }
+    var showPeople by rememberSaveable { mutableStateOf(false) }
     var compactResults by rememberSaveable { mutableStateOf(false) }
-    var filtersOpen by remember { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val playlistEditor = remember { SmartPlaylistEditorState() }
     val sharer = rememberPosterCardSharer()
     val state by component.store.states.collectAsState(component.store.state)
@@ -280,15 +284,15 @@ private fun SearchHomeScreen(
     ScrollToTopOnReselect(component.listState)
 
     val inListPane = LocalInListPane.current
-    LaunchedEffect(focusRequest, routeVisible, inListPane) {
+    val readyForFocus = !LocalRouteTransitionRunning.current && LocalMotionForeground.current
+    LaunchedEffect(focusRequest, routeVisible, inListPane, readyForFocus) {
         if (!routeVisible || inListPane) {
             focusManager.clearFocus(force = true)
             keyboard?.hide()
-        } else if (consumeFocusRequest(focusRequest)) {
+        } else if (readyForFocus && consumeFocusRequest(focusRequest)) {
             component.listState.scrollToItem(0)
             androidx.compose.runtime.withFrameNanos { }
-            fieldFocusRequester.requestFocus()
-            keyboard?.show()
+            if (fieldFocusRequester.requestFocus()) keyboard?.show()
         }
     }
 
@@ -664,8 +668,7 @@ private fun SearchHomeScreen(
                             onClick = {
                                 stickyScope.launch {
                                     component.listState.motionAwareScrollToItem(0, reduceMotion = reduceMotion)
-                                    fieldFocusRequester.requestFocus()
-                                    keyboard?.show()
+                                    requestFocus()
                                 }
                             },
                         ),

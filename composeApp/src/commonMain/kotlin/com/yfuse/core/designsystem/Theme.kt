@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -13,7 +14,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * Which glass the app is made of.
@@ -320,6 +324,11 @@ fun YfuseTheme(
     // and come back with 经典. A device short of power or memory draws as 静息 whatever was
     // chosen, for as long as it is (see [MotionBudget]).
     val budget = rememberMotionBudget()
+    val lifecycleState =
+        LocalLifecycleOwner.current.lifecycle.currentStateFlow
+            .collectAsState()
+            .value
+    val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
     val systemContrast = rememberIncreasedContrast()
     val resolvedAccessibility = if (systemContrast) accessibility.copy(increaseContrast = true) else accessibility
     val resolvedGlassStyle = if (resolvedAccessibility.opaqueGlass) GlassStyle.Frosted else glassStyle
@@ -345,7 +354,8 @@ fun YfuseTheme(
         LocalMotionBudget provides budget,
         LocalParticleStyle provides particleStyle,
         LocalParticleLimit provides particleLimit.coerceIn(0, 64),
-        LocalParticleActive provides particleActive,
+        LocalMotionForeground provides foreground,
+        LocalParticleActive provides (particleActive && foreground && !resolvedAccessibility.reduceMotion && !calm),
         LocalParticleBudget provides remember { LightParticleBudget() },
         LocalOverlayVisibility provides remember { OverlayVisibility() },
         LocalDensity provides adjustedDensity,

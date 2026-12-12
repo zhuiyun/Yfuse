@@ -169,6 +169,14 @@ internal fun ServerCard(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val status = health?.status ?: ServerHealthStatus.Unknown
+    val statusText =
+        when {
+            checking -> "正在检查"
+            signInOnClick -> "需重新登录"
+            status == ServerHealthStatus.Unknown -> "尚未检查"
+            status == ServerHealthStatus.Healthy && health?.latencyMs != null -> "${health.latencyMs} ms"
+            else -> connectionLabel(health)
+        }
     val statusColor = serverStatusColor(status)
     val badgeColor = serverTintColor(server.id, server.iconTint)
     val latencySeverity = health?.latencySeverity ?: LatencySeverity.Unknown
@@ -267,7 +275,7 @@ internal fun ServerCard(
                 ) {
                     ServerConnectionMark(status, checking, ink, 5.dp)
                     Text(
-                        if (hasLatency) "${health?.latencyMs} ms" else connectionLabel(health),
+                        statusText,
                         style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"),
                         color = palette.statusText(ink),
                         maxLines = 1,
@@ -363,7 +371,7 @@ internal fun ServerCard(
                     ) {
                         ServerConnectionMark(status, checking, pillColor, 5.dp)
                         Text(
-                            health?.latencyMs?.let { "${it}ms" } ?: connectionLabel(health),
+                            statusText,
                             style = AppTypography.caption.strong.copy(fontFeatureSettings = "tnum"),
                             color = palette.statusText(pillColor),
                             maxLines = 1,

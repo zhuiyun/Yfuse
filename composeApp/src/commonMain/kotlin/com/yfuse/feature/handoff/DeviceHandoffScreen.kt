@@ -357,7 +357,9 @@ fun HandoffPlaybackBinding(
     progress: Long = 0L,
     networkBitsPerSecond: Long = 0L,
     sourceBitsPerSecond: Long = 0L,
+    presence: () -> HandoffMedia? = snapshot,
 ) {
+    val latestPresence by rememberUpdatedState(presence)
     val latestSnapshot by rememberUpdatedState(snapshot)
     val latestPause by rememberUpdatedState(pauseAndSnapshot)
     val latestResume by rememberUpdatedState(resumeSource)
@@ -365,6 +367,8 @@ fun HandoffPlaybackBinding(
         remember(registry) {
             object : HandoffPlaybackRegistry.Source {
                 override fun snapshot() = latestSnapshot()
+
+                override fun presence() = latestPresence()
 
                 override suspend fun pauseAndSnapshot() = latestPause()
 
@@ -383,7 +387,7 @@ fun HandoffPlaybackBinding(
     SideEffect {
         registry.publish(
             source,
-            latestSnapshot()?.let {
+            latestPresence()?.let {
                 ActiveHandoffPlayback(it, ready, playing, failed, progress, networkBitsPerSecond, sourceBitsPerSecond)
             },
         )

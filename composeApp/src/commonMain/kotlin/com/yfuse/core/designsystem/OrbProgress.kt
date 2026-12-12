@@ -34,7 +34,7 @@ fun OrbProgress(
     contentDescription: String? = "加载中",
     animation: LoadingAnimation = LocalLoadingAnimation.current,
 ) {
-    val moving = !LocalAccessibilityOptions.current.reduceMotion && LocalRouteVisible.current
+    val moving = decorationAllowed()
     val phase =
         key(animation, moving) {
             if (moving) {

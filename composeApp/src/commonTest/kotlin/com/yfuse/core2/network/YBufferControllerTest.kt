@@ -7,6 +7,20 @@ import kotlin.test.assertTrue
 
 class YBufferControllerTest {
     @Test
+    fun retained_seek_keeps_ready_but_never_unlocks_a_starved_stream() {
+        val gate = YPlaybackBufferGate(true, 4_000_000L)
+        gate.updateThresholds(YBufferController.plan(YBufferConditions(remote = true)))
+        gate.evaluate(10_000_000L, false)
+        gate.reposition(true)
+        assertTrue(gate.evaluate(1L, false).outputAllowed)
+        gate.reposition(false)
+        assertFalse(gate.evaluate(1L, false).outputAllowed)
+        gate.markStarved()
+        gate.reposition(true)
+        assertFalse(gate.evaluate(1L, false).outputAllowed)
+    }
+
+    @Test
     fun `remote recovery uses four eight twelve seconds and stops growing`() {
         val plan = YBufferController.plan(YBufferConditions(remote = true))
         val gate = YPlaybackBufferGate(true, plan.resumePlaybackUs).also { it.updateThresholds(plan) }

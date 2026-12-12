@@ -42,10 +42,10 @@ import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.calmMotion
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItems
@@ -94,7 +94,7 @@ fun WatchStickerGlyph(
     animated: Boolean = true,
 ) {
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
-    val visible = LocalRouteVisible.current
+    val visible = decorationAllowed()
     val motion = if (animated && visible && !still) sticker.motion else WatchStickerMotion.Still
     val sharedClock = LocalStickerClock.current
     val phase =
@@ -143,7 +143,7 @@ fun WatchStickerGlyph(
 @Composable
 private fun rememberStickerClock(): LongState? {
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
-    val visible = LocalRouteVisible.current
+    val visible = decorationAllowed()
     if (still || !visible) return null
     val clock = remember { mutableLongStateOf(0L) }
     LaunchedEffect(clock) {

@@ -1,5 +1,6 @@
 package com.yfuse.feature.detail
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +38,15 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassLift
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.SectionHeader
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.dialogControlAnchor
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItemsIndexed
@@ -278,22 +283,42 @@ internal fun HeroOverview(
 ) {
     val anchor = rememberDialogControlAnchor()
     var truncated by remember(text) { mutableStateOf(false) }
+    var showingMore by rememberSaveable(text) { mutableStateOf(false) }
+    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     Column(
         Modifier
             .dialogControlAnchor(anchor)
-            .pressable(enabled = truncated, onClickLabel = "展开剧情简介", onClick = { anchor.open(onRead) })
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .animateContentSize(Motion.settle(still))
+            .pressable(
+                enabled = truncated || showingMore,
+                onClickLabel = if (showingMore) "收起剧情简介" else "展开剧情简介",
+                onClick = { showingMore = !showingMore },
+            ).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
             text,
             style = AppTypography.synopsisPreview,
             color = ink,
-            maxLines = 3,
+            maxLines = if (showingMore) 8 else 3,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { truncated = it.hasVisualOverflow },
         )
-        if (truncated) Text("阅读全文", style = AppTypography.body.strong, color = ink, maxLines = 1)
+        if (showingMore && truncated) {
+            Text(
+                "阅读全文",
+                modifier =
+                    Modifier
+                        .pressable(
+                            onClickLabel = "阅读全文",
+                            onClick = { anchor.open(onRead) },
+                        ).padding(vertical = 8.dp),
+                style = AppTypography.body.strong,
+                color = ink,
+            )
+        } else if (showingMore || truncated) {
+            Text(if (showingMore) "收起" else "展开简介", style = AppTypography.body.strong, color = ink, maxLines = 1)
+        }
     }
 }
 

@@ -68,10 +68,10 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.HOVER_LAYER_ALPHA
 import com.yfuse.core.designsystem.LocalAccentColors
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.widget.WidgetMedia
 import kotlinx.coroutines.Job
@@ -112,7 +112,7 @@ internal fun rememberWidgetGalleryMotion(
     stepPixels: Float,
     twoAxis: Boolean = false,
 ): WidgetGalleryMotionState {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
+    val reduceMotion = !decorationAllowed() || !LocalGalleryMotionAllowed.current
     val accent = LocalAccentColors.current.accent
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
@@ -141,6 +141,13 @@ internal fun rememberWidgetGalleryMotion(
             nearest
         }.coerceIn(0, lastIndex)
     val step = stepPixels.takeIf { it.isFinite() && it > 0f } ?: 1f
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            selectionJob?.cancel()
+            rawPosition = current.toFloat()
+            pitchDegrees = 0f
+        }
+    }
     LaunchedEffect(ids) {
         selectionJob?.cancel()
         if (twoAxis && previousIds.isNotEmpty() && previousIds != ids) {

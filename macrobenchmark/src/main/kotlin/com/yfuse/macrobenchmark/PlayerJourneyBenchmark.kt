@@ -40,6 +40,40 @@ class PlayerJourneyBenchmark {
         )
 
     @Test
+    fun reversePictureDrag() =
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(BaselineProfileMode.Disable, warmupIterations = 3),
+            iterations = 5,
+            setupBlock = {
+                killProcess()
+                openLibraryGrid()
+                openFirstDetail()
+                enterPlayer()
+            },
+            measureBlock = {
+                val screen = requireNotNull(device.findObject(PLAYER_SURFACE)).visibleBounds
+                val centre = screen.centerX()
+                val y = screen.centerY()
+                val span = screen.width() / 3
+                repeat(3) {
+                    check(
+                        device.swipe(
+                            arrayOf(
+                                Point(centre, y),
+                                Point(centre + span, y),
+                                Point(centre - span, y),
+                                Point(centre, y),
+                            ),
+                            18,
+                        ),
+                    )
+                }
+            },
+        )
+
+    @Test
     fun scrubIntoFilmstrip() =
         benchmarkRule.measureRepeated(
             packageName = TARGET_PACKAGE,

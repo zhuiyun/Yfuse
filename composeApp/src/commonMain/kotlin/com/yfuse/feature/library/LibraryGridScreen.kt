@@ -63,6 +63,7 @@ import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.OverlayButtonRow
@@ -75,6 +76,7 @@ import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.Tips
+import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
@@ -170,6 +172,7 @@ private fun LibraryGridContent(
             state.loadedCount > 0 ||
             hasCategories ||
             state.containerKind == MediaContainerKind.Playlist
+    TrackMotion(MotionAction.Grid, component.gridState.isScrollInProgress)
     val gridState = component.gridState
     val bottomContentInset = systemNavigationContentInset()
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
@@ -202,6 +205,13 @@ private fun LibraryGridContent(
     val showRating = effectiveColumns?.let(::gridShowsRating) ?: true
     SideEffect {
         gridDensity.defaultColumns = defaultColumns
+        gridDensity.indexOfKey = { held ->
+            if (state.directoryKind == null) {
+                state.items.indexOfFirst { it.id == held }
+            } else {
+                state.containers.indexOfFirst { "${it.serverId}-${it.kind}-${it.id}" == held }
+            }
+        }
         gridDensity.showPosterNames = titles
         gridDensity.still = still
         with(pixels) {
@@ -227,7 +237,7 @@ private fun LibraryGridContent(
             label = "grid-refilter",
         )
     val filterKey = listOf(state.sort, state.genre, state.tag, state.resolution, state.unplayedOnly)
-    val anchors = remember(component) { mutableMapOf<List<Any?>, Pair<String, Int>>() }
+    val anchors = remember(component) { linkedMapOf<List<Any?>, Pair<String, Int>>() }
     var displayedFilters by remember(component) { mutableStateOf(filterKey) }
     LaunchedEffect(refiltering, filterKey, state.loading, state.error) {
         if (refiltering && filterKey != displayedFilters) {
@@ -238,10 +248,11 @@ private fun LibraryGridContent(
                 }
             (leading?.key as? String)?.let { key ->
                 anchors[displayedFilters] = key to gridState.firstVisibleItemScrollOffset
+                if (anchors.size > 32) anchors.remove(anchors.keys.first())
             }
         } else if (!state.loading && state.error == null && displayedFilters != filterKey) {
+            val anchor = anchors[filterKey] ?: anchors[displayedFilters]
             displayedFilters = filterKey
-            val anchor = anchors[filterKey]
             val index =
                 if (state.directoryKind == null) {
                     state.items.indexOfFirst { it.id == anchor?.first }

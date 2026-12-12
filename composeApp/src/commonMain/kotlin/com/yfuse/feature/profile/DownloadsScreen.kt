@@ -1121,15 +1121,20 @@ private fun DownloadTaskRow(
                     if (item.status == DownloadStatus.Downloading && item.totalBytes > 0L) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${formatDownloadBytes(item.downloadedBytes)} / " +
-                                    "${formatDownloadBytes(item.totalBytes)} · ",
+                                if (item.totalBytes > 0L) {
+                                    formatDownloadBytes(item.downloadedBytes) + " / " +
+                                        formatDownloadBytes(item.totalBytes) + " · "
+                                } else {
+                                    "已下载 " +
+                                        formatDownloadBytes(item.downloadedBytes)
+                                },
                                 style = AppTypography.caption.medium,
                                 color = statusColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            DownloadPercent(item.progress, color = statusColor)
+                            if (item.totalBytes > 0L) DownloadPercent(item.progress, color = statusColor)
                         }
                     } else {
                         Text(
@@ -1238,12 +1243,12 @@ private fun DownloadProgressTrack(
     trackColor: Color,
 ) {
     val completed = item.status == DownloadStatus.Completed
-    val initiallyCompleted = remember { completed }
+    val initiallyCompleted = remember(item.id) { completed }
     if (initiallyCompleted && completed) return
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val progress =
         animateFloatAsState(
-            targetValue = item.progress.coerceIn(0f, 1f),
+            targetValue = if (completed) 1f else item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
             animationSpec = Motion.settle(reduceMotion || item.status != DownloadStatus.Downloading),
             label = "downloadProgress",
         )
@@ -1327,7 +1332,7 @@ private fun DownloadPercent(
     progress: Float,
     color: Color,
 ) {
-    val percent = rememberThrottledValue((progress.coerceIn(0f, 1f) * 100f).toInt())
+    val percent = rememberThrottledValue(((progress.takeIf { it.isFinite() } ?: 0f) * 100f).toInt().coerceIn(0, 99))
     RollingNumber(text = "$percent%", style = AppTypography.caption.medium, color = color)
 }
 

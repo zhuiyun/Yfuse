@@ -130,11 +130,10 @@ internal fun PlayerAccountBindings(
         )
     }
     if (registry != null) {
-        fun snapshot() =
+        fun presence() =
             latestItem
                 ?.takeIf {
-                    latestHandoffAllowed &&
-                        !latestCasting &&
+                    !latestCasting &&
                         (
                             personal == null ||
                                 (
@@ -150,9 +149,12 @@ internal fun PlayerAccountBindings(
                     secondarySubtitleOffsetMs = secondarySubtitleOffsetMs,
                     audioOffsetMs = audioOffsetMs,
                 )
+
+        fun snapshot() = if (latestHandoffAllowed) presence() else null
         HandoffPlaybackBinding(
             registry = registry,
             snapshot = ::snapshot,
+            presence = ::presence,
             pauseAndSnapshot = {
                 snapshot()?.also {
                     pausedOwner = latestItem?.subtitleItemKey()

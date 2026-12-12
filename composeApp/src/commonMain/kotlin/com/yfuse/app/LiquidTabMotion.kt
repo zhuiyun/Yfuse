@@ -22,7 +22,10 @@ import com.yfuse.core.designsystem.DRAG_PROJECTION_MS
 import com.yfuse.core.designsystem.DragProgress
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalHaptics
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
+import com.yfuse.core.designsystem.TrackMotion
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -162,8 +165,11 @@ internal fun rememberLiquidTabMotion(
             sweep.animateTo(1f, tween(Motion.TAB_SWEEP, easing = Motion.Curve))
         }
     }
+    val foreground = LocalMotionForeground.current
+    TrackMotion(MotionAction.Tab, dragIndex != null)
     val gestures =
-        Modifier.pointerInput(selected, count, rtl) {
+        Modifier.pointerInput(selected, count, rtl, foreground) {
+            if (!foreground || count <= 0) return@pointerInput
             // The finger's speed along the bar, so letting go on the move carries the capsule on
             // (MO5): the nearest cell alone used to send a flicked capsule back where it came from.
             val velocity = VelocityTracker()

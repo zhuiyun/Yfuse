@@ -39,12 +39,13 @@ internal fun BoxScope.PlayerSkipPrompts(
     // Auto-skip is a small floating status chip. It is intentionally outside BottomBar's
     // Column so the progress rail never moves when the countdown appears or disappears.
     val lastAutoSkip = remember { arrayOf("", "") }
+    val slotFree = errorMessage == null && !nextUpCardShowing.value && creditsPhase.value != CreditsTakeoverPhase.Card
     skip.countdownSeconds?.let {
         lastAutoSkip[0] = skipCountdownLabel(skip.segmentLabel, it, remote = remoteChrome != null)
         lastAutoSkip[1] = skipCountdownAnnouncement(skip.segmentLabel)
     }
     ChromeVisibility(
-        visible = skip.countdownSeconds != null,
+        visible = slotFree && skip.countdownSeconds != null,
         edge = ChromeEdge.Bottom,
         modifier =
             Modifier
@@ -68,7 +69,7 @@ internal fun BoxScope.PlayerSkipPrompts(
     val lastUndoLabel = remember { arrayOf("") }
     skip.undoLabel?.let { lastUndoLabel[0] = it }
     ChromeVisibility(
-        visible = skip.undoLabel != null && skip.countdownSeconds == null,
+        visible = slotFree && skip.undoLabel != null && skip.countdownSeconds == null,
         edge = ChromeEdge.Bottom,
         modifier =
             Modifier
@@ -92,12 +93,14 @@ internal fun BoxScope.PlayerSkipPrompts(
     val lastSkipLabel = remember { arrayOf("") }
     skip.segmentLabel?.let { lastSkipLabel[0] = it }
     val manualSkip =
-        shouldShowManualSkipPill(
-            segmentLabel = skip.segmentLabel,
-            countdownSeconds = skip.countdownSeconds,
-            controlsVisible = chrome.visible,
-            segmentJustEntered = segmentJustEntered,
-        ) &&
+        slotFree &&
+            skip.undoLabel == null &&
+            shouldShowManualSkipPill(
+                segmentLabel = skip.segmentLabel,
+                countdownSeconds = skip.countdownSeconds,
+                controlsVisible = chrome.visible,
+                segmentJustEntered = segmentJustEntered,
+            ) &&
             !creditsTakeover
     ChromeVisibility(
         visible = manualSkip,

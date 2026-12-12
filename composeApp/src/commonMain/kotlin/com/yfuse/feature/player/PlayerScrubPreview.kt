@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,16 +16,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
+import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackChapter
 import kotlinx.coroutines.delay
@@ -46,6 +54,7 @@ internal fun PictureScrubPreview(
     durationMs: Long = 0L,
 ) {
     val scrubPosition = positionMs()
+    TrackMotion(MotionAction.Seek, scrubPosition != null || stepSeek != null)
     val position = scrubPosition ?: stepSeek?.positionMs
     val activeStep = stepSeek.takeIf { scrubPosition == null }
     if (position != null && (overlayOpen || storyboard == null)) {
@@ -140,15 +149,35 @@ internal fun RailAnchoredPreview(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val trackWidth = constraints.maxWidth
         val fraction = playbackProgressFraction(positionMs, durationMs)
-        content(
-            Modifier.offset {
-                val cardWidth = TrickplayPreviewWidth.roundToPx().coerceAtMost(trackWidth)
-                val left = (trackWidth * fraction - cardWidth / 2f).roundToInt().coerceIn(0, trackWidth - cardWidth)
-                IntOffset(left, RailPreviewOffset.roundToPx())
-            },
-        )
+        content(Modifier.previewAnchor(trackWidth, TrickplayPreviewWidth, fraction))
     }
 }
+
+/** The card stops short of the edge. Its pointer keeps following the logical rail position. */
+internal fun Modifier.previewAnchor(
+    track: Int,
+    width: Dp,
+    fraction: Float,
+): Modifier =
+    offset {
+        val anchor = previewPlacement(track, width.roundToPx(), fraction, 6.dp.roundToPx())
+        IntOffset(anchor.left, RailPreviewOffset.roundToPx())
+    }.widthIn(max = width).drawWithContent {
+        drawContent()
+        val anchor = previewPlacement(track, size.width.roundToInt(), fraction, 6.dp.roundToPx())
+        val tip = if (layoutDirection == LayoutDirection.Rtl) size.width - anchor.tip else anchor.tip
+        val half = 5.dp.toPx().coerceAtMost(size.width / 2f)
+        val base = tip.coerceIn(half, size.width - half)
+        val y = size.height
+        val pointer =
+            Path().apply {
+                moveTo(base - half, y - 1f)
+                lineTo(tip, y + 5.dp.toPx())
+                lineTo(base + half, y - 1f)
+                close()
+            }
+        drawPath(pointer, Color.White.copy(alpha = 0.85f))
+    }
 
 /** Record the actual drawn rail once its window coordinates settle, including after rotation. */
 @Composable

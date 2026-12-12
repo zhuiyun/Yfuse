@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DragAxis
+import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.resolveDragAxis
 import kotlin.math.roundToInt
@@ -257,7 +258,7 @@ internal fun ScrubTimeReadout(
     suffix: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Text(
+    RollingNumber(
         suffix?.let { "${formatTime(timeMs)} · $it" } ?: formatTime(timeMs),
         modifier =
             modifier
@@ -265,6 +266,5 @@ internal fun ScrubTimeReadout(
                 .padding(horizontal = 10.dp, vertical = 5.dp),
         style = AppTypography.caption.strong,
         color = Color.White,
-        maxLines = 1,
     )
 }

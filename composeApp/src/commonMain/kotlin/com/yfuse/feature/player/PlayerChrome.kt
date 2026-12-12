@@ -90,12 +90,12 @@ import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.VisibleUiEffect
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
@@ -325,7 +325,7 @@ internal fun TransportRow(
  */
 @Composable
 private fun BufferingRing(modifier: Modifier = Modifier) {
-    val moving = !LocalAccessibilityOptions.current.reduceMotion && LocalRouteVisible.current
+    val moving = decorationAllowed()
     // Only a ring that moves has a clock; a still one requests no frames at all.
     val turn =
         if (moving) {

@@ -431,6 +431,7 @@ internal class LiftSession(
 
     private val origin = finger
     private var steering = false
+    private var returnedToStart = false
 
     /** The finger has once been a whole row from where the lift began; see [slideReaches]. */
     private var rowsArmed = false
@@ -471,6 +472,12 @@ internal class LiftSession(
         if (!rowsArmed) {
             val start = origin ?: finger
             rowsArmed = (finger - start).getDistance() >= maxOf(rowHeight, slop)
+        }
+        returnedToStart = rowsArmed && !scrubbing && origin != null && (finger - origin).getDistance() <= slop
+        if (returnedToStart) {
+            val changed = hot != LiftHit.None
+            hot = LiftHit.None
+            return changed
         }
         val found = liftHitAt(finger, laid, sectionSizes, rowHeight, separatorHeight, padding)
         val next = if (found is LiftHit.Row && !slideReaches(found.index)) LiftHit.None else found
@@ -533,6 +540,7 @@ internal class LiftSession(
         if (!holding || abandoned) return
         // A finger that scrubbed was looking, not choosing (按住拖看 only previews): the card goes
         // back to its artwork and waits to be tapped, as after letting go over nothing.
+        if (returnedToStart) return dismiss()
         if (scrubbing && hot == LiftHit.Card) return stopHolding()
         holding = false
         when (val target = hot) {

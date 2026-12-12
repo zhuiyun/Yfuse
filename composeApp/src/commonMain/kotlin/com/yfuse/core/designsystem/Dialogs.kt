@@ -261,7 +261,7 @@ fun GlassDialog(
     val parentSystemBarStyle = rememberDialogSystemBarStyle(fallbackDarkIcons = !LocalPalette.current.isDark)
     val parentMotionHost = LocalDialogMotionHost.current
     val source =
-        remember(parentMotionHost, growFromControl) { parentMotionHost.recentControlBounds.takeIf { growFromControl } }
+        remember(parentMotionHost, growFromControl) { parentMotionHost.captureOrigin().takeIf { growFromControl } }
     val useSource =
         growFromControl &&
             !LocalAccessibilityOptions.current.reduceMotion &&
@@ -441,7 +441,7 @@ fun GlassDialog(
                     val panelMotionModifier =
                         Modifier.dialogMotion(
                             anchorOrigin = resolvedAnchor,
-                            controlBounds = source.takeIf { useSource },
+                            controlBounds = source?.takeIf { useSource }?.current(),
                             morphControlSize = useSource,
                             progress = progress,
                         )

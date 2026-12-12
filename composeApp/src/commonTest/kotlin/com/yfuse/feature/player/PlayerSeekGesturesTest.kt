@@ -6,6 +6,19 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlayerSeekGesturesTest {
+    @Test
+    fun burstWindowHasAnExclusiveDeadline() {
+        for (elapsed in listOf(899L, 900L, 901L)) {
+            var clock = 10000L
+            val taps = DoubleTapSeekBurst { clock }
+            taps.add(1, 10000L, 1)
+            clock += elapsed
+            assertEquals(elapsed < 900L, taps.continues(1))
+            taps.add(1, 10000L, 1)
+            assertEquals(if (elapsed < 900L) 20000L else 10000L, taps.totalMs)
+        }
+    }
+
     private var now = 0L
     private val burst = DoubleTapSeekBurst(nowMs = { now })
 

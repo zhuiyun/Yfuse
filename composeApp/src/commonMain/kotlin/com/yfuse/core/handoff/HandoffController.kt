@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +54,8 @@ data class HandoffUiState(
     val playingElsewhere: List<HandoffElsewhere> = emptyList(),
     /** What this device has asked to continue, until the transfer it asked for has run its course. */
     val continuing: HandoffElsewhere? = null,
+    val joiningTogether: HandoffElsewhere? = null,
+    val togetherFailure: String? = null,
     /** Whether this device told the service it can take a transfer: foreground, idle, a player to open. */
     val canReceive: Boolean = false,
     /** Televisions of this account taking 手机遥控 now; always empty on a device that hosts it. */
@@ -83,6 +88,7 @@ class HandoffController(
     private val canReceive: () -> Boolean,
     /** Where the vault's key is read to seal and open 正在播放 cards: never the main thread. */
     private val cryptoDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val rooms: HandoffWatchRooms? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(HandoffUiState())
@@ -93,6 +99,8 @@ class HandoffController(
     private var lifetime: Job? = null
     private var activeScope: CoroutineScope? = null
     private var transfer: Job? = null
+    private var together: HandoffTogether? = null
+    private val cards = MutableStateFlow<Map<String, HandoffMedia>>(emptyMap())
 
     /** 在此继续 on its way: sent with every heartbeat until the source offers, or gives up. */
     private var pull: PendingPull? = null
@@ -144,9 +152,20 @@ class HandoffController(
                     pull = null
                     answeredPulls.clear()
                     opened.clear()
+                    cards.value = emptyMap()
+                    together = rooms?.let(::HandoffTogether)
                     if (identity == null) return@collectLatest
                     coroutineScope {
                         activeScope = this
+                        rooms?.let { watch ->
+                            launch {
+                                watch.state
+                                    .map { it.connected to it.roomCode }
+                                    .distinctUntilChanged()
+                                    .drop(1)
+                                    .collect { wake.trySend(Unit) }
+                            }
+                        }
                         try {
                             while (true) {
                                 try {
@@ -159,8 +178,8 @@ class HandoffController(
                                             HandoffHeartbeat(
                                                 deviceName.take(80),
                                                 platform.take(32),
-                                                receiving,
-                                                nowPlaying = sealNowPlaying(),
+                                                receiving && _state.value.joiningTogether == null,
+                                                nowPlaying = sealNowPlaying(receiving),
                                                 pull = asking?.let { HandoffPull(it.target.sessionId, it.id) },
                                                 acceptsRemote = accepting,
                                                 asksRemoteSignIn = accepting && remoteSignIn?.invoke() == true,
@@ -306,7 +325,7 @@ class HandoffController(
                     try {
                         if (!completed) {
                             withContext(NonCancellable) {
-                                // A lost completion reply must not restart a source after the server accepted the transfer.
+                                // A lost reply must not restart an accepted transfer.
                                 try {
                                     withTimeout(3_000) {
                                         completed =
@@ -428,10 +447,61 @@ class HandoffController(
      * device is ready. Gives up after [HANDOFF_PULL_TIMEOUT_MS] without an answer.
      */
     fun continueHere(target: HandoffElsewhere) {
-        if (_state.value.busy || pull != null || activeScope == null) return
+        if (target.roomOnly || _state.value.busy || pull != null || activeScope == null) return
         pull = PendingPull(target, UUID.randomUUID().toString(), now())
         _state.update { it.copy(continuing = target, error = null, message = "正在请求${target.deviceName}接力") }
         wake.trySend(Unit)
+    }
+
+    /** Uses the account room protocol exclusively. Never issues a pull or prepares a transfer. */
+    fun watchTogether(target: HandoffElsewhere) {
+        val session = activeScope ?: return
+        val state = _state.value
+        if (state.busy || pull != null || !canReceive() || state.incoming != null) return
+        val card = cards.value[target.sessionId]
+        val watch = together
+        if (watch == null ||
+            card == null ||
+            card.mediaKey != target.mediaKey ||
+            card.profileId != target.profileId ||
+            card.together?.ticket != target.watchTicket
+        ) {
+            _state.update { it.copy(togetherFailure = "播放状态已变化，请刷新后重试") }
+            return
+        }
+        _state.update { it.copy(busy = true, joiningTogether = target, togetherFailure = null) }
+        transfer =
+            session.launch {
+                var failure: String? = null
+                try {
+                    failure =
+                        watch.watch(target, card, now() + clockOffset, canReceive) {
+                            wake.trySend(Unit)
+                            cards.first { latest ->
+                                val next = latest[target.sessionId] ?: return@first false
+                                next.together?.ticket != target.watchTicket || next.together?.room != null
+                            }[target.sessionId]
+                        }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failure = "未能加入一起看，请重试"
+                } finally {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            joiningTogether = null,
+                            togetherFailure = failure,
+                            canReceive = canReceive(),
+                        )
+                    }
+                    wake.trySend(Unit)
+                }
+            }
+    }
+
+    fun dismissTogetherFailure() {
+        _state.update { it.copy(togetherFailure = null) }
     }
 
     /** Withdraws 在此继续, or stops the transfer it already started. */
@@ -469,11 +539,19 @@ class HandoffController(
     }
 
     /** What this device is playing, sealed for the account's other devices; null when idle or unsealable. */
-    private suspend fun sealNowPlaying(): HandoffEnvelope? {
+    private suspend fun sealNowPlaying(receiving: Boolean): HandoffEnvelope? {
         val session = sessionId ?: return null
-        val media = playback.nowPlaying()?.forNowPlaying() ?: return null
+        val playing = playback.nowPlaying()?.forNowPlaying()
+        val watch = together
+        val media =
+            when {
+                watch == null -> playing
+                receiving && playing == null && watch.request != null -> watch.request
+                else -> watch.presence(playing)
+            } ?: return null
+        val purpose = if (media.watchOnly()) watchId(session) else nowPlayingId(session)
         return try {
-            withContext(cryptoDispatcher) { cipher.encrypt(nowPlayingId(session), media) }
+            withContext(cryptoDispatcher) { cipher.encrypt(purpose, media) }
                 .takeIf { it.ciphertext.length <= HANDOFF_NOW_PLAYING_MAX_CHARS }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -486,33 +564,59 @@ class HandoffController(
     private suspend fun openNowPlaying(inbox: HandoffInbox): List<HandoffElsewhere> {
         val sealed = inbox.devices.mapNotNull { device -> device.nowPlaying?.let { device to it } }
         opened.keys.retainAll(sealed.mapTo(HashSet()) { (device, envelope) -> device.sessionId to envelope })
-        return sealed.mapNotNull { (device, envelope) ->
-            val cacheKey = device.sessionId to envelope
-            val media =
-                opened[cacheKey] ?: try {
-                    withContext(cryptoDispatcher) { cipher.decrypt(nowPlayingId(device.sessionId), envelope) }
-                        .also { opened[cacheKey] = it }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                } ?: return@mapNotNull null
-            // It is playing: it has moved on since the heartbeat that carried the card.
-            val elapsed = (inbox.serverTimeEpochMs - device.lastSeenAtEpochMs).coerceAtLeast(0L)
-            HandoffElsewhere(
-                sessionId = device.sessionId,
-                deviceName = device.name,
-                title = media.title,
-                positionMs =
-                    (media.positionMs + elapsed).let {
-                        if (media.durationMs > 0L) it.coerceAtMost(media.durationMs) else it
-                    },
-                durationMs = media.durationMs,
-                mediaKey = media.mediaKey,
-                profileId = media.profileId,
-            )
-        }
+        val latest = mutableMapOf<String, HandoffMedia>()
+        val result =
+            sealed.mapNotNull { (device, envelope) ->
+                val cacheKey = device.sessionId to envelope
+                val media =
+                    opened[cacheKey] ?: try {
+                        withContext(cryptoDispatcher) { openCard(device.sessionId, envelope) }
+                            .also { opened[cacheKey] = it }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    } ?: return@mapNotNull null
+                if (media.together?.requestFor != null) {
+                    if (!_state.value.busy && pull == null) {
+                        together?.answer(inbox.currentSessionId, playback.nowPlaying(), media, inbox.serverTimeEpochMs)
+                    }
+                    return@mapNotNull null
+                }
+                latest[device.sessionId] = media
+                // It is playing: it has moved on since the heartbeat that carried the card.
+                val elapsed = (inbox.serverTimeEpochMs - device.lastSeenAtEpochMs).coerceAtLeast(0L)
+                HandoffElsewhere(
+                    sessionId = device.sessionId,
+                    deviceName = device.name,
+                    title = media.title,
+                    positionMs =
+                        (media.positionMs + elapsed).let {
+                            if (media.durationMs > 0L) it.coerceAtMost(media.durationMs) else it
+                        },
+                    durationMs = media.durationMs,
+                    mediaKey = media.mediaKey,
+                    profileId = media.profileId,
+                    watchTicket = media.together?.ticket,
+                    roomOnly = media.together?.room != null,
+                )
+            }
+        cards.value = latest
+        return result
     }
+
+    private fun openCard(
+        session: String,
+        envelope: HandoffEnvelope,
+    ): HandoffMedia =
+        try {
+            cipher.decrypt(nowPlayingId(session), envelope).also { require(!it.watchOnly()) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (together == null) throw error
+            cipher.decrypt(watchId(session), envelope).also { require(it.watchOnly()) }
+        }
 
     /** A source that stopped playing, or never answered, is not waited on any longer. */
     private fun abandonUnansweredPull(
@@ -627,6 +731,8 @@ data class HandoffElsewhere(
     val durationMs: Long,
     val mediaKey: String,
     val profileId: String? = null,
+    val watchTicket: String? = null,
+    val roomOnly: Boolean = false,
 )
 
 private class PendingPull(
@@ -637,6 +743,10 @@ private class PendingPull(
 
 /** The associated data a 正在播放 card is sealed with: the vault's key, and the device it describes. */
 private fun nowPlayingId(sessionId: String): String = "now-playing:$sessionId"
+
+private fun watchId(sessionId: String): String = "together:$sessionId"
+
+private fun HandoffMedia.watchOnly(): Boolean = together?.room != null || together?.requestFor != null
 
 /** A 正在播放 card carries the title and where it is, not the tracks and offsets a transfer does. */
 private fun HandoffMedia.forNowPlaying(): HandoffMedia =

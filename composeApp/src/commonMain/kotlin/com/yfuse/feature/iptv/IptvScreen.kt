@@ -76,6 +76,7 @@ private fun IptvDialog(onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var launch by remember { mutableStateOf<List<PlayerMediaItem>?>(null) }
     var start by remember { mutableStateOf(0) }
+    var startingChannel by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<IptvSubscription?>(null) }
     val palette = LocalPalette.current
 
@@ -322,13 +323,20 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                         OverlayActionRow(
                             modifier = Modifier.weight(1f),
                             label = channel.name,
-                            description = if (channel.id == recentId) "最近播放 · ${channel.group}" else channel.group,
+                            description =
+                                when (channel.id) {
+                                    startingChannel -> "正在打开频道"
+                                    recentId -> "最近播放 · " + channel.group
+                                    else -> channel.group
+                                },
                             onClick = {
-                                // Bound the player queue while keeping the tapped channel and its next neighbors.
+                                if (launch != null) return@OverlayActionRow
                                 val index = channels.indexOf(channel)
-                                val queue = channels.drop(index).take(200)
-                                recentId = channel.id
-                                start = 0
+                                if (index < 0) return@OverlayActionRow
+                                val first = (index - 50).coerceIn(0, (channels.size - 200).coerceAtLeast(0))
+                                val queue = channels.drop(first).take(200)
+                                startingChannel = channel.id
+                                start = index - first
                                 launch = queue.map { it.toPlayerItem(selected.id) }
                             },
                         )
@@ -371,8 +379,9 @@ private fun IptvDialog(onDismiss: () -> Unit) {
     }
     launch?.let { items ->
         PlayerLauncher(items = items, startIndex = start, startPositionMs = 0L, onLaunched = {
-            launch =
-                null
+            recentId = startingChannel
+            startingChannel = null
+            launch = null
         })
     }
 }

@@ -3,12 +3,19 @@ package com.yfuse.core.designsystem
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -17,35 +24,44 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/**
- * The one dialog entrance.
- *
- * There used to be 43 of them, chosen in settings and applied to every overlay in the app — a
- * liquid blob, a radar sweep, a mosaic weave, a hexagon iris. A mask that wipes a panel into being
- * is a story about arriving, and a form has nothing to say about arriving: its fields, its
- * validation message and its IME all have to be readable while it comes in, and a wipe hides them
- * for most of the entrance. The settings sheet offered 43 choices and the one that shipped by
- * default was the one that hid the most.
- *
- * What is left is what 切换服务器 on the library page was already doing with its
- * `anchorOrigin`: the panel grows out of the point it belongs to and is opaque before it has
- * finished growing. Nothing is clipped, nothing is delayed, nothing glows.
- */
+/** The originating control owns the anchor only while it remains attached. */
 internal class DialogMotionHost {
     var origin = Offset.Zero
     var height = 0f
+    var controlRadius = 0f
     var touch: Offset? = null
         set(value) {
             field = value
             controlBounds = null
+            anchorNode = null
             touchedAt = value?.let { TimeSource.Monotonic.markNow() }
         }
 
     private var controlBounds: Rect? = null
+    private var anchorNode: LayoutCoordinates? = null
+
+    fun captureOrigin(): DialogOrigin? {
+        val bounds =
+            recentControlBounds ?: recentTouch?.let { point ->
+                val radius = controlRadius
+                Rect(point.x - radius, point.y - radius, point.x + radius, point.y + radius)
+            } ?: return null
+        return DialogOrigin(bounds, anchorNode)
+    }
+
+    fun captureControl(node: LayoutCoordinates?) {
+        touch = null
+        if (node == null || !node.isAttached) return
+        val bounds = node.boundsInWindow()
+        if (bounds.isEmpty) return
+        openFromControl(bounds)
+        anchorNode = node
+    }
 
     /** The control a panel is answering, while the touch that opened it is still the current one. */
     val recentControlBounds: Rect? get() = controlBounds?.takeIf { recentTouch != null }
@@ -66,6 +82,17 @@ internal class DialogMotionHost {
         get() = touch?.takeIf { touchedAt?.let { mark -> mark.elapsedNow() < TouchAnchorWindow } == true }
 }
 
+internal class DialogOrigin(
+    private val bounds: Rect,
+    private val node: LayoutCoordinates?,
+) {
+    fun current(): Rect? {
+        val target = node ?: return bounds
+        if (!target.isAttached) return null
+        return target.boundsInWindow().takeUnless { it.isEmpty }
+    }
+}
+
 /** How long a touch stays the anchor a dialog unfolds from. */
 private val TouchAnchorWindow = 400.milliseconds
 
@@ -78,11 +105,7 @@ internal class DialogControlAnchor(
     var coordinates: LayoutCoordinates? = null
 
     fun open(action: () -> Unit) {
-        coordinates
-            ?.takeIf { it.isAttached }
-            ?.boundsInWindow()
-            ?.takeUnless { it.isEmpty }
-            ?.let(host::openFromControl)
+        host.captureControl(coordinates)
         action()
     }
 }
@@ -105,6 +128,7 @@ internal fun Modifier.trackDialogOrigin(host: DialogMotionHost): Modifier =
         host.touch = null
         false
     }.pointerInput(host) {
+        host.controlRadius = 22.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             host.touch = host.origin + down.position
@@ -145,6 +169,9 @@ internal fun Modifier.dialogMotion(
     val host = LocalDialogMotionHost.current
     val anchor = remember { host.recentTouch.takeIf { controlBounds != null } }
     val position = remember { DialogPanelPosition() }
+    val inFlight by remember(progress) { derivedStateOf { progress() > 0f && progress() < 1f } }
+    TrackMotion(MotionAction.Panel, inFlight)
+    val clipShape = remember { Path() }
     return onGloballyPositioned { position.origin = it.positionInWindow() }
         .graphicsLayer {
             val raw = progress()
@@ -152,6 +179,8 @@ internal fun Modifier.dialogMotion(
             val overshoot = (raw - 1f).coerceIn(-0.04f, 0.14f)
             val flung = drag != null && drag.dismissedByDrag
             val hidden = 1f - entered
+            translationX = 0f
+            translationY = 0f
             // A panel on its way out under the finger fades as it leaves; every other frame is
             // the anchored fade, which is opaque from ~62% of the way in.
             alpha =
@@ -177,8 +206,8 @@ internal fun Modifier.dialogMotion(
             if (controlBounds != null && !flung && entered < 1f && size.width > 0f && size.height > 0f) {
                 if (morphControlSize) {
                     transformOrigin = TransformOrigin.Center
-                    scaleX = entered + hidden * (controlBounds.width / size.width).coerceIn(0f, 1f)
-                    scaleY = entered + hidden * (controlBounds.height / size.height).coerceIn(0f, 1f)
+                    scaleX = 1f
+                    scaleY = 1f
                 }
                 val centre = controlBounds.center - position.origin - Offset(size.width / 2f, size.height / 2f)
                 translationX = centre.x * hidden
@@ -200,6 +229,20 @@ internal fun Modifier.dialogMotion(
                 val stretch = (pulled / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
                 scaleX *= 1f - 0.035f * stretch
                 scaleY *= 1f + 0.015f * stretch
+            }
+        }.drawWithContent {
+            val part = progress().coerceIn(0f, 1f)
+            if (!morphControlSize || controlBounds == null || part >= 1f || drag?.dismissedByDrag == true) {
+                drawContent()
+            } else {
+                // Clip a full-size panel so letters, icons and subtitles keep their aspect ratio.
+                val insetX = (size.width - controlBounds.width).coerceAtLeast(0f) * (1f - part) / 2f
+                val insetY = (size.height - controlBounds.height).coerceAtLeast(0f) * (1f - part) / 2f
+                val aperture = Rect(insetX, insetY, size.width - insetX, size.height - insetY)
+                val corner = minOf(24.dp.toPx(), minOf(aperture.width, aperture.height) / 2f)
+                clipShape.reset()
+                clipShape.addRoundRect(RoundRect(aperture, CornerRadius(corner)))
+                clipPath(clipShape) { this@drawWithContent.drawContent() }
             }
         }
 }

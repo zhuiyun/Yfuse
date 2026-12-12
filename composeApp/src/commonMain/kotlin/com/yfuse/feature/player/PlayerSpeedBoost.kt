@@ -3,6 +3,7 @@ package com.yfuse.feature.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,6 +37,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.glass
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -187,9 +191,23 @@ internal fun SpeedBoostPill(
             },
     ) {
         val current = activeRate ?: SPEED_BOOST_GEARS[shown.coerceIn(0, SPEED_BOOST_GEARS.lastIndex)]
+        val scale = remember { Animatable(1f) }
+        val still = reduced || calmMotion()
+        LaunchedEffect(current, still, gear) {
+            if (gear != null) {
+                scale.snapTo(1f)
+                if (!still) {
+                    delay(650L)
+                    scale.animateTo(0.88f, Motion.tween(Motion.QUICK))
+                }
+            }
+        }
         Row(
             Modifier
-                .clearAndSetSemantics {
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }.clearAndSetSemantics {
                     contentDescription = "${speedBoostLabel(current)} 倍速播放，左右滑动换挡，松手恢复"
                     liveRegion = LiveRegionMode.Polite
                 }.glass(

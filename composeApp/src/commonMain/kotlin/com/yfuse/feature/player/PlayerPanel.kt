@@ -60,6 +60,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformPredictiveBackHandler
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SurfaceContentTheme
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.dialogMotion
 import com.yfuse.core.designsystem.glassMaterialsFor
 import com.yfuse.core.designsystem.mutedGlassPanel
@@ -395,7 +396,8 @@ internal fun PlayerPopupPanel(
     var dismissed by remember { mutableStateOf(false) }
     val host = LocalDialogMotionHost.current
     // The popup answers a bar key that stays on screen, so it grows out of that key.
-    val origin = remember(paneTitle, host) { host.recentControlBounds }
+    val origin = remember(paneTitle, host) { host.captureOrigin() }
+    val morph = !LocalAccessibilityOptions.current.reduceMotion && !LocalMotionBudget.current.reduced && !calmMotion()
     val progress =
         rememberOverlayTransition(leaving) {
             val owner = currentPresence
@@ -486,7 +488,8 @@ internal fun PlayerPopupPanel(
             .width(playerPanelWidth(PlayerPopupWidth))
             .dialogMotion(
                 drag = drag.takeIf { !reduceMotionByUser },
-                controlBounds = origin,
+                controlBounds = origin?.takeIf { morph }?.current(),
+                morphControlSize = morph,
             ) {
                 progress() * (1f - backOffset * 0.25f)
             }.heightIn(

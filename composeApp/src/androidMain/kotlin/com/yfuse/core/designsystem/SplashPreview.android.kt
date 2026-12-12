@@ -22,7 +22,7 @@ actual fun SplashPreview(
 ) {
     val choreography = rememberSplashChoreography(variant)
     val clock = remember(variant) { Animatable(0f) }
-    val visible = LocalRouteVisible.current
+    val visible = decorationAllowed()
     // Held wherever the launch it stands for is: under 减少动画, which carries the system's
     // 移除动画 too, and under 静息.
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion() || platformAnimationsDisabled()

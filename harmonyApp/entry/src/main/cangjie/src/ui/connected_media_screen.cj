@@ -51,7 +51,12 @@ class ConnectedMediaScreen {
                                 Text("搜索已连接的片库，选择影片查看详情与可用版本").fontColor(Color(DesignTokens.darkSecondary))
                             }
                             if (!session.error.isEmpty()) { Text(session.error).fontColor(Color(DesignTokens.darkText)) }
-                            if (session.loading) { Text("正在加载…").fontColor(Color(DesignTokens.darkText)) }
+                            if (session.loading) {
+                                Text(if (session.route == 1) { "正在读取可用版本…" } else if (mode == 2) { "正在连接服务器…" } else { "正在更新媒体列表…" }).fontColor(Color(DesignTokens.darkText))
+                            }
+                            if (!session.loading && !session.error.isEmpty() && session.ready && mode != 2 && session.route == 0 && !session.registry.servers.isEmpty()) {
+                                GlassAction("重新加载", { => session.load(query) })
+                            }
                             if (session.route == 1) {
                                 GlassAction(if (mode == 3) { "返回搜索结果" } else { "返回媒体库" }, { => session.back() })
                                 DetailScreen(detail: session.selected, sources: session.sources, loading: session.loading,
@@ -74,7 +79,7 @@ class ConnectedMediaScreen {
                                         Button(item.title + " · " + item.subtitle).backgroundColor(Color(DesignTokens.glassPanel)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusMedium).width(100.percent)
                                             .onClick({ => session.open(item) })
                                     })
-                                    if (!session.loading && session.items.isEmpty()) { Text("暂无媒体，请选择服务器或调整搜索词").fontColor(Color(DesignTokens.darkText)) }
+                                    if (!session.loading && session.error.isEmpty() && session.items.isEmpty()) { Text("暂无媒体，请选择服务器或调整搜索词").fontColor(Color(DesignTokens.darkText)) }
                                     if (session.hasMore) {
                                         Button("加载更多").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.more() })
                                     }
