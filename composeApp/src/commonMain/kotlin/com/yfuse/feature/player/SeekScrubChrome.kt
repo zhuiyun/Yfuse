@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -153,12 +154,27 @@ internal fun SeekFilmstrip(
     val half = slots / 2
     val focusTime = frames.startMs(selected)
     val focus = bufferedScrubImage(storyboard.frameAt(focusTime), focusTime, trace = trace)
+    // Do not queue six speculative decodes ahead of a missing focus frame.
+    if (focus == null) {
+        Box(
+            modifier
+                .width(filmstripWidth(slots))
+                .drawWithContent {
+                    drawContent()
+                    trace?.drawn(false)
+                }.clearAndSetSemantics {},
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            ScrubTimeReadout(focusTime)
+        }
+        return
+    }
     Column(
         modifier
             .drawWithContent {
                 drawContent()
-                trace?.drawn(focus?.exact == true)
-                if (focus?.exact == true) trace?.shown(focusTime)
+                trace?.drawn(focus.exact)
+                if (focus.exact) trace?.shown(focusTime)
             }.clearAndSetSemantics {}
             .glass(
                 shape = AppShapes.thumb,
@@ -180,7 +196,7 @@ internal fun SeekFilmstrip(
                 val current = offset == 0
                 val image =
                     if (current) {
-                        focus?.bitmap
+                        focus.bitmap
                     } else if (index in 0 until frames.count) {
                         val time = frames.startMs(index)
                         bufferedScrubBitmap(storyboard.frameAt(time), time)
@@ -229,3 +245,21 @@ internal fun SeekFilmstrip(
 
 /** How much of themselves the frames beside the selected one show. */
 private const val FILMSTRIP_NEIGHBOUR_ALPHA = 0.62f
+
+@Composable
+internal fun ScrubTimeReadout(
+    timeMs: Long,
+    suffix: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        suffix?.let { "${formatTime(timeMs)} · $it" } ?: formatTime(timeMs),
+        modifier =
+            modifier
+                .background(Color.Black.copy(alpha = 0.66f), AppShapes.pill)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        style = AppTypography.caption.strong,
+        color = Color.White,
+        maxLines = 1,
+    )
+}
