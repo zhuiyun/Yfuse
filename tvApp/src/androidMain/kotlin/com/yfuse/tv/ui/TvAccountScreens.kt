@@ -88,7 +88,7 @@ internal fun TvAccountSettingsPage(
 
             is AccountState.RestoreFailed -> {
                 item(key = "account-restore-failed") {
-                    TvSettingsNote("恢复登录失败：${current.message}", tone = TvDanger)
+                    TvSettingsNote("无法恢复登录。请检查网络后重试", tone = TvDanger)
                 }
                 item(key = "account-retry") {
                     TvSettingRow(
@@ -161,7 +161,7 @@ internal fun TvAccountSettingsPage(
                                         },
                                         onFailure = {
                                             TvSettingsNotice(
-                                                "登录失败：${it.message ?: "请稍后重试"}",
+                                                "登录失败，请核对账号和密码后重试",
                                                 isError = true,
                                             )
                                         },
@@ -182,19 +182,10 @@ internal fun TvAccountSettingsPage(
             is AccountState.SignedIn -> {
                 val user = current.session.user
                 item(key = "account-identity") {
-                    TvSettingRow(
-                        title = user.nickname.ifBlank { user.username },
-                        value = if (current.syncing) "同步中" else "已登录",
-                        stableId = "account:identity",
-                        focusMemory = focusMemory,
-                        onClick = {},
-                        icon = AppIcons.User,
-                        focusScope = focusScope,
-                        subtitle = user.username,
-                        enabled = false,
-                        focusRequester = firstRowRequester,
-                        navigationRequester = navigationRequester,
-                    )
+                    val identity = user.nickname.ifBlank { user.username }
+                    val statusText = if (current.syncing) "同步中" else "已登录"
+                    TvSettingsNote("$identity · $statusText", tone = TvAccent)
+                    if (identity != user.username) TvSettingsNote(user.username)
                 }
                 item(key = "account-last-sync") {
                     TvSettingsNote(
@@ -213,6 +204,7 @@ internal fun TvAccountSettingsPage(
                         title = "立即上传",
                         value = "",
                         stableId = "account:upload",
+                        focusRequester = firstRowRequester,
                         focusMemory = focusMemory,
                         onClick = {
                             busy = true
@@ -225,7 +217,7 @@ internal fun TvAccountSettingsPage(
                                         onSuccess = { TvSettingsNotice("本机数据已上传") },
                                         onFailure = {
                                             TvSettingsNotice(
-                                                "上传失败：${it.message ?: "请稍后重试"}",
+                                                "上传失败，请检查网络后重试",
                                                 isError = true,
                                             )
                                         },

@@ -150,6 +150,17 @@ internal class ServerIconCatalog(
         requests.update { if (it.sources == urls) it else Request(urls) }
     }
 
+    // Session-only recents. Never write an image URL or its query parameters to a second store.
+    private var recentUrls: List<String> = emptyList()
+
+    fun markUsed(url: String?) {
+        if (url != null && state.value.icons.any { it.url == url }) {
+            recentUrls = (listOf(url) + recentUrls.filterNot { it == url }).take(6)
+        }
+    }
+
+    fun recentRank(url: String): Int = recentUrls.indexOf(url).takeIf { it >= 0 } ?: Int.MAX_VALUE
+
     fun refresh() = requests.update { it.copy(refresh = it.refresh + 1) }
 
     fun close() = scope.cancel()

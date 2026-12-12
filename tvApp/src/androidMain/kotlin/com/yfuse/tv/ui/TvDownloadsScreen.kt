@@ -254,6 +254,7 @@ internal fun TvDownloadsPage(
                 title = if (showSettings) "收起下载设置" else "下载设置",
                 value = if (access.canManageServers) "Wi-Fi、容量与自动追更" else "请切换至家长资料管理",
                 stableId = "downloads:settings-toggle",
+                enabled = access.canManageServers,
                 focusMemory = focusMemory,
                 onClick = { if (access.canManageServers) showSettings = !showSettings },
                 icon = AppIcons.Download,

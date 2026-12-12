@@ -87,6 +87,36 @@ class PoofCutoutCacheTest {
     }
 
     @Test
+    fun just_committed_artwork_survives_equal_or_decreasing_file_times() {
+        for (delta in listOf(0L, -60_000L)) {
+            val directory = Files.createTempDirectory("poof-clock").toFile()
+            try {
+                var now = 4_000_000_000_000L
+                val cache =
+                    PoofCutoutCache(directory, now = { now }, budget = 1_400, imageBoundsValid = {
+                            _,
+                            _,
+                            _,
+                        ->
+                        true
+                    })
+                val png = ByteArray(350)
+                var previous: String? = null
+                repeat(8) { index ->
+                    val key = poofHash("art-$index".toByteArray())
+                    assertNotNull(cache.write(key, key, png, png, 320, 480, quality))
+                    assertNotNull(cache.findSource(key))
+                    previous?.let { assertNull(cache.findSource(it)) }
+                    previous = key
+                    now += delta
+                }
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
     fun least_recently_used_pairs_are_evicted_under_the_disk_budget() {
         val directory = Files.createTempDirectory("poof-cache").toFile()
         try {

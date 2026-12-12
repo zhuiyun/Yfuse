@@ -70,7 +70,6 @@ import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
@@ -113,7 +112,6 @@ import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberDisclosureProgress
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
-import com.yfuse.core.designsystem.searchFieldArrival
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.designsystem.skeletonFill
@@ -271,6 +269,7 @@ private fun SearchHomeScreen(
             if (holdingResults) SearchResultsPhase.Loading else state.resultsPhase(visibleResultCount),
             loading = requestShown,
             presentationKey = state.presentationKey(),
+            scrolling = component.listState.isScrollInProgress,
             skeleton = skeletonShown,
         )
     var coverageExpanded by remember(state.searchedQuery) { mutableStateOf(false) }
@@ -286,6 +285,8 @@ private fun SearchHomeScreen(
             focusManager.clearFocus(force = true)
             keyboard?.hide()
         } else if (consumeFocusRequest(focusRequest)) {
+            component.listState.scrollToItem(0)
+            androidx.compose.runtime.withFrameNanos { }
             fieldFocusRequester.requestFocus()
             keyboard?.show()
         }
@@ -339,10 +340,41 @@ private fun SearchHomeScreen(
                         onSubmit = { store.accept(SearchIntent.Submit) },
                         onClear = { store.accept(SearchIntent.Clear) },
                         focusRequester = fieldFocusRequester,
+                        selectRequest = focusRequest,
                         motion = resultHandoff.field,
                         iconMotion = resultHandoff.icon,
                         loading = requestShown,
                     )
+                }
+            }
+            if (state.filterCount > 0 || sourceFilter != "all") {
+                item(key = "active-search-filters") {
+                    val labels =
+                        listOfNotNull(
+                            stickySourceLabel.takeIf { sourceFilter != "all" },
+                            state.type.label.takeIf { state.type != SearchType.All },
+                            state.serverOptions.firstOrNull { it.id == state.serverId }?.label,
+                            state.libraryOptions.firstOrNull { it.id == state.libraryId }?.label,
+                            state.year?.toString(),
+                            state.genre,
+                            state.watchStatus.label.takeIf { state.watchStatus != SearchWatchStatus.All },
+                            state.sort.label.takeIf { state.sort != SearchSort.Relevance },
+                        )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            labels.joinToString(" · ").ifBlank { "已启用筛选" },
+                            modifier = Modifier.weight(1f),
+                            color = palette.sub,
+                            style = AppTypography.caption.medium,
+                        )
+                        WidgetSecondaryButton(onClick = {
+                            sourceFilter = "all"
+                            store.accept(SearchIntent.ClearFilters)
+                        }) { Text("重置筛选") }
+                    }
                 }
             }
             state.playlistName?.let { name ->
@@ -940,48 +972,6 @@ private fun SearchFilterSheet(
                 modifier = Modifier.weight(1f),
             ) {
                 Text("完成")
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onClear: () -> Unit,
-    focusRequester: FocusRequester,
-    motion: Modifier = Modifier,
-    iconMotion: Modifier = Modifier,
-    loading: Boolean = false,
-) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    GlassSearchField(
-        value = query,
-        onValueChange = onQueryChange,
-        label = "搜索电影、剧集、演员",
-        onClear = onClear,
-        onSubmit = {
-            onSubmit()
-            keyboard?.hide()
-        },
-        modifier =
-            Modifier
-                .padding(horizontal = Dimens.pageHorizontal)
-                .searchFieldArrival()
-                .then(motion)
-                .focusRequester(focusRequester),
-        iconModifier = iconMotion,
-    ) {
-        val reduce = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
-        AnimatedVisibility(
-            visible = loading,
-            enter = fadeIn(Motion.tween(if (reduce) 0 else Motion.QUICK)),
-            exit = fadeOut(Motion.tween(if (reduce) 0 else Motion.QUICK)),
-        ) {
-            Box(Modifier.size(SearchFieldOrbSize), contentAlignment = Alignment.Center) {
-                OrbProgress(size = SearchFieldOrbSize, contentDescription = "正在搜索")
             }
         }
     }
@@ -1749,8 +1739,6 @@ private val SearchPosterWidth = 76.dp
 private val resultCardInset = 8.dp
 private val resultPosterShape = AppShapes.card.inset(resultCardInset)
 
-/** The loader at the end of the field: the orb's ring needs a little more room than a 15dp glyph. */
-private val SearchFieldOrbSize = 18.dp
 private val SearchPosterHeight = 114.dp
 
 /** 紧凑结果's poster, the same 2:3, for rows that leave the synopsis out. */

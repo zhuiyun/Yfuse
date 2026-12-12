@@ -89,6 +89,8 @@ internal fun PlaybackErrorSurface(
     onExplain: (() -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     scrimAlpha: Float = 0.74f,
+    retryLabel: String = "重试",
+    preferredVersion: Pair<String, () -> Unit>? = null,
 ) {
     val primaryFocus = remember { FocusRequester() }
     var retrying by remember(message) { mutableStateOf(false) }
@@ -98,7 +100,7 @@ internal fun PlaybackErrorSurface(
             retrying = false
         }
     }
-    LaunchedEffect(primaryFocus, message) {
+    LaunchedEffect(primaryFocus, message, preferredVersion?.first, preferBackAsPrimary) {
         withFrameNanos { }
         runCatching { primaryFocus.requestFocus() }
     }
@@ -181,11 +183,18 @@ internal fun PlaybackErrorSurface(
                     onClick = onBack,
                 )
                 PlaybackErrorActionPill(
-                    label = if (retrying) "正在重试…" else "重试",
-                    primary = !preferBackAsPrimary,
+                    label = if (retrying) "正在重试…" else retryLabel,
+                    primary = !preferBackAsPrimary && preferredVersion == null,
                     loading = retrying,
                     enabled = !retrying,
-                    modifier = if (!preferBackAsPrimary) Modifier.focusRequester(primaryFocus) else Modifier,
+                    modifier =
+                        if (!preferBackAsPrimary &&
+                            preferredVersion == null
+                        ) {
+                            Modifier.focusRequester(primaryFocus)
+                        } else {
+                            Modifier
+                        },
                     onClick = {
                         if (!retrying) {
                             retrying = true
@@ -193,6 +202,14 @@ internal fun PlaybackErrorSurface(
                         }
                     },
                 )
+                preferredVersion?.let { (label, switch) ->
+                    PlaybackErrorActionPill(
+                        label = "切换到 ${label.removePrefix("版本 · ")}",
+                        primary = true,
+                        onClick = switch,
+                        modifier = Modifier.focusRequester(primaryFocus),
+                    )
+                }
                 onExternalPlayer?.let { open ->
                     PlaybackErrorActionPill(
                         label = "外部播放器",
@@ -317,6 +334,7 @@ private fun PlaybackErrorActionPill(
             style = if (primary) AppTypography.body.strong else AppTypography.body.medium,
             color = ink,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -132,12 +132,25 @@ internal fun PlaybackErrorOverlay(
     onBack: () -> Unit,
     alternatives: List<Pair<String, () -> Unit>> = emptyList(),
     onExplain: (() -> Unit)? = null,
+    suggestedVersion: Pair<String, () -> Unit>? = null,
     errorKind: com.yfuse.core.playback.PlaybackFailureKind? = null,
     stage: String? = null,
     advice: String? = null,
 ) {
+    val version =
+        suggestedVersion?.takeIf {
+            when (errorKind) {
+                com.yfuse.core.playback.PlaybackFailureKind.Container,
+                com.yfuse.core.playback.PlaybackFailureKind.Decoder,
+                com.yfuse.core.playback.PlaybackFailureKind.Drm,
+                -> true
+                else -> false
+            }
+        }
     PlaybackErrorSurface(
         title = playbackFailureHeadline(errorKind),
+        preferredVersion = version,
+        retryLabel = if (errorKind == com.yfuse.core.playback.PlaybackFailureKind.Network) "重新连接" else "重试",
         message = message,
         stage = stage,
         advice = advice,
@@ -145,7 +158,7 @@ internal fun PlaybackErrorOverlay(
         onRetry = onRetry,
         onBack = onBack,
         onExternalPlayer = onExternalPlayer,
-        alternatives = alternatives,
+        alternatives = alternatives.filterNot { it === version },
         onExplain = onExplain,
     )
 }

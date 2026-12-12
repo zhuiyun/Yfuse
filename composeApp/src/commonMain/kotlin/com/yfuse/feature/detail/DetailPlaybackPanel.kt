@@ -141,7 +141,7 @@ internal fun PlaybackVersionDialog(
     GlassDialog(onDismiss = onDismiss) {
         OverlayHeader(
             title = "版本与来源",
-            subtitle = if (switching) "正在解析所选资源" else title,
+            subtitle = if (switching) "正在解析所选资源" else "$title · 选择后用于下次播放",
             onClose = onDismiss,
         )
         val selectableSources =

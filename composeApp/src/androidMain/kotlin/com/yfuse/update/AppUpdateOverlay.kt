@@ -212,7 +212,7 @@ fun AppUpdateOverlay(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OverlayButton(
-                label = if (downloading != null) "后台下载" else "稍后",
+                label = if (downloading != null) "转入后台" else "稍后",
                 onClick = manager::dismissPrompt,
                 modifier = Modifier.weight(1f),
             )

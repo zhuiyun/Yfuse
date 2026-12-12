@@ -86,6 +86,18 @@ fun ViewingStatisticsScreen(
     onOpenMedia: (PersonalMediaRef) -> Unit,
 ) {
     val sessions by store.sessions.collectAsState()
+    val personal = remember { GlobalContext.get().getOrNull<com.yfuse.core.personal.PersonalLibraryRepository>() }
+    val profileName =
+        personal
+            ?.state
+            ?.collectAsState()
+            ?.value
+            ?.activeProfile
+            ?.name ?: "当前资料"
+    val zone =
+        java.time.ZoneId
+            .systemDefault()
+            .id
     val registry = remember { GlobalContext.get().getOrNull<ServerRegistry>() }
     val servers =
         registry
@@ -147,7 +159,7 @@ fun ViewingStatisticsScreen(
             accessToken = server.accessToken,
         )
     }
-    SettingsPage("观影统计", "当前资料 · 本机观看记录", onBack, modifier = Modifier.contentHandoff(historyOpen)) {
+    SettingsPage("观影统计", "$profileName · 本机观看记录 · $zone", onBack, modifier = Modifier.contentHandoff(historyOpen)) {
         item(key = "viewing-controls") {
             Box(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)) {
                 SettingSegmentControl(

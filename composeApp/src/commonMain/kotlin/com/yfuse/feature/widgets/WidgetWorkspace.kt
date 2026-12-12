@@ -99,7 +99,7 @@ fun WidgetWorkspaceScreen(
             ) {
                 throw e
             } catch (e: Exception) {
-                message = e.message ?: "操作失败"
+                message = "操作失败"
             } finally {
                 busy = false
             }

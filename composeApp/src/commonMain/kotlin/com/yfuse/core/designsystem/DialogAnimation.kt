@@ -67,7 +67,7 @@ internal class DialogMotionHost {
 }
 
 /** How long a touch stays the anchor a dialog unfolds from. */
-private val TouchAnchorWindow = 1_500.milliseconds
+private val TouchAnchorWindow = 400.milliseconds
 
 internal val LocalDialogMotionHost = staticCompositionLocalOf { DialogMotionHost() }
 
@@ -143,7 +143,7 @@ internal fun Modifier.dialogMotion(
     progress: () -> Float,
 ): Modifier {
     val host = LocalDialogMotionHost.current
-    val anchor = remember { host.recentTouch }
+    val anchor = remember { host.recentTouch.takeIf { controlBounds != null } }
     val position = remember { DialogPanelPosition() }
     return onGloballyPositioned { position.origin = it.positionInWindow() }
         .graphicsLayer {
@@ -169,8 +169,9 @@ internal fun Modifier.dialogMotion(
                         )
                     }
                     ?: TransformOrigin.Center
-            val grow = if (flung) 0f else ANCHORED_GROW * hidden
-            val bounce = if (flung) 0f else overshoot * 0.35f
+            val fadeOnly = flung || (controlBounds == null && anchorOrigin == null)
+            val grow = if (fadeOnly) 0f else ANCHORED_GROW * hidden
+            val bounce = if (fadeOnly) 0f else overshoot * 0.35f
             scaleX = 1f - grow + bounce
             scaleY = 1f - grow + bounce
             if (controlBounds != null && !flung && entered < 1f && size.width > 0f && size.height > 0f) {

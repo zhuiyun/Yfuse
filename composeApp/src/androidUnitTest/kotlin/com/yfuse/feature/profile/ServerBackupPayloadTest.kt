@@ -7,6 +7,16 @@ import kotlin.test.assertTrue
 
 class ServerBackupPayloadTest {
     @Test
+    fun relayAndFileCredentialsAreDistinct() {
+        assertEquals("002345", migrationCredentialInput("0 02-3456", true))
+        assertEquals("密 abc12345678 ", migrationCredentialInput("密 abc12345678 ", false))
+        assertTrue(migrationCredentialReady("002345", true))
+        assertTrue(!migrationCredentialReady("002345", false))
+        assertTrue(!migrationCredentialReady("12345x", true))
+        assertTrue(migrationCredentialReady("123456789012", false))
+    }
+
+    @Test
     fun qrPayloadRoundTripPreservesProtectedEnvelope() {
         val backup =
             """{"type":"yfuse-server-migration","v":2,"ciphertext":"encrypted-data"}"""

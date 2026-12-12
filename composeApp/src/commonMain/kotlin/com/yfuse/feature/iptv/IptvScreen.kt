@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,14 +66,14 @@ private fun IptvDialog(onDismiss: () -> Unit) {
         }
     val subscriptions by repository.subscriptions.collectAsState()
     val scope = rememberCoroutineScope()
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var group by remember { mutableStateOf<String?>(null) }
-    var favoritesOnly by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var launch by remember { mutableStateOf<List<PlayerMediaItem>?>(null) }
     var start by remember { mutableStateOf(0) }
     var removing by remember { mutableStateOf<IptvSubscription?>(null) }
@@ -118,17 +119,27 @@ private fun IptvDialog(onDismiss: () -> Unit) {
             }, onFailure = { message = "无法导入文件，请选择 4 MB 以内的 M3U 文本" })
         }
     val selected = subscriptions.firstOrNull { it.id == selectedId } ?: subscriptions.firstOrNull()
+    var recentId by rememberSaveable(selected?.id) { mutableStateOf<String?>(null) }
     val channels =
-        remember(selected, group, favoritesOnly, query) {
-            selected?.channels.orEmpty().filter {
-                (group == null || it.group == group) &&
-                    (!favoritesOnly || it.id in selected!!.favorites) &&
-                    (query.isBlank() || it.name.contains(query.trim(), true))
-            }
+        remember(selected, group, favoritesOnly, query, recentId) {
+            selected
+                ?.channels
+                .orEmpty()
+                .filter {
+                    (group == null || it.group == group) &&
+                        (!favoritesOnly || it.id in selected!!.favorites) &&
+                        (query.isBlank() || it.name.contains(query.trim(), true))
+                }.sortedBy { channel ->
+                    when {
+                        channel.id == recentId -> 0
+                        channel.id in selected?.favorites.orEmpty() -> 1
+                        else -> 2
+                    }
+                }
         }
     var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
     GlassDialog(onDismiss = onDismiss, scrollable = false) {
-        OverlayHeader(title = "IPTV · 电视直播", subtitle = "支持 HTTP / HTTPS 频道；刷新失败会保留旧列表", onClose = onDismiss)
+        OverlayHeader(title = "IPTV · 电视直播", subtitle = "刷新失败可继续使用上次的频道列表", onClose = onDismiss)
         Row(
             Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -311,11 +322,12 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                         OverlayActionRow(
                             modifier = Modifier.weight(1f),
                             label = channel.name,
-                            description = channel.group,
+                            description = if (channel.id == recentId) "最近播放 · ${channel.group}" else channel.group,
                             onClick = {
                                 // Bound the player queue while keeping the tapped channel and its next neighbors.
                                 val index = channels.indexOf(channel)
                                 val queue = channels.drop(index).take(200)
+                                recentId = channel.id
                                 start = 0
                                 launch = queue.map { it.toPlayerItem(selected.id) }
                             },

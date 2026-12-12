@@ -229,7 +229,12 @@ internal fun BadgeCenterScreen(
 
     SettingsPage(
         title = "影音徽章",
-        subtitle = "当前方案 · $currentScheme",
+        subtitle =
+            when {
+                !mediaSpecBadges && !posterRatingBadge && !posterWatchedBadge -> "外观设置已隐藏全部徽章"
+                !mediaSpecBadges -> "$currentScheme · 已隐藏影音规格"
+                else -> "当前方案 · $currentScheme"
+            },
         onBack = onBack,
         headerActions = {
             GlassToolbarIconButton(

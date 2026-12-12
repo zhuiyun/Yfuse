@@ -138,6 +138,8 @@ internal fun PlaybackSettingsScreen(
     mediaVersionPreference: MediaVersionPreference,
     autoNext: Boolean,
     detailThemeSong: Boolean,
+    confirmBackExit: Boolean,
+    onConfirmBackExit: (Boolean) -> Unit,
     backgroundAudio: Boolean,
     smartCrossServerSource: Boolean,
     progressSyncEnabled: Boolean,
@@ -205,6 +207,16 @@ internal fun PlaybackSettingsScreen(
                         icon = AppIcons.SkipMarkers,
                         iconTint = SettingTint.playback,
                     )
+                    SettingsDivider()
+                    SwitchRow(
+                        "播放防误退",
+                        confirmBackExit,
+                        true,
+                        icon = AppIcons.Play,
+                        iconTint = SettingTint.audio,
+                        description = "开启后，系统返回需在两秒内重复一次。左上角返回仍可直接退出",
+                        onChange = onConfirmBackExit,
+                    )
                 }
             }
         }
@@ -249,7 +261,7 @@ internal fun PlaybackSettingsScreen(
                         true,
                         icon = AppIcons.Volume,
                         iconTint = SettingTint.audio,
-                        description = "服务器有主题曲时，在详情页轻声播放；进入播放器即停",
+                        description = "在详情页轻声播放，打开预告或正片后停止",
                         onChange = onDetailThemeSong,
                     )
                     SettingsDivider()
@@ -343,7 +355,7 @@ internal fun AdvancedPlaybackSettingsScreen(
 
     SettingsPage(
         title = "高级播放设置",
-        subtitle = "内核锁定、解码与设备输出",
+        subtitle = "默认使用 YCore · 解码与输出偏好用于新播放",
         onBack = onBack,
     ) {
         motionItem(key = "advanced-engine") {
@@ -434,7 +446,7 @@ internal fun WatchTogetherSettingsScreen(
 ) {
     SettingsPage(
         title = "一起看",
-        subtitle = "房间、资料与聊天显示",
+        subtitle = "房间成员可见昵称和头像，聊天显示只影响本机",
         onBack = onBack,
     ) {
         motionItem(key = "watch-room") {
@@ -454,7 +466,7 @@ internal fun WatchTogetherSettingsScreen(
             }
         }
         motionItem(key = "watch-chat") {
-            Section(title = "聊天显示") {
+            Section(title = "聊天显示 · 仅本机") {
                 SettingsCard {
                     SwitchRow(
                         "聊天弹幕",

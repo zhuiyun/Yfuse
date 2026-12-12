@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -204,19 +208,24 @@ internal fun DetailMoreActionsDialog(
                 )
 
                 Spacer(Modifier.height(2.dp))
-                DetailMoreSectionLabel(label = "管理", color = LocalAccentColors.current.accent)
-                // Each of these closes the sheet, several to open another: the sheet leaves first, so
-                // the next panel rises over the page instead of replacing this one in a single frame.
-                DetailManagementActions(
-                    isSeries = isSeries,
-                    followed = followed,
-                    isPlex = isPlex,
-                    onToggleFollow = overlayAction(onToggleFollow),
-                    onOrganization = overlayAction(onOrganization),
-                    onRefresh = overlayAction(onRefresh),
-                    onAnalyze = overlayAction(onAnalyze),
-                    onEditMetadata = overlayAction(onEditMetadata),
-                )
+                var manage by remember { mutableStateOf(false) }
+                TextButton(onClick = { manage = !manage }) {
+                    Text(if (manage) "收起管理操作" else "管理与编辑", color = palette.sub)
+                }
+                if (manage) {
+                    // Each of these closes the sheet, several to open another: the sheet leaves first, so
+                    // the next panel rises over the page instead of replacing this one in a single frame.
+                    DetailManagementActions(
+                        isSeries = isSeries,
+                        followed = followed,
+                        isPlex = isPlex,
+                        onToggleFollow = overlayAction(onToggleFollow),
+                        onOrganization = overlayAction(onOrganization),
+                        onRefresh = overlayAction(onRefresh),
+                        onAnalyze = overlayAction(onAnalyze),
+                        onEditMetadata = overlayAction(onEditMetadata),
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
             }
         }

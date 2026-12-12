@@ -202,7 +202,7 @@ internal fun TvSettingRow(
         navigationRequester = navigationRequester,
         returnToNavigationOnLeft = true,
         scaleWhenFocused = TvFocusMotion.ROW_SCALE,
-    ) {
+    ) { rowFocused ->
         Row(
             Modifier
                 .fillMaxWidth()
@@ -226,7 +226,13 @@ internal fun TvSettingRow(
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (subtitle != null) {
-                    Text(subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption)
+                    Text(
+                        subtitle,
+                        color = TvOnSurfaceMuted,
+                        fontSize = TvType.caption,
+                        maxLines = if (rowFocused || !enabled) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (value.isNotBlank()) {
@@ -235,7 +241,18 @@ internal fun TvSettingRow(
                     value,
                     modifier = Modifier.weight(0.65f),
                     textAlign = TextAlign.End,
-                    color = if (enabled) TvOnSurfaceMuted else TvOnSurfaceMuted.copy(alpha = 0.45f),
+                    maxLines = if (rowFocused) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color =
+                        if (rowFocused &&
+                            enabled
+                        ) {
+                            TvAccent
+                        } else if (enabled) {
+                            TvOnSurfaceMuted
+                        } else {
+                            TvOnSurfaceMuted.copy(alpha = 0.45f)
+                        },
                     fontSize = TvType.caption,
                 )
             }

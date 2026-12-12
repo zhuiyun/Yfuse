@@ -54,7 +54,23 @@ internal fun WidgetCutoutSettingsDialog(onDismiss: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 visualTransformation = PasswordVisualTransformation(),
             )
-            Text(error ?: status, color = palette.sub, style = AppTypography.caption.regular)
+            Text(
+                if (enabled) "仅在可用时显示抠图，生成失败时保留原海报。" else "已关闭抠图，使用原海报。",
+                color = palette.sub,
+                style = AppTypography.caption.regular,
+            )
+            Text(
+                error ?: status,
+                color =
+                    if (error ==
+                        null
+                    ) {
+                        palette.sub
+                    } else {
+                        palette.error
+                    },
+                style = AppTypography.caption.regular,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OverlayButton("取消", onClick = onDismiss, enabled = !saving)
                 OverlayButton("保存", onClick = {

@@ -415,6 +415,7 @@ private val UPLOAD_PAGE =
       if (!/^[0-9]{6}$/.test(code.value)) return '请输入六位数字配对码。';
       if (!picker.files[0]) return '请选择视频文件。';
       if (picker.files[0].size === 0) return '文件为空，请重新选择。';
+      if (picker.files[0].size > 2147483648) return '单个视频最多 2 GiB，请重新选择。';
       return '';
     }
     function update(message) {

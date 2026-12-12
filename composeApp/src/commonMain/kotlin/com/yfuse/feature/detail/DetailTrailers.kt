@@ -40,6 +40,7 @@ internal class DetailTrailers(
     val title: String,
     val launcher: TrailerLauncher,
     val choosing: Boolean,
+    private val onStarting: () -> Unit = {},
     private val onChoosing: (Boolean) -> Unit,
 ) {
     /** The key for [DetailActionDock]'s row, or null when there is nothing to open. */
@@ -57,6 +58,7 @@ internal class DetailTrailers(
 
     fun open(trailer: MediaTrailer) {
         onChoosing(false)
+        onStarting()
         launcher.open(trailer, title)
     }
 
@@ -75,11 +77,12 @@ internal fun trailerKeyDescription(trailers: List<MediaTrailer>): String =
 internal fun rememberDetailTrailers(
     component: DetailComponent,
     title: String,
+    onStarting: () -> Unit = {},
 ): DetailTrailers {
     val trailers by component.trailers.collectAsState()
     val launcher = rememberTrailerLauncher()
     var choosing by remember { mutableStateOf(false) }
-    return DetailTrailers(trailers, title, launcher, choosing) { choosing = it }
+    return DetailTrailers(trailers, title, launcher, choosing, onStarting) { choosing = it }
 }
 
 /**

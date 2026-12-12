@@ -65,9 +65,9 @@ internal fun <T> rememberSearchRows(
 }
 
 /** How long one result row takes to float in, and the step between neighbouring rows. */
-internal const val SEARCH_ROW_MS = Motion.ARRIVAL_REVEAL
-internal const val SEARCH_ROW_STAGGER_MS = Motion.SEARCH_ROW_STAGGER
-private const val SEARCH_STAGGER_LIMIT = 12
+internal const val SEARCH_ROW_MS = 190
+internal const val SEARCH_ROW_STAGGER_MS = 28
+private const val SEARCH_STAGGER_LIMIT = 2
 
 internal enum class SearchResultsPhase {
     Idle,
@@ -288,10 +288,11 @@ internal fun rememberSearchResultsHandoff(
     phase: SearchResultsPhase,
     loading: Boolean = phase == SearchResultsPhase.Loading,
     presentationKey: Any? = null,
+    scrolling: Boolean = false,
     /** The result skeleton is on screen and already says the first answer is on its way. */
     skeleton: Boolean = false,
 ): SearchRevealMotion {
-    val moving = LocalRouteVisible.current && !LocalAccessibilityOptions.current.reduceMotion
+    val moving = !scrolling && LocalRouteVisible.current && !LocalAccessibilityOptions.current.reduceMotion
     // 静息 keeps the fades and nothing else, whatever 搜索与导航动效 says: rows arrive together,
     // and no band crosses the page and nothing squashes or turns in the field.
     val calm = calmMotion()
@@ -302,6 +303,7 @@ internal fun rememberSearchResultsHandoff(
     val skeletonSweep = rememberSkeletonSweepReader()
     val handoff = remember { SearchResultsHandoff(phase, presentationKey, skeleton) }
     // Policy changes discard the schedule; returning to the route reveals nothing again.
+    val revealed = remember { booleanArrayOf(false) }
     val schedule = remember(moving, calm) { SearchRevealSchedule() }
     val clock = remember(schedule) { Animatable(0f) }
     val sweep = remember(schedule) { Animatable(1f) }
@@ -311,16 +313,20 @@ internal fun rememberSearchResultsHandoff(
     val batch =
         remember(phase, presentationKey, moving, calm) {
             if (!handoff.shouldReveal(phase, moving, presentationKey)) return@remember null
-            val sweeping = enhanced && handoff.shouldSweep(phase, moving)
+            val repeat = revealed[0] && phase == SearchResultsPhase.Results
+            val sweeping = !repeat && enhanced && handoff.shouldSweep(phase, moving)
             searchRevealBatch(
                 startMs = Snapshot.withoutReadObservation { clock.value },
                 rows = phase == SearchResultsPhase.Results,
-                calm = calm,
+                calm = calm || repeat,
                 sweepFrom = if (sweeping) skeletonSweep().coerceAtLeast(0f) else null,
             ).also { schedule.open(it, fresh = handoff.isFresh(phase)) }
         }
     // Update only after a successful composition, including completions while the route is hidden.
-    SideEffect { handoff.committed(phase, presentationKey, skeleton) }
+    SideEffect {
+        handoff.committed(phase, presentationKey, skeleton)
+        if (phase == SearchResultsPhase.Results) revealed[0] = true
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(batch) {
         batch ?: return@LaunchedEffect
@@ -328,7 +334,7 @@ internal fun rememberSearchResultsHandoff(
             // Outlives this effect: a batch that lands while the band is crossing must not freeze it.
             scope.launch {
                 sweep.snapTo(from)
-                sweep.animateTo(1f, tween(((1f - from) * Motion.SEARCH_REVEAL).roundToInt(), easing = LinearEasing))
+                sweep.animateTo(1f, tween(((1f - from) * 245).roundToInt(), easing = LinearEasing))
             }
         }
         val end = batch.endMs

@@ -35,7 +35,7 @@ internal fun DataAndDiagnosticsScreen(
 ) {
     SettingsPage(
         title = "数据与诊断",
-        subtitle = "网络兼容、迁移与问题排查",
+        subtitle = "管理缓存、后台权限和诊断日志",
         onBack = onBack,
     ) {
         motionItem(key = "data-network") {

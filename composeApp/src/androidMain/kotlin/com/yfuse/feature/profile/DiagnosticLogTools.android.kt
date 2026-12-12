@@ -156,7 +156,9 @@ actual fun DiagnosticLogTools() {
         DiagnosticDivider()
         DiagnosticActionRow(
             title = if (exporting) "正在导出…" else "导出诊断包",
-            subtitle = "ZIP 包含抠图流程摘要、脱敏日志、播放时间线与原生库校验",
+            subtitle =
+                stats?.let { "最近 7 天内 · 日志 ${formatDiagnosticBytes(it.totalBytes)} · 已脱敏，包含播放时间线与原生库校验" }
+                    ?: "导出已脱敏日志、播放时间线与原生库校验",
             enabled = !exporting,
             onClick = {
                 status = null

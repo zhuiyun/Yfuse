@@ -156,7 +156,7 @@ internal fun LibraryGridHeader(
                     )} ${if (state.directoryKind == null) "部" else "个"}"
                 }
             Text(
-                countText,
+                if (filterCount > 0) "$countText · $filterCount 项筛选" else countText,
                 modifier = Modifier.weight(1f).padding(vertical = 7.dp),
                 style = AppTypography.caption.medium,
                 color = palette.sub2,
@@ -208,7 +208,7 @@ internal fun LibraryGridSortDialog(
         OverlayHeader(title = "排序", onClose = onDismiss)
         LibrarySort.entries.forEach { option ->
             OverlayOptionRow(
-                label = gridSortLabel(option),
+                label = gridSortLabel(option) + if (option == LibrarySort.RecentlyAdded) " · 默认" else "",
                 selected = selected == option,
                 onClick = { onSelect(option) },
             )
@@ -246,7 +246,7 @@ internal fun LibraryGridOptionsDialog(
                 LibraryGridOptionGroup("排序") {
                     items(LibrarySort.entries, key = { it.name }) { option ->
                         YfChip(
-                            label = gridSortLabel(option),
+                            label = gridSortLabel(option) + if (option == LibrarySort.RecentlyAdded) " · 默认" else "",
                             selected = state.sort == option,
                             onClick = { onIntent(GridIntent.SetSort(option)) },
                             role = Role.RadioButton,

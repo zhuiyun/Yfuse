@@ -138,7 +138,9 @@ internal fun WidgetPageEditor(
     ) {
         val sections = latestPage.sections.toMutableList()
         val index = sections.indexOfFirst { it.id == id }
-        if (index >= 0) sections.add((index + delta).coerceIn(0, sections.lastIndex), sections.removeAt(index))
+        if (index < 0 || index + delta !in sections.indices) return
+        undoOrder = sections.map { it.id }
+        sections.add(index + delta, sections.removeAt(index))
         page = latestPage.copy(sections = sections)
     }
 
@@ -199,7 +201,7 @@ internal fun WidgetPageEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = e.message ?: "保存失败"
+                message = "保存失败"
             } finally {
                 busy = false
             }
@@ -559,7 +561,7 @@ private fun WidgetSectionEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "预览加载失败"
+                error = "预览加载失败"
             } finally {
                 refreshing = false
             }
@@ -592,7 +594,7 @@ private fun WidgetSectionEditor(
                                 } else if (preview.isEmpty()) {
                                     "横向预览 · 示例内容"
                                 } else {
-                                    "横向预览 · 组件内容"
+                                    "真实内容 · 前 ${minOf(3, preview.size)} 项"
                                 },
                                 color = LocalPalette.current.sub2,
                                 style = AppTypography.caption.regular,
@@ -600,15 +602,21 @@ private fun WidgetSectionEditor(
                         }
                         if (refreshing) {
                             WidgetProgress(Modifier.size(36.dp, 3.dp))
-                        } else if (error != null && module != null && parameterIssue == null) {
-                            WidgetRetryButton({ previewRequest++ })
+                        } else if (module != null && parameterIssue == null) {
+                            if (error != null) {
+                                WidgetRetryButton({ previewRequest++ })
+                            } else {
+                                TextButton(onClick = { previewRequest++ }) {
+                                    Text(if (preview.isEmpty()) "预览真实内容" else "刷新预览")
+                                }
+                            }
                         }
                     }
                     Box(Modifier.fillMaxWidth()) {
                         CompositionLocalProvider(LocalWidgetPreview provides true) {
                             WidgetCards(
                                 style,
-                                preview.ifEmpty { widgetPreviewItems }.take(6),
+                                if (preview.isEmpty()) widgetPreviewItems.take(6) else preview.take(3),
                                 section.showMetadata,
                                 section.compact,
                                 onOpen = { chooseStyle = true },
@@ -980,7 +988,7 @@ private fun WidgetStylePicker(
                                 ) {
                                     WidgetCards(
                                         style,
-                                        preview.ifEmpty { widgetPreviewItems }.take(6),
+                                        if (preview.isEmpty()) widgetPreviewItems.take(6) else preview.take(3),
                                         compact = true,
                                         onOpen = { selectStyle() },
                                     )

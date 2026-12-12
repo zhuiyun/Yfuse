@@ -351,13 +351,35 @@ class FileSourcesController(
     fun canMove(source: FileSource): Boolean =
         com.yfuse.core.filesource.FileSourceCapability.Move in client.capabilities(source)
 
+    /** Browse target folders without changing playback, current folder, or the source list. */
+    internal suspend fun destinationFolders(
+        sourceId: String,
+        path: List<String>,
+    ): List<String> {
+        val source = requireNotNull(_browser.value?.source?.takeIf { it.id == sourceId && canMove(it) })
+        return client
+            .listBounded(
+                source,
+                credentials(source),
+                path,
+                com.yfuse.core.filesource.MAX_FILE_SOURCE_LISTING_ENTRIES,
+            ).entries
+            .filter { it.directory }
+            .map { it.name }
+            .sorted()
+    }
+
     /** Destination is relative to the root. FTP checks first; WebDAV and SMB refuse overwrites atomically. */
     fun move(
         entry: FileSourceEntry,
         destination: String,
+        onComplete: (Boolean) -> Unit = {},
     ) {
-        val browser = _browser.value ?: return
-        if (!canMove(browser.source)) return
+        val browser = _browser.value
+        if (browser == null || !canMove(browser.source)) {
+            onComplete(false)
+            return
+        }
         val to = destination.trim().trim('/').split('/')
         val from = browser.path + entry.name
         scope.launch {
@@ -370,6 +392,7 @@ class FileSourcesController(
                     _browser.update { it?.copy(folders = emptyMap()) }
                     refresh()
                 }
+                onComplete(true)
                 showNotice("已移动，片库索引需重新扫描")
             } catch (
                 error: CancellationException,
@@ -378,6 +401,7 @@ class FileSourcesController(
             } catch (
                 error: Exception,
             ) {
+                onComplete(false)
                 showNotice(
                     if (error is IllegalArgumentException) error.message ?: "目标路径无效" else "移动失败，请确认目标不存在同名文件且账号有写入权限",
                 )

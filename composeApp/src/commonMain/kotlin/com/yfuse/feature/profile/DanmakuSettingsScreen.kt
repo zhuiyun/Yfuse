@@ -292,6 +292,7 @@ internal fun DanmakuSettingsScreen(
                         true,
                         icon = AppIcons.Danmaku,
                         iconTint = SettingTint.danmaku,
+                        description = "用于新开始的播放。当前影片可在播放器里单独开关",
                         onChange = preferences::setEnabled,
                     )
                     SettingsDivider()

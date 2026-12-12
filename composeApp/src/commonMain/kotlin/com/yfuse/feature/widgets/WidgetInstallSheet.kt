@@ -73,7 +73,7 @@ internal fun WidgetInstallSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "组件解析失败"
+            error = "无法解析组件，请确认文件完整且符合组件格式"
         } finally {
             inspecting = false
         }
@@ -118,6 +118,11 @@ internal fun WidgetInstallSheet(
         )
         Spacer(Modifier.height(16.dp))
         val widget = candidate
+        val installed =
+            widget != null &&
+                database.widgets.any {
+                    it.metadata.id == widget.metadata.id && it.digest == widget.digest
+                }
         if (widget != null) {
             WidgetMetadataCard(
                 widget.metadata,
@@ -178,7 +183,9 @@ internal fun WidgetInstallSheet(
         Spacer(Modifier.height(16.dp))
         WidgetPrimaryButton(
             onClick = {
-                if (widget != null) {
+                if (installed) {
+                    onDismiss()
+                } else if (widget != null) {
                     installing = true
                     error = null
                     scope.launch {
@@ -189,7 +196,7 @@ internal fun WidgetInstallSheet(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: "安装失败"
+                            error = "无法安装组件，请检查版本和可用空间后重试"
                         } finally {
                             installing = false
                         }
@@ -206,7 +213,7 @@ internal fun WidgetInstallSheet(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: "读取失败"
+                            error = widgetFailureMessage(e.message.orEmpty())
                         } finally {
                             reading = false
                         }
@@ -217,7 +224,9 @@ internal fun WidgetInstallSheet(
             enabled = !busy && (widget != null || local || url.isNotBlank()),
         ) {
             Text(
-                if (installing) {
+                if (installed) {
+                    "已安装，返回组件管理"
+                } else if (installing) {
                     "正在安装…"
                 } else if (widget != null) {
                     if (error != null) "重试安装" else "安装组件"

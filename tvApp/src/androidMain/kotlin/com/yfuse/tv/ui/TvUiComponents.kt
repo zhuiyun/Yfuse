@@ -539,7 +539,7 @@ internal fun TvFocusableSurface(
             }
             // No ripple: the lift, the edge and the plate already say focus and press on a
             // television, and Material's ripple would add a grey wash and a focus overlay on top.
-            .clickable(interactionSource = null, indication = null, onClick = { if (enabled) onClick() })
+            .clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
             .testTag(stableId)
             .semantics {
                 role = Role.Button

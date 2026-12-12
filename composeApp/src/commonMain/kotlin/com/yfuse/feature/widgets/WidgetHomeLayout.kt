@@ -9,14 +9,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.widget.WidgetSection
+
+internal val LocalGalleryMotionAllowed = compositionLocalOf { true }
 
 internal val LocalWidgetSectionScroll = staticCompositionLocalOf<() -> Int> { { 0 } }
 
@@ -103,6 +109,20 @@ internal fun WidgetHomeSections(
 ) {
     val state = rememberLazyListState()
     ScrollToTopOnReselect(state)
+    val visible = LocalRouteVisible.current
+    val leading by remember(state) {
+        derivedStateOf {
+            val view = state.layoutInfo
+            if (state.isScrollInProgress) {
+                null
+            } else {
+                view.visibleItemsInfo
+                    .maxByOrNull {
+                        minOf(it.offset + it.size, view.viewportEndOffset) - maxOf(it.offset, view.viewportStartOffset)
+                    }?.key
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fontScale = LocalDensity.current.fontScale
         val galleryHeight = widgetHomeGalleryHeight(maxWidth, maxHeight, bottomInset, fontScale)
@@ -135,7 +155,10 @@ internal fun WidgetHomeSections(
                                 }
                             }
                         }
-                    CompositionLocalProvider(LocalWidgetSectionScroll provides scroll) { content(section) }
+                    CompositionLocalProvider(
+                        LocalWidgetSectionScroll provides scroll,
+                        LocalGalleryMotionAllowed provides (visible && leading == section.id),
+                    ) { content(section) }
                 }
             }
         }

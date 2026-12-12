@@ -97,7 +97,6 @@ import com.yfuse.core.model.MediaRating
 import com.yfuse.core.model.RatingSource
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.network.TmdbImages
-import com.yfuse.feature.widgets.WidgetRetryButton
 import com.yfuse.feature.widgets.WidgetSourceSection
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -757,7 +756,20 @@ private fun TmdbPlayDock(
                 style = AppTypography.body.medium,
                 color = palette.sub2,
             )
-            if (sourcesError != null) WidgetRetryButton(onRetrySources, busy = sourcesLoading)
+            if (!sourcesLoading) {
+                Text(
+                    "重新查找",
+                    style = AppTypography.body.strong,
+                    color = LocalAccentColors.current.accent,
+                    modifier =
+                        Modifier
+                            .pressable(
+                                focusShape = CircleShape,
+                                onClickLabel = "在片库中重新查找",
+                                onClick = onRetrySources,
+                            ).padding(horizontal = 8.dp, vertical = 12.dp),
+                )
+            }
         }
     }
 }
