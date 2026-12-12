@@ -658,8 +658,8 @@ internal fun TrickplayPreview(
                 )
             }.drawWithContent {
                 drawContent()
-                trace.drawn(image != null)
-                if (image != null) {
+                trace.drawn(image?.exact == true)
+                if (image?.exact == true) {
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }

@@ -107,6 +107,26 @@ def run_main(root, session_class, *extra):
     return code, stdout.getvalue(), json.loads((output / "summary.json").read_text())
 
 
+class LandscapeEvidenceTest(unittest.TestCase):
+    def test_keeps_the_early_frame_and_captures_again_after_discovery_is_visible(self):
+        session = Recorder()
+        with patch.object(session, "configuration", return_value={"screenshot": "07-landscape.png"}), \
+                patch.object(session, "wait_label", return_value="current-tree") as wait, \
+                patch.object(session, "capture", return_value={"width": 1920, "height": 1080}) as capture:
+            evidence = cloud.Session.landscape(session)
+        self.assertEqual(evidence["screenshot"], "07-landscape.png")
+        self.assertEqual(evidence["after_discovery_visible"]["width"], 1920)
+        wait.assert_called_once_with("发现", include_tree=True)
+        capture.assert_called_once_with("07b-landscape-content", hierarchy="current-tree")
+
+    def test_a_portrait_screen_cannot_pass_as_landscape(self):
+        session = Recorder()
+        with patch.object(session, "configuration", return_value={}), \
+                patch.object(session, "capture", return_value={"width": 1080, "height": 1920}):
+            with self.assertRaisesRegex(RuntimeError, "orientation"):
+                cloud.Session.landscape(session)
+
+
 class CaseOrderTest(unittest.TestCase):
     def test_the_layout_probe_follows_the_whole_smoke_in_the_same_session(self):
         session = Recorder()

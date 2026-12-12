@@ -12,8 +12,8 @@ class PlayerGestureHelpTest {
     fun defaults_describe_the_current_player_gestures() {
         val rows = pictureGestureHelpRows(PlayerGestureSettings())
         assertEquals("快退 / 快进 10 秒，随后同侧每点一下再加一步；也可拖动进度条", rows.row("双击左侧 / 右侧"))
-        assertTrue(rows.row("长按画面左侧")!!.contains("快退"))
-        assertTrue(rows.row("长按画面中间 / 右侧")!!.contains("临时 2 倍速"))
+        assertEquals(null, rows.row("长按画面左侧"))
+        assertTrue(rows.row("长按画面任意位置")!!.contains("临时 2 倍速"))
         assertTrue(rows.row("左半屏上下滑")!!.startsWith("调节亮度"))
         assertTrue(rows.row("右半屏上下滑")!!.startsWith("调节音量"))
     }
@@ -29,7 +29,7 @@ class PlayerGestureHelpTest {
                 ),
             )
         assertEquals("快退 / 快进 30 秒，随后同侧每点一下再加一步；也可拖动进度条", rows.row("双击左侧 / 右侧"))
-        assertEquals(null, rows.row("长按画面中间 / 右侧"))
+        assertEquals(null, rows.row("长按画面任意位置"))
         assertTrue(rows.row("左半屏上下滑")!!.startsWith("调节音量"))
         assertTrue(rows.row("右半屏上下滑")!!.startsWith("调节亮度"))
     }
@@ -59,9 +59,9 @@ class PlayerGestureHelpTest {
     @Test
     fun the_speed_setting_only_hides_the_temporary_boost_help() {
         val holds = pictureGestureHelpRows(PlayerGestureSettings()).map { it.first }.filter { it.startsWith("长按") }
-        assertEquals(listOf("长按画面左侧", "长按画面中间 / 右侧"), holds)
+        assertEquals(listOf("长按画面任意位置"), holds)
         val disabled = pictureGestureHelpRows(PlayerGestureSettings(centerHoldSpeedBoost = false))
-        assertEquals(listOf("长按画面左侧"), disabled.map { it.first }.filter { it.startsWith("长按") })
+        assertTrue(disabled.none { it.first.startsWith("长按") })
     }
 
     @Test

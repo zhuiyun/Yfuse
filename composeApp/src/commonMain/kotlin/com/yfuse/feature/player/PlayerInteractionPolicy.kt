@@ -44,7 +44,6 @@ internal inline fun applyRememberedPlaybackSpeed(
 
 /** Keep the bar present for the entire seek, including a finger held still between steps. */
 internal fun pictureSeekKeepsControlsVisible(
-    holdSeeking: Boolean,
     pictureScrubbing: Boolean,
     railScrubbing: Boolean,
-): Boolean = holdSeeking || pictureScrubbing || railScrubbing
+): Boolean = pictureScrubbing || railScrubbing

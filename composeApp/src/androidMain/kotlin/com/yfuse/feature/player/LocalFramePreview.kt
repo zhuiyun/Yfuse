@@ -30,6 +30,7 @@ import com.yfuse.core2.api.YBufferRangeCoverage
 import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
 import com.yfuse.core2.api.normalizeBufferedRanges
+import com.yfuse.core2.api.retainBufferedRanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.conflate
@@ -183,11 +184,11 @@ internal class LocalScrubRangeTracker {
         if (sessionChanged) {
             sessionId = snapshot.sessionId
             generation = snapshot.generation
-            observedRanges = snapshot.ranges
+            observedRanges = normalizeBufferedRanges(snapshot.ranges)
         } else {
             generation = snapshot.generation
             if (snapshot.ranges.isNotEmpty()) {
-                observedRanges = normalizeBufferedRanges(observedRanges + snapshot.ranges)
+                observedRanges = retainBufferedRanges(observedRanges, snapshot.ranges)
             }
         }
         return observedRanges
@@ -267,19 +268,21 @@ internal fun rememberScrubBitmap(
         val start = session.playback.value
         val target = latestFrameMs.value ?: return@LaunchedEffect
         if (start.buffering ||
-            kotlin.math.abs(start.positionMs - target) > SCRUB_FRAME_INTERVAL_MS
+            session.frameTime(evidence, start.positionMs, false) != target
         ) {
             return@LaunchedEffect
         }
         val copied = session.surfaceSampler?.snapshot(SCRUB_FRAME_WIDTH) ?: return@LaunchedEffect
         val now = session.playback.value
+        val current = session.bufferEvidence(now)
         if (now.buffering ||
-            kotlin.math.abs(now.positionMs - start.positionMs) > SCRUB_FRAME_INTERVAL_MS ||
-            session.bufferEvidence(now).sessionId != evidence.sessionId
+            current.sessionId != evidence.sessionId ||
+            latestFrameMs.value != target ||
+            session.frameTime(current, now.positionMs, false) != target
         ) {
             return@LaunchedEffect
         }
-        surfaceFrame = start.positionMs to copied
+        surfaceFrame = target to copied
     }
     val latestTrace = rememberUpdatedState(trace)
     LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace) {
@@ -339,42 +342,20 @@ internal fun rememberScrubBitmap(
         return ScrubPreviewImage(cached, exact = true)
     }
     // lastDecoded also publishes newly cached bitmaps to Compose.
-    val recent = lastDecoded
-    if (recent?.first == frameMs) {
+    matchingScrubSample(frameMs, lastDecoded)?.let { bitmap ->
         if (trace != null) SideEffect { trace.selectedSample(frameMs) }
-        return ScrubPreviewImage(recent.second, exact = true)
+        return ScrubPreviewImage(bitmap, exact = true)
     }
     if (probeCachedFrame) return null
-    val fallback =
-        selectDragPreviewSample(frameMs, recent?.first, keepRecent = trace != null) { sample ->
-            if (session.frameTime(evidence, sample, false) ==
-                null
-            ) {
-                null
-            } else {
-                session.cachedBitmap(evidence.sessionId, sample)
-            }
-        } ?: surfaceFrame?.takeIf { kotlin.math.abs(frameMs - it.first) <= 3 * SCRUB_FRAME_INTERVAL_MS } ?: return null
-    if (trace != null) SideEffect { trace.selectedSample(fallback.first) }
-    return ScrubPreviewImage(fallback.second, exact = false)
+    // A captured playhead can fill only its own sampled position, never a later drag target.
+    val surface = matchingScrubSample(frameMs, surfaceFrame) ?: return null
+    return ScrubPreviewImage(surface, exact = false)
 }
 
-/** Prefer adjacent samples. During a drag, keep the last decodable sample from this gesture. */
-internal fun <T : Any> selectDragPreviewSample(
+internal fun <T : Any> matchingScrubSample(
     frameMs: Long,
-    recentMs: Long?,
-    keepRecent: Boolean,
-    cached: (Long) -> T?,
-): Pair<Long, T>? {
-    if (recentMs != null && kotlin.math.abs(recentMs - frameMs) <= SCRUB_FRAME_INTERVAL_MS) {
-        cached(recentMs)?.let { return recentMs to it }
-    }
-    for (adjacent in listOf(frameMs - SCRUB_FRAME_INTERVAL_MS, frameMs + SCRUB_FRAME_INTERVAL_MS)) {
-        cached(adjacent)?.let { return adjacent to it }
-    }
-    if (keepRecent && recentMs != null) cached(recentMs)?.let { return recentMs to it }
-    return null
-}
+    sample: Pair<Long, T>?,
+): T? = sample?.takeIf { it.first == frameMs }?.second
 
 private class LocalFramePreviewSession(
     private val context: Context,

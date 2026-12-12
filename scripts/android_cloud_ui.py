@@ -414,6 +414,18 @@ class Session:
         time.sleep(3)
         return self.capture(name)
 
+    def landscape(self):
+        # Preserve the original time-based capture. A later UI tree can already contain
+        # Discovery while the first screenshot still shows only the window background.
+        first = self.configuration("07-landscape",
+                                   ("settings", "put", "system", "accelerometer_rotation", "0"),
+                                   ("settings", "put", "system", "user_rotation", "1"))
+        tree = self.wait_label("发现", include_tree=True)
+        settled = self.capture("07b-landscape-content", hierarchy=tree)
+        if settled["width"] <= settled["height"]:
+            raise RuntimeError("Discovery did not reach landscape orientation")
+        return {**first, "after_discovery_visible": settled}
+
     def offline(self):
         self.adb("shell", "svc", "wifi", "disable")
         self.adb("shell", "svc", "data", "disable")
@@ -609,9 +621,7 @@ def run_cases(session, args):
     session.case("Discovery restored for display and stability checks", lambda: session.discovery("05d-discovery-restored"))
     session.case("Large-font foreground capture", lambda: session.configuration("06-font-130",
                  ("settings", "put", "system", "font_scale", "1.3")))
-    session.case("Landscape foreground capture", lambda: session.configuration("07-landscape",
-                 ("settings", "put", "system", "accelerometer_rotation", "0"),
-                 ("settings", "put", "system", "user_rotation", "1")))
+    session.case("Landscape foreground capture", session.landscape)
     session.case("Dark-theme foreground capture", lambda: session.configuration("08-dark",
                  ("cmd", "uimode", "night", "yes")))
     session.case("UI survives disabling Wi-Fi and mobile data", session.offline)

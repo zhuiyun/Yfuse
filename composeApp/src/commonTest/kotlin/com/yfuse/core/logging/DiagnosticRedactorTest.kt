@@ -1,10 +1,36 @@
 package com.yfuse.core.logging
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DiagnosticRedactorTest {
+    @Test
+    fun signed_media_parameters_are_removed_before_logging_and_on_export() {
+        for (key in listOf("sig", "SiGnAtUrE", "X-Amz-Signature", "X-Goog-Signature")) {
+            val marker = "sentinel437%2Fpayload%3D"
+            val url = "https://media.example.test/movie?item=42&$key=$marker"
+            val fields = mapOf(key to marker, "source" to url)
+            val line = """{"url":"$url","$key":"$marker","event":"open"}"""
+            val exported = redactDiagnosticText(redactDiagnosticText(line))
+            assertFalse(marker in exported)
+            assertTrue("item=42" in exported)
+            assertTrue(
+                Json
+                    .parseToJsonElement(exported)
+                    .jsonObject
+                    .getValue("event")
+                    .jsonPrimitive.content == "open",
+            )
+            assertFalse(marker in redactDiagnosticAttributes(fields).values.joinToString())
+            val logcat = formatSafeLogcatMessage(message = url, attributes = fields, throwableText = "failed $url")
+            assertFalse(marker in logcat)
+        }
+    }
+
     @Test
     fun redactsSecretsFromCommonLogShapes() {
         val input =

@@ -39,6 +39,7 @@ internal class SeekPreviewTrace(
     private var displayedSampleMs: Long? = null
     private var windowDrawn = false
     private var imageDrawn = false
+    private var loggedImage = false
     private var visibleBounds = "unmeasured"
     private var lastLeftPx = 0
     private var lastBottomPx = 0
@@ -82,17 +83,23 @@ internal class SeekPreviewTrace(
         )
     }
 
-    val targetSampleDrawn: Boolean get() = sampleMs != null && displayedSampleMs == sampleMs
+    val targetSampleDrawn: Boolean get() = imageDrawn && sampleMs != null && displayedSampleMs == sampleMs
 
     fun selectedSample(sample: Long) {
+        if (displayedSampleMs != sample) imageDrawn = false
         displayedSampleMs = sample
     }
 
     fun drawn(withImage: Boolean) {
-        if (finished || (windowDrawn && (!withImage || imageDrawn))) return
+        if (finished) return
+        imageDrawn = withImage && sampleMs != null && displayedSampleMs == sampleMs
+        if (imageDrawn && !loggedImage) {
+            loggedImage = true
+            event("image_drawn")
+        } else if (!imageDrawn && !windowDrawn) {
+            event("placeholder_drawn")
+        }
         windowDrawn = true
-        imageDrawn = imageDrawn || withImage
-        event(if (withImage) "image_drawn" else "placeholder_drawn")
     }
 
     private fun event(
@@ -113,6 +120,7 @@ internal class SeekPreviewTrace(
         reason: String,
     ) {
         targetMs = positionMs
+        resetSample(null)
         decision = reason
         firstCheck()
     }
@@ -127,7 +135,7 @@ internal class SeekPreviewTrace(
         media: String,
     ) {
         targetMs = positionMs
-        this.sampleMs = sampleMs
+        if (this.sampleMs != sampleMs) resetSample(sampleMs)
         this.media = media
         diagnosticRange = range
         coverage = snapshot.coverage.name
@@ -136,6 +144,13 @@ internal class SeekPreviewTrace(
         route = YPlaybackRoute.entries.firstOrNull { it.name == playMethod }?.name ?: "Unknown"
         decision = reason
         firstCheck()
+    }
+
+    private fun resetSample(sample: Long?) {
+        sampleMs = sample
+        displayedSampleMs = null
+        shownMs = null
+        imageDrawn = false
     }
 
     private fun firstCheck() {
@@ -197,7 +212,7 @@ internal class SeekPreviewTrace(
     }
 
     fun shown(positionMs: Long) {
-        if (finished) return
+        if (finished || positionMs != targetMs || !targetSampleDrawn) return
         shownMs = positionMs
         if (firstFrameMs != null) return
         start()

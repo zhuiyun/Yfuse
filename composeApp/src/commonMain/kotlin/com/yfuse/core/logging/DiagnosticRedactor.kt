@@ -7,6 +7,7 @@ private const val MAX_LOGCAT_STACK_TRACE_CHARS = 16_000
 private const val SENSITIVE_IDENTITY_PATTERN =
     "(?:access[_-]?token|api[_-]?key|authorization|client[_-]?secret|cookie|" +
         "device[_-]?id|domain|host(?:name)?|ip|password|play[_-]?session[_-]?id|pw|" +
+        "sig|signature|x-amz-signature|x-goog-signature|" +
         "ray[_-]?id|refresh[_-]?token|secret|server[_-]?id|session[_-]?id|set-cookie|" +
         "token|user[_-]?id|x-emby-token|x-plex-token|zone)"
 private const val PUBLIC_DOMAIN_SUFFIX_PATTERN =
@@ -46,6 +47,8 @@ private val sensitiveKeys =
         "refresh-token",
         "secret",
         "set-cookie",
+        "sig",
+        "signature",
         "serverid",
         "server_id",
         "sessionid",
@@ -54,7 +57,9 @@ private val sensitiveKeys =
         "token",
         "userid",
         "user_id",
+        "x-amz-signature",
         "x-emby-token",
+        "x-goog-signature",
         "x-plex-token",
         "zone",
     )
@@ -65,11 +70,11 @@ private val jsonSecret =
     )
 private val parameterSecret =
     Regex(
-        """(?i)([?&]$SENSITIVE_IDENTITY_PATTERN=)[^&#\s]+""",
+        """(?i)([?&]$SENSITIVE_IDENTITY_PATTERN=)[^&#\s"]+""",
     )
 private val assignmentSecret =
     Regex(
-        """(?i)(\b$SENSITIVE_IDENTITY_PATTERN\s*[=:]\s*)[^\s,;&}]+""",
+        """(?i)(\b$SENSITIVE_IDENTITY_PATTERN\s*[=:]\s*)[^\s,;&}"]+""",
     )
 private val authorizationSecret =
     Regex(

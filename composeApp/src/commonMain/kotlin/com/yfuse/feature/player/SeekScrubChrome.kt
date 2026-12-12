@@ -152,13 +152,13 @@ internal fun SeekFilmstrip(
     val frameHeight = SeekFilmstripFrameWidth * storyboard.height / storyboard.width.coerceAtLeast(1)
     val half = slots / 2
     val focusTime = frames.startMs(selected)
-    val focus = bufferedScrubBitmap(storyboard.frameAt(focusTime), focusTime, trace = trace)
+    val focus = bufferedScrubImage(storyboard.frameAt(focusTime), focusTime, trace = trace)
     Column(
         modifier
             .drawWithContent {
                 drawContent()
-                trace?.drawn(focus != null)
-                if (focus != null) trace?.shown(focusTime)
+                trace?.drawn(focus?.exact == true)
+                if (focus?.exact == true) trace?.shown(focusTime)
             }.clearAndSetSemantics {}
             .glass(
                 shape = AppShapes.thumb,
@@ -180,7 +180,7 @@ internal fun SeekFilmstrip(
                 val current = offset == 0
                 val image =
                     if (current) {
-                        focus
+                        focus?.bitmap
                     } else if (index in 0 until frames.count) {
                         val time = frames.startMs(index)
                         bufferedScrubBitmap(storyboard.frameAt(time), time)

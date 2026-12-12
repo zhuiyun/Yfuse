@@ -64,14 +64,38 @@ data class YBufferSnapshot(
         )
 }
 
+internal const val MAX_BUFFERED_RANGES = 256
+
 /** Merge overlaps only. Even a short hole must stay visible. Invalid ranges are discarded. */
 fun normalizeBufferedRanges(
     ranges: List<YBufferedRange>,
     durationMs: Long = 0L,
+): List<YBufferedRange> = mergeBoundedRanges(ranges.take(MAX_BUFFERED_RANGES), durationMs)
+
+/** The latest snapshot always wins. Merge overlaps before evicting history far from the new window. */
+internal fun retainBufferedRanges(
+    history: List<YBufferedRange>,
+    current: List<YBufferedRange>,
+): List<YBufferedRange> {
+    val fresh = normalizeBufferedRanges(current)
+    if (fresh.isEmpty()) return history.take(MAX_BUFFERED_RANGES)
+    val merged = mergeBoundedRanges(history.take(MAX_BUFFERED_RANGES) + fresh, 0L)
+    if (merged.size <= MAX_BUFFERED_RANGES) return merged
+    return merged
+        .sortedBy { range ->
+            fresh.minOf { window ->
+                maxOf(0L, window.startMs - range.endMs, range.startMs - window.endMs)
+            }
+        }.take(MAX_BUFFERED_RANGES)
+        .sortedBy(YBufferedRange::startMs)
+}
+
+private fun mergeBoundedRanges(
+    ranges: List<YBufferedRange>,
+    durationMs: Long,
 ): List<YBufferedRange> {
     val sorted =
         ranges
-            .take(256)
             .mapNotNull { range ->
                 val start = range.startMs.coerceAtLeast(0L)
                 val end = if (durationMs > 0L) range.endMs.coerceAtMost(durationMs) else range.endMs

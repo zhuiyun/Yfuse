@@ -45,7 +45,7 @@ object Tips {
     /** 浮起菜单 on content posters. */
     const val LIFT = "tip.lift"
 
-    /** 长按画面中间, the temporary speed boost. */
+    /** 长按画面, the temporary speed boost. */
     const val PLAYER_CENTER_HOLD = "tip.player.centerHold"
 
     /** Scrubbing finer by moving up off the progress bar. */

@@ -152,7 +152,7 @@ internal fun PlayerControls(
     val anchorFocused = keyboardShortcuts && keyboardAnchorFocused
     val controlsHaveFocus = focusInside && !anchorFocused
     // The picture's gestures and the HUD that answers them. This body reads only what the whole
-    // screen answers to — the middle held, a finger on the rail — never a sample's value.
+    // screen answers to — a picture hold, a finger on the rail — never a sample's value.
     val gestureState = rememberPlayerGestureState()
     // 双击's pulse counts from each item's start, so the next item never replays the last one's.
     val pulseItemStart = remember(state.currentIndex) { gestureState.pulseRevision }
@@ -287,7 +287,7 @@ internal fun PlayerControls(
             finished = speedBoostFinished(playback.value),
         )
 
-    /** Starts 临时倍速 at 2× for a held middle; false when it may not, having said why where there is a reason. */
+    /** Starts 临时倍速 at 2× for a picture hold; false when it may not, having said why where there is a reason. */
     fun startSpeedBoost(origin: Offset): Boolean {
         val refusal = currentSpeedBoostRefusal()
         if (refusal != null) {
@@ -308,36 +308,6 @@ internal fun PlayerControls(
     /** Lets go of 长按画面; nothing to do when no boost is held. */
     fun endSpeedBoost() {
         if (gestureState.endBoost()) latestOnSpeedBoost(null)
-    }
-
-    fun canRewind(): Boolean =
-        !chrome.locked &&
-            !latestWatchLocked &&
-            !picturePanelOpen() &&
-            playback.value.let { it.error == null && it.durationMs > 0L }
-
-    fun startRewind(): Boolean {
-        if (latestWatchLocked) {
-            gestureState.say("房主控制播放")
-            haptics.play(HapticSignal.Reject)
-            return false
-        }
-        if (!canRewind() || !gestureState.startRewind(latestPosition, latestDuration)) return false
-        chrome.touchActivity()
-        haptics.play(HapticSignal.Confirm)
-        return true
-    }
-
-    val pictureRewinding by remember { derivedStateOf { gestureState.rewinding } }
-    LaunchedEffect(pictureRewinding, chrome.locked, watchLocked, state.error != null) {
-        while (gestureState.rewinding) {
-            if (!canRewind()) {
-                gestureState.endRewind(commit = false)
-                break
-            }
-            delay(PICTURE_REWIND_INTERVAL_MS)
-            if (!gestureState.advanceRewind(latestDuration)) break
-        }
     }
 
     // 没听清: the subtitle a held ⟲10 brought up for the replay, until the line has been heard.
@@ -603,7 +573,7 @@ internal fun PlayerControls(
 
     val pictureSeeking by remember { derivedStateOf { gestureState.previewMs != null } }
     val keepControlsForSeek =
-        pictureSeekKeepsControlsVisible(false, pictureSeeking, gestureState.scrubbing)
+        pictureSeekKeepsControlsVisible(pictureSeeking, gestureState.scrubbing)
     LaunchedEffect(
         chrome.visible,
         chrome.locked,
@@ -739,14 +709,13 @@ internal fun PlayerControls(
             }
         }
     }
-    // A room or a cast that begins while the middle is held owns the rate from then on.
+    // A room or a cast that begins while the picture is held owns the rate from then on.
     LaunchedEffect(watch.connected, cast.deviceId) {
         if (watch.connected || cast.deviceId != null) endSpeedBoost()
     }
     // A replacement item or output route never inherits the finger's previous hold.
     LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId) {
         endSpeedBoost()
-        gestureState.endRewind(commit = false)
         gestureState.resetBurst()
         gestureState.cancelDrag()
         gestureState.endScrub()
@@ -1104,14 +1073,9 @@ internal fun PlayerControls(
                     }
                     detectTapGestures(
                         onPress = {
-                            var released = false
                             try {
-                                released = tryAwaitRelease()
+                                tryAwaitRelease()
                             } finally {
-                                gestureState
-                                    .endRewind(
-                                        commit = released && canRewind(),
-                                    )?.let { latestSeekActions.onCommitSeek(it) }
                                 endSpeedBoost()
                             }
                         },
@@ -1183,13 +1147,8 @@ internal fun PlayerControls(
                             }
                             if (!allowsPlayerDrag(offset.y, currentSystemGestureTop)) return@detectTapGestures
                             val started =
-                                when (pictureHoldAction(offset.x, size.width)) {
-                                    PictureHoldAction.Rewind -> startRewind()
-                                    PictureHoldAction.SpeedBoost ->
-                                        latestGestures.centerHoldSpeedBoost &&
-                                            startSpeedBoost(offset)
-                                    PictureHoldAction.None -> false
-                                }
+                                pictureHoldBoostEnabled(offset.x, size.width, latestGestures.centerHoldSpeedBoost) &&
+                                    startSpeedBoost(offset)
                             if (started) {
                                 return@detectTapGestures
                             }
@@ -1226,7 +1185,7 @@ internal fun PlayerControls(
                                 )
                             val landing = gestureState.endDrag(latestDuration, latestWatchLocked)
                             // 长按画面 ends in its own release, with the chrome left hidden.
-                            if (!gestureState.boosting && !gestureState.rewinding) {
+                            if (!gestureState.boosting) {
                                 landing?.takeIf { state.error == null }?.let { target ->
                                     latestSeekActions.onCommitSeek(target)
                                     tips?.markUsed(Tips.PLAYER_SWIPE_SEEK)
