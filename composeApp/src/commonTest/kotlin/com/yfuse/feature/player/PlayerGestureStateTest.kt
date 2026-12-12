@@ -173,7 +173,7 @@ class PlayerGestureStateTest {
         startDrag(x = 500f)
         assertNull(drag(dx = 40f, dy = 0f))
         assertEquals(DragAxis.Horizontal, gestures.dragAxis)
-        // A 4% picture-width drag moves 4% of the fixed 90-second window.
+        // A short drag stays on the original fine scale.
         val landing = 63_600L
         assertTrue(landing > 60_000L)
         assertEquals(landing, gestures.pictureScrubMs)
@@ -194,6 +194,35 @@ class PlayerGestureStateTest {
         drag(dx = 1_000f, dy = 0f)
         assertEquals(60_000L, gestures.previewMs)
         assertNull(gestures.endDrag(durationMs = hour, watchGuest = false))
+    }
+
+    @Test
+    fun aLongSwipeIsReversibleAndResetsThePreviousDoubleTap() {
+        tap(direction = 1, taps = 2, positionMs = 60_000L)
+        startDrag(x = 200f)
+        assertFalse(gestures.burstContinues(1))
+        drag(dx = 500f, dy = 0f)
+        assertEquals(219_432L, gestures.previewMs)
+        drag(dx = -250f, dy = 0f)
+        assertEquals(105_104L, gestures.previewMs)
+        drag(dx = -248f, dy = 0f)
+        assertEquals("松手取消", gestures.hud)
+        assertNull(gestures.endDrag(durationMs = hour, watchGuest = false))
+        assertNull(gestures.stepSeekPreview)
+        assertNull(gestures.hud)
+    }
+
+    @Test
+    fun largeAndSmallMotionSamplesCommitTheSamePreview() {
+        for (samples in listOf(1, 5, 50, 250)) {
+            startDrag(x = 200f)
+            repeat(samples) { drag(dx = 250f / samples, dy = 0f) }
+            val preview = gestures.previewMs
+            assertEquals(105_104L, preview)
+            assertEquals(preview, gestures.endDrag(durationMs = hour, watchGuest = false))
+            assertEquals(preview, gestures.stepSeekPreview?.positionMs)
+            assertNull(gestures.previewMs)
+        }
     }
 
     @Test

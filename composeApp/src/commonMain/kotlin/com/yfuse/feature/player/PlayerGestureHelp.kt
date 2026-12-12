@@ -48,7 +48,7 @@ internal fun pictureGestureHelpRows(gestures: PlayerGestureSettings): List<Pair<
             "左侧锁键" to
                 if (gestures.unlockByLongPress) "锁定屏幕；锁定后长按锁键解锁" else "锁定屏幕；锁定后点按画面再点锁键解锁",
         )
-        add("横向滑动" to "拖动预览，松手跳转；整屏最多 90 秒，回到起点取消跳转；也可使用可调进度条")
+        add("横向滑动" to "短滑微调，滑得越远跳得越多。长视频滑过四分之一屏约 45 秒，拖回起点松手取消。也可拖动进度条")
         add("双指捏合" to "张开裁剪填满，捏合恢复适应；也可使用顶部画面按钮")
         add("左半屏上下滑" to if (gestures.swapBrightnessVolume) volume else brightness)
         add("右半屏上下滑" to if (gestures.swapBrightnessVolume) brightness else volume)

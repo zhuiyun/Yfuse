@@ -297,7 +297,7 @@ internal class PlayerGestureState(
         dragTotalX = 0f
         dragTotalY = 0f
         axis.reset()
-        clearStepSeekPreview()
+        resetBurst()
         finishPicture("superseded")
         dragSeekMs = positionMs
         dragOriginMs = positionMs
@@ -355,10 +355,9 @@ internal class PlayerGestureState(
                 dragSeekMs = pictureSwipeTarget(dragOriginMs, dragTotalX, width, span)
                 val delta = dragSeekMs - dragOriginMs
                 val sign = if (delta < 0L) "-" else "+"
-                follow(
-                    "$sign${abs(delta).asClock()} · ${dragSeekMs.asClock()} / ${span.asClock()}",
-                    GestureHudKind.Seek,
-                )
+                val time = "${dragSeekMs.asClock()} / ${span.asClock()}"
+                val label = if (delta == 0L) "松手取消" else "$sign${abs(delta).asClock()} · $time"
+                follow(label, GestureHudKind.Seek)
                 pictureScrubMs = dragSeekMs
                 null
             }
@@ -442,6 +441,7 @@ internal class PlayerGestureState(
             pictureTrace = null
             pictureScrubMs = null
         } else {
+            if (pictureScrubMs != null) reading = null
             finishPicture("finger_released")
         }
         settleHud()

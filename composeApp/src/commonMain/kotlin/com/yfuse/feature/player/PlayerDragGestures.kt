@@ -40,6 +40,7 @@ internal suspend fun PointerInputScope.detectPlayerDragGestures(
     onDragStart: (Offset) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
+    horizontalOnly: Boolean = false,
     onDrag: (PointerInputChange, Offset) -> Unit,
 ) {
     awaitEachGesture {
@@ -51,10 +52,16 @@ internal suspend fun PointerInputScope.detectPlayerDragGestures(
                 change.consume()
                 overSlop = amount
             } ?: return@awaitEachGesture
+        val travel = start.position - down.position
+        val horizontal = lockedPlayerDragAxis(DragAxis.Undecided, travel.x, travel.y) == DragAxis.Horizontal
+        if (horizontalOnly && !horizontal) return@awaitEachGesture
         var released = false
         try {
             onDragStart(down.position)
-            onDrag(start, overSlop)
+            // A seek must include the distance used to recognise the drag, or
+            // returning to DOWN leaves a residual seek in the opposite direction.
+            // Keep the existing slop for volume, brightness and episode changes.
+            onDrag(start, if (horizontal) travel else overSlop)
             released = trackPlayerDrag(start) { change -> onDrag(change, change.positionChange()) }
         } finally {
             if (released) onDragEnd() else onDragCancel()

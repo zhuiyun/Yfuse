@@ -14,6 +14,8 @@ class PlayerGestureHelpTest {
         assertEquals("快退 / 快进 10 秒，随后同侧每点一下再加一步；也可拖动进度条", rows.row("双击左侧 / 右侧"))
         assertEquals(null, rows.row("长按画面左侧"))
         assertTrue(rows.row("长按画面任意位置")!!.contains("临时 2 倍速"))
+        assertTrue(rows.row("横向滑动")!!.contains("四分之一屏约 45 秒"))
+        assertTrue(rows.row("横向滑动")!!.contains("拖回起点松手取消"))
         assertTrue(rows.row("左半屏上下滑")!!.startsWith("调节亮度"))
         assertTrue(rows.row("右半屏上下滑")!!.startsWith("调节音量"))
     }
