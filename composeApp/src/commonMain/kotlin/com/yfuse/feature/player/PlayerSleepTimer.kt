@@ -25,6 +25,13 @@ internal class PlayerSleepTimer {
     var option: SleepTimerOption by mutableStateOf(SleepTimerOption.Off)
         private set
 
+    var remainingMinutes: Int? by mutableStateOf(null)
+        private set
+
+    fun tick(remainingMs: Long) {
+        remainingMinutes = ((remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
+    }
+
     /** For 本集结束, the queue index whose end pauses playback. */
     var endIndex: Int? by mutableStateOf(null)
         private set
@@ -51,6 +58,8 @@ internal class PlayerSleepTimer {
         castSessionRevision: Long?,
     ) {
         this.option = option
+        remainingMinutes = null
+        option.durationMs?.let(::tick)
         endIndex = currentIndex.takeIf { option == SleepTimerOption.EndOfEpisode }
         endSessionRevision = castSessionRevision.takeIf { option == SleepTimerOption.EndOfEpisode }
         armedItemReachedEnd = false
@@ -85,6 +94,7 @@ internal class PlayerSleepTimer {
     /** The timer went off and paused playback: back to 关闭. The countdown is not restarted. */
     fun finish() {
         option = SleepTimerOption.Off
+        remainingMinutes = null
         endIndex = null
         endSessionRevision = null
         armedItemReachedEnd = false
@@ -97,6 +107,7 @@ internal class PlayerSleepTimer {
  */
 internal suspend fun awaitSleepTimerPlayback(
     durationMs: Long,
+    onTick: (Long) -> Unit = {},
     playing: () -> Boolean,
 ) {
     var remainingMs = durationMs
@@ -108,5 +119,6 @@ internal suspend fun awaitSleepTimerPlayback(
         val step = minOf(SLEEP_TIMER_TICK_MS, remainingMs)
         delay(step)
         remainingMs -= step
+        onTick(remainingMs)
     }
 }

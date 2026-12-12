@@ -192,7 +192,7 @@ internal fun MorePanel(
                         ) {
                             "定时与播放控制"
                         } else {
-                            "定时 · ${sleepTimer.selected.label}"
+                            "定时 · ${sleepTimer.displayLabel}"
                         },
                     onClick = { onAdvancedPage(AdvancedPage.Playback) },
                 )
@@ -388,7 +388,7 @@ internal fun MorePanel(
                 PopupMenuRow(
                     icon = AppIcons.Pause,
                     title = "睡眠定时",
-                    subtitle = sleepTimer.selected.label,
+                    subtitle = sleepTimer.displayLabel,
                     onClick = { onAdvancedPage(AdvancedPage.SleepTimer) },
                 )
                 if (!LocalTelevisionChrome.current) {

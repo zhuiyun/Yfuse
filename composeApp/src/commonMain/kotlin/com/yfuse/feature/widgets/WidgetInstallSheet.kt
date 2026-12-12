@@ -213,7 +213,7 @@ internal fun WidgetInstallSheet(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = "无法读取组件，请检查链接和网络后重试"
+                            error = widgetFailureMessage(e.message.orEmpty())
                         } finally {
                             reading = false
                         }

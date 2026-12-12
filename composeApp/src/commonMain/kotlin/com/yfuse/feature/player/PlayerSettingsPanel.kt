@@ -449,7 +449,7 @@ internal fun SourcePickerPopup(
                     .padding(top = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                options.forEach { (id, label) ->
+                options.sortedByDescending { it.first == selectedId }.forEach { (id, label) ->
                     androidx.compose.runtime.key(id) {
                         val selected = id == selectedId
                         Column(

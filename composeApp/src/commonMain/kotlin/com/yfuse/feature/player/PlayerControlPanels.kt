@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,7 @@ internal fun BoxScope.PlayerSettingsLayers(
     onEndSubtitlePeek: () -> Unit,
 ) {
     val state by controlState
+    var bookmarkOrigin by remember(panels.bookmarks.mediaIdentity, state.currentIndex) { mutableStateOf<Long?>(null) }
     LaunchedEffect(transport.speedUnavailableReason) {
         if (transport.speedUnavailableReason != null && chrome.quickPopup == QuickPopup.Speed) {
             chrome.quickPopup = null
@@ -134,12 +138,20 @@ internal fun BoxScope.PlayerSettingsLayers(
                 },
                 subtitleControls = tracks.subtitles,
                 subtitleActions = trackActions.subtitles,
-                bookmarks = panels.bookmarks,
+                bookmarks = panels.bookmarks.copy(returnPositionMs = bookmarkOrigin),
                 bookmarkActions =
                     panelActions.bookmarks.copy(onSeek = { position ->
                         if (watchLocked) {
                             gestureState.say("房主控制播放")
                         } else {
+                            bookmarkOrigin =
+                                if (position ==
+                                    bookmarkOrigin
+                                ) {
+                                    null
+                                } else {
+                                    playback.value.positionMs.takeIf { state.durationMs > 0L }
+                                }
                             transportActions.onSeek(
                                 position.coerceIn(0L, state.durationMs.coerceAtLeast(0L)),
                             )
@@ -291,6 +303,7 @@ internal fun BoxScope.PlayerWatchLayers(
     closeWatchChat: () -> Unit,
     hintProgress: State<Float>,
 ) {
+    var chatDraft by remember(watch.endpoint, watch.roomCode, watch.connected) { mutableStateOf("") }
     if (chrome.watchDialogOpen) {
         WatchTogetherDialog(
             endpoint = watch.endpoint,
@@ -327,6 +340,11 @@ internal fun BoxScope.PlayerWatchLayers(
             enabled = chrome.watchChatOpen,
         ) {
             WatchChatPanel(
+                draft = chatDraft,
+                onDraftChange = { chatDraft = it },
+                locked = watch.locked,
+                controlRequested = watch.controlRequested,
+                onRequestControl = room.onRequestControl,
                 participants = watch.participants,
                 messages = watch.chatMessages,
                 error = watch.chatError,
@@ -444,6 +462,7 @@ internal fun BoxScope.PlayerSheetLayers(
     // Held through its exit: it closes itself once its line has gone through (see PlayerControls).
     DialogPresence(Unit.takeIf { chrome.danmakuSendOpen }) {
         DanmakuSendDialog(
+            matchLabel = danmaku.panel.matchLabel,
             sending = danmaku.panel.sending,
             error = danmaku.panel.sendError.takeIf { chrome.danmakuSendTried },
             onSend = { text ->

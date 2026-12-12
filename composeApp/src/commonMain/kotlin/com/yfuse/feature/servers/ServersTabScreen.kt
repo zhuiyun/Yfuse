@@ -447,7 +447,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 if (isCurrent) {
                     "将退出「${server.serverName}」并从列表中移除，已下载的离线内容会保留。"
                 } else {
-                    "将从列表中移除「${server.serverName}」，之后可以重新登录。"
+                    "将从列表中移除「${server.serverName}」，已下载的离线内容会保留，可重新登录。"
                 },
             confirmLabel = "移除",
             destructive = true,

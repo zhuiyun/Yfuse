@@ -25,7 +25,7 @@ internal fun PlayerSleepTimerEffects(
     val sleepTimerPlaying by rememberUpdatedState(playing)
     LaunchedEffect(sleepTimer.option, sleepTimer.revision) {
         val durationMs = sleepTimer.option.durationMs ?: return@LaunchedEffect
-        awaitSleepTimerPlayback(durationMs) { sleepTimerPlaying }
+        awaitSleepTimerPlayback(durationMs, onTick = sleepTimer::tick) { sleepTimerPlaying }
         pauseForSleepTimer("睡眠定时已到，播放已暂停")
     }
     LaunchedEffect(sleepTimer.option, sleepTimer.endIndex, liveLocalState) {

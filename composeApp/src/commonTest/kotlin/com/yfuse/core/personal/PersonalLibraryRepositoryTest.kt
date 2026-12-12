@@ -145,6 +145,7 @@ class PersonalLibraryRepositoryTest {
             )
             assertTrue(calendar.followed.value.isEmpty())
             calendar.follow(FollowedSeries(2, "另一个追剧"))
+            assertEquals(null, personal.profileRemovalCount(other))
             personal.bindAccount("bob")
             assertTrue(
                 personal.state.value.favorites
@@ -154,6 +155,7 @@ class PersonalLibraryRepositoryTest {
             personal.bindAccount("alice")
             assertEquals(listOf(2), calendar.followed.value.map { it.tmdbId })
             personal.switchProfile(DEFAULT_PERSONAL_PROFILE).getOrThrow()
+            assertEquals(1, personal.profileRemovalCount(other))
             assertEquals(
                 media,
                 personal.state.value.favorites

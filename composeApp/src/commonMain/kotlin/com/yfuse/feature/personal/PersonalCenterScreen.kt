@@ -478,7 +478,7 @@ private fun PersonalCenterPage(
     state.removingProfile?.let { profile ->
         ConfirmDialog(
             title = "移除家庭资料？",
-            message = "“${profile.name}”的想看、收藏、观看历史和追剧会一并删除，不能撤销。",
+            message = "“${profile.name}”的想看、收藏、观看历史和追剧共 ${state.removalCount ?: 0} 条，移除后无法恢复。",
             confirmLabel = "移除",
             destructive = true,
             onConfirm = { onIntent(PersonalCenterIntent.RemoveProfile(profile)) },

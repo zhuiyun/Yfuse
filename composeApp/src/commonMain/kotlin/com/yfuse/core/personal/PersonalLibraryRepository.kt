@@ -79,6 +79,24 @@ class PersonalLibraryRepository(
                 }?.let { PersonalAccessPolicy(it.id, it.child, it.serverIds) }
         }
 
+    internal fun profileRemovalCount(profileId: String): Int? =
+        synchronized(lock) {
+            if (policy.value.child ||
+                profileId == activeId ||
+                profileId == DEFAULT_PERSONAL_PROFILE ||
+                snapshot.profiles.none { it.id == profileId && !it.deleted }
+            ) {
+                return@synchronized null
+            }
+
+            val entries = visibleEntries(profileId).size
+            val follows =
+                snapshot.follows.filter { it.profileId == profileId }.groupBy { it.identity }.values.count { versions ->
+                    !versions.maxWith(compareBy<PersonalFollow> { it.stamp }.thenBy { it.deleted }).deleted
+                }
+            entries + follows
+        }
+
     fun requireServerManagement() {
         check(policy.value.canManageServers) { "请先使用家长 PIN 切换到成人资料" }
     }
@@ -576,20 +594,22 @@ class PersonalLibraryRepository(
             false
         }
 
+    private fun visibleEntries(profileId: String): List<PersonalEntry> =
+        snapshot.entries
+            .filter { it.profileId == profileId }
+            .groupBy { it.identity }
+            .values
+            .map { versions ->
+                versions.maxWith(
+                    compareBy<PersonalEntry> { it.stamp }.thenBy { it.deleted }.thenBy { it.toString() },
+                )
+            }.filterNot { it.deleted }
+
     private fun publish(pending: Boolean = settings.getBoolean(pendingKey(), false)) {
         val profiles = snapshot.profiles.filterNot { it.deleted }
         // Deleting the active profile on another device must not silently unlock the adult profile.
         val active = profiles.firstOrNull { it.id == activeId } ?: PersonalProfile(activeId, "资料已停用", child = true)
-        val entries =
-            snapshot.entries
-                .filter { it.profileId == activeId }
-                .groupBy { it.identity }
-                .values
-                .map { versions ->
-                    versions.maxWith(
-                        compareBy<PersonalEntry> { it.stamp }.thenBy { it.deleted }.thenBy { it.toString() },
-                    )
-                }.filterNot { it.deleted }
+        val entries = visibleEntries(activeId)
         settings.putBoolean(pendingKey(), pending)
         val nextPolicy = PersonalAccessPolicy(active.id, active.child, active.serverIds)
         if (_policy.value != nextPolicy || publishedPin != snapshot.guardianPin) generation++
