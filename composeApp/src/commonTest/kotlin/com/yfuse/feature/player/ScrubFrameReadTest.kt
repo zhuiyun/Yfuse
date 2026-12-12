@@ -12,6 +12,28 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScrubFrameReadTest {
     @Test
+    fun onlyTheUnchangedFocusedPreviewRechecksALateCacheCommit() =
+        runTest {
+            val result =
+                readScrubFrame(false, false, {
+                    delay(it)
+                    false
+                }, focused = true) {
+                    "frame".takeIf { currentTime >= 1_300L }
+                }
+            assertEquals("frame", result)
+            assertEquals(1_980L, currentTime)
+            var calls = 0
+            val changed =
+                readScrubFrame<String>(false, false, { calls == 4 }, focused = true) {
+                    calls++
+                    null
+                }
+            assertNull(changed)
+            assertEquals(4, calls)
+        }
+
+    @Test
     fun stepCanShowAFrameThatArrivesAfterTwoSeconds() =
         runTest {
             val frame =

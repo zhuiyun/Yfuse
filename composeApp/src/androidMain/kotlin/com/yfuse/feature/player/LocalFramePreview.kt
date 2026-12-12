@@ -301,13 +301,16 @@ internal fun rememberScrubBitmap(
                     readScrubFrame(
                         localFile = session.isLocal,
                         stepPreview = probeCachedFrame,
+                        focused = request != null,
                         targetChanged = { waitMs ->
                             withTimeoutOrNull(waitMs) {
                                 snapshotFlow { latestFrameMs.value }.first { it != targetMs }
                                 true
                             } ?: false
                         },
-                    ) { session.decode(targetMs, request) }
+                    ) {
+                        session.decode(targetMs, request) { latestFrameMs.value == targetMs }
+                    }
                 try {
                     ensureActive()
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -492,6 +495,7 @@ private class LocalFramePreviewSession(
     suspend fun decode(
         timeMs: Long,
         trace: SeekPreviewTrace?,
+        stillRequested: () -> Boolean,
     ): Bitmap? {
         val attempt = trace?.decoding(timeMs) ?: 0
         val started = TimeSource.Monotonic.markNow()
@@ -508,6 +512,8 @@ private class LocalFramePreviewSession(
         try {
             val result =
                 withContext(previewDecoder) {
+                    // This decoder is shared with every filmstrip cell. Recheck after queueing.
+                    if (!stillRequested()) return@withContext ScrubDecodeResult(null, "target_changed")
                     val timeUs = timeMs * 1_000L
                     val decoded =
                         runInterruptible {

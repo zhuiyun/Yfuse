@@ -93,7 +93,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.VisibleUiEffect
@@ -676,13 +675,28 @@ internal fun TrickplayPreview(
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
-            }.shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
-            .clip(previewShape)
-            .background(TrickplayBackdropBrush)
-            .border(com.yfuse.core.designsystem.Dimens.hairline, Color.White.copy(alpha = 0.22f), previewShape),
+            }.then(
+                if (image == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
+                        .clip(previewShape)
+                        .border(
+                            com.yfuse.core.designsystem.Dimens.hairline,
+                            Color.White.copy(alpha = 0.22f),
+                            previewShape,
+                        )
+                },
+            ),
     ) {
         key(storyboard, trace) {
             ScrubPreviewPicture(image, formatTime(positionMs))
+        }
+        // Keep the placement stable. An undecoded target gets only a compact readout.
+        if (image == null) {
+            ScrubTimeReadout(positionMs, timeSuffix, Modifier.align(Alignment.BottomCenter))
+            return@Box
         }
         Box(
             Modifier
@@ -716,12 +730,6 @@ internal fun TrickplayPreview(
         }
     }
 }
-
-private val TrickplayBackdropBrush =
-    Brush.verticalGradient(
-        0f to PlayerSurfaceColors.PanelBody,
-        1f to Color(0xFF090B11),
-    )
 
 private val TrickplayScrimBrush =
     Brush.verticalGradient(

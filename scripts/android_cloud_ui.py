@@ -390,14 +390,14 @@ class Session:
 
     def watching(self):
         self.tap(TAB_LABELS["Watching"])
-        self.wait_label("播放记录")
+        self.wait_label("追剧日历")
         self.wait_label(HISTORY_EMPTY)
         return self.capture("05a-watching")
 
     def discovery(self, name="05b-discovery"):
         # The former Home content remains a secondary destination of the Watching tab.
         self.tap(TAB_LABELS["Watching"])
-        self.wait_label("播放记录")
+        self.wait_label(HISTORY_EMPTY)
         self.tap("发现")
         self.wait_label("返回媒体库")
         self.wait_label("发现")
@@ -405,7 +405,7 @@ class Session:
 
     def discovery_back(self):
         self.back()
-        self.wait_label("播放记录")
+        self.wait_label(HISTORY_EMPTY)
         return self.capture("05c-discovery-back")
 
     def configuration(self, name, *settings):
@@ -457,7 +457,7 @@ class Session:
     def layout_probe(self):
         # Discovery intentionally hides the dock; return to its Watching origin first.
         self.back()
-        self.wait_label("播放记录")
+        self.wait_label(HISTORY_EMPTY)
         captures = [self.navigate(TAB_LABELS["Browse"], LIBRARY_EMPTY, "layout-library-empty"),
                     self.discovery("layout-discovery")]
         for scale in ("1.0", "1.3"):
@@ -487,7 +487,7 @@ class Session:
         time.sleep(10)
         captures.append(self.capture("layout-tablet-viewport"))
         self.back()
-        self.wait_label("播放记录")
+        self.wait_label(HISTORY_EMPTY)
         self.tap(TAB_LABELS["Profile"])
         self.tap("账号与同步")
         captures.append(self.settings_layout("layout-tablet-settings", paired=True))

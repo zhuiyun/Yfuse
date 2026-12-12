@@ -186,12 +186,20 @@ class NavigationContractTest(unittest.TestCase):
         self.assertLess(session.arguments.index(restore),
                         next(index for index, call in enumerate(session.arguments) if call[0] == "configuration"))
 
+    def test_watching_markers_belong_to_the_clean_root_not_the_nested_history_title(self):
+        history = (Path(__file__).resolve().parents[1] /
+                   "composeApp/src/commonMain/kotlin/com/yfuse/feature/history")
+        self.assertIn(cloud.HISTORY_EMPTY, (history / "PlaybackHistoryScreen.kt").read_text())
+        shortcuts = (history / "WatchingEntrySection.kt").read_text()
+        for title in ("追剧日历", "发现"):
+            self.assertIn(f'title = "{title}"', shortcuts)
+
     def test_watching_requires_both_the_history_page_and_its_clean_empty_state(self):
         session = Recorder()
         cloud.Session.watching(session)
         self.assertEqual([
             ("tap", ("观看",), {}),
-            ("wait_label", ("播放记录",), {}),
+            ("wait_label", ("追剧日历",), {}),
             ("wait_label", (cloud.HISTORY_EMPTY,), {}),
             ("capture", ("05a-watching",), {}),
         ], session.arguments)
@@ -201,7 +209,7 @@ class NavigationContractTest(unittest.TestCase):
         cloud.Session.discovery(session)
         self.assertEqual([
             ("tap", ("观看",), {}),
-            ("wait_label", ("播放记录",), {}),
+            ("wait_label", (cloud.HISTORY_EMPTY,), {}),
             ("tap", ("发现",), {}),
             ("wait_label", ("返回媒体库",), {}),
             ("wait_label", ("发现",), {}),
@@ -213,7 +221,7 @@ class NavigationContractTest(unittest.TestCase):
         cloud.Session.discovery_back(session)
         self.assertEqual([
             ("back", (), {}),
-            ("wait_label", ("播放记录",), {}),
+            ("wait_label", (cloud.HISTORY_EMPTY,), {}),
             ("capture", ("05c-discovery-back",), {}),
         ], session.arguments)
 
@@ -227,7 +235,7 @@ class NavigationContractTest(unittest.TestCase):
                 cloud.Session.layout_probe(session)
         self.assertEqual([
             ("back", (), {}),
-            ("wait_label", ("播放记录",), {}),
+            ("wait_label", (cloud.HISTORY_EMPTY,), {}),
             ("navigate", ("媒体库", cloud.LIBRARY_EMPTY, "layout-library-empty"), {}),
             ("discovery", ("layout-discovery",), {}),
         ], session.arguments[:4])
@@ -250,7 +258,9 @@ class NavigationContractTest(unittest.TestCase):
 
             def wait_label(self, label, timeout=45):
                 labels = ({"发现", "返回媒体库"} if self.route == "discovery" else
-                          set(cloud.TAB_LABELS.values()) | {"播放记录", "发现", cloud.LIBRARY_EMPTY})
+                          set(cloud.TAB_LABELS.values()) | {cloud.LIBRARY_EMPTY})
+                if self.route == "watching":
+                    labels.update({cloud.HISTORY_EMPTY, "追剧日历", "发现"})
                 if self.route == "profile":
                     labels.add("账号与同步")
                 if label not in labels:
