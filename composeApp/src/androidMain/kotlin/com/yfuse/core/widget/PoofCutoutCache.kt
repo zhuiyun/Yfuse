@@ -71,8 +71,13 @@ internal class PoofCutoutCache(
         content: String,
     ) {
         require(content.matches(KEY_PATTERN))
-        atomicWrite(file(source, "ref"), content.toByteArray())
-        trim()
+        val reference = file(source, "ref")
+        val meta = file(content, "meta")
+        atomicWrite(reference, content.toByteArray())
+        val usedAt = now()
+        meta.setLastModified(usedAt)
+        reference.setLastModified(usedAt)
+        trim(meta, reference)
     }
 
     fun isRejected(
@@ -129,10 +134,20 @@ internal class PoofCutoutCache(
         return findContent(content)
     }
 
-    fun trim() {
+    fun trim() = trim(null, null)
+
+    // File timestamps can tie, be rounded down, or go backwards after a clock change.
+    // Consider the pair being bound last, but still evict it if it alone exceeds the budget.
+    private fun trim(
+        newest: File?,
+        newestReference: File?,
+    ) {
         val files = directory.listFiles()?.filter(File::isFile) ?: return
         files.filter { it.name.endsWith(".part") }.forEach(File::delete)
-        val pairs = files.filter { it.extension == "meta" }.sortedBy(File::lastModified)
+        val pairs =
+            files
+                .filter { it.extension == "meta" }
+                .sortedWith(compareBy<File> { it == newest }.thenBy(File::lastModified).thenBy { it.name })
         var bytes = files.sumOf(File::length)
         var count = pairs.size
         for (meta in pairs) {
@@ -145,7 +160,10 @@ internal class PoofCutoutCache(
             count--
         }
         // Failure records and URL aliases also have a hard count bound.
-        val references = files.filter { it.extension == "ref" || it.extension == "reject" }.sortedBy(File::lastModified)
+        val references =
+            files
+                .filter { it.extension == "ref" || it.extension == "reject" }
+                .sortedWith(compareBy<File> { it == newestReference }.thenBy(File::lastModified).thenBy { it.name })
         references.take((references.size - 512).coerceAtLeast(0)).forEach(File::delete)
         val known =
             directory
