@@ -252,7 +252,13 @@ internal class EmbyPlaybackService(
         isPaused: Boolean,
         playMethod: String,
     ): Result<Unit> =
-        embyApiCall("report_playback") {
+        embyApiCall(
+            when (path) {
+                "/Sessions/Playing/Progress" -> "report_playback_progress"
+                "/Sessions/Playing/Stopped" -> "report_playback_stopped"
+                else -> "report_playback_started"
+            },
+        ) {
             client.post("${normalizeBaseUrl(server.baseUrl)}$path") {
                 header("X-Emby-Token", server.accessToken)
                 contentType(ContentType.Application.Json)

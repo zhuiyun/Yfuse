@@ -127,6 +127,9 @@ internal sealed interface HandoffBannerContent {
     /** Another device of the account is playing something this one could continue: 在此继续 / 关闭. */
     data class Elsewhere(
         val device: HandoffElsewhere,
+        val nextKey: String? = null,
+        val number: Int = 1,
+        val total: Int = 1,
     ) : HandoffBannerContent {
         override val key: String get() = elsewhereBannerKey(device)
     }
@@ -147,6 +150,7 @@ internal fun handoffBannerContent(
     hiddenRequestId: String?,
     rejectFailure: String?,
     canContinue: (HandoffElsewhere) -> Boolean,
+    selectedKey: String? = null,
 ): HandoffBannerContent? {
     state.incoming?.takeIf { !state.busy }?.let { offered ->
         return if (offered.id == hiddenRequestId) null else HandoffBannerContent.Incoming(offered, rejectFailure)
@@ -158,9 +162,15 @@ internal fun handoffBannerContent(
     state.continuing?.let { return HandoffBannerContent.Continuing(it, preparing = state.busy) }
     state.receiveFailure?.takeIf { state.incoming == null }?.let { return HandoffBannerContent.Failure(it) }
     if (state.busy || !state.canReceive) return null
-    return state.playingElsewhere
-        .firstOrNull { canContinue(it) && elsewhereBannerKey(it) !in closed }
-        ?.let { HandoffBannerContent.Elsewhere(it) }
+    val devices = state.playingElsewhere.filter { canContinue(it) && elsewhereBannerKey(it) !in closed }
+    if (devices.isEmpty()) return null
+    val index = devices.indexOfFirst { elsewhereBannerKey(it) == selectedKey }.coerceAtLeast(0)
+    return HandoffBannerContent.Elsewhere(
+        device = devices[index],
+        nextKey = if (devices.size > 1) elsewhereBannerKey(devices[(index + 1) % devices.size]) else null,
+        number = index + 1,
+        total = devices.size,
+    )
 }
 
 /** 「32:10」 or 「1:02:03」, where another device has got to. */
@@ -182,6 +192,7 @@ class HandoffBannerState internal constructor(
 ) {
     internal val visibility = MutableTransitionState(false)
     internal var closed by mutableStateOf(emptySet<String>())
+    internal var selectedKey by mutableStateOf<String?>(null)
     internal var rejecting by mutableStateOf<String?>(null)
     internal var rejectFailure by mutableStateOf<Pair<String, String>?>(null)
     internal var errorBeforeReject: String? = null
@@ -248,6 +259,7 @@ fun rememberHandoffBanner(
             hiddenRequestId = banner.rejecting,
             rejectFailure = banner.rejectFailure?.takeIf { it.first == state.incoming?.id }?.second,
             canContinue = canContinue,
+            selectedKey = banner.selectedKey,
         )
     // The last banner is kept so it can still be drawn while it leaves.
     if (content != null) banner.content = content
@@ -502,6 +514,16 @@ private fun HandoffBannerCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BannerButton(secondary, prominent = false)
+                    (shown as? HandoffBannerContent.Elsewhere)?.let { offer ->
+                        offer.nextKey?.let { next ->
+                            BannerButton(
+                                BannerAction("换设备 ${offer.number}/${offer.total}", confirms = false) {
+                                    banner.selectedKey = next
+                                },
+                                prominent = false,
+                            )
+                        }
+                    }
                     BannerButton(together, prominent = primary == null)
                     primary?.let { BannerButton(it, prominent = true) }
                 }

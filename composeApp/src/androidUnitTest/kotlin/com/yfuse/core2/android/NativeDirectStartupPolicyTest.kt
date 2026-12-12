@@ -4,6 +4,7 @@ import com.yfuse.core2.api.YPlaybackException
 import com.yfuse.core2.api.YPlaybackFailureCategory
 import com.yfuse.core2.api.YPlaybackFailureStage
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -63,6 +64,19 @@ class NativeDirectStartupPolicyTest {
         assertFalse(keepsSource(YPlaybackFailureCategory.Drm, YPlaybackFailureStage.VideoDecoderQueue))
         // A decoder category at a source stage is still a source failure.
         assertFalse(keepsSource(YPlaybackFailureCategory.Decoder, YPlaybackFailureStage.SourceOpen))
+    }
+
+    @Test
+    fun `seek timeout preserves its own message and never reuses the platform source`() {
+        val timeout = YPlaybackException(YPlaybackFailureCategory.SeekTimeout, YPlaybackFailureStage.Seek)
+        assertFalse(nativeDirectFailureKeepsSource(timeout))
+        assertEquals("未能及时跳到指定位置，请重试", yCoreNativeDirectFailureMessage(timeout))
+        assertEquals(
+            "YCore 2.0 原生解封装无法识别当前片源",
+            yCoreNativeDirectFailureMessage(
+                YPlaybackException(YPlaybackFailureCategory.Container, YPlaybackFailureStage.Demux),
+            ),
+        )
     }
 
     private fun keepsSource(

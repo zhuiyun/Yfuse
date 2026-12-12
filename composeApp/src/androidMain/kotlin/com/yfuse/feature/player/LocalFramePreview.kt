@@ -320,25 +320,26 @@ internal fun rememberScrubBitmap(
                     throw cancelled
                 }
                 val now = session.bufferEvidence(session.playback.value)
-                if (bitmap != null &&
-                    latestFrameMs.value == targetMs &&
-                    latestTrace.value === request &&
-                    now.sessionId == evidence.sessionId &&
-                    session.frameTime(now, targetMs, probeCachedFrame) != null
-                ) {
+                if (bitmap == null) return@collect
+                val decision =
+                    scrubDecodeDisposition(
+                        sameSession = now.sessionId == evidence.sessionId,
+                        stillEligible = session.frameTime(now, targetMs, probeCachedFrame) != null,
+                        sameRequest = latestTrace.value === request && latestFrameMs.value == targetMs,
+                    )
+                if (decision == ScrubDecodeDisposition.Discard) {
+                    request?.discarded(if (now.sessionId != evidence.sessionId) "session_changed" else "range_changed")
+                    bitmap.recycle()
+                } else {
+                    // A reversal may return to this exact second. Never bind a late result to the
+                    // new position, but keep the valid image under its original timestamp.
                     val image = bitmap.asImageBitmap()
                     session.cacheBitmap(evidence.sessionId, targetMs, image)
-                    lastDecoded = targetMs to image
-                } else if (bitmap != null) {
-                    request?.discarded(
-                        when {
-                            now.sessionId != evidence.sessionId -> "session_changed"
-                            latestFrameMs.value != targetMs -> "target_changed"
-                            latestTrace.value !== request -> "request_changed"
-                            else -> "range_changed"
-                        },
-                    )
-                    bitmap.recycle()
+                    if (decision == ScrubDecodeDisposition.Display) {
+                        lastDecoded = targetMs to image
+                    } else {
+                        request?.discarded("target_changed")
+                    }
                 }
             }
     }
@@ -365,6 +366,19 @@ internal fun rememberScrubBitmap(
     val surface = matchingScrubSample(frameMs, surfaceFrame) ?: return null
     return ScrubPreviewImage(surface, exact = false)
 }
+
+internal enum class ScrubDecodeDisposition { Discard, CacheOnly, Display }
+
+internal fun scrubDecodeDisposition(
+    sameSession: Boolean,
+    stillEligible: Boolean,
+    sameRequest: Boolean,
+): ScrubDecodeDisposition =
+    when {
+        !sameSession || !stillEligible -> ScrubDecodeDisposition.Discard
+        !sameRequest -> ScrubDecodeDisposition.CacheOnly
+        else -> ScrubDecodeDisposition.Display
+    }
 
 internal fun <T : Any> matchingScrubSample(
     frameMs: Long,

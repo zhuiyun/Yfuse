@@ -4,11 +4,15 @@ import android.media.MediaFormat
 import com.yfuse.core2.api.YMediaItem
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -201,7 +205,7 @@ class AndroidMediaExtractorReadAheadNodeTest {
                 kotlin.test.assertFailsWith<com.yfuse.core2.api.YPlaybackException> {
                     node.seekTo(60_000_000L)
                 }
-            assertEquals(com.yfuse.core2.api.YPlaybackFailureCategory.Container, failure.category)
+            assertEquals(com.yfuse.core2.api.YPlaybackFailureCategory.SeekTimeout, failure.category)
             assertEquals(com.yfuse.core2.api.YPlaybackFailureStage.Seek, failure.stage)
             assertEquals(
                 com.yfuse.core2.recovery.YPlaybackRecoveryAction.FallbackToEnhanced,
@@ -251,6 +255,139 @@ class AndroidMediaExtractorReadAheadNodeTest {
             assertEquals(com.yfuse.core2.api.YPlaybackFailureCategory.Network, failure.category)
             assertEquals(com.yfuse.core2.api.YPlaybackFailureStage.Seek, failure.stage)
         } finally {
+            node.close()
+        }
+    }
+
+    @Test
+    fun `timed out seek detaches without waiting and releases exactly once on its original owner`() {
+        val finishSeek = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val releases = AtomicInteger()
+        val seekOwner = AtomicReference<Thread>()
+        val releaseOwner = AtomicReference<Thread>()
+        val source =
+            object : YPlatformExtractorSource by FakeExtractorSource(10, 100_000L) {
+                override fun seekTo(positionUs: Long) {
+                    seekOwner.set(Thread.currentThread())
+                    check(finishSeek.await(5, TimeUnit.SECONDS))
+                }
+
+                override fun release() {
+                    releaseOwner.set(Thread.currentThread())
+                    releases.incrementAndGet()
+                    released.countDown()
+                }
+            }
+        val pool = PlaybackMemoryPool(64L * 1024 * 1024)
+        val lease = pool.acquire(PlaybackBufferKind.Demux, MAXIMUM_PLAYBACK_DEMUX_BYTES)
+        val node = AndroidMediaExtractorReadAheadNode(source, seekTimeoutMs = 200L) { lease }
+        val caller = Executors.newSingleThreadExecutor()
+        try {
+            node.open(SOURCE)
+            node.selectTracks(setOf(VIDEO_TRACK), startReadAhead = false)
+            assertFalse(node.retireAfterSeekTimeout())
+            assertFailsWith<com.yfuse.core2.api.YPlaybackException> { node.seekTo(6_516_170_000L) }
+            caller
+                .submit {
+                    assertTrue(node.retireAfterSeekTimeout())
+                    assertTrue(node.retireAfterSeekTimeout())
+                    node.release()
+                    node.close()
+                }.get(1, TimeUnit.SECONDS)
+            assertTrue(node.retiredAfterSeekTimeout)
+            assertEquals(0L, lease.limitBytes)
+            assertEquals(0, releases.get())
+            assertFailsWith<IllegalStateException> { node.open(SOURCE) }
+            finishSeek.countDown()
+            assertTrue(released.await(2, TimeUnit.SECONDS))
+            val owner = checkNotNull(seekOwner.get())
+            assertSame(owner, releaseOwner.get())
+            owner.join(2_000L)
+            assertFalse(owner.isAlive)
+            assertEquals(1, releases.get())
+            assertEquals(0, node.snapshot().queuedSamples)
+            assertFailsWith<IllegalStateException> { node.open(SOURCE) }
+        } finally {
+            finishSeek.countDown()
+            caller.shutdownNow()
+            node.close()
+        }
+    }
+
+    @Test
+    fun `a seek timed out behind a remote read never runs after retirement`() {
+        val reading = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val seeks = AtomicInteger()
+        val source =
+            object : YPlatformExtractorSource by FakeExtractorSource(10, 100_000L) {
+                override fun readSample(target: ByteBuffer): YExtractorSample? {
+                    reading.countDown()
+                    check(finishRead.await(5, TimeUnit.SECONDS))
+                    return null
+                }
+
+                override fun blockedForegroundReadMs(): Long = 500L
+
+                override fun seekTo(positionUs: Long) {
+                    seeks.incrementAndGet()
+                }
+
+                override fun release() = released.countDown()
+            }
+        val node = AndroidMediaExtractorReadAheadNode(source, seekTimeoutMs = 50L)
+        try {
+            node.open(SOURCE)
+            node.selectTracks(setOf(VIDEO_TRACK))
+            assertTrue(reading.await(2, TimeUnit.SECONDS))
+            val failure = assertFailsWith<com.yfuse.core2.api.YPlaybackException> { node.seekTo(8_000_000L) }
+            assertEquals(com.yfuse.core2.api.YPlaybackFailureCategory.Network, failure.category)
+            assertTrue(node.retireAfterSeekTimeout())
+            assertEquals(1L, released.count)
+            finishRead.countDown()
+            assertTrue(released.await(2, TimeUnit.SECONDS))
+            assertEquals(0, seeks.get())
+            assertEquals(0, node.snapshot().queuedSamples)
+        } finally {
+            finishRead.countDown()
+            node.close()
+        }
+    }
+
+    @Test
+    fun `final player release wakes a pending seek while ordinary read cancellation preserves the wait`() {
+        val started = CountDownLatch(1)
+        val finishSeek = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val source =
+            object : YPlatformExtractorSource by FakeExtractorSource(10, 100_000L) {
+                override fun seekTo(positionUs: Long) {
+                    started.countDown()
+                    check(finishSeek.await(5, TimeUnit.SECONDS))
+                }
+
+                override fun release() = released.countDown()
+            }
+        val node = AndroidMediaExtractorReadAheadNode(source)
+        val caller = Executors.newSingleThreadExecutor()
+        try {
+            node.open(SOURCE)
+            val seek = caller.submit { assertFailsWith<CancellationException> { node.seekTo(60_000_000L) } }
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            node.abortPendingReads()
+            assertFalse(node.retireAfterSeekTimeout())
+            assertFalse(seek.isDone)
+            node.abortForPlayerRelease()
+            seek.get(1, TimeUnit.SECONDS)
+            assertTrue(node.retireAfterSeekTimeout())
+            assertEquals(1L, released.count)
+            finishSeek.countDown()
+            assertTrue(released.await(2, TimeUnit.SECONDS))
+        } finally {
+            finishSeek.countDown()
+            caller.shutdownNow()
             node.close()
         }
     }

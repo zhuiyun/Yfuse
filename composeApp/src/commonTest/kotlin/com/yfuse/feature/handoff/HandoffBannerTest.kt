@@ -68,7 +68,10 @@ class HandoffBannerTest {
     @Test
     fun another_devices_playback_is_offered_only_when_this_one_could_take_it() {
         val playing = idle.copy(playingElsewhere = listOf(television, tablet))
-        assertEquals(HandoffBannerContent.Elsewhere(television), content(playing))
+        assertEquals(
+            HandoffBannerContent.Elsewhere(television, elsewhereBannerKey(tablet), 1, 2),
+            content(playing),
+        )
         assertNull(content(playing.copy(canReceive = false)))
         assertNull(content(playing.copy(busy = true)))
         // Closed on the television, the tablet is next; another profile's title is never offered.
@@ -83,6 +86,25 @@ class HandoffBannerTest {
             HandoffBannerContent.Elsewhere(next),
             content(idle.copy(playingElsewhere = listOf(next)), closed = setOf(elsewhereBannerKey(television))),
         )
+    }
+
+    @Test
+    fun choosingADeviceSurvivesReorderingButNeverBypassesTheCurrentProfile() {
+        val key = elsewhereBannerKey(tablet)
+        val playing = idle.copy(playingElsewhere = listOf(television, tablet))
+
+        fun selected(
+            state: HandoffUiState,
+            closed: Set<String> = emptySet(),
+            allowed: (HandoffElsewhere) -> Boolean = { true },
+        ) = handoffBannerContent(state, closed, null, null, allowed, key)
+
+        assertEquals(HandoffBannerContent.Elsewhere(tablet, elsewhereBannerKey(television), 2, 2), selected(playing))
+        val reordered = playing.copy(playingElsewhere = listOf(tablet, television))
+        assertEquals(HandoffBannerContent.Elsewhere(tablet, elsewhereBannerKey(television), 1, 2), selected(reordered))
+        assertEquals(HandoffBannerContent.Elsewhere(television), selected(playing, setOf(key)))
+        assertEquals(HandoffBannerContent.Elsewhere(television), selected(playing) { it.profileId == "adult" })
+        assertNull(selected(playing) { false })
     }
 
     @Test

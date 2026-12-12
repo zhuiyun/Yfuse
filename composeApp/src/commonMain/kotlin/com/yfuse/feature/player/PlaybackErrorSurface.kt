@@ -62,6 +62,7 @@ internal fun playbackFailureHeadline(
         PlaybackFailureKind.Drm -> "内容许可证受限"
         PlaybackFailureKind.Network -> "网络连接异常"
         PlaybackFailureKind.Container -> "媒体文件解析失败"
+        PlaybackFailureKind.SeekTimeout -> "播放定位超时"
         PlaybackFailureKind.Decoder -> "音视频解码失败"
         PlaybackFailureKind.Renderer -> "画面输出异常"
         PlaybackFailureKind.AudioSink -> "声音输出异常"

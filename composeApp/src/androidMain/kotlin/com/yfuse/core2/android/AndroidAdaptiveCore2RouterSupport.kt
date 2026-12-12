@@ -45,7 +45,6 @@ internal class AndroidCore2PlayerFactory(
 }
 
 internal const val TUNNEL_SPEED_EPSILON = 0.001f
-internal const val NO_PENDING_SEEK_MS = -1L
 internal const val RELEASE_JOIN_TIMEOUT_MS = 5_000L
 
 /**
@@ -88,6 +87,7 @@ private val CONCRETE_ROUTE_FAILURES =
         YPlaybackFailureCategory.Authorization,
         YPlaybackFailureCategory.Drm,
         YPlaybackFailureCategory.Container,
+        YPlaybackFailureCategory.SeekTimeout,
         YPlaybackFailureCategory.Decoder,
         YPlaybackFailureCategory.Renderer,
         YPlaybackFailureCategory.AudioSink,

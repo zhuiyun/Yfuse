@@ -45,7 +45,7 @@ internal class AccountWatchRooms(
 ) : HandoffWatchRooms {
     override val state = client.state
 
-    override fun host(key: String) = client.createRoom(WatchTogetherPreferences.DEFAULT_ENDPOINT, key)
+    override fun host(key: String) = client.createHandoffRoom(WatchTogetherPreferences.DEFAULT_ENDPOINT, key)
 
     override fun join(
         code: String,

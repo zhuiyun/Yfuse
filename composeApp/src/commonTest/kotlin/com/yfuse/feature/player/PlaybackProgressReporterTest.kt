@@ -9,6 +9,51 @@ import kotlin.test.assertTrue
 
 class PlaybackProgressReporterTest {
     @Test
+    fun lostClockOnFailureKeepsTheLastPositionOnlyForTheSameEpisode() =
+        runTest {
+            val events = mutableListOf<Event>()
+            val reporter =
+                PlaybackProgressReporter(
+                    listOf(
+                        PlayerMediaItem("e1", "direct", "hls", "第一集"),
+                        PlayerMediaItem("e2", "direct", "hls", "第二集"),
+                    ),
+                    RecordingSink(events),
+                    backgroundScope,
+                )
+            reporter.update(PlaybackState(playing = true, positionMs = 95_000L, durationMs = 600_000L))
+            runCurrent()
+            val failure = PlaybackState(error = "定位失败")
+            reporter.update(failure)
+            runCurrent()
+            assertEquals(950_000_000L, events.last().ticks)
+            reporter.close(failure.copy(currentIndex = 1))
+            runCurrent()
+            assertEquals(950_000_000L, events.last { it.itemId == "e1" }.ticks)
+            assertEquals("e2", events.last().itemId)
+            assertEquals(0L, events.last().ticks)
+        }
+
+    @Test
+    fun realRewindAndImmediateCloseOnFailureHaveDifferentClocks() =
+        runTest {
+            for (failed in listOf(true, false)) {
+                val events = mutableListOf<Event>()
+                val reporter =
+                    PlaybackProgressReporter(
+                        listOf(PlayerMediaItem("movie", "direct", "hls", "电影")),
+                        RecordingSink(events),
+                        backgroundScope,
+                    )
+                reporter.update(PlaybackState(playing = true, positionMs = 92_000L))
+                runCurrent()
+                reporter.close(PlaybackState(error = if (failed) "定位失败" else null))
+                runCurrent()
+                assertEquals(if (failed) 920_000_000L else 0L, events.last().ticks)
+            }
+        }
+
+    @Test
     fun ended_only_change_is_reported_without_waiting_for_close() =
         runTest {
             val events = mutableListOf<Event>()

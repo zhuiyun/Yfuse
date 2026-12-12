@@ -74,6 +74,11 @@ internal class AndroidNativeDirectYPlayer(
     override var lastPlaybackFailure: Throwable? = null
         private set
 
+    /** The router must create a new graph for this item, even on an explicit retry. */
+    @Volatile
+    var retiredAfterSeekTimeout = false
+        private set
+
     /** The router calls this only for an adjacent, prepared SDR/PCM direct-play route. */
     fun prepareVideoHandoff() {
         sessionControl.videoHandoffRequested =
@@ -120,7 +125,7 @@ internal class AndroidNativeDirectYPlayer(
     override val playbackRequested: Boolean get() = mutableState.value.playbackRequested
 
     override fun prepare() {
-        if (sessionControl.released) return
+        if (sessionControl.released || retiredAfterSeekTimeout) return
         mutableState.updateState {
             it.copy(
                 phase = YPlaybackPhase.Preparing,
@@ -288,7 +293,7 @@ internal class AndroidNativeDirectYPlayer(
     }
 
     override fun selectItem(index: Int) {
-        if (sessionControl.released || index !in request.items.indices) return
+        if (sessionControl.released || retiredAfterSeekTimeout || index !in request.items.indices) return
         mutableState.updateState {
             it.copy(
                 phase = YPlaybackPhase.Preparing,
@@ -311,7 +316,7 @@ internal class AndroidNativeDirectYPlayer(
     override fun retry() = retryAt(null)
 
     internal fun retryAt(positionMs: Long?) {
-        if (sessionControl.released) return
+        if (sessionControl.released || retiredAfterSeekTimeout) return
         activeSession?.abortPendingReads()
         mutableState.updateState {
             it.copy(
@@ -345,7 +350,7 @@ internal class AndroidNativeDirectYPlayer(
         sessionControl.releasedAtMs = System.nanoTime() / 1_000_000L
         sessionControl.released = true
         try {
-            activeSession?.abortPendingReads()
+            activeSession?.abortForPlayerRelease()
         } finally {
             commands.close()
             wakeSignal.trySend(Unit)
@@ -390,7 +395,7 @@ internal class AndroidNativeDirectYPlayer(
             )
         activeSession = session
         try {
-            while (scope.isActive) {
+            while (scope.isActive && !retiredAfterSeekTimeout) {
                 val pendingCommands = mutableListOf<Command>()
                 while (true) {
                     val command = commands.tryReceive().getOrNull() ?: break
@@ -423,30 +428,23 @@ internal class AndroidNativeDirectYPlayer(
                         false
                     }
 
-                if (!handledCommand && !didWork) {
+                if (!handledCommand && !didWork && !retiredAfterSeekTimeout) {
+                    // Drain through the same coalescer after a wake-up, including paused seeks.
+                    // Receiving and executing the first seek here used to bypass the batch.
                     if (canPump) {
                         // A queued command ends the wait at once; otherwise the pump sleeps for its
                         // interval, which is longer while paused because there is no decoder output
                         // to collect on a schedule.
                         withTimeoutOrNull(session.idleDelayMs()) { wakeSignal.receiveCatching() }
                     } else if (session.isPreparedForPausedBufferUpdates) {
-                        val command =
-                            withTimeoutOrNull(session.idleDelayMs()) { commands.receiveCatching() }
-                        if (command != null) {
-                            val next = command.getOrNull() ?: break
-                            val failure = runCatching { session.handle(next) }.exceptionOrNull()
-                            if (failure is CancellationException && (sessionControl.released || !scope.isActive)) return
-                            failure?.let { fail(session, it) }
-                        } else {
+                        val wake = withTimeoutOrNull(session.idleDelayMs()) { wakeSignal.receiveCatching() }
+                        if (wake == null) {
                             val failure = runCatching { session.publishPausedBufferProgress() }.exceptionOrNull()
                             if (failure is CancellationException && (sessionControl.released || !scope.isActive)) return
                             failure?.let { fail(session, it) }
                         }
                     } else {
-                        val command = commands.receiveCatching().getOrNull() ?: break
-                        val failure = runCatching { session.handle(command) }.exceptionOrNull()
-                        if (failure is CancellationException && (sessionControl.released || !scope.isActive)) return
-                        failure?.let { fail(session, it) }
+                        wakeSignal.receive()
                     }
                 }
             }
@@ -458,6 +456,7 @@ internal class AndroidNativeDirectYPlayer(
     }
 
     private fun submit(command: Command) {
+        if (retiredAfterSeekTimeout) return
         commands.trySend(command)
         wakeSignal.trySend(Unit)
     }
@@ -470,6 +469,7 @@ internal class AndroidNativeDirectYPlayer(
         // Before the Failed state below: the router reads it on that edge.
         lastPlaybackFailure = throwable
         val sourceKept = session.releaseMediaAfterFailure(throwable)
+        retiredAfterSeekTimeout = session.retiredAfterSeekTimeout
         val typed = throwable as? YPlaybackException
         val codecConfigurationFailure = typed?.cause as? YVideoDecoderConfigurationException
         // An untyped failure used to leave nothing but its class name: one startup
@@ -490,6 +490,7 @@ internal class AndroidNativeDirectYPlayer(
                     "detail" to typed?.safeDetail.orEmpty(),
                     "deterministic" to (typed?.deterministic == true).toString(),
                     "sourceKept" to sourceKept.toString(),
+                    "extractorRetired" to retiredAfterSeekTimeout.toString(),
                     "exceptionType" to root.diagnosticTypeName(),
                     "origin" to root.diagnosticOrigin(),
                     "codecMime" to codecConfigurationFailure?.mime.orEmpty(),

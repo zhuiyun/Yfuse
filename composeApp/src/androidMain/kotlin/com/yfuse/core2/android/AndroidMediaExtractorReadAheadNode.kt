@@ -3,6 +3,7 @@ package com.yfuse.core2.android
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.yfuse.core.logging.AppLog
 import com.yfuse.core2.api.YPlaybackException
 import com.yfuse.core2.api.YPlaybackFailureCategory
 import com.yfuse.core2.api.YPlaybackFailureStage
@@ -11,14 +12,17 @@ import java.nio.ByteBuffer
 import java.util.ArrayDeque
 import java.util.TreeMap
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Single-owner MediaExtractor executor with a bounded compressed-sample queue.
@@ -39,13 +43,22 @@ internal class AndroidMediaExtractorReadAheadNode(
     constructor(
         context: Context,
         onBlockingReadStateChanged: ((Boolean) -> Unit)? = null,
+    ) : this(context, AtomicReference(onBlockingReadStateChanged))
+
+    private constructor(
+        context: Context,
+        listener: AtomicReference<((Boolean) -> Unit)?>,
     ) : this(
         AndroidMediaExtractorDemuxNode(
             context = context,
-            onBlockingReadStateChanged = onBlockingReadStateChanged,
+            onBlockingReadStateChanged = { listener.get()?.invoke(it) },
         ),
-    )
+    ) {
+        blockingReadListener = listener
+    }
 
+    // A stuck platform call must not retain the entire playback session through its bound callback.
+    private var blockingReadListener: AtomicReference<((Boolean) -> Unit)?>? = null
     private val monitor = Any()
     private val samples = ArrayDeque<YExtractorSample>()
     private var executor: ExecutorService? = null
@@ -114,7 +127,12 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     @Volatile private var ownerFailure: Throwable? = null
 
-    @Volatile private var lastTimeoutDuringRemoteRead: Boolean = false
+    private var pendingSeek: Future<*>? = null
+    private var playerReleased = false
+    private var abandonedSeek = false
+
+    @Volatile var retiredAfterSeekTimeout: Boolean = false
+        private set
 
     @Volatile var readsAborted: Boolean = false
         private set
@@ -142,8 +160,9 @@ internal class AndroidMediaExtractorReadAheadNode(
         source: YAndroidMediaSource,
         preparedSource: YPlatformExtractorSource? = null,
     ) {
-        check(ownerFailure == null) { "Previous extractor operation has not retired" }
         synchronized(monitor) {
+            check(!retiredAfterSeekTimeout && !playerReleased) { "Extractor permanently retired" }
+            check(ownerFailure == null) { "Previous extractor operation has not retired" }
             if (memoryLease == null) {
                 memoryLease = acquireMemoryLease()
             }
@@ -234,6 +253,17 @@ internal class AndroidMediaExtractorReadAheadNode(
         readsAborted = true
         delegate.cancelPendingRead()
         delegate.abortPendingReads()
+    }
+
+    /** Only final player teardown may stop waiting for an in-flight seek. Retry still needs this owner. */
+    fun abortForPlayerRelease() {
+        synchronized(monitor) {
+            if (retiredAfterSeekTimeout) return
+            playerReleased = true
+            // Cancel only the wait. A running native call still owns the extractor until it returns.
+            if (pendingSeek?.cancel(false) == true) abandonedSeek = true
+        }
+        abortPendingReads()
     }
 
     fun updatePlaybackWindow(window: YTransportPlaybackWindow) = delegate.updatePlaybackWindow(window)
@@ -397,28 +427,63 @@ internal class AndroidMediaExtractorReadAheadNode(
     fun seekTo(positionUs: Long) {
         val resume =
             synchronized(monitor) {
+                check(!retiredAfterSeekTimeout) { "Extractor permanently retired" }
                 val current = selectedTracks
                 selectedTracks = emptySet()
                 clearQueueLocked()
                 current
             }
         delegate.cancelPendingRead()
-        try {
-            runOnOwner(timeoutMs = seekTimeoutMs) {
+        val queuedNs = System.nanoTime()
+        val startedNs = AtomicReference<Long?>()
+        val task =
+            FutureTask {
+                startedNs.set(System.nanoTime())
                 delegate.seekTo(positionUs)
-                synchronized(monitor) {
+            }
+        try {
+            synchronized(monitor) {
+                if (playerReleased) {
+                    abandonedSeek = true
+                    throw CancellationException("Player released before seek")
+                }
+                ownerFailure?.let { throw IOException("Extractor owner is awaiting retirement", it) }
+                // Empty selectedTracks already stops fills. Keep this cancellable task out of the
+                // pendingOwnerControls count, since a cancelled queued task never runs its body.
+                owner().execute(task)
+                pendingSeek = task
+            }
+            await(task, seekTimeoutMs)
+            // Only the waiting caller can resume reads. A late native return cannot revive this queue.
+            synchronized(monitor) {
+                if (opened && !readsAborted && !playerReleased) {
                     selectedTracks = resume
                     resetQueueStateLocked()
                 }
             }
-        } catch (failure: IOException) {
+        } catch (failure: OwnerTimeout) {
             synchronized(monitor) {
-                if (opened && selectedTracks.isEmpty() && resume.isNotEmpty()) {
-                    selectedTracks = resume
-                }
+                abandonedSeek = true
             }
-            if (failure.cause !is TimeoutException) throw failure
-            if (lastTimeoutDuringRemoteRead) {
+            val enteredNs = startedNs.get()?.takeIf { it <= failure.atNs }
+            val elapsedNs = failure.atNs - queuedNs
+            val waitNs = (enteredNs ?: failure.atNs) - queuedNs
+            AppLog.warning(
+                "player.core2",
+                "platform_seek_timeout",
+                "Platform extractor exceeded its seek budget",
+                attributes =
+                    mapOf(
+                        "targetUs" to positionUs.toString(),
+                        "timeoutMs" to seekTimeoutMs.toString(),
+                        "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(elapsedNs).toString(),
+                        "ownerStarted" to (enteredNs != null).toString(),
+                        "ownerWaitMs" to TimeUnit.NANOSECONDS.toMillis(waitNs).toString(),
+                        "platformSeekMs" to TimeUnit.NANOSECONDS.toMillis(elapsedNs - waitNs).toString(),
+                        "blockedForegroundReadMs" to failure.blockedForegroundReadMs.toString(),
+                    ),
+            )
+            if (failure.blockedForegroundReadMs > 0L) {
                 throw YPlaybackException(
                     category = YPlaybackFailureCategory.Network,
                     stage = YPlaybackFailureStage.Seek,
@@ -429,18 +494,22 @@ internal class AndroidMediaExtractorReadAheadNode(
             // This is an aggregate platform operation timeout, not proof of a network failure.
             // Let the router try enhanced demux rather than replaying the same platform seek.
             throw YPlaybackException(
-                category = YPlaybackFailureCategory.Container,
+                category = YPlaybackFailureCategory.SeekTimeout,
                 stage = YPlaybackFailureStage.Seek,
                 safeDetail = "Platform seek timed out; enhanced demux required",
                 cause = failure,
             )
         } catch (failure: Throwable) {
             synchronized(monitor) {
-                if (opened && selectedTracks.isEmpty() && resume.isNotEmpty()) {
+                if (opened && !readsAborted && !playerReleased && selectedTracks.isEmpty() && resume.isNotEmpty()) {
                     selectedTracks = resume
                 }
             }
             throw failure
+        } finally {
+            synchronized(monitor) {
+                if (pendingSeek === task) pendingSeek = null
+            }
         }
         requestFill()
     }
@@ -527,20 +596,62 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     fun release() = releaseOnOwner(timeoutMs = 2_000L)
 
+    private fun clearForReleaseLocked() {
+        opened = false
+        readAheadEnabled = false
+        selectedTracks = emptySet()
+        clearQueueLocked()
+        memoryLease?.close()
+        memoryLease = null
+        latestTransportQoeSnapshot = null
+        transportQoeRefreshScheduled.set(false)
+        openedFormats = null
+    }
+
+    /**
+     * Called only after the player has released its codecs and outputs. A timed-out or explicitly
+     * abandoned seek owns just its private source now. Seal it and enqueue the sole release behind
+     * the last native call. A replacement must use a separate node, executor and extractor.
+     */
+    fun retireAfterSeekTimeout(): Boolean =
+        synchronized(monitor) {
+            if (retiredAfterSeekTimeout) return true
+            if (!abandonedSeek || !opened) return false
+            val owner = executor ?: return false
+            retiredAfterSeekTimeout = true
+            blockingReadListener?.set(null)
+            executor = null
+            clearForReleaseLocked()
+            val retirementNs = System.nanoTime()
+            owner.execute {
+                val error = runCatching { delegate.release() }.exceptionOrNull()
+                ownerStagingBuffer = null
+                val attributes =
+                    mapOf(
+                        "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - retirementNs).toString(),
+                        "released" to (error == null).toString(),
+                        "exceptionType" to error?.javaClass?.simpleName.orEmpty(),
+                    )
+                AppLog.info(
+                    "player.core2",
+                    "platform_seek_retired",
+                    "Platform extractor retirement finished on its owner",
+                    attributes = attributes,
+                )
+            }
+            // shutdownNow would interrupt the native call and discard the queued release.
+            owner.shutdown()
+            true
+        }
+
     private fun releaseOnOwner(timeoutMs: Long?) {
         val owner =
             synchronized(monitor) {
-                opened = false
-                readAheadEnabled = false
-                selectedTracks = emptySet()
-                clearQueueLocked()
-                memoryLease?.close()
-                memoryLease = null
-                latestTransportQoeSnapshot = null
-                transportQoeRefreshScheduled.set(false)
+                if (retiredAfterSeekTimeout) return
+                clearForReleaseLocked()
+                abandonedSeek = false
                 executor
             }
-        openedFormats = null
         if (owner != null) {
             abortPendingReads()
             runOnOwner(timeoutMs = timeoutMs, retiring = true) {
@@ -762,6 +873,7 @@ internal class AndroidMediaExtractorReadAheadNode(
 
     private fun owner(): ExecutorService =
         synchronized(monitor) {
+            check(!retiredAfterSeekTimeout) { "Extractor permanently retired" }
             executor ?: Executors
                 .newSingleThreadExecutor { runnable ->
                     Thread(runnable, "$EXTRACTOR_THREAD_NAME-${threadIndex.incrementAndGet()}").apply {
@@ -793,19 +905,27 @@ internal class AndroidMediaExtractorReadAheadNode(
         return await(future, timeoutMs)
     }
 
+    private class OwnerTimeout(
+        timeoutMs: Long?,
+        val blockedForegroundReadMs: Long,
+        cause: TimeoutException,
+        val atNs: Long = System.nanoTime(),
+    ) : IOException("Platform extractor operation exceeded ${timeoutMs}ms", cause)
+
     private fun <T> await(
         future: Future<T>,
         timeoutMs: Long?,
     ): T {
         try {
-            lastTimeoutDuringRemoteRead = false
             return if (timeoutMs == null) future.get() else future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (timeout: TimeoutException) {
-            lastTimeoutDuringRemoteRead = delegate.blockedForegroundReadMs() > 0L
-            val failure = IOException("Platform extractor operation exceeded ${timeoutMs}ms", timeout)
+            // Skip a seek still queued behind a blocked read. Never interrupt a running native call.
+            synchronized(monitor) {
+                if (future === pendingSeek) future.cancel(false)
+            }
+            val failure = OwnerTimeout(timeoutMs, delegate.blockedForegroundReadMs(), timeout)
             ownerFailure = failure
-            // Leave the owner task queued/running. Release is a barrier behind it; a replacement
-            // must never race an extractor still inside a native call.
+            // Release stays serialized on this owner, even if playback switches to another route.
             abortPendingReads()
             throw failure
         } catch (failure: ExecutionException) {

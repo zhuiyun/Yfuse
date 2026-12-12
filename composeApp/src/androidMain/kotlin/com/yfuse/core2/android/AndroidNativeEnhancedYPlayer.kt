@@ -1301,6 +1301,7 @@ internal fun yCoreEnhancedFailureMessage(failure: YPlaybackException?): String =
         YPlaybackFailureCategory.Authorization -> "片源访问被拒绝，请检查访问权限或刷新播放地址"
         YPlaybackFailureCategory.Drm -> "YCore 2.0 无法建立当前片源的 DRM 会话"
         YPlaybackFailureCategory.Network -> "无法连接片源，请检查服务器或网络"
+        YPlaybackFailureCategory.SeekTimeout -> YCORE_SEEK_TIMEOUT_MESSAGE
         YPlaybackFailureCategory.Container ->
             if (failure.isHiddenServerAudioTrackFailure()) {
                 YCORE_HIDDEN_AUDIO_TRACK_MESSAGE

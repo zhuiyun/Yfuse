@@ -14,6 +14,7 @@ fun explainPlaybackProblem(state: PlaybackState): PlaybackProblemExplanation =
         PlaybackFailureKind.Drm -> PlaybackProblemExplanation("许可证", "检查当前片源的许可证配置与设备支持情况。")
         PlaybackFailureKind.Network -> PlaybackProblemExplanation("连接与读取", "检查服务器可达性与下载速度，再重试当前片源。")
         PlaybackFailureKind.Container -> PlaybackProblemExplanation("媒体解析", "当前文件无法正确拆包，可检查文件完整性或切换另一个版本。")
+        PlaybackFailureKind.SeekTimeout -> PlaybackProblemExplanation("进度定位", "重试后仍无法跳转时，可尝试附近的时间点。")
         PlaybackFailureKind.Decoder -> PlaybackProblemExplanation("音视频解码", "当前设备解码此轨道失败，可尝试其他音轨或同片的其他版本。")
         PlaybackFailureKind.Renderer -> PlaybackProblemExplanation("画面输出", "解码后的画面未能正常输出，可重新打开播放页。")
         PlaybackFailureKind.AudioSink -> PlaybackProblemExplanation("声音输出", "检查当前音轨和蓝牙 / HDMI 输出设备，尝试重新选择音轨。")
