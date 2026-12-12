@@ -1000,10 +1000,8 @@ private fun HomeHeroCarousel(
         val artwork = livingPosterArtwork(maxWidth, maxHeight, showSidePreview)
         val density = LocalDensity.current
         var headerHeight by remember(maxWidth, maxHeight, density.fontScale) { mutableStateOf(96.dp) }
-        val captionSpace = maxHeight - headerHeight - if (items.size > 1) 36.dp else 16.dp
-        val compactCaption = captionSpace < 248.dp * density.fontScale
-        val minimalCaption = captionSpace < 165.dp * density.fontScale
-        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val caption = heroCaptionLayout(maxHeight - headerHeight, density.fontScale, items.size > 1)
+        val heightPx = with(density) { maxHeight.toPx() }
         val request = HeroArtworkRequest.forFrame(heightPx * artwork.aspectRatio, heightPx)
         val ambientUrls = remember(ambientItem, request) { request.urls(ambientItem) }
         LivingPosterHeroCarousel(
@@ -1072,8 +1070,7 @@ private fun HomeHeroCarousel(
                 pageColor = pageColor,
                 artwork = artwork,
                 framed = showSidePreview,
-                compactCaption = compactCaption,
-                minimalCaption = minimalCaption,
+                caption = caption,
                 modifier = page.modifier,
             )
         }
@@ -1098,8 +1095,7 @@ private fun HeroSlide(
     pageColor: State<Color>? = null,
     artwork: LivingPosterArtwork,
     framed: Boolean = false,
-    compactCaption: Boolean = false,
-    minimalCaption: Boolean = false,
+    caption: HeroCaptionLayout = HeroCaptionLayout.Full,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -1161,8 +1157,8 @@ private fun HeroSlide(
         if (item != null) {
             HeroCaption(
                 item = item,
-                compact = compactCaption,
-                minimal = minimalCaption,
+                compact = caption != HeroCaptionLayout.Full,
+                minimal = caption == HeroCaptionLayout.Minimal,
                 selected = settled,
                 backdrop = artworkBackdrop,
                 onPlay = if (canResolvePlayback) playerArtworkOnClick(playerArtworkKey, onPlay) else null,
