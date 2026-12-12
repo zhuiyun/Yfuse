@@ -202,7 +202,30 @@ internal class PlaybackProgressReporter(
         }
     }
 
-    fun update(state: PlaybackState) {
+    /**
+     * A failed extractor may publish a default clock during teardown. Keep the latest observation
+     * only for that exact session. Playing from zero, deliberate rewinds and new items remain valid.
+     */
+    private fun reportableClock(
+        sample: PlaybackState,
+        queue: List<PlayerMediaItem>,
+    ): PlaybackState {
+        if (sample.ended || sample.playing || sample.positionMs > 0L || sample.durationMs > 0L) return sample
+        if (sample.error == null && sample.errorKind == null) return sample
+        val previous = observedItem ?: return sample
+        val current = queue.getOrNull(sample.currentIndex) ?: return sample
+        if (current.serverId != previous.serverId ||
+            current.id != previous.id ||
+            current.playSessionId != previous.playSessionId
+        ) {
+            return sample
+        }
+        return sample.copy(positionMs = observedPositionMs, durationMs = observedDurationMs)
+    }
+
+    fun update(state: PlaybackState) = updateObserved(reportableClock(state, observedItems))
+
+    private fun updateObserved(state: PlaybackState) {
         if (closed || items.isEmpty()) return
         latestState = state
         preloadNextIfNeeded(state)
@@ -275,7 +298,8 @@ internal class PlaybackProgressReporter(
         state: PlaybackState,
     ) {
         if (closed || items.isEmpty()) return
-        latestState = state
+        val clock = reportableClock(state, items)
+        latestState = clock
         val binding = items.reportingBinding()
         if (binding == observedBinding && items == observedItems) return
         synchronized(commandLock) {
@@ -289,10 +313,12 @@ internal class PlaybackProgressReporter(
             observedBinding = binding
             observedItems = items
         }
-        enqueue(Command.Rebind(items, state))
+        enqueue(Command.Rebind(items, clock))
     }
 
-    fun close(state: PlaybackState) {
+    fun close(state: PlaybackState) = closeObserved(reportableClock(state, observedItems))
+
+    private fun closeObserved(state: PlaybackState) {
         synchronized(commandLock) {
             if (closed) return
             latestState = state

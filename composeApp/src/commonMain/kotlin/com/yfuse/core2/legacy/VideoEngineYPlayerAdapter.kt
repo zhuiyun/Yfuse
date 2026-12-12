@@ -187,6 +187,7 @@ private fun PlaybackFailureKind.toYPlaybackFailureCategory(): YPlaybackFailureCa
         PlaybackFailureKind.Drm -> YPlaybackFailureCategory.Drm
         PlaybackFailureKind.Network -> YPlaybackFailureCategory.Network
         PlaybackFailureKind.Container -> YPlaybackFailureCategory.Container
+        PlaybackFailureKind.SeekTimeout -> YPlaybackFailureCategory.SeekTimeout
         PlaybackFailureKind.Decoder -> YPlaybackFailureCategory.Decoder
         PlaybackFailureKind.Renderer -> YPlaybackFailureCategory.Renderer
         PlaybackFailureKind.AudioSink -> YPlaybackFailureCategory.AudioSink

@@ -73,13 +73,13 @@ class PlayerPanelNavigationInstrumentedTest {
             scenario.onActivity { it.setContent { ProblemContrastFixture(dark, backing) } }
             await("Diagnostic captions visible on $name") { labels.all { find(it) != null } }
             instrumentation.waitForIdleSync()
-            val first = capturePixels()
+            val positions =
+                labels.associateWith { label ->
+                    Rect().also(requireNotNull(find(label))::getBoundsInScreen)
+                }
+            val area = Rect().apply { positions.values.forEach(::union) }
+            val first = captureFirstPanelFrame(area)
             try {
-                val positions =
-                    labels.associateWith { label ->
-                        Rect().also(requireNotNull(find(label))::getBoundsInScreen)
-                    }
-                val area = Rect().apply { positions.values.forEach(::union) }
                 val settled = captureSettledPixels(area)
                 try {
                     savePixels(first, File(directory, "$name.png"))
@@ -115,6 +115,23 @@ class PlayerPanelNavigationInstrumentedTest {
         file: File,
     ) {
         file.outputStream().use { check(pixels.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    // Accessibility can publish every node before SurfaceFlinger has latched the dialog.
+    // Ignore only a completely flat backing. Measure the very first nonuniform frame, even
+    // if a label is missing, dim or still animating. Never wait for a contrast threshold.
+    private fun captureFirstPanelFrame(area: Rect): Bitmap {
+        require(!area.isEmpty)
+        val deadline = SystemClock.uptimeMillis() + 2_000L
+        val pixels = IntArray(area.width() * area.height())
+        do {
+            val frame = capturePixels()
+            frame.getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
+            if (pixels.any { it != pixels[0] }) return frame
+            frame.recycle()
+            SystemClock.sleep(16L)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Diagnostic panel remained blank after accessibility announced its captions")
     }
 
     private fun captureSettledPixels(area: Rect): Bitmap {

@@ -305,6 +305,16 @@ class YPlaybackRecoveryPolicyTest {
         )
     }
 
+    @Test
+    fun `a platform seek timeout goes directly to enhanced demux only for clear media`() {
+        val timedOut = context(YPlaybackRoute.NativeDirect, YPlaybackFailureCategory.SeekTimeout, attempts = 0)
+        assertEquals(YPlaybackRecoveryAction.FallbackToEnhanced, YPlaybackRecoveryPolicy.decide(timedOut))
+        assertEquals(
+            YPlaybackRecoveryAction.Stop,
+            YPlaybackRecoveryPolicy.decide(timedOut.copy(protectedContent = true)),
+        )
+    }
+
     private fun context(
         route: YPlaybackRoute,
         category: YPlaybackFailureCategory,

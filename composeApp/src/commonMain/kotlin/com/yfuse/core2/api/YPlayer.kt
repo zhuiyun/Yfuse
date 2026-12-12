@@ -403,6 +403,9 @@ enum class YPlaybackFailureCategory {
     Renderer,
     AudioSink,
     Unknown,
+
+    /** The platform could not finish repositioning. This says nothing about codec support. */
+    SeekTimeout,
 }
 
 enum class YPlaybackRoute {

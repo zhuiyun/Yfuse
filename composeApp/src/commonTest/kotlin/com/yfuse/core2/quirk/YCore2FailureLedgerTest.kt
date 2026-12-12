@@ -37,9 +37,10 @@ class YCore2FailureLedgerTest {
     }
 
     @Test
-    fun `network authorization drm and unknown never poison route memory`() {
+    fun `network authorization drm seek timeout and unknown never poison route memory`() {
         val key = key(profile = 8)
         assertNull(ledger.recordFailure(key, YPlaybackFailureCategory.Network))
+        assertNull(ledger.recordFailure(key, YPlaybackFailureCategory.SeekTimeout))
         assertNull(ledger.recordFailure(key, YPlaybackFailureCategory.Authorization))
         assertNull(ledger.recordFailure(key, YPlaybackFailureCategory.Drm))
         assertNull(ledger.recordFailure(key, YPlaybackFailureCategory.Unknown))

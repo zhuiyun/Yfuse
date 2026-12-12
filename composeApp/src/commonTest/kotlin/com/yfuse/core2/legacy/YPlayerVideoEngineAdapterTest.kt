@@ -24,6 +24,23 @@ import kotlin.test.assertTrue
 
 class YPlayerVideoEngineAdapterTest {
     @Test
+    fun seek_timeout_remains_distinct_through_both_player_adapters() {
+        val player = FakeYPlayer()
+        player.mutableState.value =
+            YPlayerState(
+                phase = YPlaybackPhase.Failed,
+                positionMs = 6_516_170L,
+                error = "timeout",
+                errorCategory = YPlaybackFailureCategory.SeekTimeout,
+            )
+        val engine = YPlayerVideoEngineAdapter(player)
+        assertEquals(PlaybackFailureKind.SeekTimeout, engine.state.value.errorKind)
+        val restored = VideoEngineYPlayerAdapter(engine).state.value
+        assertEquals(YPlaybackFailureCategory.SeekTimeout, restored.errorCategory)
+        assertEquals(6_516_170L, restored.positionMs)
+    }
+
+    @Test
     fun buffered_duration_is_mapped_from_the_current_playable_range() {
         val player = FakeYPlayer()
         player.mutableState.value = YPlayerState(positionMs = 10_000L, bufferedPositionMs = 97_000L)

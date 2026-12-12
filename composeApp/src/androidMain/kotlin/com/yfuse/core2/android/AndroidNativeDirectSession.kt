@@ -73,6 +73,8 @@ internal class AndroidNativeDirectSession(
             context = context,
             onBlockingReadStateChanged = ::onTransportBlockingReadStateChanged,
         )
+    val retiredAfterSeekTimeout: Boolean get() = demux.retiredAfterSeekTimeout
+
     private var videoDecoder = AndroidMediaCodecVideoNode()
     private var audioDrainStartedNs: Long? = null
     private val audioDecoder = AndroidMediaCodecAudioNode()
@@ -2591,7 +2593,7 @@ internal class AndroidNativeDirectSession(
         firstVideoFrameRendered = true
         outputHasEverRendered = true
         outputLifecycle.videoRendered()
-        mutableState.updateState { current ->
+        mutableState.update { current ->
             if (control.released) {
                 current
             } else {
@@ -2790,7 +2792,11 @@ internal class AndroidNativeDirectSession(
 
     private fun releaseMedia(keepSource: Boolean = false) {
         releaseOutputsAndResetState(keepSource)
-        if (keepSource) runCatching(demux::pauseReadAhead) else runCatching(demux::release)
+        if (keepSource) {
+            runCatching(demux::pauseReadAhead)
+        } else if (!demux.retireAfterSeekTimeout()) {
+            runCatching(demux::release)
+        }
     }
 
     private fun releaseOutputsAndResetState(keepSource: Boolean) {
@@ -2894,7 +2900,9 @@ internal class AndroidNativeDirectSession(
 
     fun releaseAll() {
         releaseOutputsAndResetState(keepSource = false)
-        demux.close()
+        // Only an isolated extractor may outlive this worker. Codec and Surface ownership
+        // still end synchronously before the router can pass its release barrier.
+        if (!demux.retireAfterSeekTimeout()) demux.close()
         surfaceOutput = null
     }
 
@@ -2902,18 +2910,11 @@ internal class AndroidNativeDirectSession(
 
     fun abortPendingReads() = demux.abortPendingReads()
 
+    fun abortForPlayerRelease() = demux.abortForPlayerRelease()
+
     private fun releasePendingAudioOutput() {
         pendingAudioOutput.discard()
     }
-}
-
-private data class YPendingEncodedAudioInput(
-    val data: ByteBuffer,
-    val presentationTimeUs: Long,
-)
-
-private inline fun MutableStateFlow<YPlayerState>.updateState(transform: (YPlayerState) -> YPlayerState) {
-    update(transform)
 }
 
 private const val VIDEO_MIME_PREFIX = "video/"

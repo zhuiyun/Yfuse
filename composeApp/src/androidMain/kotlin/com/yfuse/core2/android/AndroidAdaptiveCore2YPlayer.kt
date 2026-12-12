@@ -78,6 +78,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import com.yfuse.core2.android.AndroidRouterCommand as Command
 
 /**
  * Per-item Core2 router. It never assumes one queue shares one codec/HDR/audio route.
@@ -198,8 +199,8 @@ internal class AndroidAdaptiveCore2YPlayer(
 
     private val spatialAudioStateMonitor =
         createAndroidSpatialAudioStateMonitor(context, ::queueAudioRouteChange)
-    private val seekCommandQueued = AtomicBoolean(false)
-    private val pendingSeekMs = AtomicLong(NO_PENDING_SEEK_MS)
+    private val pendingSeeks = AndroidRouterSeeks()
+    private val pendingPlayIntent = AtomicReference<Boolean?>(null)
     private val audioDeviceCallback =
         object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = queueAudioRouteChange()
@@ -279,25 +280,27 @@ internal class AndroidAdaptiveCore2YPlayer(
 
     override fun play() {
         if (released) return
+        pendingPlayIntent.set(true)
         mutableState.updateState { it.copy(playbackRequested = true, error = null, errorCategory = null) }
         commands.trySend(Command.Play)
     }
 
     override fun pause() {
         if (released) return
+        pendingPlayIntent.set(false)
         mutableState.updateState { it.copy(playbackRequested = false, playing = false, buffering = false) }
         commands.trySend(Command.Pause)
     }
 
     override fun seekTo(positionMs: Long) {
         if (released) return
+        val item = synchronized(queueLock) { queueItems.getOrNull(mutableState.value.currentIndex) } ?: return
         seekCounter.incrementAndGet()
         val target = positionMs.coerceAtLeast(0L)
         mutableState.updateState {
             it.copy(positionMs = target, subtitleCues = emptyList(), secondarySubtitleCues = emptyList())
         }
-        pendingSeekMs.set(target)
-        queuePendingSeek()
+        pendingSeeks.offer(item.id, target)?.let { commands.trySend(Command.SeekPending(it)) }
     }
 
     override fun setSpeed(speed: Float) {
@@ -386,6 +389,7 @@ internal class AndroidAdaptiveCore2YPlayer(
     override fun selectItem(index: Int) {
         if (released || index !in queueItems.indices) return
         invalidateProbe("superseded")
+        pendingSeeks.clear()
         mutableState.updateState {
             it.copy(
                 phase = YPlaybackPhase.Preparing,
@@ -590,14 +594,6 @@ internal class AndroidAdaptiveCore2YPlayer(
         }
     }
 
-    private fun queuePendingSeek() {
-        if (!released && seekCommandQueued.compareAndSet(false, true)) {
-            if (commands.trySend(Command.SeekPending).isFailure) {
-                seekCommandQueued.set(false)
-            }
-        }
-    }
-
     private fun currentBatteryPermille(): Int {
         val percent = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: return -1
         return if (percent in 0..100) percent * 10 else -1
@@ -743,6 +739,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                 }.toMap()
                 .toMutableMap()
         val loggedTrackSkips = mutableSetOf<String>()
+        private var preferEnhancedAfterSeekTimeout = false
         var forceEnhancedFallback = false
         var forceSoftwareFallback = false
         var lastRouteDecision: Pair<YMediaItem, YCore2RouteDecision>? = null
@@ -1546,8 +1543,28 @@ internal class AndroidAdaptiveCore2YPlayer(
                     next.state.collect { localChildState -> attached.onState(localChildState) }
                 }
             next.setSecondarySubtitleOffsetMs(secondarySubtitleOffsetMs)
-            next.prepare()
-            if (pausedSeekPreviewRequested) {
+            if (preferEnhancedAfterSeekTimeout && next is AndroidNativeEnhancedYPlayer && attachedTarget == null) {
+                // A newer scrub can land during construction. Prepare only its final position.
+                requestedPlay = pendingPlayIntent.get() ?: requestedPlay
+                if (!requestedPlay) next.pause()
+                val latestMs = pendingSeeks.take(childItemId)
+                if (latestMs != null) {
+                    pendingPositionMs = latestMs
+                    next.retryWithProbeBudget(attachedProbeBudget, latestMs)
+                } else {
+                    next.prepare()
+                }
+            } else {
+                next.prepare()
+            }
+            // Enhanced open already asks for a pause frame at every nonzero start. At 0 it
+            // initializes only the clock, so explicitly request the first frame in that case.
+            val previewAtStart =
+                preferEnhancedAfterSeekTimeout &&
+                    next is AndroidNativeEnhancedYPlayer &&
+                    !requestedPlay &&
+                    (attachedTarget?.localPositionMs ?: pendingPositionMs) == 0L
+            if (pausedSeekPreviewRequested || previewAtStart) {
                 pausedSeekPreviewRequested = false
                 next.seekTo(attachedTarget?.localPositionMs ?: pendingPositionMs)
             }
@@ -1773,6 +1790,9 @@ internal class AndroidAdaptiveCore2YPlayer(
                     scheduleNextItemPreload(childIndex())
                 }
                 if (queueRecovery(childState)) return
+                // Final cleanup may refresh diagnostics after the Failed edge. Publishing it
+                // again would clear the play intent while the replacement is still queued.
+                if (recoveryQueued && next.hasRetiredExtractor()) return
                 // Read once, so a 取消 landing between publishing and queueing cannot both park the
                 // play intent and advance.
                 val naturalAutoNext =
@@ -1923,7 +1943,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                     )
                     commands.trySend(
                         Command.RecoverSameRoute(
-                            index = childIndex(),
+                            fromChild = next,
                             positionMs = reportedChildState.positionMs,
                             route = reportedChildState.diagnostics.route,
                             // The retry count above bounds automatic recovery. A permitted retry
@@ -2022,7 +2042,6 @@ internal class AndroidAdaptiveCore2YPlayer(
                     failureRecorded &&
                     !recoveryQueued
                 ) {
-                    recoveryQueued = true
                     val recoveryKey =
                         RouteRecoveryKey(
                             itemIndex = childIndex(),
@@ -2054,6 +2073,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                                     ),
                             ),
                         )
+                    recoveryQueued = action != YPlaybackRecoveryAction.Stop
                     if (verifiedRouteSuspicion.onRecovery(action)) {
                         childVerifiedRoute?.first?.let(verifiedRouteMemory::forget)
                     }
@@ -2071,7 +2091,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                             codecResetCounts[childIndex()] = (codecResetCounts[childIndex()] ?: 0) + 1
                             commands.trySend(
                                 Command.RecoverSameRoute(
-                                    index = childIndex(),
+                                    fromChild = next,
                                     positionMs = recoveryPositionMs,
                                     route = childState.diagnostics.route,
                                     renewProbeBudget = renewProbeBudget,
@@ -2092,7 +2112,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                         YPlaybackRecoveryAction.FallbackToEnhanced -> {
                             commands.trySend(
                                 Command.FallbackToEnhanced(
-                                    index = childIndex(),
+                                    fromChild = next,
                                     positionMs = recoveryPositionMs,
                                     renewProbeBudget = renewProbeBudget,
                                 ),
@@ -2195,12 +2215,55 @@ internal class AndroidAdaptiveCore2YPlayer(
             return created
         }
 
-        suspend fun rebuild(positionMs: Long) {
+        suspend fun rebuild(
+            positionMs: Long,
+            switchingItem: Boolean = false,
+        ) {
+            val retired = child?.takeIf { !switchingItem && it.hasRetiredExtractor() }
+            if (switchingItem) {
+                preferEnhancedAfterSeekTimeout = false
+            } else if (retired != null) {
+                val failed = retired.state.value
+                preferEnhancedAfterSeekTimeout =
+                    canUseEnhancedAfterSeekTimeout(
+                        category = failed.errorCategory,
+                        recoverableNetworkFailure = failed.diagnostics.recoverableNetworkFailure,
+                        protectedContent = queueItems[currentIndex].drmConfiguration != null,
+                    )
+            }
+            // A manual retry of this same entry must not probe the extractor that just timed out.
+            if (preferEnhancedAfterSeekTimeout && !forceSoftwareFallback) {
+                allowTunnel = false
+                forceEnhancedFallback = true
+            }
             val ticket = probes.begin()
             val budget = ticket.budget
             // MediaCodec instances are scarce on vendor builds. Release the failed/old graph
             // before probing and constructing its replacement so Retry cannot contend with it.
             stopChild()
+            // Seeks and pause/play requests can arrive while awaiting the release barrier.
+            val startMs =
+                if (retired != null || preferEnhancedAfterSeekTimeout) {
+                    requestedPlay = pendingPlayIntent.get() ?: requestedPlay
+                    pendingSeeks.take(queueItems[currentIndex].id) ?: positionMs
+                } else {
+                    positionMs
+                }
+            if (retired != null) {
+                AppLog.info(
+                    category = "player.core2",
+                    event = "seek_timeout_recovery",
+                    message = "YCore retired the timed-out platform extractor before reopening",
+                    attributes =
+                        mapOf(
+                            "itemIndex" to currentIndex.toString(),
+                            "positionMs" to startMs.toString(),
+                            "enhanced" to forceEnhancedFallback.toString(),
+                            "playbackRequested" to requestedPlay.toString(),
+                        ),
+                )
+            }
+            pendingPositionMs = startMs
             // The replacement evaluates the current output from scratch, so any route change
             // still held from the graph being replaced has already been accounted for.
             deferredAudioRouteChange.set(false)
@@ -2208,10 +2271,11 @@ internal class AndroidAdaptiveCore2YPlayer(
                 it.copy(
                     phase = YPlaybackPhase.Preparing,
                     playing = false,
+                    playbackRequested = requestedPlay,
                     buffering = requestedPlay,
-                    positionMs = positionMs.coerceAtLeast(0L),
+                    positionMs = startMs.coerceAtLeast(0L),
                     currentIndex = currentIndex,
-                    bufferedPositionMs = positionMs.coerceAtLeast(0L),
+                    bufferedPositionMs = startMs.coerceAtLeast(0L),
                     subtitleCues = emptyList(),
                     secondarySubtitleCues = emptyList(),
                     error = null,
@@ -2223,7 +2287,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                             ).invalidateOutputEvidence(YOutputEvidenceResetReason.DecoderReconfigured),
                 )
             }
-            val next = createChildOffRouter(positionMs, budget)
+            val next = createChildOffRouter(startMs, budget)
             var transferred = false
             try {
                 if (released || !probes.isCurrent(ticket)) return
@@ -2248,6 +2312,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                     rebuild(pendingPositionMs)
                 }
                 Command.Play -> {
+                    pendingPlayIntent.compareAndSet(true, null)
                     requestedPlay = true
                     val active = child
                     if (active == null || active.state.value.phase == YPlaybackPhase.Failed) {
@@ -2258,11 +2323,12 @@ internal class AndroidAdaptiveCore2YPlayer(
                     }
                 }
                 Command.Pause -> {
+                    pendingPlayIntent.compareAndSet(false, null)
                     discardNextPreparation()
                     requestedPlay = false
                     child?.pause()
                 }
-                Command.SeekPending -> seekToPending()
+                is Command.SeekPending -> seekToPending(command.ticket)
                 is Command.SetSpeed -> updateSpeed(command)
                 is Command.SetAudioDelay -> updateAudioDelay(command)
                 is Command.SetAudioEffect -> updateAudioEffect(command)
@@ -2306,10 +2372,11 @@ internal class AndroidAdaptiveCore2YPlayer(
             }
         }
 
-        private suspend fun seekToPending() {
-            seekCommandQueued.set(false)
-            val positionMs = pendingSeekMs.getAndSet(NO_PENDING_SEEK_MS)
-            if (positionMs >= 0L) {
+        private suspend fun seekToPending(ticket: AndroidRouterSeeks.Ticket) {
+            // Keep the latest target for rebuild instead of dispatching to a dead worker.
+            if (child.hasRetiredExtractor()) return
+            val positionMs = pendingSeeks.take(queueItems[currentIndex].id, ticket)
+            if (positionMs != null) {
                 stopNextPreparationForSeek()
                 nextPreloadRetryAfterMs = 0L
                 val seekFeedbackGeneration = adaptiveFeedbackGeneration.incrementAndGet()
@@ -2336,7 +2403,6 @@ internal class AndroidAdaptiveCore2YPlayer(
                     active?.seekTo(positionMs)
                 }
             }
-            if (pendingSeekMs.get() >= 0L) queuePendingSeek()
         }
 
         private suspend fun updateSpeed(command: Command.SetSpeed) {
@@ -2541,7 +2607,7 @@ internal class AndroidAdaptiveCore2YPlayer(
             forceEnhancedFallback = false
             forceSoftwareFallback = false
             keptRouteFailure = null
-            rebuild(0L)
+            rebuild(0L, switchingItem = true)
         }
 
         private fun adoptUpdatedQueue() {
@@ -2630,7 +2696,7 @@ internal class AndroidAdaptiveCore2YPlayer(
             val active = child
             val activeState = active?.state?.value
             if (
-                command.index == currentIndex &&
+                active === command.fromChild &&
                 activeState != null &&
                 activeState.phase in
                 setOf(YPlaybackPhase.Failed, YPlaybackPhase.Ended) &&
@@ -2638,7 +2704,9 @@ internal class AndroidAdaptiveCore2YPlayer(
             ) {
                 pendingPositionMs = command.positionMs
                 if (command.renewProbeBudget) ensureRecoveryProbeBudget()
-                if (canRetryCore2RouteInPlace(command.route, active is AndroidNativeEnhancedYPlayer)) {
+                if (!active.hasRetiredExtractor() &&
+                    canRetryCore2RouteInPlace(command.route, active is AndroidNativeEnhancedYPlayer)
+                ) {
                     // The child owns a serialized codec command queue. Reusing it
                     // guarantees releaseMedia() finishes before the same decoder is
                     // configured again; rebuilding here allowed the replacement
@@ -2674,7 +2742,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                     ?.diagnostics
                     ?.route
             if (
-                command.index == currentIndex &&
+                child === command.fromChild &&
                 activeRoute != null &&
                 activeRoute !in
                 setOf(
@@ -2734,6 +2802,7 @@ internal class AndroidAdaptiveCore2YPlayer(
             if (
                 active != null &&
                 activeState != null &&
+                !active.hasRetiredExtractor() &&
                 shouldRetryActiveNativeChildInPlace(
                     phase = activeState.phase,
                     route = activeState.diagnostics.route,
@@ -2798,111 +2867,14 @@ internal class AndroidAdaptiveCore2YPlayer(
         )
     }
 
-    private sealed interface Command {
-        data class SetAudioDelay(
-            val delayMs: Long,
-        ) : Command
-
-        data class SetAudioEffect(
-            val effect: YAudioEffect,
-        ) : Command
-
-        data class AdaptiveTransition(
-            val fromChild: YPlayer,
-            val globalPositionMs: Long,
-            val target: YAdaptivePlaybackTarget?,
-        ) : Command
-
-        data object ApplyChildSettings : Command
-
-        data object Prepare : Command
-
-        data object Play : Command
-
-        data object Pause : Command
-
-        data object Retry : Command
-
-        data object QueueExtended : Command
-
-        data object QueueUpdated : Command
-
-        data object PreparationBoundaryChanged : Command
-
-        data object AudioRouteChanged : Command
-
-        data class NextItemPreloaded(
-            val fromChild: YPlayer,
-            val route: PreloadedNextRoute,
-            val revision: Long,
-        ) : Command
-
-        data object SeekPending : Command
-
-        data class SetSpeed(
-            val speed: Float,
-        ) : Command
-
-        data class SecondarySubtitleOffset(
-            val offsetMs: Long,
-        ) : Command
-
-        data class SelectSecondarySubtitle(
-            val id: String,
-        ) : Command
-
-        data class SelectTrack(
-            val type: YTrackType,
-            val id: String,
-        ) : Command
-
-        data class SetVideoOutput(
-            val output: YVideoOutput?,
-            /** Completed once the old output can no longer be rendered into; see [detachVideoOutput]. */
-            val detached: CompletableDeferred<Unit>? = null,
-        ) : Command
-
-        data class SelectItem(
-            val itemId: String,
-        ) : Command
-
-        data class FallbackFromTunnel(
-            val index: Int,
-            val positionMs: Long,
-            val renewProbeBudget: Boolean = false,
-        ) : Command
-
-        /**
-         * [renewProbeBudget] grants a bounded retry its own deadline. Transport retries are
-         * limited by their route counter; a deadline that cancelled the old sockets must not
-         * cancel the replacement before it can open the source.
-         */
-        data class RecoverSameRoute(
-            val index: Int,
-            val positionMs: Long,
-            val route: YPlaybackRoute,
-            val renewProbeBudget: Boolean = false,
-        ) : Command
-
-        data class FallbackToSoftware(
-            val index: Int,
-            val positionMs: Long,
-            val renewProbeBudget: Boolean = false,
-        ) : Command
-
-        data class FallbackToEnhanced(
-            val index: Int,
-            val positionMs: Long,
-            val renewProbeBudget: Boolean = false,
-        ) : Command
-    }
-
     private data class RouteRecoveryKey(
         val itemIndex: Int,
         val route: YPlaybackRoute,
         val category: YPlaybackFailureCategory?,
     )
 }
+
+private fun YPlayer?.hasRetiredExtractor(): Boolean = this is AndroidNativeDirectYPlayer && retiredAfterSeekTimeout
 
 private inline fun MutableStateFlow<YPlayerState>.updateState(transform: (YPlayerState) -> YPlayerState) {
     update(transform)

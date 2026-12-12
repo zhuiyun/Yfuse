@@ -44,6 +44,7 @@ class WatchTogetherClient internal constructor(
         }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val sessionOwnership = WatchConnectionOwnership<WatchRelaySession>()
+    private val waitingForGuest = HandoffRoomLease()
 
     /** Stops the relay connection and its reconnect loop when the DI graph is torn down. */
     fun close() {
@@ -190,6 +191,17 @@ class WatchTogetherClient internal constructor(
         name: String? = null,
     ) {
         start(endpoint, roomCode = null, mediaKey = mediaKey, name = name)
+    }
+
+    /** Do not replace a manual room if it was started while the handoff message was in flight. */
+    @Synchronized
+    internal fun createHandoffRoom(
+        endpoint: String,
+        mediaKey: String,
+    ) {
+        val current = state.value
+        if (current.connecting || current.connected || current.reconnecting || current.roomCode != null) return
+        start(endpoint, roomCode = null, mediaKey = mediaKey, name = null, handoff = true)
     }
 
     fun joinRoom(
@@ -481,6 +493,7 @@ class WatchTogetherClient internal constructor(
         )
     }
 
+    @Synchronized
     fun leave() {
         if (_state.value.roomCode != null || _state.value.connected || _state.value.connecting) {
             AppLog.info(
@@ -519,6 +532,7 @@ class WatchTogetherClient internal constructor(
         val (job, session) =
             synchronized(this) {
                 sessionOwnership.advance()
+                waitingForGuest.clear()
                 val captured = connectionJob to currentSession
                 connectionJob = null
                 currentSession = null
@@ -542,6 +556,7 @@ class WatchTogetherClient internal constructor(
         }
     }
 
+    @Synchronized
     private fun start(
         endpoint: String,
         roomCode: String?,
@@ -549,6 +564,7 @@ class WatchTogetherClient internal constructor(
         name: String?,
         resumeCapability: String? = null,
         hostCapability: String? = null,
+        handoff: Boolean = false,
     ) {
         if (!backendAccess.enabled) {
             leaveInternal()
@@ -606,6 +622,15 @@ class WatchTogetherClient internal constructor(
                 ),
         )
         val generation = sessionOwnership.advance()
+        if (handoff) {
+            waitingForGuest.start(generation)
+            scope.launch {
+                delay(HandoffRoomLease.TIMEOUT_MS)
+                synchronized(this@WatchTogetherClient) {
+                    if (sessionOwnership.isCurrent(generation) && waitingForGuest.awaiting(generation)) leave()
+                }
+            }
+        }
         connectionJob = scope.launch { connectionLoop(generation) }
     }
 
@@ -849,7 +874,7 @@ class WatchTogetherClient internal constructor(
                                             ),
                                     )
                                 }
-                                applyRoomSnapshot(wire)
+                                applyRoomSnapshot(generation, wire)
                                 if (wire.type == "welcome") {
                                     synchronized(statusLock) { lastSentPlaybackStatus = null }
                                     sendPlaybackStatus()
@@ -1018,6 +1043,7 @@ class WatchTogetherClient internal constructor(
         }
     }
 
+    @Synchronized
     private fun invalidateAccountSession() {
         leaveInternal()
         pendingUrl = null
@@ -1033,13 +1059,23 @@ class WatchTogetherClient internal constructor(
         roomPlaylist.reset()
     }
 
-    private fun applyRoomSnapshot(wire: WatchWireMessage) {
+    @Synchronized
+    private fun applyRoomSnapshot(
+        generation: Long,
+        wire: WatchWireMessage,
+    ) {
+        if (!sessionOwnership.isCurrent(generation)) return
         // Broadcasts can overtake each other on the way: room state older than what this
         // connection already shows is dropped. The timeline below has its own sequence check.
         val revision = wire.roomRevision
         val seen = roomRevision
         if (revision == null || seen == null || revision >= seen) {
             if (revision != null) roomRevision = revision
+            waitingForGuest.observe(
+                generation,
+                maxOf(wire.participantCount ?: 0, wire.participants?.size ?: 0),
+                wire.isHost,
+            )
             applyRoomState(wire)
         }
         applyTimeline(wire)

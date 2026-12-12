@@ -13,6 +13,15 @@ import kotlin.test.assertTrue
 
 class LocalScrubRangeTrackerTest {
     @Test
+    fun reversalCanReuseAValidLateFrameButSwitchingSessionCannot() {
+        assertEquals(ScrubDecodeDisposition.Display, scrubDecodeDisposition(true, true, true))
+        assertEquals(ScrubDecodeDisposition.CacheOnly, scrubDecodeDisposition(true, true, false))
+        assertEquals(ScrubDecodeDisposition.Discard, scrubDecodeDisposition(false, true, false))
+        assertEquals(ScrubDecodeDisposition.Discard, scrubDecodeDisposition(false, true, true))
+        assertEquals(ScrubDecodeDisposition.Discard, scrubDecodeDisposition(true, false, true))
+    }
+
+    @Test
     fun rapidDragsNeverAttachAnOldOrAdjacentSampleToTheNewTime() {
         val old = 60_000L to "first"
         assertNull(matchingScrubSample(720_000L, old))

@@ -178,6 +178,7 @@ fun YPlaybackFailureCategory.penalizesCore2Route(): Boolean =
         YPlaybackFailureCategory.Authorization,
         YPlaybackFailureCategory.Drm,
         YPlaybackFailureCategory.Network,
+        YPlaybackFailureCategory.SeekTimeout,
         YPlaybackFailureCategory.Unknown,
         -> false
     }

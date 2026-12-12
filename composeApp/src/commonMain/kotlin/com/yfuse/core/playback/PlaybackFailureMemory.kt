@@ -12,6 +12,7 @@ enum class PlaybackFailureKind {
     Renderer,
     AudioSink,
     Unknown,
+    SeekTimeout,
     ;
 
     val penalizesEngine: Boolean
