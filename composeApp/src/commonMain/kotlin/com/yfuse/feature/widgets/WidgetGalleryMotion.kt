@@ -112,7 +112,7 @@ internal fun rememberWidgetGalleryMotion(
     stepPixels: Float,
     twoAxis: Boolean = false,
 ): WidgetGalleryMotionState {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
     val accent = LocalAccentColors.current.accent
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()

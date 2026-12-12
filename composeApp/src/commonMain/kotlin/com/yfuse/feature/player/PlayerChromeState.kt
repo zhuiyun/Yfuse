@@ -49,6 +49,15 @@ internal class PlayerChromeState {
     var settingsPanelKind by mutableStateOf<SettingsPanelKind?>(null)
     var trackPanelMode by mutableStateOf(TrackPanelMode.Subtitle)
     var quickPopup by mutableStateOf<QuickPopup?>(null)
+    var recentTools by mutableStateOf<List<AdvancedPage>>(emptyList())
+        private set
+
+    fun rememberTool(page: AdvancedPage) {
+        if (page == AdvancedPage.Picture || page == AdvancedPage.Gestures || page == AdvancedPage.SleepTimer) {
+            recentTools = (listOf(page) + (recentTools - page)).take(2)
+        }
+    }
+
     var drawerOpen by mutableStateOf(false)
     var gestureHelpOpen by mutableStateOf(false)
     var watchDialogOpen by mutableStateOf(false)

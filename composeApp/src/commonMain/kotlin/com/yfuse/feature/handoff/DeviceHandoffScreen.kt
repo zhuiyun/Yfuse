@@ -94,7 +94,7 @@ fun DeviceHandoffScreen(
                         store.accept(DeviceHandoffIntent.PageHidden)
                     }
                 }
-                SettingsPage(title = "设备接力", onBack = onBack) {
+                SettingsPage(title = "设备接力", subtitle = "接力可换设备续播，遥控器只控制电视", onBack = onBack) {
                     if (state.signInAsks.isNotEmpty()) {
                         item {
                             Section(title = "等待登录的电视") {

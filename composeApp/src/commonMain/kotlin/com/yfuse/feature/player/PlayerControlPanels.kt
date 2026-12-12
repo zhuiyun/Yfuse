@@ -86,6 +86,8 @@ internal fun BoxScope.PlayerSettingsLayers(
             enabled = chrome.settingsPanelKind != null,
         ) {
             SettingsPanel(
+                recentTools = chrome.recentTools,
+                rememberTool = chrome::rememberTool,
                 modifier = functionPopupModifier,
                 kind = kind,
                 // The projection for everything the panel lists, and the live state

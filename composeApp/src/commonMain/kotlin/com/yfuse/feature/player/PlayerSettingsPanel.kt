@@ -83,6 +83,8 @@ internal enum class TrackPanelMode {
 /** Compact function popup; long choices scroll inside without turning into a screen drawer. */
 @Composable
 internal fun SettingsPanel(
+    recentTools: List<AdvancedPage> = emptyList(),
+    rememberTool: (AdvancedPage) -> Unit = {},
     kind: SettingsPanelKind,
     /** The runtime projection: tracks, versions, durations — everything that is not a clock. */
     state: PlaybackState,
@@ -232,7 +234,11 @@ internal fun SettingsPanel(
                     SettingsPanelKind.More ->
                         MorePanel(
                             advancedPage = advancedPage,
-                            onAdvancedPage = { advancedPage = it },
+                            recentTools = recentTools,
+                            onAdvancedPage = {
+                                rememberTool(it)
+                                advancedPage = it
+                            },
                             reduceMotion = reduceMotion,
                             state = state,
                             playback = playback,

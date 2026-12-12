@@ -96,7 +96,8 @@ internal fun RemoteSignInScreen(
         if (!busy && client.offer(televisionSessionId, server)) picked = server
     }
 
-    SettingsPage(title = "登录服务器到电视", subtitle = televisionName, onBack = onBack) {
+    val library by personal.state.collectAsState()
+    SettingsPage(title = "登录服务器到电视", subtitle = "$televisionName · ${library.activeProfile.name}", onBack = onBack) {
         item {
             Section(title = "选择服务器") {
                 SettingsCard {

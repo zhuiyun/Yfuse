@@ -1452,7 +1452,8 @@ private fun SettingsSearchResults(
                 results.forEachIndexed { index, destination ->
                     SettingRow(
                         title = destination.title,
-                        supporting = destination.summary,
+                        supporting =
+                            destination.anchor?.let { "我的 › ${it.pageTitle} › ${it.label}" } ?: destination.summary,
                         embedded = true,
                         onClick = {
                             if (destination.opensServers) {
@@ -1505,12 +1506,12 @@ private fun BrandAndSplashScreen(
 
     SettingsPage(
         title = "Logo 与开屏动画",
-        subtitle = "返回桌面后更新图标，可能需要几秒刷新；开屏遵循减少动画与动效主题设置",
+        subtitle = "图标和开屏可独立设置。更换图标后桌面可能需要几秒刷新",
         onBack = onBack,
         state = pageState,
     ) {
         motionItem {
-            Section(title = "APP 图标") {
+            Section(title = "桌面图标") {
                 SettingsCard {
                     AppIconVariant.selectable.forEachIndexed { index, variant ->
                         if (index > 0) SettingsDivider()

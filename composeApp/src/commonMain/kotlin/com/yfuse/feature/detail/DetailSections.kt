@@ -289,11 +289,11 @@ internal fun HeroOverview(
             text,
             style = AppTypography.synopsisPreview,
             color = ink,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { truncated = it.hasVisualOverflow },
         )
-        if (truncated) Text("展开", style = AppTypography.body.strong, color = ink, maxLines = 1)
+        if (truncated) Text("阅读全文", style = AppTypography.body.strong, color = ink, maxLines = 1)
     }
 }
 

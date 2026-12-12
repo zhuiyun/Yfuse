@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,7 @@ fun CalendarScreen(component: CalendarComponent) {
     val accent = LocalAccentColors.current
     val days = state.visibleDays
     val dayDates = remember(days) { days.map(CalendarDay::date) }
-    var selectedDate by remember(state.today) { mutableStateOf(state.today) }
+    var selectedDate by rememberSaveable(state.today) { mutableStateOf(state.today) }
     LaunchedEffect(state.filter, state.platform, state.contentFilter, dayDates) {
         selectedDate = calendarDateAfterFiltering(days, state.today, selectedDate, state.filter)
     }
@@ -192,13 +193,21 @@ fun CalendarScreen(component: CalendarComponent) {
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    "追剧日历",
-                    style = AppTypography.section.strong,
-                    color = palette.text,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Start,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "追剧日历",
+                        style = AppTypography.section.strong,
+                        color = palette.text,
+                        textAlign = TextAlign.Start,
+                    )
+                    if (state.section == CalendarSection.Schedule) {
+                        Text(
+                            "本机时区 · ${java.util.TimeZone.getDefault().id}",
+                            style = AppTypography.caption.regular,
+                            color = palette.sub2,
+                        )
+                    }
+                }
                 val toolbarFill = palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),

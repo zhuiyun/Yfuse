@@ -220,7 +220,7 @@ internal fun DetailDownloadSheet(
     onClose: () -> Unit,
 ) {
     val target = state.playTarget
-    if (target == null) {
+    if (target == null || state.selectionLoading || state.playServer == null || target.versions.isEmpty()) {
         val waiting = state.loading || state.selectionLoading || state.sourcesLoading || state.episodesLoading
         GlassDialog(onDismiss = onClose) {
             OverlayHeader(
@@ -418,7 +418,7 @@ internal fun OrganizationContainerDialog(
         val palette = LocalPalette.current
         OverlayHeader(
             title = "加入合集或播放列表",
-            subtitle = "使用服务器上已有的容器",
+            subtitle = "保存到当前服务器已有的合集或播放列表",
             onClose = onDismiss,
         )
         when {

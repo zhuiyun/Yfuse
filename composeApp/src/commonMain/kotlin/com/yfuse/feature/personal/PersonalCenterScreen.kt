@@ -184,7 +184,7 @@ private fun PersonalCenterPage(
     val serverState = state.serverSync
     SettingsPage(
         title = initialTab.label,
-        subtitle = library.activeProfile.name,
+        subtitle = library.activeProfile.name + if (library.activeProfile.child) " · 儿童资料" else " · 成人资料",
         onBack = onBack,
     ) {
         if (state.busy) {

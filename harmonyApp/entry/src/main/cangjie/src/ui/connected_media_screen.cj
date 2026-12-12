@@ -28,6 +28,7 @@ class ConnectedMediaScreen {
 
     func aboutToAppear(): Unit {
         session.changed = { => revision++; onPlayingChanged(session.route == 2) }
+        query = session.draftQuery
         session.restore()
         if (mode != 2 && session.route == 0 && session.items.isEmpty()) { session.load(query) }
         session.changed()
@@ -47,15 +48,12 @@ class ConnectedMediaScreen {
                             Text(if (mode == 2) { "我的服务器" } else if (mode == 3) { "搜索" } else { "媒体库" }).fontColor(Color(DesignTokens.darkText))
                                 .fontSize(26).fontWeight(FontWeight.Bold)
                             if (mode == 0 && session.route == 0) {
-                                Row {
-                                    GlassAction("影视资料", onOpenTmdb)
-                                    GlassAction("追剧日历", onOpenCalendar)
-                                }
+                                Text("搜索已连接的片库，选择影片查看详情与可用版本").fontColor(Color(DesignTokens.darkSecondary))
                             }
                             if (!session.error.isEmpty()) { Text(session.error).fontColor(Color(DesignTokens.darkText)) }
                             if (session.loading) { Text("正在加载…").fontColor(Color(DesignTokens.darkText)) }
                             if (session.route == 1) {
-                                GlassAction("返回媒体库", { => session.back() })
+                                GlassAction(if (mode == 3) { "返回搜索结果" } else { "返回媒体库" }, { => session.back() })
                                 DetailScreen(detail: session.selected, sources: session.sources, loading: session.loading,
                                     onPlay: { => session.play() },
                                     onPlaySource: { id => session.play(selectedSourceId: id) })
@@ -67,10 +65,10 @@ class ConnectedMediaScreen {
                                 })
                                 if (mode != 2) {
                                     TextInput(text: query, placeholder: "搜索当前服务器").backgroundColor(Color(DesignTokens.darkSurface)).borderRadius(DesignTokens.radiusMedium).fontColor(Color(DesignTokens.darkText)).placeholderColor(Color(DesignTokens.darkSecondary))
-                                        .onChange({ value => query = value })
+                                        .onChange({ value => query = value; session.draftQuery = value })
                                     Row {
                                         Button("搜索").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).enabled(!session.loading).onClick({ => session.load(query) })
-                                        Button("刷新").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.load("") })
+                                        Button("刷新当前结果").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.load(query) })
                                     }
                                     ForEach(session.items.toArray(), { item: MediaItemModel =>
                                         Button(item.title + " · " + item.subtitle).backgroundColor(Color(DesignTokens.glassPanel)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusMedium).width(100.percent)

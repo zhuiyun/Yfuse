@@ -138,7 +138,9 @@ internal fun WidgetPageEditor(
     ) {
         val sections = latestPage.sections.toMutableList()
         val index = sections.indexOfFirst { it.id == id }
-        if (index >= 0) sections.add((index + delta).coerceIn(0, sections.lastIndex), sections.removeAt(index))
+        if (index < 0 || index + delta !in sections.indices) return
+        undoOrder = sections.map { it.id }
+        sections.add(index + delta, sections.removeAt(index))
         page = latestPage.copy(sections = sections)
     }
 
@@ -199,7 +201,7 @@ internal fun WidgetPageEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = e.message ?: "保存失败"
+                message = "保存失败"
             } finally {
                 busy = false
             }
@@ -559,7 +561,7 @@ private fun WidgetSectionEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "预览加载失败"
+                error = "预览加载失败"
             } finally {
                 refreshing = false
             }

@@ -556,7 +556,7 @@ private fun EpisodeProgress(
 ) {
     // A bar filling from one value to another is motion, so it takes the value at once under
     // 减弱动态效果 — the same rule every other animated value in the app follows.
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
     val progress by
         animateFloatAsState(
             targetValue = item.progress ?: 0f,

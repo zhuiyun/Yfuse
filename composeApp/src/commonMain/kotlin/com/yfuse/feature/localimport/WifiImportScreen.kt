@@ -104,8 +104,17 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
             service.stop()
         }
     }
-    GlassDialog(onDismiss = onDismiss, scrollable = false) {
-        OverlayHeader(title = "Wi-Fi 导入视频", subtitle = "开启后，在同一局域网的浏览器访问地址并输入配对码。离开页面或进入后台会关闭接收。", onClose = onDismiss)
+    var confirmStop by remember { mutableStateOf(false) }
+    val close = { if (state.receiving) confirmStop = true else onDismiss() }
+    GlassDialog(
+        onDismiss = onDismiss,
+        scrollable = false,
+        confirmDismiss = {
+            if (state.receiving) confirmStop = true
+            !state.receiving
+        },
+    ) {
+        OverlayHeader(title = "Wi-Fi 导入视频", subtitle = "开启后，在同一局域网的浏览器访问地址并输入配对码。离开页面或进入后台会关闭接收。", onClose = close)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 600.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,6 +127,7 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
                             style = AppTypography.body.strong,
                             color = palette.text,
                         )
+                        state.address?.let { WifiAddressCode(it) }
                         Text(state.address.orEmpty(), style = AppTypography.body.medium, color = palette.sub)
                         Text("配对码：${state.pairingCode}", style = AppTypography.section.strong, color = palette.text)
                         FlowRow(
@@ -145,7 +155,10 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
                             }
                         }
                         copiedMessage?.let { Text(it, style = AppTypography.caption.medium, color = palette.sub) }
-                        OverlayButton(label = "停止接收", onClick = service::stop)
+                        OverlayButton(
+                            label = "停止接收",
+                            onClick = { if (state.receiving) confirmStop = true else service.stop() },
+                        )
                     }
                 } else {
                     OverlayButton(
@@ -214,4 +227,21 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
                 null
         })
     }
+    if (confirmStop) {
+        ConfirmDialog(
+            title = "停止接收并退出？",
+            message = "正在传输的视频需要重新上传。已保存的文件不受影响。",
+            confirmLabel = "停止并退出",
+            dismissLabel = "继续接收",
+            destructive = true,
+            onConfirm = {
+                service.stop()
+                onDismiss()
+            },
+            onDismiss = { confirmStop = false },
+        )
+    }
 }
+
+@Composable
+internal expect fun WifiAddressCode(address: String)

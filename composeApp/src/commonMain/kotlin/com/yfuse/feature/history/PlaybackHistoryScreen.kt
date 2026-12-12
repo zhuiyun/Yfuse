@@ -203,7 +203,7 @@ fun PlaybackHistoryScreen(
                 "${rows.size} 部作品 · 最近观看优先"
             }
         SettingsPage(
-            title = "播放记录",
+            title = if (rootTab) "观看" else "播放记录",
             subtitle = subtitle,
             onBack = component.onBack,
             state = component.listState,
@@ -255,6 +255,43 @@ fun PlaybackHistoryScreen(
                 },
         ) {
             if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
+            if (rootTab && !editMode && searchQuery.isBlank() && activeFilter == HistoryFilter.All) {
+                rows.firstOrNull { !it.entry.completed && it.progress > 0f && component.canContinue(it) }?.let { next ->
+                    item(key = "watching-resume") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.pageHorizontal)
+                                .clip(
+                                    AppShapes.card,
+                                ).background(LocalPalette.current.card3)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    next.title,
+                                    style = AppTypography.body.strong,
+                                    color = LocalPalette.current.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        next.episodeLabel,
+                                        historyPositionLabel(next.entry.positionMs),
+                                    ).joinToString(" · "),
+                                    style = AppTypography.caption.medium,
+                                    color = LocalPalette.current.sub,
+                                )
+                            }
+                            TextButton(onClick = {
+                                if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
+                            }) { Text("继续播放") }
+                        }
+                    }
+                }
+            }
             if (editMode && rows.isNotEmpty()) {
                 item(key = "history-manage-bar") {
                     val filtered = searchQuery.isNotBlank() || activeFilter != HistoryFilter.All

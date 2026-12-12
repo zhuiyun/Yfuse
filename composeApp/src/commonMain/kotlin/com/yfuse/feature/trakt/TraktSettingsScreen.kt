@@ -123,7 +123,7 @@ fun TraktSettingsScreen(
                         if (confirmDisconnect) {
                             ConfirmDialog(
                                 title = "断开 Trakt 连接？",
-                                message = "断开后将停止当前资料的 Trakt 同步与观看进度上报。",
+                                message = "停止当前资料的 Trakt 同步和进度上报。本机观看记录仍会保留。",
                                 confirmLabel = "断开",
                                 destructive = true,
                                 onConfirm = {

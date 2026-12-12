@@ -678,6 +678,12 @@ private fun EpisodeRow(
             )
             val facts =
                 listOfNotNull(
+                    when {
+                        episode.played -> "已看完"
+                        (episode.resumePositionTicks ?: 0L) > 0 || (episode.playedPercentage ?: 0.0) > 0.0 -> "在看"
+                        current -> "已选"
+                        else -> null
+                    },
                     episodeRuntimeLabel(episode.runtimeTicks, episode.runtimeMinutes),
                     episode.premiereDate,
                 )

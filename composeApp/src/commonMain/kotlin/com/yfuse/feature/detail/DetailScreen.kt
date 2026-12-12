@@ -382,8 +382,15 @@ fun DetailScreen(component: DetailComponent) {
     // The top bar's 投屏 and its device list; null where this platform cannot cast.
     val cast = rememberDetailCast(component).takeUnless { state.catalogPlayback }
     // 预告片: a key under 播放 while the title has one — see DetailTrailers. 主题曲 plays itself.
-    val trailers = rememberDetailTrailers(component, displayTitle)
-    DetailThemeSong(component)
+    var trailerStarted by androidx.compose.runtime.saveable
+        .rememberSaveable(component) { mutableStateOf(false) }
+    val trailers =
+        rememberDetailTrailers(component, displayTitle) {
+            trailerStarted = true
+            com.yfuse.feature.extras
+                .silenceThemeSong()
+        }
+    DetailThemeSong(component, trailerStarted)
     var organizationSheetOpen by remember { mutableStateOf(false) }
     var sourceListOpen by remember { mutableStateOf(false) }
     var allEpisodesOpen by remember { mutableStateOf(false) }

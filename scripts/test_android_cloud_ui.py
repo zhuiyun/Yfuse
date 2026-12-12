@@ -166,7 +166,7 @@ class NavigationContractTest(unittest.TestCase):
         dock = definition.group(0)
         # The smoke visits the four persistent destinations; CustomHome is the extra, hideable tab.
         self.assertEqual(dict(re.findall(r'TabItem\(Tab\.(\w+), "([^"]+)"', dock)),
-                         {**cloud.TAB_LABELS, "CustomHome": "自定义首页"})
+                         {**cloud.TAB_LABELS, "CustomHome": "首页"})
         self.assertRegex(dock, r'\.filter\s*\{\s*customHomeVisible \|\| it\.tab != Tab\.CustomHome\s*\}')
 
     def test_smoke_uses_page_markers_not_only_persistent_dock_labels(self):

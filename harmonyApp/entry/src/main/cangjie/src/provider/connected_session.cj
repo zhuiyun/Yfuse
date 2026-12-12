@@ -23,6 +23,7 @@ public class ConnectedMediaSession {
     public var error: String = ""
     public var hasMore: Bool = false
     public var route: Int64 = 0
+    public var draftQuery: String = ""
     private var query: String = ""
     private var generation: Int64 = 0
     private var checkpointMs: Int64 = -15000
@@ -174,6 +175,13 @@ public class ConnectedMediaSession {
             }
         })
     }
-    public func back(): Unit { generation++; route = 0; loading = false; source = ""; selected = None; changed() }
+    public func back(): Unit {
+        generation++
+        loading = false
+        source = ""
+        error = ""
+        if (route == 2) { route = 1 } else { route = 0; selected = None }
+        changed()
+    }
     public func leave(): Unit { generation++; if (route == 2) { route = 1 }; loading = false; source = ""; changed = { => } }
 }

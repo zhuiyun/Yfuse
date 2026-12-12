@@ -145,6 +145,10 @@ class QrScannerActivity : ComponentActivity() {
                 gravity = Gravity.CENTER
                 this.addView(this@QrScannerActivity.torch, LinearLayout.LayoutParams(0, 48.dp, 1f))
                 this.addView(gallery, LinearLayout.LayoutParams(0, 48.dp, 1f))
+                this.addView(
+                    actionText("返回手动输入") { finish() },
+                    LinearLayout.LayoutParams(0, 48.dp, 1f),
+                )
             }
         val bottom =
             LinearLayout(this).apply {

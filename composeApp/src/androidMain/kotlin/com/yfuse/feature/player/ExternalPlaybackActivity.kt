@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.provider.OpenableColumns
-import android.widget.Toast
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.DecoderMode
@@ -62,8 +61,17 @@ class ExternalPlaybackActivity : Activity() {
                     )
                     "无法打开这个视频"
                 }
-            refusal?.let { Toast.makeText(applicationContext, it, Toast.LENGTH_SHORT).show() }
-            finish()
+            if (refusal == null || isFinishing || isDestroyed) {
+                finish()
+            } else {
+                AlertDialog
+                    .Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("无法打开视频")
+                    .setMessage(refusal)
+                    .setPositiveButton("返回来源应用") { _, _ -> finish() }
+                    .setOnCancelListener { finish() }
+                    .show()
+            }
         }
     }
 

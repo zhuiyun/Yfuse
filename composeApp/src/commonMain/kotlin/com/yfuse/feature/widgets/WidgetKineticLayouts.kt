@@ -80,7 +80,7 @@ internal fun WidgetKineticLayouts(
 ) {
     if (items.isEmpty()) return
     val density = LocalDensity.current
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
     var position by rememberSaveable(style.id) { mutableFloatStateOf(0f) }
