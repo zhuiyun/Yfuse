@@ -19,8 +19,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -30,7 +33,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -49,6 +54,7 @@ internal fun GlassSearchField(
     label: String,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
+    selectRequest: Int = 0,
     onClear: () -> Unit = { onValueChange("") },
     onSubmit: () -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
@@ -58,9 +64,17 @@ internal fun GlassSearchField(
     val focusManager = LocalFocusManager.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    var editing by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val field = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
+    LaunchedEffect(selectRequest) {
+        if (selectRequest > 0) editing = field.copy(selection = TextRange(0, value.length))
+    }
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = field,
+        onValueChange = {
+            editing = it
+            if (it.text != value) onValueChange(it.text)
+        },
         modifier =
             modifier
                 .fillMaxWidth()

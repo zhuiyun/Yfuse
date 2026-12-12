@@ -265,6 +265,14 @@ class PlaybackPreferences(
         settings.putBoolean(KEY_SHOW_FRAME_RATE, enabled)
     }
 
+    private val _confirmBackExit = MutableStateFlow(settings.getBoolean("playback.confirmBackExit", false))
+    val confirmBackExit: StateFlow<Boolean> = _confirmBackExit.asStateFlow()
+
+    fun setConfirmBackExit(enabled: Boolean) {
+        settings.putBoolean("playback.confirmBackExit", enabled)
+        _confirmBackExit.value = enabled
+    }
+
     private val _backgroundAudio = MutableStateFlow(settings.getBoolean(KEY_BACKGROUND_AUDIO, false))
 
     /** 熄屏继续播放声音: audio carries on with the screen off or the player in the background. */

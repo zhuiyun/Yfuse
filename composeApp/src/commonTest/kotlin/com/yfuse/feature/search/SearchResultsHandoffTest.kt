@@ -94,21 +94,20 @@ class SearchResultsHandoffTest {
 
     @Test
     fun first_result_is_visible_before_the_later_rows_begin_to_enter() {
-        assertTrue(searchRowProgress(150f, 1) > 0.1f)
-        assertEquals(0f, searchRowProgress(150f, 5))
-        assertTrue(searchRowProgress(400f, 5) > 0f)
-        for (slot in listOf(0, 1, 5, 30)) {
-            assertEquals(1f, searchRowProgress(SearchRevealBatch(0f).endMs, slot))
-        }
+        assertTrue(searchRowProgress(50f, 0) > 0f)
+        assertEquals(0f, searchRowProgress(50f, 5))
+        assertTrue(searchRowProgress(100f, 5) > 0f)
     }
 
     @Test
-    fun later_visible_rows_keep_the_full_fifty_five_millisecond_step_and_the_row_duration() {
-        val row = 9
-        assertEquals(0f, searchRowProgress(row * 55 - 1f, row))
-        assertTrue(searchRowProgress(row * 55 + 50f, row) > 0f)
-        assertTrue(searchRowProgress(row * 55 + SEARCH_ROW_MS - 1f, row) < 1f)
-        assertEquals(1f, searchRowProgress(row * 55f + SEARCH_ROW_MS, row))
+    fun later_results_share_the_third_slot_and_finish_within_a_quarter_second() {
+        val end = SearchRevealBatch(0f).endMs
+        assertTrue(end <= 250f)
+        for (row in 2..100) {
+            assertEquals(searchRowProgress(90f, 2), searchRowProgress(90f, row))
+            assertTrue(searchRowProgress(end - 1f, row) < 1f)
+            assertEquals(1f, searchRowProgress(end, row))
+        }
     }
 
     @Test

@@ -140,7 +140,7 @@ internal fun navigationGlassVisuals(
 internal fun navigationTabs(customHomeVisible: Boolean = true) =
     listOf(
         TabItem(Tab.Browse, "媒体库", AppIcons.TabLibrary),
-        TabItem(Tab.CustomHome, "自定义首页", AppIcons.TabHome),
+        TabItem(Tab.CustomHome, "首页", AppIcons.TabHome),
         TabItem(Tab.Watching, "观看", AppIcons.TabWatching),
         TabItem(Tab.Servers, "服务器", AppIcons.TabServers),
         TabItem(Tab.Profile, "我的", AppIcons.TabProfile),
@@ -246,14 +246,15 @@ fun App(root: RootComponent) {
 
         // The bar belongs to the three roots; any pushed page (detail, grid, add
         // server, player) owns the whole screen.
+        val serverBrowser by root.servers.fileSources.browser
+            .collectAsState()
         val atRoot =
             when (active) {
                 Tab.Home -> homeStack.active.instance is HomeTabComponent.Child.Home
                 Tab.Browse -> browseStack.active.instance is LibraryComponent.Child.Home
                 Tab.Watching -> watchingStack.items.size == 1
-                // 服务器 is a single screen: it has no stack that could be anywhere but its root.
                 Tab.CustomHome -> widgetStack.items.size == 1
-                Tab.Servers -> true
+                Tab.Servers -> serverBrowser == null
                 Tab.Search -> searchStack.active.instance is SearchComponent.Child.Home
                 Tab.Profile -> profileStack.active.instance is ProfileTabComponent.Child.Home
             }
@@ -308,7 +309,9 @@ fun App(root: RootComponent) {
         // 浮起菜单: every content poster lifts into this one host, drawn over the dock below.
         val liftMenu = remember { LiftMenuState() }
         val tips = rememberAppTips()
+        val removals = remember(root) { PendingRemovals() }
         CompositionLocalProvider(
+            LocalRemovals provides removals,
             LocalPulseSweepEnabled provides pulseSweep,
             LocalTabReselected provides root.tabReselected,
             LocalLiftMenu provides liftMenu,
@@ -409,6 +412,7 @@ fun App(root: RootComponent) {
                                         }
                                     }
                                     ServerNoticeToast(root.servers)
+                                    RemovalHost(removals, root.dependencies)
                                 }
                             }
                         }
@@ -578,14 +582,10 @@ fun App(root: RootComponent) {
                                                         } else {
                                                             DockQuickAction.History
                                                         }
-                                                    Tab.Search ->
-                                                        if (quickDockAction ==
-                                                            DockQuickAction.Search
-                                                        ) {
-                                                            null
-                                                        } else {
-                                                            DockQuickAction.Search
-                                                        }
+                                                    Tab.Search -> {
+                                                        root.openSearch()
+                                                        null
+                                                    }
                                                     else -> null
                                                 }
                                         },

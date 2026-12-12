@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.designsystem.DragAxis
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -54,6 +55,7 @@ import com.yfuse.tv.player.TvPlayerChromePanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import org.koin.core.context.GlobalContext
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -812,8 +814,11 @@ internal fun PlayerControls(
     val backExitClock = remember { TimeSource.Monotonic.markNow() }
     val backExitGuard = remember { PlayerBackExitGuard() }
     var backExitArmed by remember { mutableStateOf(false) }
+    val preferences = remember { GlobalContext.get().get<PlaybackPreferences>() }
+    val confirmBackExit by preferences.confirmBackExit.collectAsState()
     val requiresDoubleBackExit =
-        remoteChrome == null &&
+        confirmBackExit &&
+            remoteChrome == null &&
             state.error == null &&
             !chrome.locked &&
             remotePanel == null &&
@@ -830,7 +835,7 @@ internal fun PlayerControls(
             backExitArmed = false
         }
     }
-    // 手机/平板播放页的边缘侧滑与系统返回需要二次确认，防止观影时误触退出；
+    // 只有用户开启防误退时才拦截手机或平板的首次系统返回。
     // 进入确认窗口后放行给外层的预测返回转场与退出逻辑，左上角返回按钮仍单击退出。
     PlatformBackHandler(
         enabled = requiresDoubleBackExit && !backExitArmed,

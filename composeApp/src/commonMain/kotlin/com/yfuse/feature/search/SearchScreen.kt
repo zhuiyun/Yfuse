@@ -271,6 +271,7 @@ private fun SearchHomeScreen(
             if (holdingResults) SearchResultsPhase.Loading else state.resultsPhase(visibleResultCount),
             loading = requestShown,
             presentationKey = state.presentationKey(),
+            scrolling = component.listState.isScrollInProgress,
             skeleton = skeletonShown,
         )
     var coverageExpanded by remember(state.searchedQuery) { mutableStateOf(false) }
@@ -286,6 +287,8 @@ private fun SearchHomeScreen(
             focusManager.clearFocus(force = true)
             keyboard?.hide()
         } else if (consumeFocusRequest(focusRequest)) {
+            component.listState.scrollToItem(0)
+            androidx.compose.runtime.withFrameNanos { }
             fieldFocusRequester.requestFocus()
             keyboard?.show()
         }
@@ -339,10 +342,41 @@ private fun SearchHomeScreen(
                         onSubmit = { store.accept(SearchIntent.Submit) },
                         onClear = { store.accept(SearchIntent.Clear) },
                         focusRequester = fieldFocusRequester,
+                        selectRequest = focusRequest,
                         motion = resultHandoff.field,
                         iconMotion = resultHandoff.icon,
                         loading = requestShown,
                     )
+                }
+            }
+            if (state.filterCount > 0 || sourceFilter != "all") {
+                item(key = "active-search-filters") {
+                    val labels =
+                        listOfNotNull(
+                            stickySourceLabel.takeIf { sourceFilter != "all" },
+                            state.type.label.takeIf { state.type != SearchType.All },
+                            state.serverOptions.firstOrNull { it.id == state.serverId }?.label,
+                            state.libraryOptions.firstOrNull { it.id == state.libraryId }?.label,
+                            state.year?.toString(),
+                            state.genre,
+                            state.watchStatus.label.takeIf { state.watchStatus != SearchWatchStatus.All },
+                            state.sort.label.takeIf { state.sort != SearchSort.Relevance },
+                        )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            labels.joinToString(" · ").ifBlank { "已启用筛选" },
+                            modifier = Modifier.weight(1f),
+                            color = palette.sub,
+                            style = AppTypography.caption.medium,
+                        )
+                        WidgetSecondaryButton(onClick = {
+                            sourceFilter = "all"
+                            store.accept(SearchIntent.ClearFilters)
+                        }) { Text("重置筛选") }
+                    }
                 }
             }
             state.playlistName?.let { name ->
@@ -952,6 +986,7 @@ internal fun SearchField(
     onSubmit: () -> Unit,
     onClear: () -> Unit,
     focusRequester: FocusRequester,
+    selectRequest: Int = 0,
     motion: Modifier = Modifier,
     iconMotion: Modifier = Modifier,
     loading: Boolean = false,
@@ -959,6 +994,7 @@ internal fun SearchField(
     val keyboard = LocalSoftwareKeyboardController.current
     GlassSearchField(
         value = query,
+        selectRequest = selectRequest,
         onValueChange = onQueryChange,
         label = "搜索电影、剧集、演员",
         onClear = onClear,

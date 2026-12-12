@@ -370,9 +370,8 @@ class RootComponent(
             Tab.Home -> home.popToRoot()
             Tab.Browse -> browse.popToRoot()
             Tab.Watching -> watching.popToRoot()
-            // 服务器 has no pushed routes — its add/edit surfaces are modals over the grid.
             Tab.CustomHome -> widgetHome.popToRoot()
-            Tab.Servers -> Unit
+            Tab.Servers -> servers.fileSources.closeBrowser()
             Tab.Search -> search.popToRoot()
             Tab.Profile -> profile.popToRoot()
         }
@@ -412,7 +411,9 @@ class RootComponent(
                         ) - 1
                 // Server forms and file browsing keep their own UI handlers.
                 Tab.CustomHome -> widgetHome.stack.value.items.size
-                Tab.Servers -> 1
+                Tab.Servers ->
+                    servers.fileSources.browser.value
+                        ?.let { 2 + it.path.size } ?: 1
             }
         return RootBackNavigation(tab, depth, depth > 1 || tab != startTab)
     }
@@ -436,7 +437,7 @@ class RootComponent(
                     }
                 }
                 Tab.CustomHome -> widgetHome.navigateBack()
-                Tab.Servers -> Unit
+                Tab.Servers -> servers.fileSources.navigateUp()
             }
         } else {
             if (state.tab == Tab.Home) returnFromDiscovery() else selectTab(startTab, rememberHome = false)
@@ -483,6 +484,7 @@ class RootComponent(
     /** The search tab with its field focused — also where the launcher's 搜索 shortcut lands. */
     internal fun openSearch() {
         selectTab(Tab.Search)
+        search.popToRoot()
         search.requestFocus()
     }
 
@@ -625,13 +627,14 @@ internal fun startupTab(
     customHomeVisible: Boolean = true,
     resumeCustomHome: Boolean = false,
 ): RootComponent.Tab =
-    if (customHomeVisible && resumeCustomHome) {
+    if (preference == StartupTab.LastHome && customHomeVisible && resumeCustomHome) {
         RootComponent.Tab.CustomHome
     } else {
         when (preference) {
             StartupTab.Home -> RootComponent.Tab.Browse
             StartupTab.Library -> RootComponent.Tab.Browse
             StartupTab.Servers -> RootComponent.Tab.Servers
-            StartupTab.Automatic -> if (hasServers) RootComponent.Tab.Browse else RootComponent.Tab.Servers
+            StartupTab.LastHome, StartupTab.Automatic ->
+                if (hasServers) RootComponent.Tab.Browse else RootComponent.Tab.Servers
         }
     }

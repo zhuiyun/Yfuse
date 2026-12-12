@@ -352,6 +352,7 @@ internal fun PlaybackHistoryGridTile(
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
     editMode: Boolean = false,
+    onContinue: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
@@ -423,6 +424,7 @@ internal fun PlaybackHistoryGridTile(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .padding(end = if (!editMode && onContinue != null) 40.dp else 0.dp)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -463,6 +465,22 @@ internal fun PlaybackHistoryGridTile(
                     )
                 }
             }
+        }
+        if (!editMode && onContinue != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 6.dp, bottom = 8.dp)
+                    .pressableTarget(
+                        shape = CircleShape,
+                        onClickLabel = if (entry.completed) "重新播放${row.title}" else "继续播放${row.title}",
+                        onClick = onContinue,
+                    ).size(34.dp)
+                    .clip(CircleShape)
+                    .background(HeroInk.copy(alpha = 0.84f))
+                    .border(Dimens.hairline, Color.White.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         if (editMode && onDelete != null) {
             Box(

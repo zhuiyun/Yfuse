@@ -154,6 +154,9 @@ internal fun SettingsPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var subtitlePage by remember(kind, trackPanelMode) {
+        mutableStateOf(if (state.subtitleTracks.isEmpty()) SubtitlePage.Search else SubtitlePage.Tracks)
+    }
     var advancedPage by remember(kind) { mutableStateOf(AdvancedPage.Root) }
     var problemOpen by remember { mutableStateOf(false) }
     if (problemOpen) PlaybackProblemDialog(playback) { problemOpen = false }
@@ -174,7 +177,23 @@ internal fun SettingsPanel(
         // over to another here, and 更多 goes a level deeper and comes back inside [MorePanel].
         val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
         Column(Modifier.weight(1f, fill = false)) {
-            SettingsKindHost(kind, trackPanelMode, reduceMotion) { currentKind, currentMode, panelScroll ->
+            if (kind == SettingsPanelKind.Tracks && trackPanelMode == TrackPanelMode.Subtitle) {
+                CompactChoiceGrid(
+                    options = SubtitlePage.entries.map { it.label },
+                    selectedIndex = subtitlePage.ordinal,
+                    columns = 4,
+                    onSelect = { subtitlePage = SubtitlePage.entries[it] },
+                )
+                PlatformBackHandler(enabled = subtitlePage != SubtitlePage.Tracks) {
+                    subtitlePage = SubtitlePage.Tracks
+                }
+            }
+            SettingsKindHost(
+                kind,
+                trackPanelMode,
+                reduceMotion,
+                subtitlePage,
+            ) { currentKind, currentMode, panelScroll ->
                 when (currentKind) {
                     SettingsPanelKind.Danmaku ->
                         DanmakuTab(
@@ -187,6 +206,7 @@ internal fun SettingsPanel(
                     SettingsPanelKind.Tracks ->
                         TracksPanel(
                             trackPanelMode = currentMode,
+                            subtitlePage = subtitlePage,
                             state = state,
                             playback = playback,
                             panelScroll = panelScroll,
@@ -305,6 +325,7 @@ private fun SettingsKindHost(
     kind: SettingsPanelKind,
     mode: TrackPanelMode,
     reduceMotion: Boolean,
+    subtitlePage: SubtitlePage,
     content: @Composable ColumnScope.(SettingsPanelKind, TrackPanelMode, ScrollState) -> Unit,
 ) {
     AnimatedContent(
@@ -313,7 +334,7 @@ private fun SettingsKindHost(
         modifier = Modifier.fillMaxWidth(),
         label = "player-settings-kind",
     ) { (current, currentMode) ->
-        val panelScroll = rememberScrollState()
+        val panelScroll = androidx.compose.runtime.key(subtitlePage) { rememberScrollState() }
         val sizeAware =
             if (current == SettingsPanelKind.More) {
                 Modifier

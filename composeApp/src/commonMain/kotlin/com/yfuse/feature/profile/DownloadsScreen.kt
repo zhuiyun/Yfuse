@@ -35,8 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,7 +63,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -103,7 +100,6 @@ import com.yfuse.core.designsystem.SwipeActionsRow
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.TabBarInset
 import com.yfuse.core.designsystem.Tips
-import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.completionEdge
 import com.yfuse.core.designsystem.controlBorder
@@ -123,7 +119,6 @@ import com.yfuse.core.designsystem.rememberDecorativePhase
 import com.yfuse.core.designsystem.rememberDragSelectState
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
 import com.yfuse.core.designsystem.rememberThrottledValue
-import com.yfuse.core.designsystem.rememberUndoWindow
 import com.yfuse.core.designsystem.selectingAll
 import com.yfuse.core.designsystem.toggling
 import com.yfuse.core.designsystem.touchTarget
@@ -203,15 +198,6 @@ internal fun downloadSelectionActions(
 }
 
 /**
- * 删除下载, 先做，给 5 秒撤销: the rows named here leave the list at once, their files only when the
- * toast has gone. A download can be tens of gigabytes; the delete used to be one tap with no way back.
- */
-private class DownloadRemoval(
-    val ids: Set<String>,
-    val message: String,
-)
-
-/**
  * The deletes already handed to the manager that the list has to go on hiding. [leaving] maps each
  * id to the error its row carried when it went.
  *
@@ -249,24 +235,13 @@ internal fun DownloadsScreen(
         }
     val access by personal.policy.collectAsState()
     val allItems by manager.items.collectAsState()
-    // The deletes past their toast, hidden until the manager is done with them; see
-    // [downloadsStillLeaving].
-    var leaving by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
-    // The delete waiting on its toast (see [UndoWindow]), and the same change as state: its rows
-    // are hidden from the list — and from every count — while it waits. However it is committed —
-    // its toast gone, a newer delete taking its place, the page left — its rows stay hidden past
-    // that point, until the manager has dropped them.
-    val removals =
-        rememberUndoWindow<DownloadRemoval> { change ->
-            val rows = manager.items.value.filter { it.id in change.ids }
-            leaving = leaving + rows.associate { it.id to it.error }
-            manager.removeMany(change.ids.toList())
-        }
-    var removal by remember { mutableStateOf<DownloadRemoval?>(null) }
-    // A fresh toast for every delete: two deletes can read alike, and a toast only re-posts on a
-    // new message.
-    var removalToast by remember { mutableIntStateOf(0) }
-    val hidden = removal?.ids.orEmpty() + leaving.keys
+    val removals = com.yfuse.app.LocalRemovals.current
+    val token = personal.scopeToken
+    val hidden =
+        removals.pending
+            ?.takeIf { it.token == token }
+            ?.downloads
+            .orEmpty() + removals.leaving.keys
     val items =
         remember(allItems, access, hidden) {
             allItems.filter { access.allowsServer(it.serverId) && it.id !in hidden }
@@ -310,33 +285,9 @@ internal fun DownloadsScreen(
     PlatformBackHandler(enabled = selecting, onBack = ::endSelection)
 
     // Every delete on this page — a swipe, the action menu, the batch bar — goes through here.
-    fun remove(
-        ids: Set<String>,
-        message: String,
-    ) {
-        if (ids.isEmpty()) return
-        val change = DownloadRemoval(ids, message)
-        removals.hold(change)
-        removal = change
-        removalToast++
+    fun remove(ids: Set<String>) {
+        removals.stage(personal, token, downloads = ids)
         selected = selected - ids
-    }
-
-    fun undoRemoval(change: DownloadRemoval) {
-        if (removals.undo { it === change } != null) removal = null
-    }
-
-    // The toast left — timed out, swiped away, the app sent to the background: the files go now.
-    // Leaving the page is the toast leaving too, and the window settles itself then.
-    fun settleRemoval() {
-        removals.settle()
-        removal = null
-    }
-    LaunchedEffect(allItems) { leaving = downloadsStillLeaving(leaving, allItems) }
-    // A delete the manager could not carry out at all says so here rather than on its rows, and
-    // they come back instead of staying hidden over files still on disk.
-    LaunchedEffect(operationError) {
-        if (operationError != null) leaving = emptyMap()
     }
     var confirmClearRules by remember { mutableStateOf(false) }
 
@@ -346,10 +297,15 @@ internal fun DownloadsScreen(
         }
     val selectedItems = items.filter { it.id in selected }
 
+    var confirmBatch by remember(token) { mutableStateOf<List<OfflineMedia>>(emptyList()) }
+
     fun removeSelected() {
-        remove(selectedItems.mapTo(linkedSetOf()) { it.id }, "已删除 ${selectedItems.size} 项下载")
-        // What was selected has gone, and the toast offering it back takes the bar's place.
-        endSelection()
+        if (selectedItems.size > 1) {
+            confirmBatch = selectedItems
+        } else {
+            remove(selectedItems.mapTo(linkedSetOf()) { it.id })
+            endSelection()
+        }
     }
 
     // The last download gone leaves nothing to select, and no 完成 on the page to leave by.
@@ -811,7 +767,7 @@ internal fun DownloadsScreen(
                     }
                 } else {
                     motionItems(shown, key = { it.id }, contentType = { "download-task" }) { item ->
-                        val removeItem = { remove(setOf(item.id), "已删除「${item.title}」") }
+                        val removeItem = { remove(setOf(item.id)) }
                         // Right: the transfer's own next step. Left: 删除, undoable like the action menu.
                         // Selecting is its own mode, and a row being ticked does not also swipe.
                         SwipeActionsRow(
@@ -883,17 +839,21 @@ internal fun DownloadsScreen(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = TabBarInset),
         )
 
-        // The rows a delete took are gone at once, so the page would otherwise answer a delete of
-        // twelve files with nothing at all; the toast says what went and holds it back for 撤销.
-        key(removalToast) {
-            val pending = removal
-            ActionToast(
-                message = pending?.message,
-                onDismiss = ::settleRemoval,
-                action = pending?.let { change -> ToastAction("撤销") { undoRemoval(change) } },
+        if (confirmBatch.isNotEmpty()) {
+            val bytes = confirmBatch.sumOf { it.downloadedBytes.coerceAtLeast(0L) }
+            ConfirmDialog(
+                title = "删除 ${confirmBatch.size} 项下载？",
+                message = "将从本机移除 ${formatDownloadBytes(bytes)}。撤销倒计时结束后需重新下载。",
+                confirmLabel = "删除",
+                destructive = true,
+                onConfirm = {
+                    remove(confirmBatch.mapTo(linkedSetOf()) { it.id })
+                    confirmBatch = emptyList()
+                    endSelection()
+                },
+                onDismiss = { confirmBatch = emptyList() },
             )
         }
-
         if (sortOpen) {
             GlassDialog(onDismiss = { sortOpen = false }) {
                 OverlayHeader(title = "下载排序", onClose = { sortOpen = false })

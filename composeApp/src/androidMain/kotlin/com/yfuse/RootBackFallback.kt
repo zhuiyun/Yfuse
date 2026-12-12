@@ -5,8 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import com.yfuse.app.RootComponent
 import com.yfuse.core.logging.AppLog
+import kotlinx.coroutines.launch
 
 /**
  * Keeps non-root model navigation registered during a route's UI callback handoff.
@@ -58,6 +60,13 @@ internal class RootBackFallback(
                 refreshEnabled()
             }
         }
+    private val browserUpdates =
+        activity.lifecycleScope.launch {
+            root.servers.fileSources.browser.collect {
+                navigationGeneration++
+                refreshEnabled()
+            }
+        }
     private val lifecycleObserver =
         LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_DESTROY) close()
@@ -77,6 +86,7 @@ internal class RootBackFallback(
     fun close() {
         if (closed) return
         closed = true
+        browserUpdates.cancel()
         predictiveGeneration = null
         subscriptions.forEach { it.cancel() }
         callback.remove()

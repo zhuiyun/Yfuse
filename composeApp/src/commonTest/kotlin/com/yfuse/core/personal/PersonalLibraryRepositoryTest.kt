@@ -21,6 +21,31 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PersonalLibraryRepositoryTest {
+    @Test
+    fun filteredDeletionNeverRemovesHiddenOrNewerHistory() {
+        val library = PersonalLibraryRepository(MapSettings())
+        val a = PersonalMediaRef("tmdb:42/s1e1", "第一集", "Episode")
+        val b = PersonalMediaRef("tmdb:42/s1e2", "第二集", "Episode")
+        library.recordHistory(a, 3000L, 60000L, false)
+        library.recordHistory(b, 3000L, 60000L, false)
+        val targets =
+            library.state.value.history
+                .filter { it.media == a }
+                .associateBy { it.identity }
+        assertEquals(1, targets.size)
+        assertFalse(library.removeHistorySnapshot("another-profile", targets))
+        assertTrue(library.removeHistorySnapshot(library.scopeToken, targets))
+        assertEquals(
+            b,
+            library.state.value.history
+                .single()
+                .media,
+        )
+        library.recordHistory(a, 5000L, 60000L, false)
+        assertFalse(library.removeHistorySnapshot(library.scopeToken, targets))
+        assertEquals(2, library.state.value.history.size)
+    }
+
     private val media = PersonalMediaRef("tmdb:603", "黑客帝国", "Movie", tmdbId = 603)
 
     @Test

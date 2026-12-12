@@ -250,6 +250,37 @@ class PersonalLibraryRepository(
 
     fun removeHistory(media: PersonalMediaRef) = setEntry(PersonalCollection.History, media, true)
 
+    /** Only remove the versions shown at confirmation. A new session wins even within the undo window. */
+    internal fun removeHistorySnapshot(
+        expectedScopeToken: String,
+        entries: Map<String, PersonalEntry>,
+    ): Boolean =
+        synchronized(lock) {
+            if (scopeToken != expectedScopeToken || entries.isEmpty()) return@synchronized false
+            var removed = 0
+            tryMutation {
+                val stamp = nextStamp()
+                val updated =
+                    snapshot.entries.map { entry ->
+                        val expected = entries[entry.identity]
+                        if (entry.profileId == activeId &&
+                            entry.collection == PersonalCollection.History &&
+                            !entry.deleted &&
+                            expected != null &&
+                            expected.stamp == entry.stamp &&
+                            expected.watchedAtEpochMs == entry.watchedAtEpochMs
+                        ) {
+                            removed++
+                            entry.copy(deleted = true, stamp = stamp)
+                        } else {
+                            entry
+                        }
+                    }
+                if (removed > 0) change(snapshot.copy(entries = updated))
+            } &&
+                removed == entries.size
+        }
+
     fun clearHistory() =
         synchronized(lock) {
             tryMutation {

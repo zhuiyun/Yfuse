@@ -138,6 +138,8 @@ internal fun PlaybackSettingsScreen(
     mediaVersionPreference: MediaVersionPreference,
     autoNext: Boolean,
     detailThemeSong: Boolean,
+    confirmBackExit: Boolean,
+    onConfirmBackExit: (Boolean) -> Unit,
     backgroundAudio: Boolean,
     smartCrossServerSource: Boolean,
     progressSyncEnabled: Boolean,
@@ -251,6 +253,16 @@ internal fun PlaybackSettingsScreen(
                         iconTint = SettingTint.audio,
                         description = "服务器有主题曲时，在详情页轻声播放；进入播放器即停",
                         onChange = onDetailThemeSong,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "播放防误退",
+                        confirmBackExit,
+                        true,
+                        icon = AppIcons.Play,
+                        iconTint = SettingTint.audio,
+                        description = "开启后，系统返回需在两秒内重复一次。左上角返回仍可直接退出",
+                        onChange = onConfirmBackExit,
                     )
                     SettingsDivider()
                     SwitchRow(

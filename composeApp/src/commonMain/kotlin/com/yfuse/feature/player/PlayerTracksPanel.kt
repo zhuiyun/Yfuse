@@ -52,8 +52,18 @@ import com.yfuse.core.designsystem.ThemeText as Text
  * opened it asked for. [panelScroll] scrolls the whole popup; the selected subtitle is brought into
  * view with it.
  */
+internal enum class SubtitlePage(
+    val label: String,
+) {
+    Tracks("选轨"),
+    Search("搜索"),
+    Import("导入"),
+    Style("样式"),
+}
+
 @Composable
 internal fun TracksPanel(
+    subtitlePage: SubtitlePage,
     trackPanelMode: TrackPanelMode,
     state: PlaybackState,
     /** Read for 自动校准's measured offset only, which is telemetry rather than projection. */
@@ -73,272 +83,276 @@ internal fun TracksPanel(
         trackPanelMode == TrackPanelMode.Subtitle &&
         state.subtitleTracks.isNotEmpty()
     ) {
-        // 主字幕 leads: it is what the panel is opened for, and it used to sit
-        // below the dual-subtitle presets, the swap and the preview — past the
-        // first screen of a popup that is at most 308dp tall. Then 副字幕 and
-        // the dual layouts, then offsets and style, then 第三方字幕 last.
-        //
-        // Where the selected track sits, taken once per opening: in a long list
-        // it is otherwise below the fold, and it is the one row worth seeing.
-        var selectedSubtitleSpan by remember(trackPanelMode) { mutableStateOf<IntRange?>(null) }
-        LaunchedEffect(selectedSubtitleSpan) {
-            val span = selectedSubtitleSpan ?: return@LaunchedEffect
-            val viewport = panelScroll.viewportSize
-            if (viewport > 0 && span.last > viewport) {
-                val height = span.last - span.first
-                panelScroll.motionAwareScrollTo(span.first - (viewport - height) / 2, reduceMotion)
+        if (subtitlePage == SubtitlePage.Tracks) {
+            // Where the selected track sits, taken once per opening: in a long list
+            // it is otherwise below the fold, and it is the one row worth seeing.
+            var selectedSubtitleSpan by remember(trackPanelMode) { mutableStateOf<IntRange?>(null) }
+            LaunchedEffect(selectedSubtitleSpan) {
+                val span = selectedSubtitleSpan ?: return@LaunchedEffect
+                val viewport = panelScroll.viewportSize
+                if (viewport > 0 && span.last > viewport) {
+                    val height = span.last - span.first
+                    panelScroll.motionAwareScrollTo(span.first - (viewport - height) / 2, reduceMotion)
+                }
             }
-        }
-        GroupLabel("主字幕")
-        OptionRow(
-            "关闭",
-            state.subtitleTracks.none { it.selected },
-            onClick = { onSelectSubtitle(EngineTrack.OFF) },
-        )
-        state.subtitleTracks.forEach { track ->
-            OptionRow(
-                track.label,
-                track.selected,
-                onClick = { onSelectSubtitle(track.id) },
-                modifier =
-                    if (track.selected && selectedSubtitleSpan == null) {
-                        Modifier.onGloballyPositioned { coordinates ->
-                            val top = coordinates.positionInParent().y.roundToInt()
-                            selectedSubtitleSpan = top..(top + coordinates.size.height)
-                        }
-                    } else {
-                        Modifier
-                    },
-            )
-        }
-        // 同步 right under the track it moves: a line out of step is the thing
-        // people open this panel to fix, and it used to sit below the dual layouts.
-        if (subtitleControls.offsetAvailable) {
-            OffsetStepper(
-                label = "字幕同步",
-                valueMs = subtitleControls.offsetMs,
-                fineStepMs = SUBTITLE_OFFSET_FINE_STEP_MS,
-                coarseStepMs = SUBTITLE_OFFSET_COARSE_STEP_MS,
-                limitMs = SUBTITLE_OFFSET_LIMIT_MS,
-                stepLabel = ::subtitleOffsetStepLabel,
-                valueLabel = ::subtitleOffsetLabel,
-                onChange = subtitleActions.onOffset,
-            )
-        }
-        GroupLabel("副字幕")
-        subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
-        if (subtitleControls.secondarySupported) {
+            GroupLabel("主字幕")
             OptionRow(
                 "关闭",
-                subtitleControls.secondaryTrackId == null,
-                onClick = { subtitleActions.onSecondaryTrack(EngineTrack.OFF) },
+                state.subtitleTracks.none { it.selected },
+                onClick = { onSelectSubtitle(EngineTrack.OFF) },
             )
             state.subtitleTracks.forEach { track ->
                 OptionRow(
                     track.label,
-                    subtitleControls.secondaryTrackId == track.id,
-                    onClick = { subtitleActions.onSecondaryTrack(track.id) },
+                    track.selected,
+                    onClick = { onSelectSubtitle(track.id) },
+                    modifier =
+                        if (track.selected && selectedSubtitleSpan == null) {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                val top = coordinates.positionInParent().y.roundToInt()
+                                selectedSubtitleSpan = top..(top + coordinates.size.height)
+                            }
+                        } else {
+                            Modifier
+                        },
                 )
             }
-            GroupLabel("双字幕方案 · 主上副下")
-            DualSubtitleLanguagePair.entries.forEach { pair ->
+            // 同步 right under the track it moves: a line out of step is the thing
+            // people open this panel to fix, and it used to sit below the dual layouts.
+            if (subtitleControls.offsetAvailable) {
+                OffsetStepper(
+                    label = "字幕同步",
+                    valueMs = subtitleControls.offsetMs,
+                    fineStepMs = SUBTITLE_OFFSET_FINE_STEP_MS,
+                    coarseStepMs = SUBTITLE_OFFSET_COARSE_STEP_MS,
+                    limitMs = SUBTITLE_OFFSET_LIMIT_MS,
+                    stepLabel = ::subtitleOffsetStepLabel,
+                    valueLabel = ::subtitleOffsetLabel,
+                    onChange = subtitleActions.onOffset,
+                )
+            }
+            GroupLabel("副字幕")
+            subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
+            if (subtitleControls.secondarySupported) {
                 OptionRow(
-                    pair.label,
-                    selected = false,
-                    onClick = { subtitleActions.onLanguagePair(pair) },
+                    "关闭",
+                    subtitleControls.secondaryTrackId == null,
+                    onClick = { subtitleActions.onSecondaryTrack(EngineTrack.OFF) },
+                )
+                state.subtitleTracks.forEach { track ->
+                    OptionRow(
+                        track.label,
+                        subtitleControls.secondaryTrackId == track.id,
+                        onClick = { subtitleActions.onSecondaryTrack(track.id) },
+                    )
+                }
+                GroupLabel("双字幕方案 · 主上副下")
+                DualSubtitleLanguagePair.entries.forEach { pair ->
+                    OptionRow(
+                        pair.label,
+                        selected = false,
+                        onClick = { subtitleActions.onLanguagePair(pair) },
+                    )
+                }
+                if (
+                    subtitleControls.secondaryTrackId != null &&
+                    state.subtitleTracks.any { it.selected }
+                ) {
+                    OptionRow("互换主副字幕", selected = false, onClick = subtitleActions.onSwap)
+                }
+            } else {
+                Text(
+                    subtitleControls.secondaryUnavailableReason
+                        ?: "当前播放器内核不支持双字幕。",
+                    style = AppTypography.caption.medium,
+                    color = Color.White.copy(alpha = 0.68f),
+                )
+            }
+            if (!subtitleControls.offsetAvailable) {
+                GroupLabel("字幕同步")
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+            }
+            if (
+                subtitleControls.secondaryOffsetAvailable &&
+                subtitleControls.secondaryTrackId != null
+            ) {
+                OffsetStepper(
+                    label = "副字幕同步",
+                    valueMs = subtitleControls.secondaryOffsetMs,
+                    fineStepMs = SUBTITLE_OFFSET_FINE_STEP_MS,
+                    coarseStepMs = SUBTITLE_OFFSET_COARSE_STEP_MS,
+                    limitMs = SUBTITLE_OFFSET_LIMIT_MS,
+                    stepLabel = ::subtitleOffsetStepLabel,
+                    valueLabel = ::subtitleOffsetLabel,
+                    onChange = subtitleActions.onSecondaryOffset,
+                )
+            }
+        } else if (subtitlePage == SubtitlePage.Style) {
+            GroupLabel("字幕样式")
+            if (subtitleControls.appearanceAvailable) {
+                val appearance = subtitleControls.appearance
+                val outline = Color(appearance.outlineColorArgb.toInt())
+                Text(
+                    "字幕预览",
+                    color = Color(appearance.textColorArgb.toInt()),
+                    fontSize = (18 * subtitleControls.scale).sp,
+                    style =
+                        AppTypography.body.medium.copy(
+                            shadow =
+                                if (appearance.outlineWidth >
+                                    0f
+                                ) {
+                                    Shadow(outline, Offset.Zero, appearance.outlineWidth)
+                                } else {
+                                    null
+                                },
+                        ),
+                    modifier = Modifier.background(Color(appearance.backgroundColorArgb.toInt())).padding(6.dp),
                 )
             }
             if (
-                subtitleControls.secondaryTrackId != null &&
-                state.subtitleTracks.any { it.selected }
+                subtitleControls.scaleAvailable &&
+                subtitleControls.brightnessAvailable &&
+                subtitleControls.positionAvailable
             ) {
-                OptionRow("互换主副字幕", selected = false, onClick = subtitleActions.onSwap)
+                SubtitleStylePreset.entries
+                    .filterNot { it == SubtitleStylePreset.Custom }
+                    .forEach { preset ->
+                        OptionRow(
+                            preset.label,
+                            subtitleControls.stylePreset == preset,
+                            onClick = { subtitleActions.onStylePreset(preset) },
+                        )
+                    }
+            } else {
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
             }
-        } else {
+            GroupLabel("字幕区域")
+            SubtitleRegion.entries.forEach { region ->
+                OptionRow(
+                    region.label,
+                    subtitleControls.region == region,
+                    onClick = { subtitleActions.onRegion(region) },
+                )
+            }
             Text(
-                subtitleControls.secondaryUnavailableReason
-                    ?: "当前播放器内核不支持双字幕。",
+                "黑边不足时回到画面内；部分图片、定位与特效字幕保留原排版。",
                 style = AppTypography.caption.medium,
                 color = Color.White.copy(alpha = 0.68f),
             )
-        }
-        if (!subtitleControls.offsetAvailable) {
-            GroupLabel("字幕同步")
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-        }
-        if (
-            subtitleControls.secondaryOffsetAvailable &&
-            subtitleControls.secondaryTrackId != null
-        ) {
-            OffsetStepper(
-                label = "副字幕同步",
-                valueMs = subtitleControls.secondaryOffsetMs,
-                fineStepMs = SUBTITLE_OFFSET_FINE_STEP_MS,
-                coarseStepMs = SUBTITLE_OFFSET_COARSE_STEP_MS,
-                limitMs = SUBTITLE_OFFSET_LIMIT_MS,
-                stepLabel = ::subtitleOffsetStepLabel,
-                valueLabel = ::subtitleOffsetLabel,
-                onChange = subtitleActions.onSecondaryOffset,
-            )
-        }
-        GroupLabel("字幕样式")
-        if (subtitleControls.appearanceAvailable) {
-            val appearance = subtitleControls.appearance
-            val outline = Color(appearance.outlineColorArgb.toInt())
-            Text(
-                "字幕预览",
-                color = Color(appearance.textColorArgb.toInt()),
-                fontSize = (18 * subtitleControls.scale).sp,
-                style =
-                    AppTypography.body.medium.copy(
-                        shadow =
-                            if (appearance.outlineWidth >
-                                0f
-                            ) {
-                                Shadow(outline, Offset.Zero, appearance.outlineWidth)
-                            } else {
-                                null
-                            },
-                    ),
-                modifier = Modifier.background(Color(appearance.backgroundColorArgb.toInt())).padding(6.dp),
-            )
-        }
-        if (
-            subtitleControls.scaleAvailable &&
-            subtitleControls.brightnessAvailable &&
-            subtitleControls.positionAvailable
-        ) {
-            SubtitleStylePreset.entries
-                .filterNot { it == SubtitleStylePreset.Custom }
-                .forEach { preset ->
-                    OptionRow(
-                        preset.label,
-                        subtitleControls.stylePreset == preset,
-                        onClick = { subtitleActions.onStylePreset(preset) },
-                    )
+            GroupLabel("画面内字幕位置")
+            if (subtitleControls.positionAvailable) {
+                listOf(0.76f to "靠上", 0.88f to "居中偏下", 0.92f to "标准", 0.96f to "靠下")
+                    .forEach { (position, label) ->
+                        OptionRow(
+                            label,
+                            subtitleControls.position == position,
+                            onClick = { subtitleActions.onPosition(position) },
+                        )
+                    }
+            } else {
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+            }
+            GroupLabel("字幕大小")
+            if (subtitleControls.scaleAvailable) {
+                listOf(0.8f to "小", 1f to "标准", 1.25f to "大", 1.5f to "特大")
+                    .forEach { (scale, label) ->
+                        OptionRow(
+                            label,
+                            subtitleControls.scale == scale,
+                            onClick = { subtitleActions.onScale(scale) },
+                        )
+                    }
+            } else {
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+            }
+            if (subtitleControls.secondarySupported) {
+                if (subtitleControls.independentScaleAvailable) {
+                    GroupLabel("副字幕字号")
+                    listOf(0.8f, 1f, 1.2f, 1.5f).forEach { scale ->
+                        OptionRow(
+                            "${(scale * 100).toInt()}%",
+                            subtitleControls.secondaryScale == scale,
+                            onClick = { subtitleActions.onSecondaryScale(scale) },
+                        )
+                    }
                 }
-        } else {
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-        }
-        GroupLabel("字幕区域")
-        SubtitleRegion.entries.forEach { region ->
-            OptionRow(region.label, subtitleControls.region == region, onClick = { subtitleActions.onRegion(region) })
-        }
-        Text(
-            "黑边不足时回到画面内；部分图片、定位与特效字幕保留原排版。",
-            style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.68f),
-        )
-        GroupLabel("画面内字幕位置")
-        if (subtitleControls.positionAvailable) {
-            listOf(0.76f to "靠上", 0.88f to "居中偏下", 0.92f to "标准", 0.96f to "靠下")
-                .forEach { (position, label) ->
-                    OptionRow(
-                        label,
-                        subtitleControls.position == position,
-                        onClick = { subtitleActions.onPosition(position) },
-                    )
-                }
-        } else {
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-        }
-        GroupLabel("字幕大小")
-        if (subtitleControls.scaleAvailable) {
-            listOf(0.8f to "小", 1f to "标准", 1.25f to "大", 1.5f to "特大")
-                .forEach { (scale, label) ->
-                    OptionRow(
-                        label,
-                        subtitleControls.scale == scale,
-                        onClick = { subtitleActions.onScale(scale) },
-                    )
-                }
-        } else {
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-        }
-        if (subtitleControls.secondarySupported) {
-            if (subtitleControls.independentScaleAvailable) {
-                GroupLabel("副字幕字号")
-                listOf(0.8f, 1f, 1.2f, 1.5f).forEach { scale ->
-                    OptionRow(
-                        "${(scale * 100).toInt()}%",
-                        subtitleControls.secondaryScale == scale,
-                        onClick = { subtitleActions.onSecondaryScale(scale) },
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) {
+                    Text("主字幕预览", color = Color.White, fontSize = (18 * subtitleControls.scale).sp)
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        "Secondary subtitle",
+                        color = Color.White,
+                        fontSize = (18 * subtitleControls.secondaryScale).sp,
                     )
                 }
             }
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-            ) {
-                Text("主字幕预览", color = Color.White, fontSize = (18 * subtitleControls.scale).sp)
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    "Secondary subtitle",
-                    color = Color.White,
-                    fontSize = (18 * subtitleControls.secondaryScale).sp,
-                )
+            GroupLabel("HDR 字幕亮度")
+            if (subtitleControls.brightnessAvailable) {
+                listOf(0.4f to "40%", 0.6f to "60%", 0.8f to "80%", 1f to "100%")
+                    .forEach { (brightness, label) ->
+                        OptionRow(
+                            label,
+                            subtitleControls.brightness == brightness,
+                            onClick = { subtitleActions.onBrightness(brightness) },
+                        )
+                    }
+            } else {
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
             }
-        }
-        GroupLabel("HDR 字幕亮度")
-        if (subtitleControls.brightnessAvailable) {
-            listOf(0.4f to "40%", 0.6f to "60%", 0.8f to "80%", 1f to "100%")
-                .forEach { (brightness, label) ->
+            GroupLabel("字幕颜色")
+            if (subtitleControls.appearanceAvailable) {
+                listOf(
+                    0xFFFFFFFFL to "白色",
+                    0xFFFFF2CCL to "暖黄",
+                    0xFFBFE3FFL to "浅蓝",
+                    0xFFBFFFD0L to "浅绿",
+                ).forEach { (color, label) ->
                     OptionRow(
                         label,
-                        subtitleControls.brightness == brightness,
-                        onClick = { subtitleActions.onBrightness(brightness) },
+                        subtitleControls.appearance.textColorArgb == color,
+                        onClick = { subtitleActions.onTextColor(color) },
                     )
                 }
-        } else {
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-        }
-        GroupLabel("字幕颜色")
-        if (subtitleControls.appearanceAvailable) {
-            listOf(
-                0xFFFFFFFFL to "白色",
-                0xFFFFF2CCL to "暖黄",
-                0xFFBFE3FFL to "浅蓝",
-                0xFFBFFFD0L to "浅绿",
-            ).forEach { (color, label) ->
-                OptionRow(
-                    label,
-                    subtitleControls.appearance.textColorArgb == color,
-                    onClick = { subtitleActions.onTextColor(color) },
-                )
-            }
-            GroupLabel("字幕背景")
-            listOf(
-                0x00000000L to "透明",
-                0x66000000L to "半透明黑",
-                0x99000000L to "深色背景",
-            ).forEach { (color, label) ->
-                OptionRow(
-                    label,
-                    subtitleControls.appearance.backgroundColorArgb == color,
-                    onClick = { subtitleActions.onBackgroundColor(color) },
-                )
-            }
-            GroupLabel("字幕描边")
-            listOf(0f to "关闭", 1f to "细", 2f to "标准", 4f to "粗")
-                .forEach { (width, label) ->
+                GroupLabel("字幕背景")
+                listOf(
+                    0x00000000L to "透明",
+                    0x66000000L to "半透明黑",
+                    0x99000000L to "深色背景",
+                ).forEach { (color, label) ->
                     OptionRow(
                         label,
-                        subtitleControls.appearance.outlineWidth == width,
-                        onClick = { subtitleActions.onOutlineWidth(width) },
+                        subtitleControls.appearance.backgroundColorArgb == color,
+                        onClick = { subtitleActions.onBackgroundColor(color) },
                     )
                 }
-            listOf(0xFF000000L to "黑色描边", 0xFFFFFFFFL to "白色描边")
-                .forEach { (color, label) ->
-                    OptionRow(
-                        label,
-                        subtitleControls.appearance.outlineColorArgb == color,
-                        onClick = { subtitleActions.onOutlineColor(color) },
-                    )
-                }
-        } else {
-            UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+                GroupLabel("字幕描边")
+                listOf(0f to "关闭", 1f to "细", 2f to "标准", 4f to "粗")
+                    .forEach { (width, label) ->
+                        OptionRow(
+                            label,
+                            subtitleControls.appearance.outlineWidth == width,
+                            onClick = { subtitleActions.onOutlineWidth(width) },
+                        )
+                    }
+                listOf(0xFF000000L to "黑色描边", 0xFFFFFFFFL to "白色描边")
+                    .forEach { (color, label) ->
+                        OptionRow(
+                            label,
+                            subtitleControls.appearance.outlineColorArgb == color,
+                            onClick = { subtitleActions.onOutlineColor(color) },
+                        )
+                    }
+            } else {
+                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+            }
         }
-    } else if (trackPanelMode == TrackPanelMode.Subtitle) {
+    } else if (trackPanelMode == TrackPanelMode.Subtitle &&
+        subtitlePage in listOf(SubtitlePage.Tracks, SubtitlePage.Style)
+    ) {
         Text(
             "当前版本没有可用字幕，可继续搜索第三方字幕。",
             style = AppTypography.caption.medium,
@@ -346,75 +360,77 @@ internal fun TracksPanel(
         )
     }
     if (trackPanelMode == TrackPanelMode.Subtitle) {
-        GroupLabel("第三方字幕")
-        if (remoteSubtitles.searchUnavailableReason == null) {
-            OptionRow(
-                "搜索语言 · ${remoteSubtitles.language.label}",
-                false,
-                onClick = {
-                    val languages = SubtitleSearchLanguage.entries
-                    remoteSubtitleActions.onLanguage(
-                        languages[
-                            (remoteSubtitles.language.ordinal + 1) %
-                                languages.size,
-                        ],
+        if (subtitlePage == SubtitlePage.Search) {
+            if (remoteSubtitles.searchUnavailableReason == null) {
+                OptionRow(
+                    "搜索语言 · ${remoteSubtitles.language.label}",
+                    false,
+                    onClick = {
+                        val languages = SubtitleSearchLanguage.entries
+                        remoteSubtitleActions.onLanguage(
+                            languages[
+                                (remoteSubtitles.language.ordinal + 1) %
+                                    languages.size,
+                            ],
+                        )
+                    },
+                    detailLabel = "点击切换语言",
+                )
+                OptionRow(
+                    if (remoteSubtitles.loading) {
+                        "正在搜索${remoteSubtitles.language.label}字幕…"
+                    } else {
+                        "搜索${remoteSubtitles.language.label}字幕"
+                    },
+                    false,
+                    onClick = remoteSubtitleActions.onSearch,
+                    busy = remoteSubtitles.loading,
+                    enabled = remoteSubtitles.downloadingId == null,
+                )
+            } else {
+                UnsupportedSubtitleControl(remoteSubtitles.searchUnavailableReason)
+            }
+            remoteSubtitles.results.forEach { result ->
+                OptionRow(
+                    label =
+                        listOf(result.label, result.detail)
+                            .filter(String::isNotBlank)
+                            .joinToString(" · "),
+                    selected = false,
+                    busy = remoteSubtitles.downloadingId == result.id,
+                    enabled = remoteSubtitles.downloadingId == null && !remoteSubtitles.loading,
+                    onClick = { remoteSubtitleActions.onDownload(result.id) },
+                    detailLabel = "添加到服务器",
+                )
+            }
+        } else if (subtitlePage == SubtitlePage.Import) {
+            if (remoteSubtitles.importUnavailableReason == null) {
+                OptionRow(
+                    "导入本地字幕",
+                    false,
+                    onClick = remoteSubtitleActions.onImport,
+                    detailLabel = "SRT / ASS / SSA / VTT · 保存到本机并关联当前版本",
+                )
+                if (remoteSubtitles.translationAvailable) {
+                    OptionRow(
+                        "翻译字幕文件",
+                        false,
+                        onClick = remoteSubtitleActions.onTranslate,
+                        detailLabel = "使用高级播放设置中的 OpenAI 兼容接口",
                     )
-                },
-                detailLabel = "点击切换语言",
-            )
-            OptionRow(
-                if (remoteSubtitles.loading) {
-                    "正在搜索${remoteSubtitles.language.label}字幕…"
-                } else {
-                    "搜索${remoteSubtitles.language.label}字幕"
-                },
-                false,
-                onClick = remoteSubtitleActions.onSearch,
-                busy = remoteSubtitles.loading,
-                enabled = remoteSubtitles.downloadingId == null,
-            )
-        } else {
-            UnsupportedSubtitleControl(remoteSubtitles.searchUnavailableReason)
-        }
-        if (remoteSubtitles.importUnavailableReason == null) {
-            OptionRow(
-                "导入本地字幕",
-                false,
-                onClick = remoteSubtitleActions.onImport,
-                detailLabel = "SRT / ASS / SSA / VTT · 保存到本机并关联当前版本",
-            )
-            if (remoteSubtitles.translationAvailable) {
-                OptionRow(
-                    "翻译字幕文件",
-                    false,
-                    onClick = remoteSubtitleActions.onTranslate,
-                    detailLabel = "使用高级播放设置中的 OpenAI 兼容接口",
-                )
-                OptionRow("取消字幕翻译", false, onClick = remoteSubtitleActions.onCancelTranslation)
+                    OptionRow("取消字幕翻译", false, onClick = remoteSubtitleActions.onCancelTranslation)
+                }
+                if (remoteSubtitles.importedCount > 0) {
+                    OptionRow(
+                        "清除本片已导入字幕（${remoteSubtitles.importedCount} 条）",
+                        false,
+                        onClick = remoteSubtitleActions.onClearImports,
+                        detailLabel = "移除本机副本，保留原文件和服务器字幕",
+                    )
+                }
+            } else {
+                UnsupportedSubtitleControl(remoteSubtitles.importUnavailableReason)
             }
-            if (remoteSubtitles.importedCount > 0) {
-                OptionRow(
-                    "清除本片已导入字幕（${remoteSubtitles.importedCount} 条）",
-                    false,
-                    onClick = remoteSubtitleActions.onClearImports,
-                    detailLabel = "移除本机副本，保留原文件和服务器字幕",
-                )
-            }
-        } else {
-            UnsupportedSubtitleControl(remoteSubtitles.importUnavailableReason)
-        }
-        remoteSubtitles.results.forEach { result ->
-            OptionRow(
-                label =
-                    listOf(result.label, result.detail)
-                        .filter(String::isNotBlank)
-                        .joinToString(" · "),
-                selected = false,
-                busy = remoteSubtitles.downloadingId == result.id,
-                enabled = remoteSubtitles.downloadingId == null && !remoteSubtitles.loading,
-                onClick = { remoteSubtitleActions.onDownload(result.id) },
-                detailLabel = "添加到服务器",
-            )
         }
         remoteSubtitles.message?.let { message ->
             Text(

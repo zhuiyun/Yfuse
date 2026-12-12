@@ -383,7 +383,7 @@ class ThemePreferences(
         val selected = if (tab == StartupTab.Home) StartupTab.Library else tab
         _startupTab.value = selected
         settings.putString(KEY_STARTUP_TAB, selected.name)
-        rememberHome(false)
+        if (selected != StartupTab.LastHome) rememberHome(false)
     }
 
     private fun <T : Enum<T>> load(

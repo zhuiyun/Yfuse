@@ -374,16 +374,8 @@ fun DetailScreen(component: DetailComponent) {
     var moreSheetOpen by remember { mutableStateOf(false) }
     var metadataEditorOpen by remember { mutableStateOf(false) }
     // The range the 下载 sheet opens on; null while it is closed.
-    var downloadRange by remember { mutableStateOf<OfflineBatchMode?>(null) }
-    // 下载 is for the file 播放 would open. Tapped before that file is known, the tap used to be
-    // kept, and the sheet opened by itself whenever the file arrived.
-    val openDownload: (OfflineBatchMode) -> Unit = { range ->
-        if (state.playTarget != null) {
-            downloadRange = range
-        } else {
-            component.store.accept(DetailIntent.ShowMessage("播放信息还没准备好，请稍后再下载"))
-        }
-    }
+    var downloadRange by remember(component) { mutableStateOf<OfflineBatchMode?>(null) }
+    val openDownload: (OfflineBatchMode) -> Unit = { range -> downloadRange = range }
     val sharer = rememberPosterCardSharer()
     // The episode rows' 浮起菜单, swipes and 长按拖选, and what of the season is downloaded.
     val episodeRowActions = rememberEpisodeRowActions(component, state.playServer?.id)

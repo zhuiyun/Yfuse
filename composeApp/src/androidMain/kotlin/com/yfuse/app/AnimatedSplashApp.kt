@@ -115,7 +115,7 @@ fun AnimatedSplashApp(
         }
 
     var splashVisible by rememberSaveable {
-        mutableStateOf(root.themePreferences.splashAnimation.value)
+        mutableStateOf(root.themePreferences.splashAnimation.value && !systemAnimationsOff)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, splashVisible) {
@@ -506,9 +506,9 @@ private const val FIRST_LAUNCH_FADE_MS = 120
 // the closing section of the welcome (see [splashClockStart]).
 private const val RETURNING_LAUNCH_MOTION_MS = 480
 private const val RETURNING_LAUNCH_FADE_MS = 120
-private const val REDUCED_MOTION_HOLD_MS = 260L
+private const val REDUCED_MOTION_HOLD_MS = 0L
 private const val REDUCED_MOTION_FADE_MS = 80
-private const val SYSTEM_ANIMATIONS_OFF_HOLD_MS = 180L
+private const val SYSTEM_ANIMATIONS_OFF_HOLD_MS = 0L
 
 private const val ENTRY_TINT_MS = 300f
 
