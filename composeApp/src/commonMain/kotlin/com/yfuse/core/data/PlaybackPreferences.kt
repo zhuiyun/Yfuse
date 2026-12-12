@@ -368,6 +368,9 @@ class PlaybackPreferences(
                             PlayerGestureSettings.DEFAULT_DOUBLE_TAP_SEEK_SECONDS,
                         ),
                     ),
+                holdSpeed = PlayerGestureSettings.holdRate(settings.getFloat(KEY_HOLD_SPEED, 2f)),
+                brightnessEnabled = settings.getBoolean(KEY_BRIGHTNESS_GESTURE, true),
+                volumeEnabled = settings.getBoolean(KEY_VOLUME_GESTURE, true),
                 centerHoldSpeedBoost = settings.getBoolean(KEY_CENTER_HOLD_SPEED_BOOST, true),
                 swapBrightnessVolume = settings.getBoolean(KEY_SWAP_BRIGHTNESS_VOLUME, false),
                 doubleTapPausesAnywhere = settings.getBoolean(KEY_DOUBLE_TAP_PAUSES_ANYWHERE, false),
@@ -378,8 +381,14 @@ class PlaybackPreferences(
 
     fun setGestureSettings(gestures: PlayerGestureSettings) {
         val normalized =
-            gestures.copy(doubleTapSeekSeconds = normalizedDoubleTapSeekSeconds(gestures.doubleTapSeekSeconds))
+            gestures.copy(
+                holdSpeed = PlayerGestureSettings.holdRate(gestures.holdSpeed),
+                doubleTapSeekSeconds = normalizedDoubleTapSeekSeconds(gestures.doubleTapSeekSeconds),
+            )
         _gestureSettings.value = normalized
+        settings.putFloat(KEY_HOLD_SPEED, normalized.holdSpeed)
+        settings.putBoolean(KEY_BRIGHTNESS_GESTURE, normalized.brightnessEnabled)
+        settings.putBoolean(KEY_VOLUME_GESTURE, normalized.volumeEnabled)
         settings.putInt(KEY_DOUBLE_TAP_SEEK_SECONDS, normalized.doubleTapSeekSeconds)
         settings.putBoolean(KEY_CENTER_HOLD_SPEED_BOOST, normalized.centerHoldSpeedBoost)
         settings.putBoolean(KEY_SWAP_BRIGHTNESS_VOLUME, normalized.swapBrightnessVolume)
@@ -749,6 +758,9 @@ class PlaybackPreferences(
         const val MIN_DEFAULT_SPEED = 0.5f
         const val MAX_DEFAULT_SPEED = 3f
         const val KEY_DOUBLE_TAP_SEEK_SECONDS = "player.gesture.doubleTapSeekSeconds"
+        const val KEY_HOLD_SPEED = "player.gesture.holdRate"
+        const val KEY_BRIGHTNESS_GESTURE = "player.gesture.brightness"
+        const val KEY_VOLUME_GESTURE = "player.gesture.volume"
         const val KEY_CENTER_HOLD_SPEED_BOOST = "player.gesture.centerHoldSpeedBoost"
         const val KEY_SWAP_BRIGHTNESS_VOLUME = "player.gesture.swapBrightnessVolume"
         const val KEY_DOUBLE_TAP_PAUSES_ANYWHERE = "player.gesture.doubleTapPausesAnywhere"

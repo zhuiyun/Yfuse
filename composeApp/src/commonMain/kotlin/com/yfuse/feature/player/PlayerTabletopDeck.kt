@@ -2,7 +2,6 @@ package com.yfuse.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,6 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
-import kotlin.math.roundToLong
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -434,6 +432,7 @@ internal fun PlayerTabletopDeck(
                     accent = accent,
                     onPlayPause = onPlayPause,
                     onSeek = onCommitSeek,
+                    episodeIndex = currentEpisodeIndex,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             }
@@ -504,6 +503,7 @@ private fun TabletopTrackpadSurface(
     accent: Color,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    episodeIndex: Int,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHaptics.current
@@ -528,35 +528,34 @@ private fun TabletopTrackpadSurface(
                         latestOnPlayPause()
                     },
                 )
-            }.pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        val live = playback.value
-                        if (live.durationMs > 0L) {
-                            scrubbing = true
-                            scrubOriginMs = live.positionMs
-                            scrubTargetMs = live.positionMs
-                            haptics.play(HapticSignal.Tap)
-                        }
+            }.pointerInput(episodeIndex) {
+                var originX = 0f
+                detectPlayerDragGestures(
+                    horizontalOnly = true,
+                    canStart = { playback.value.durationMs > 0L },
+                    onDragStart = { down ->
+                        originX = down.x
+                        scrubOriginMs = playback.value.positionMs
+                        scrubTargetMs = scrubOriginMs
+                        scrubbing = true
+                        haptics.play(HapticSignal.Tap)
                     },
                     onDragCancel = { scrubbing = false },
                     onDragEnd = {
-                        if (scrubbing) {
-                            scrubbing = false
+                        scrubbing = false
+                        if (scrubTargetMs != scrubOriginMs && playback.value.durationMs > 0L) {
                             latestOnSeek(scrubTargetMs)
                             haptics.play(HapticSignal.Confirm)
                         }
                     },
-                ) { change, dragAmount ->
-                    if (!scrubbing) return@detectHorizontalDragGestures
-                    change.consume()
-                    val duration = playback.value.durationMs
-                    if (duration > 0L && size.width > 0) {
-                        // Full pad swipe covers 90s for crisp precision on tabletop screens.
-                        val spanMs = minOf(duration, 90_000L).coerceAtLeast(15_000L)
-                        val deltaMs = (dragAmount / size.width.toFloat() * spanMs).roundToLong()
-                        scrubTargetMs = (scrubTargetMs + deltaMs).coerceIn(0L, duration)
-                    }
+                ) { change, _ ->
+                    scrubTargetMs =
+                        pictureSwipeTarget(
+                            scrubOriginMs,
+                            change.position.x - originX,
+                            size.width,
+                            playback.value.durationMs,
+                        )
                 }
             },
         contentAlignment = Alignment.Center,
@@ -578,7 +577,7 @@ private fun TabletopTrackpadSurface(
                 val deltaSec = (scrubTargetMs - scrubOriginMs) / 1_000L
                 val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"
                 Text(
-                    "${scrubTargetMs.asClock()}  ($deltaText)",
+                    if (scrubTargetMs == scrubOriginMs) "松手取消" else "${scrubTargetMs.asClock()}  ($deltaText)",
                     style = AppTypography.section.strong,
                     color = Color.White,
                 )

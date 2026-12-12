@@ -80,7 +80,8 @@ internal val SeekPreviewMaxLift: Dp = 160.dp
 internal suspend fun PointerInputScope.detectSeekScrubGestures(
     onPress: () -> Unit,
     onTap: (Offset) -> Unit,
-    onDragStart: (down: Offset, start: Offset) -> Unit,
+    canLift: (Offset) -> Boolean,
+    onDragStart: (down: Offset, start: Offset, lift: Boolean) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
     onDrag: (PointerInputChange) -> Unit,
@@ -99,10 +100,14 @@ internal suspend fun PointerInputScope.detectSeekScrubGestures(
                 if (!dragging) {
                     val delta = change.position - down.position
                     when (resolveDragAxis(delta.x, delta.y, viewConfiguration.touchSlop)) {
-                        DragAxis.Vertical -> break
+                        DragAxis.Vertical -> {
+                            if (delta.y >= 0 || !canLift(down.position)) break
+                            dragging = true
+                            onDragStart(down.position, change.position, true)
+                        }
                         DragAxis.Horizontal -> {
                             dragging = true
-                            onDragStart(down.position, change.position)
+                            onDragStart(down.position, change.position, false)
                         }
                         DragAxis.Undecided -> Unit
                     }

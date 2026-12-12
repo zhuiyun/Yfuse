@@ -20,12 +20,19 @@ data class PlayerGestureSettings(
     val doubleTapPausesAnywhere: Boolean = false,
     /** 解锁方式 · 长按: the lock key opens only under a held press, for a child or a pocket. */
     val unlockByLongPress: Boolean = false,
+    val holdSpeed: Float = 2f,
+    val brightnessEnabled: Boolean = true,
+    val volumeEnabled: Boolean = true,
 ) {
     /** [doubleTapSeekSeconds] as the seek it makes. */
     val doubleTapSeekMs: Long
         get() = normalizedDoubleTapSeekSeconds(doubleTapSeekSeconds) * 1_000L
 
     companion object {
+        val HOLD_SPEEDS = listOf(1.5f, 2f, 3f)
+
+        fun holdRate(value: Float) = value.takeIf { it in HOLD_SPEEDS } ?: 2f
+
         const val DEFAULT_DOUBLE_TAP_SEEK_SECONDS = 10
 
         /** The steps 播放设置 offers, in the order it lists them. */

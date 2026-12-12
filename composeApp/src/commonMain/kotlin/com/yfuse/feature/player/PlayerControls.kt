@@ -290,7 +290,10 @@ internal fun PlayerControls(
         )
 
     /** Starts 临时倍速 at 2× for a picture hold; false when it may not, having said why where there is a reason. */
-    fun startSpeedBoost(origin: Offset): Boolean {
+    fun startSpeedBoost(
+        origin: Offset,
+        width: Int,
+    ): Boolean {
         val refusal = currentSpeedBoostRefusal()
         if (refusal != null) {
             refusal.message?.let { message ->
@@ -299,7 +302,16 @@ internal fun PlayerControls(
             }
             return false
         }
-        latestOnSpeedBoost(gestureState.startBoost(origin.x, origin.y))
+        latestSeekActions.onCancelPendingSeek()
+        latestOnSpeedBoost(
+            gestureState.startBoost(
+                origin.x,
+                origin.y,
+                width.toFloat(),
+                playback.value.speed,
+                latestGestures.holdSpeed,
+            ),
+        )
         // The point of holding is to watch: the chrome steps aside and only the pill stays up.
         chrome.visible = false
         haptics.play(HapticSignal.Confirm)
@@ -714,7 +726,7 @@ internal fun PlayerControls(
         if (watch.connected || cast.deviceId != null) endSpeedBoost()
     }
     // A replacement item or output route never inherits the finger's previous hold.
-    LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId) {
+    LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId, watchLocked) {
         endSpeedBoost()
         gestureState.resetBurst()
         gestureState.cancelDrag()
@@ -1151,7 +1163,7 @@ internal fun PlayerControls(
                             if (!allowsPlayerDrag(offset.y, currentSystemGestureTop)) return@detectTapGestures
                             val started =
                                 pictureHoldBoostEnabled(offset.x, size.width, latestGestures.centerHoldSpeedBoost) &&
-                                    startSpeedBoost(offset)
+                                    startSpeedBoost(offset, size.width)
                             if (started) {
                                 return@detectTapGestures
                             }
@@ -1167,6 +1179,7 @@ internal fun PlayerControls(
                             !chrome.locked && state.error == null && allowsPlayerDrag(origin.y, currentSystemGestureTop)
                         },
                         onDragStart = { offset ->
+                            latestSeekActions.onCancelPendingSeek()
                             gestureState.startDrag(
                                 x = offset.x,
                                 positionMs = latestPosition,
@@ -1213,6 +1226,7 @@ internal fun PlayerControls(
                         change.consume()
                         // A failure ends a drag's say too.
                         if (state.error != null) return@detectPlayerDragGestures
+                        val returning = gestureState.returningToOrigin
                         val armedBefore = gestureState.episodeArmed
                         val live = playback.value
                         val level =
@@ -1227,9 +1241,12 @@ internal fun PlayerControls(
                                 durationMs = latestDuration,
                                 watchGuest = latestWatchLocked,
                                 swapBrightnessVolume = latestGestures.swapBrightnessVolume,
+                                brightnessEnabled = latestGestures.brightnessEnabled,
+                                volumeEnabled = latestGestures.volumeEnabled,
                                 hasNext = live.hasNext,
                                 hasPrevious = live.hasPrevious,
                             )
+                        if (!returning && gestureState.returningToOrigin) haptics.play(HapticSignal.Tick)
                         val armed = gestureState.episodeArmed
                         if (armed != armedBefore && armed != EpisodeSwipe.None) haptics.play(HapticSignal.Threshold)
                         when (level) {
@@ -1264,6 +1281,7 @@ internal fun PlayerControls(
                         },
                         filled = { latestFilled },
                         onSecondFinger = {
+                            latestSeekActions.onCancelPendingSeek()
                             if (gestureState.secondFinger()) latestOnSpeedBoost(null)
                         },
                         onFill = { fill ->

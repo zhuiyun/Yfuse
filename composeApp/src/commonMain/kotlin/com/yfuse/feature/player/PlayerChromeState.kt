@@ -116,7 +116,7 @@ internal class PlayerChromeState {
         lockedRevealRevision++
     }
 
-    /** Loading and hidden chrome always reveal the exit before a tap can act on the picture. */
+    /** Loading always reveals the exit. Only an established seek burst takes priority over reveal. */
     fun tapPicture(
         buffering: Boolean,
         continueSeek: () -> Boolean,
@@ -133,11 +133,15 @@ internal class PlayerChromeState {
             quickPopup != null -> quickPopup = null
             settingsPanelKind != null -> settingsPanelKind = null
             drawerOpen -> drawerOpen = false
-            buffering || !visible -> {
+            buffering -> {
                 poke()
                 return
             }
             continueSeek() -> return
+            !visible -> {
+                poke()
+                return
+            }
             onVisiblePictureTap() -> return
             else -> {
                 visible = false

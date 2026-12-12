@@ -309,7 +309,9 @@ internal fun rememberScrubBitmap(
                             } ?: false
                         },
                     ) {
-                        session.decode(targetMs, request) { latestFrameMs.value == targetMs }
+                        session.decode(targetMs, request) {
+                            latestFrameMs.value == targetMs && latestTrace.value === request
+                        }
                     }
                 try {
                     ensureActive()
@@ -319,6 +321,7 @@ internal fun rememberScrubBitmap(
                 }
                 val now = session.bufferEvidence(session.playback.value)
                 if (bitmap != null &&
+                    latestFrameMs.value == targetMs &&
                     now.sessionId == evidence.sessionId &&
                     session.frameTime(now, targetMs, probeCachedFrame) != null
                 ) {
@@ -326,7 +329,13 @@ internal fun rememberScrubBitmap(
                     session.cacheBitmap(evidence.sessionId, targetMs, image)
                     lastDecoded = targetMs to image
                 } else if (bitmap != null) {
-                    request?.discarded(if (now.sessionId != evidence.sessionId) "session_changed" else "range_changed")
+                    request?.discarded(
+                        when {
+                            now.sessionId != evidence.sessionId -> "session_changed"
+                            latestFrameMs.value != targetMs -> "target_changed"
+                            else -> "range_changed"
+                        },
+                    )
                     bitmap.recycle()
                 }
             }
@@ -499,18 +508,27 @@ private class LocalFramePreviewSession(
     ): Bitmap? {
         val attempt = trace?.decoding(timeMs) ?: 0
         val started = TimeSource.Monotonic.markNow()
-        val log: PreviewStage = { stage, fields ->
-            trace?.stage(
-                attempt,
-                timeMs,
-                stage,
-                fields + ("attemptMs" to started.elapsedNow().inWholeMilliseconds.toString()),
-            )
-            Unit
-        }
+        var deferredBlack = false
+        var refining = false
+        val log =
+            PreviewStage(canRefine = {
+                if (!refining && trace != null) deferredBlack = true
+                refining &&
+                    trace != null &&
+                    stillRequested() &&
+                    !Thread.currentThread().isInterrupted
+            }) { stage, fields ->
+                trace?.stage(
+                    attempt,
+                    timeMs,
+                    stage,
+                    fields + ("attemptMs" to started.elapsedNow().inWholeMilliseconds.toString()),
+                )
+                Unit
+            }
         log("queued", emptyMap())
         try {
-            val result =
+            suspend fun readOnce(): ScrubDecodeResult =
                 withContext(previewDecoder) {
                     // This decoder is shared with every filmstrip cell. Recheck after queueing.
                     if (!stillRequested()) return@withContext ScrubDecodeResult(null, "target_changed")
@@ -536,6 +554,30 @@ private class LocalFramePreviewSession(
                         throw cancelled
                     }
                     decoded
+                }
+            val first = readOnce()
+            val result =
+                if (deferredBlack && first.bitmap != null && stillRequested()) {
+                    // Release the single decoder while checking whether the finger has settled.
+                    val retry =
+                        try {
+                            kotlinx.coroutines.delay(88L)
+                            refining = true
+                            if (stillRequested()) readOnce() else null
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            first.bitmap.recycle()
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (retry?.bitmap != null) {
+                        if (retry.bitmap !== first.bitmap) first.bitmap.recycle()
+                        retry
+                    } else {
+                        first
+                    }
+                } else {
+                    first
                 }
             trace?.decoded(timeMs, result.outcome, started.elapsedNow().inWholeMilliseconds)
             log("complete", mapOf("result" to result.outcome))
@@ -729,7 +771,15 @@ private class LocalFramePreviewSession(
     }
 }
 
-private typealias PreviewStage = (String, Map<String, String>) -> Unit
+private class PreviewStage(
+    val canRefine: () -> Boolean,
+    val emit: (String, Map<String, String>) -> Unit,
+) {
+    operator fun invoke(
+        stage: String,
+        fields: Map<String, String>,
+    ) = emit(stage, fields)
+}
 
 private data class ScrubDecodeResult(
     val bitmap: Bitmap?,
@@ -744,26 +794,55 @@ private fun extractScaledScrubFrame(
 ): Bitmap? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
     log?.invoke("platform_extract", mapOf("option" to "closest_sync"))
-    return decoder.getScaledFrameAtTime(
-        timeUs,
-        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-        SCRUB_FRAME_WIDTH,
-        SCRUB_FRAME_HEIGHT,
-    ) ?: run {
-        if (!retryExact()) return null
-        log?.invoke("platform_extract", mapOf("option" to "closest"))
+    val sync =
         decoder.getScaledFrameAtTime(
             timeUs,
-            MediaMetadataRetriever.OPTION_CLOSEST,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
             SCRUB_FRAME_WIDTH,
             SCRUB_FRAME_HEIGHT,
         )
+    val peak = sync?.previewPeak()
+    log?.invoke("sample_luma", mapOf("syncPeak" to (peak?.toString() ?: "unknown")))
+    // Only retry uniform black samples for the active focus. A night scene or a missing
+    // replacement must never be hidden. Both reads stay on this same cache-only cursor.
+    if (sync != null && (peak == null || peak > 4 || log?.canRefine?.invoke() != true)) return sync
+    if (!retryExact()) return sync
+    log?.invoke("platform_extract", mapOf("option" to "closest"))
+    val exact =
+        try {
+            decoder.getScaledFrameAtTime(
+                timeUs,
+                MediaMetadataRetriever.OPTION_CLOSEST,
+                SCRUB_FRAME_WIDTH,
+                SCRUB_FRAME_HEIGHT,
+            )
+        } catch (failure: RuntimeException) {
+            if (sync == null) throw failure
+            null
+        }
+    if (exact == null || exact === sync) return sync
+    val exactPeak = exact.previewPeak()
+    log?.invoke("sample_luma", mapOf("exactPeak" to (exactPeak?.toString() ?: "unknown")))
+    if (sync != null && (exactPeak == null || exactPeak <= 4)) {
+        exact.recycle()
+        return sync
+    }
+    sync?.recycle()
+    return exact
+}
+
+private fun Bitmap.previewPeak(): Int? {
+    if (isRecycled || width < 1 || height < 1) return null
+    return try {
+        previewPeakLuma(width, height) { x, y -> getPixel(x, y) }
+    } catch (_: IllegalStateException) {
+        null // Hardware-only bitmap.
     }
 }
 
 private inline fun decodeScaledScrubFrame(
     timeUs: Long,
-    noinline log: PreviewStage?,
+    log: PreviewStage?,
     setSource: (MediaMetadataRetriever) -> Unit,
 ): Bitmap? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null

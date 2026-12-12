@@ -10,7 +10,7 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 
 /** Seek requests inside this window collapse into one, always at the latest target. */
-internal const val SEEK_MERGE_DEBOUNCE_MS = 120L
+internal const val SEEK_MERGE_DEBOUNCE_MS = 165L
 
 /**
  * What the picture's gestures ask of the player root: the seeks a moving finger or a held key
@@ -37,9 +37,16 @@ internal class PlayerGestureCommands(
         val positionMs: Long,
         val owner: ContextKey,
         val committed: Boolean,
+        val generation: Long,
     )
 
     private var revision = 0L
+    private var pendingGeneration = 0L
+
+    /** Drop only still-debouncing step proposals. Released drags have already committed. */
+    fun cancelPendingSeek(owner: Any) {
+        if (owner == contextKey) pendingGeneration++
+    }
 
     val contextKey: Any get() = ContextKey(currentContext(), revision)
     val localContextKey: Any get() = ContextKey(currentContext()?.local(), revision)
@@ -72,7 +79,12 @@ internal class PlayerGestureCommands(
     ) {
         if (owner != contextKey) return
         seekRequests.trySend(
-            SeekRequest(positionMs.coerceAtLeast(0L), ContextKey(currentContext(), revision), committed),
+            SeekRequest(
+                positionMs.coerceAtLeast(0L),
+                ContextKey(currentContext(), revision),
+                committed,
+                pendingGeneration,
+            ),
         )
     }
 
@@ -93,7 +105,11 @@ internal class PlayerGestureCommands(
                     onTimeout(SEEK_MERGE_DEBOUNCE_MS) { null }
                 } ?: break
             }
-            if (request.owner == ContextKey(currentContext(), revision)) seekTo(request.positionMs)
+            if (request.owner == ContextKey(currentContext(), revision) &&
+                (request.committed || request.generation == pendingGeneration)
+            ) {
+                seekTo(request.positionMs)
+            }
         }
     }
 

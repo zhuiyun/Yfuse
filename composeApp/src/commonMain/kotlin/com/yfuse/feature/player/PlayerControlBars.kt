@@ -174,7 +174,10 @@ internal fun BoxScope.PlayerBottomChrome(
                         // whole control tree and keys two effects, so bumping it per sample
                         // rebuilt ~2,300 lines of chrome each frame of a drag. The hide timer
                         // already waits on `scrubbing`, and the release pokes it afresh.
-                        if (gestureState.scrub()) chrome.interactions++
+                        if (gestureState.scrub()) {
+                            transportActions.onCancelPendingSeek()
+                            chrome.interactions++
+                        }
                     },
                     onScrubEnd = {
                         gestureState.endScrub()

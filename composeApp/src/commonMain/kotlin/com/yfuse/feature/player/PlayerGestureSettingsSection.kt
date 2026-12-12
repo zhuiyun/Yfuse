@@ -59,6 +59,16 @@ internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
             preferences.setGestureSettings(gestures.copy(centerHoldSpeedBoost = index == 0))
         },
     )
+    if (gestures.centerHoldSpeedBoost) {
+        val rates = PlayerGestureSettings.HOLD_SPEEDS
+        GestureSettingCaption("长按起始倍率 · 不低于当前播放速度")
+        CompactChoiceGrid(
+            options = rates.map { speedBoostLabel(it) },
+            selectedIndex = rates.indexOf(gestures.holdSpeed).coerceAtLeast(0),
+            columns = rates.size,
+            onSelect = { preferences.setGestureSettings(gestures.copy(holdSpeed = rates[it])) },
+        )
+    }
     GestureSettingCaption("解锁方式 · 锁定后点按左侧锁键")
     CompactChoiceGrid(
         options = UNLOCK_CHOICES,
@@ -75,11 +85,24 @@ internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
             preferences.setGestureSettings(gestures.copy(swapBrightnessVolume = !gestures.swapBrightnessVolume))
         },
     )
-    Text(
-        if (gestures.swapBrightnessVolume) "左侧上下滑调音量，右侧调亮度" else "左侧上下滑调亮度，右侧调音量",
-        style = AppTypography.caption.regular,
-        color = Color.White.copy(alpha = 0.6f),
+    PopupToggleHeader(
+        label = "上下滑调亮度",
+        checked = gestures.brightnessEnabled,
+        onToggle = { preferences.setGestureSettings(gestures.copy(brightnessEnabled = !gestures.brightnessEnabled)) },
     )
+    PopupToggleHeader(
+        label = "上下滑调音量",
+        checked = gestures.volumeEnabled,
+        onToggle = { preferences.setGestureSettings(gestures.copy(volumeEnabled = !gestures.volumeEnabled)) },
+    )
+    GesturePractice(gestures)
+    if (gestures.volumeEnabled && gestures.brightnessEnabled) {
+        Text(
+            if (gestures.swapBrightnessVolume) "左侧上下滑调音量，右侧调亮度" else "左侧上下滑调亮度，右侧调音量",
+            style = AppTypography.caption.regular,
+            color = Color.White.copy(alpha = 0.6f),
+        )
+    }
 }
 
 @Composable

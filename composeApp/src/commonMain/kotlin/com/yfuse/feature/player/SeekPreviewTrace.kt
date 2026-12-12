@@ -255,7 +255,10 @@ internal class SeekPreviewTrace(
                 put("rangeDecision", decision)
                 put("coverage", coverage)
                 put("rangeCount", rangeCount.toString())
-                sampleMs?.let { put("sampleMs", it.toString()) }
+                sampleMs?.let {
+                    put("sampleMs", it.toString())
+                    put("sampleOffsetMs", (it - targetMs).toString())
+                }
                 diagnosticRange?.let {
                     put("rangeStartMs", it.startMs.toString())
                     put("rangeEndMs", it.endMs.toString())

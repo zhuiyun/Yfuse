@@ -7,13 +7,25 @@ import kotlin.test.assertTrue
 
 class PlayerPictureTapTest {
     @Test
-    fun a_hidden_picture_first_reveals_controls_even_during_a_seek_burst() {
+    fun a_hidden_picture_reveals_controls_when_no_burst_is_active() {
         val chrome = PlayerChromeState().apply { visible = false }
         chrome.tapPicture(false, {
-            error("Hidden controls must be revealed before another seek")
+            false
         }, { error("Hidden controls must be revealed before selecting danmaku") })
         assertTrue(chrome.visible)
         assertEquals(1, chrome.interactions)
+    }
+
+    @Test
+    fun aConfirmedBurstCanContinueWhenHidden() {
+        val chrome = PlayerChromeState().apply { visible = false }
+        var seeks = 0
+        chrome.tapPicture(false, {
+            seeks++
+            true
+        }, { error("not an ordinary tap") })
+        assertEquals(1, seeks)
+        assertFalse(chrome.visible)
     }
 
     @Test

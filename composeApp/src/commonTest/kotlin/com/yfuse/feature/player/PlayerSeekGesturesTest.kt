@@ -13,7 +13,7 @@ class PlayerSeekGesturesTest {
     fun swipe_is_reversible_even_after_hitting_the_timeline_boundary() {
         assertEquals(120_000L, pictureSwipeTarget(100_000L, 900f, 900, 120_000L))
         assertEquals(100_000L, pictureSwipeTarget(100_000L, 0f, 900, 120_000L))
-        assertEquals(55_000L, pictureSwipeTarget(100_000L, -450f, 900, 120_000L))
+        assertEquals(48_269L, pictureSwipeTarget(100_000L, -450f, 900, 120_000L))
         assertEquals(0L, pictureSwipeTarget(10_000L, -900f, 900, 120_000L))
         assertEquals(10_000L, pictureSwipeTarget(10_000L, 0f, 900, 120_000L))
     }
@@ -62,32 +62,43 @@ class PlayerSeekGesturesTest {
     }
 
     @Test
-    fun aFullWidthIsNinetySecondsSlowAndThreeMinutesFastWhateverTheFilm() {
-        val twoHours = 7_200_000L
-        assertEquals(SWIPE_SEEK_SLOW_WINDOW_MS, swipeSeekStepMs(1f, speedDpPerMs = 0.1f, durationMs = twoHours))
-        assertEquals(SWIPE_SEEK_FAST_WINDOW_MS, swipeSeekStepMs(1f, speedDpPerMs = 3f, durationMs = twoHours))
-        assertEquals(-45_000L, swipeSeekStepMs(-0.5f, speedDpPerMs = 0f, durationMs = twoHours))
-        val between = swipeSeekStepMs(1f, speedDpPerMs = 0.875f, durationMs = twoHours)
-        assertTrue(between in (SWIPE_SEEK_SLOW_WINDOW_MS + 1)..<SWIPE_SEEK_FAST_WINDOW_MS)
+    fun shortSwipesKeepTheOldPrecisionAndLongSwipesCoverMinutes() {
+        val start = 1_000_000L
+        val duration = 7_200_000L
+
+        fun delta(px: Float) = pictureSwipeTarget(start, px, 1_000, duration) - start
+
+        assertEquals(0L, delta(5f))
+        assertEquals(3_600L, delta(40f))
+        assertEquals(4_500L, delta(50f))
+        assertEquals(45_104L, delta(250f))
+        assertEquals(159_432L, delta(500f))
+        assertEquals(600_000L, delta(1_000f))
+        assertEquals(-600_000L, delta(-1_500f))
     }
 
     @Test
-    fun aShortClipIsNeverMoreThanOneWidth() {
-        assertEquals(30_000L, swipeSeekStepMs(1f, speedDpPerMs = 3f, durationMs = 30_000L))
+    fun distanceIsMonotoneSymmetricAndIndependentOfPixelDensity() {
+        val start = 900_000L
+        for (duration in listOf(1_800_000L, 7_200_000L, Long.MAX_VALUE)) {
+            var previous = 0L
+            for (x in 0..1_000) {
+                val forward = pictureSwipeTarget(start, x.toFloat(), 1_000, duration) - start
+                assertTrue(forward >= previous)
+                assertEquals(forward, start - pictureSwipeTarget(start, -x.toFloat(), 1_000, duration))
+                assertEquals(forward, pictureSwipeTarget(start, 3f * x, 3_000, duration) - start)
+                previous = forward
+            }
+        }
     }
 
     @Test
-    fun oneJitterySampleDoesNotThrowTheSeek() {
-        val pace = SwipeSeekPace()
-        // 10 px every 16 ms on a 1,000 px picture at density 1: a slow, placing swipe.
-        val placing = pace.step(dxPx = 10f, dtMs = 16L, widthPx = 1_000, density = 1f, durationMs = 7_200_000L)
-        assertEquals(900L, placing)
-        // One quick 40 px sample speeds it up, but not straight to a flick's full rate.
-        val spike = pace.step(dxPx = 40f, dtMs = 16L, widthPx = 1_000, density = 1f, durationMs = 7_200_000L)
-        assertTrue(spike > 40L * SWIPE_SEEK_SLOW_WINDOW_MS / 1_000L)
-        assertTrue(spike < 40L * SWIPE_SEEK_FAST_WINDOW_MS / 1_000L)
-        pace.reset()
-        assertEquals(900L, pace.step(dxPx = 10f, dtMs = 16L, widthPx = 1_000, density = 1f, durationMs = 7_200_000L))
+    fun shortClipsStayProportionalAndDoNotJumpToTheEndOnSmallDrags() {
+        assertEquals(7_500L, pictureSwipeTarget(0L, 250f, 1_000, 30_000L))
+        assertEquals(15_000L, pictureSwipeTarget(0L, 500f, 1_000, 30_000L))
+        assertEquals(30_000L, pictureSwipeTarget(0L, 1_000f, 1_000, 30_000L))
+        assertEquals(23_830L, pictureSwipeTarget(0L, 250f, 1_000, 120_000L))
+        assertEquals(0L, pictureSwipeTarget(300L, -500f, 1_000, 30_000L))
     }
 
     @Test

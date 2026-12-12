@@ -28,6 +28,7 @@ class PlayerDragReleaseInstrumentedTest {
     fun pictureDragIncludesReleaseMotionAndCancellationDoesNotCommit() {
         val laidOut = CountDownLatch(1)
         val committed = CountDownLatch(1)
+        val returned = CountDownLatch(1)
         val cancelled = CountDownLatch(1)
         val commits = AtomicInteger()
         val total = AtomicInteger()
@@ -50,8 +51,10 @@ class PlayerDragReleaseInstrumentedTest {
                                     onDragStart = { total.set(0) },
                                     onDrag = { _, delta -> total.addAndGet(delta.x.toInt()) },
                                     onDragEnd = {
-                                        commits.incrementAndGet()
-                                        committed.countDown()
+                                        when (commits.incrementAndGet()) {
+                                            1 -> committed.countDown()
+                                            2 -> returned.countDown()
+                                        }
                                     },
                                     onDragCancel = { cancelled.countDown() },
                                 )
@@ -61,13 +64,16 @@ class PlayerDragReleaseInstrumentedTest {
             }
             assertTrue(laidOut.await(10, TimeUnit.SECONDS))
 
-            fun drag(lastAction: Int) {
+            fun drag(
+                lastAction: Int,
+                releaseX: Float = .8f,
+            ) {
                 val started = SystemClock.uptimeMillis()
                 val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
                 for ((action, fraction) in listOf(
                     MotionEvent.ACTION_DOWN to .2f,
                     MotionEvent.ACTION_MOVE to .4f,
-                    lastAction to .8f,
+                    lastAction to releaseX,
                 )) {
                     val event = MotionEvent.obtain(started, SystemClock.uptimeMillis(), action, width * fraction, y, 0)
                     event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -86,6 +92,12 @@ class PlayerDragReleaseInstrumentedTest {
             assertTrue(committed.await(5, TimeUnit.SECONDS))
             assertEquals(1, commits.get())
             assertTrue("Release-only travel was lost", total.get() > width * .45f)
+
+            // Cross touch slop, then return to the physical DOWN position in UP.
+            drag(MotionEvent.ACTION_UP, releaseX = .2f)
+            assertTrue(returned.await(5, TimeUnit.SECONDS))
+            assertEquals(2, commits.get())
+            assertEquals(0, total.get())
         }
     }
 }

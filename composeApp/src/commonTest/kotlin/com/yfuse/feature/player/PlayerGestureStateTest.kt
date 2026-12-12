@@ -84,11 +84,53 @@ class PlayerGestureStateTest {
     @Test
     fun aBurstStaysInsideTheItem() {
         assertEquals(0L, tap(direction = -1, taps = 2, positionMs = 4_000L))
-        assertEquals("快退 10 秒", gestures.hud)
+        assertEquals("快退 4 秒", gestures.hud)
+        assertNull(tap(-1, 1, 4000L))
         now += DOUBLE_TAP_BURST_WINDOW_MS
         assertFalse(gestures.burstContinues(-1))
         assertEquals(hour, tap(direction = 1, taps = 2, positionMs = hour - 3_000L))
-        assertEquals("快进 10 秒", gestures.hud)
+        assertEquals("快进 3 秒", gestures.hud)
+        assertNull(tap(1, 1, hour))
+    }
+
+    @Test
+    fun reverseUsesOutstandingPositionAndOtherInteractionsInvalidateIt() {
+        assertEquals(70000L, tap(1, 2, 60000L))
+        assertEquals(60000L, tap(-1, 2, 60000L))
+        gestures.scrub()
+        assertFalse(gestures.burstContinues(-1))
+        gestures.endScrub()
+        tap(1, 2, 60000L)
+        gestures.startBoost(250f)
+        assertFalse(gestures.burstContinues(1))
+        gestures.endBoost()
+        startDrag(100f)
+        drag(100f, 0f)
+        gestures.secondFinger()
+        assertNull(gestures.endDrag(hour, false))
+    }
+
+    @Test
+    fun bothEdgesReachEveryRateAndAFullSpeedHoldDoesNotSlowDown() {
+        for (x in listOf(20f, 780f)) {
+            val sign = if (x < 400f) 1 else -1
+            assertEquals(2f, gestures.startBoost(x, width = 800f))
+            assertEquals(
+                setOf(1.5f, 3f),
+                setOf(
+                    gestures.followBoost(x + sign * 44f, 44f),
+                    gestures.followBoost(
+                        x + sign * 88f,
+                        44f,
+                    ),
+                ),
+            )
+            assertEquals(2f, gestures.followBoost(x, 44f))
+            gestures.endBoost()
+        }
+        assertEquals(2.5f, gestures.startBoost(300f, currentSpeed = 2.5f))
+        gestures.endBoost()
+        assertEquals(3f, gestures.startBoost(300f, currentSpeed = 3f))
     }
 
     @Test
@@ -173,7 +215,7 @@ class PlayerGestureStateTest {
         startDrag(x = 500f)
         assertNull(drag(dx = 40f, dy = 0f))
         assertEquals(DragAxis.Horizontal, gestures.dragAxis)
-        // A 4% picture-width drag moves 4% of the fixed 90-second window.
+        // A short drag stays on the original fine scale.
         val landing = 63_600L
         assertTrue(landing > 60_000L)
         assertEquals(landing, gestures.pictureScrubMs)
@@ -194,6 +236,35 @@ class PlayerGestureStateTest {
         drag(dx = 1_000f, dy = 0f)
         assertEquals(60_000L, gestures.previewMs)
         assertNull(gestures.endDrag(durationMs = hour, watchGuest = false))
+    }
+
+    @Test
+    fun aLongSwipeIsReversibleAndResetsThePreviousDoubleTap() {
+        tap(direction = 1, taps = 2, positionMs = 60_000L)
+        startDrag(x = 200f)
+        assertFalse(gestures.burstContinues(1))
+        drag(dx = 500f, dy = 0f)
+        assertEquals(219_432L, gestures.previewMs)
+        drag(dx = -250f, dy = 0f)
+        assertEquals(105_104L, gestures.previewMs)
+        drag(dx = -248f, dy = 0f)
+        assertEquals("松手取消", gestures.hud)
+        assertNull(gestures.endDrag(durationMs = hour, watchGuest = false))
+        assertNull(gestures.stepSeekPreview)
+        assertNull(gestures.hud)
+    }
+
+    @Test
+    fun largeAndSmallMotionSamplesCommitTheSamePreview() {
+        for (samples in listOf(1, 5, 50, 250)) {
+            startDrag(x = 200f)
+            repeat(samples) { drag(dx = 250f / samples, dy = 0f) }
+            val preview = gestures.previewMs
+            assertEquals(105_104L, preview)
+            assertEquals(preview, gestures.endDrag(durationMs = hour, watchGuest = false))
+            assertEquals(preview, gestures.stepSeekPreview?.positionMs)
+            assertNull(gestures.previewMs)
+        }
     }
 
     @Test

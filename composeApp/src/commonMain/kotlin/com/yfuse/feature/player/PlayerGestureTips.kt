@@ -54,7 +54,7 @@ internal fun BoxScope.PlayerGestureTips(
     )
     ContextualTip(
         id = Tips.PLAYER_SWIPE_SEEK,
-        text = "在画面上左右滑动可以拖动进度，划得越快走得越远",
+        text = "左右短滑微调，滑得越远跳得越多，拖回起点松手取消",
         active = chromeUp && seekable,
         modifier = place,
     )
@@ -95,7 +95,7 @@ internal fun BoxScope.PlayerGestureTips(
     )
     ContextualTip(
         id = Tips.FINE_SCRUB,
-        text = "拖动进度条时手指上移可以精细定位",
+        text = "按住进度滑块向上拉可以精细定位",
         active = fineScrubArmed && chromeUp && seekable,
         modifier = place,
     )

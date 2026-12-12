@@ -184,17 +184,20 @@ internal class PlayerGestureState(
         if (doubleTapSeekTarget(positionMs, durationMs, 0L) == null) return null
         // A receiver may not have reported the previous seek yet. Keep the target advancing;
         // once playback passes that target, include its natural progress in the next step.
-        val previous = burstTargetMs.takeIf { burst.continues(direction) }
+        val previous = burstTargetMs.takeIf { burst.continues(burst.direction) }
         val base =
             when {
                 previous == null -> positionMs
-                direction < 0 -> minOf(positionMs, previous)
+                burst.direction < 0 -> minOf(positionMs, previous)
                 else -> maxOf(positionMs, previous)
-            }
-        val moved = burst.add(direction, stepMs, taps)
+            }.coerceIn(0L, durationMs)
+        val available = if (direction < 0) base else durationMs - base
+        if (available == 0L) return null
+        val moved = burst.add(direction, stepMs, taps, available)
         pulsePosition = at
         pulseRevision++
-        say("${if (direction < 0) "快退" else "快进"} ${burst.totalMs / 1_000L} 秒")
+        val seconds = if (burst.totalMs < 1000L) "不足 1" else (burst.totalMs / 1000L).toString()
+        say("${if (direction < 0) "快退" else "快进"} $seconds 秒")
         return doubleTapSeekTarget(base, durationMs, direction * moved).also { burstTargetMs = it }
     }
 
@@ -211,15 +214,30 @@ internal class PlayerGestureState(
     var boostOrigin = Offset.Zero
         private set
 
-    /** The middle took hold with the finger at [x]: 2× to start, and the HUD makes way. Returns the rate. */
+    private var initialGear = SPEED_BOOST_DEFAULT_GEAR
+    private var boostWidth = Float.POSITIVE_INFINITY
+    private var gearStep = 0
+    private var startRate = 2f
+    var activeRate by mutableStateOf(2f)
+        private set
+
+    /** A hold may increase speed, never lower it until the viewer explicitly shifts. */
     fun startBoost(
         x: Float,
         y: Float = 0f,
+        width: Float = Float.POSITIVE_INFINITY,
+        currentSpeed: Float = 1f,
+        preferredSpeed: Float = 2f,
     ): Float {
+        resetBurst()
+        boostWidth = width
+        gearStep = 0
+        startRate = maxOf(preferredSpeed, currentSpeed)
+        activeRate = startRate
+        initialGear = SPEED_BOOST_GEARS.indexOfLast { it <= startRate }.coerceAtLeast(0)
         boostOrigin = Offset(x, y)
-        boostGear = SPEED_BOOST_DEFAULT_GEAR
-        reading = null
-        return SPEED_BOOST_GEARS[SPEED_BOOST_DEFAULT_GEAR]
+        boostGear = initialGear
+        return activeRate
     }
 
     /** The finger holding the picture is at [x]: the new rate when a slide shifted gear, null otherwise. */
@@ -227,11 +245,36 @@ internal class PlayerGestureState(
         x: Float,
         stepPx: Float,
     ): Float? {
-        val gear = boostGear ?: return null
-        val next = speedBoostGearFor(dragX = x - boostOrigin.x, stepPx = stepPx, current = gear)
-        if (next == gear) return null
-        boostGear = next
-        return SPEED_BOOST_GEARS[next]
+        if (!boosting || stepPx <= 0f || !x.isFinite()) return null
+        val left = boostOrigin.x
+        val right = boostWidth - left
+        val last = SPEED_BOOST_GEARS.lastIndex
+        val edge = minOf(left, right) < stepPx * last
+        val step = if (edge) minOf(stepPx, maxOf(left, right) / (last + 1)) else stepPx
+        if (step <= 0f) return null
+        val distance = (x - left) * if (edge && left > right) -1f else 1f
+        val steps = (distance / step).coerceIn(if (edge) 0f else -last.toFloat(), last.toFloat())
+        val next =
+            when {
+                gearStep > 0 && steps in (gearStep - 0.2f)..gearStep.toFloat() -> gearStep
+                gearStep < 0 && steps in gearStep.toFloat()..(gearStep + 0.2f) -> gearStep
+                else -> steps.toInt()
+            }
+        if (next == gearStep) return null
+        gearStep = next
+        // At a screen edge the two remaining gears are both on the reachable side.
+        val gear =
+            if (edge && next > 0) {
+                val ordered = if (left > right) last downTo 0 else 0..last
+                ordered.filter { it != initialGear }[next - 1]
+            } else {
+                (initialGear + next).coerceIn(0, last)
+            }
+        val rate = if (next == 0) startRate else SPEED_BOOST_GEARS[gear]
+        if (rate == activeRate) return null
+        boostGear = gear
+        activeRate = rate
+        return rate
     }
 
     /** Lets go of 长按画面. True when it was held, and the caller puts the rate back. */
@@ -266,6 +309,9 @@ internal class PlayerGestureState(
         get() = axis.axis
 
     private var dragStartX = 0f
+    private var previousLevel: PictureLevel? = null
+    private var blockedDrag = false
+    val returningToOrigin: Boolean get() = pictureScrubMs == dragOriginMs
     private var dragTotalX = 0f
     private var dragTotalY = 0f
     private var dragSeekMs = 0L
@@ -293,11 +339,13 @@ internal class PlayerGestureState(
         brightness: Float,
         changesEpisode: Boolean = false,
     ) {
+        blockedDrag = false
+        previousLevel = null
         dragStartX = x
         dragTotalX = 0f
         dragTotalY = 0f
         axis.reset()
-        clearStepSeekPreview()
+        resetBurst()
         finishPicture("superseded")
         dragSeekMs = positionMs
         dragOriginMs = positionMs
@@ -326,8 +374,10 @@ internal class PlayerGestureState(
         swapBrightnessVolume: Boolean,
         hasNext: Boolean = false,
         hasPrevious: Boolean = false,
+        volumeEnabled: Boolean = true,
+        brightnessEnabled: Boolean = true,
     ): PictureLevel? {
-        if (boosting) return null
+        if (boosting || blockedDrag || width <= 0 || height <= 0) return null
         dragTotalX += dx
         dragTotalY += dy
         axis.follow(dragTotalX, dragTotalY)
@@ -355,10 +405,9 @@ internal class PlayerGestureState(
                 dragSeekMs = pictureSwipeTarget(dragOriginMs, dragTotalX, width, span)
                 val delta = dragSeekMs - dragOriginMs
                 val sign = if (delta < 0L) "-" else "+"
-                follow(
-                    "$sign${abs(delta).asClock()} · ${dragSeekMs.asClock()} / ${span.asClock()}",
-                    GestureHudKind.Seek,
-                )
+                val time = "${dragSeekMs.asClock()} / ${span.asClock()}"
+                val label = if (delta == 0L) "松手取消" else "$sign${abs(delta).asClock()} · $time"
+                follow(label, GestureHudKind.Seek)
                 pictureScrubMs = dragSeekMs
                 null
             }
@@ -371,17 +420,19 @@ internal class PlayerGestureState(
                 val delta = -dragTotalY / height
                 // 亮度与音量左右互换 flips which half answers with which.
                 if ((dragStartX < width / 2f) != swapBrightnessVolume) {
+                    if (!brightnessEnabled) return null
                     val target = (brightnessAtDragStart + delta).coerceIn(0.02f, 1f)
                     follow("亮度 ${(target * 100).toInt()}%", GestureHudKind.Brightness)
                     PictureLevel.Brightness(target)
                 } else {
+                    if (!volumeEnabled) return null
                     val target = (volumeAtDragStart + delta).coerceIn(0f, 1f)
                     follow("音量 ${(target * 100).toInt()}%", GestureHudKind.Volume)
                     PictureLevel.Volume(target)
                 }
             }
             DragAxis.Undecided -> null
-        }
+        }?.takeUnless { it == previousLevel }?.also { previousLevel = it }
     }
 
     /** An upright drag down a 短剧's middle: which episode it reaches for, said on the HUD. */
@@ -396,7 +447,7 @@ internal class PlayerGestureState(
             say("房主控制播放")
             return
         }
-        episodeArmed = episodeSwipe(dragTotalY, height.toFloat(), hasNext, hasPrevious)
+        episodeArmed = armedEpisode(height, hasNext, hasPrevious)
         say(
             when {
                 episodeArmed == EpisodeSwipe.Next -> "松手播放下一集"
@@ -419,6 +470,17 @@ internal class PlayerGestureState(
     ): EpisodeSwipe? {
         if (!changesEpisode || dragAxis != DragAxis.Vertical) return null
         reading = null
+        return if (blockedDrag) EpisodeSwipe.None else armedEpisode(height, hasNext, hasPrevious)
+    }
+
+    private fun armedEpisode(
+        height: Int,
+        hasNext: Boolean,
+        hasPrevious: Boolean,
+    ): EpisodeSwipe {
+        val threshold = height * 0.09f
+        if (episodeArmed == EpisodeSwipe.Next && hasNext && dragTotalY < -threshold) return EpisodeSwipe.Next
+        if (episodeArmed == EpisodeSwipe.Previous && hasPrevious && dragTotalY > threshold) return EpisodeSwipe.Previous
         return episodeSwipe(dragTotalY, height.toFloat(), hasNext, hasPrevious)
     }
 
@@ -433,7 +495,11 @@ internal class PlayerGestureState(
         val target =
             dragSeekMs
                 .takeIf {
-                    dragAxis == DragAxis.Horizontal && durationMs > 0 && !watchGuest && it != dragOriginMs
+                    !blockedDrag &&
+                        dragAxis == DragAxis.Horizontal &&
+                        durationMs > 0 &&
+                        !watchGuest &&
+                        it != dragOriginMs
                 }?.coerceIn(0L, durationMs)
         val trace = pictureTrace
         if (target != null && trace != null) {
@@ -442,6 +508,7 @@ internal class PlayerGestureState(
             pictureTrace = null
             pictureScrubMs = null
         } else {
+            if (pictureScrubMs != null) reading = null
             finishPicture("finger_released")
         }
         settleHud()
@@ -450,6 +517,7 @@ internal class PlayerGestureState(
 
     /** The drag was taken away rather than let go: nothing lands, and the HUD clears. */
     fun cancelDrag() {
+        blockedDrag = true
         reading = null
         finishPicture("gesture_cancelled")
     }
@@ -475,7 +543,7 @@ internal class PlayerGestureState(
     fun scrub(): Boolean {
         fineScrubArmed = true
         if (scrubbing) return false
-        clearStepSeekPreview()
+        resetBurst()
         scrubbing = true
         return true
     }
@@ -493,6 +561,8 @@ internal class PlayerGestureState(
      */
     fun secondFinger(): Boolean {
         val boostEnded = endBoost()
+        blockedDrag = true
+        resetBurst()
         finishPicture("second_pointer")
         reading = null
         return boostEnded

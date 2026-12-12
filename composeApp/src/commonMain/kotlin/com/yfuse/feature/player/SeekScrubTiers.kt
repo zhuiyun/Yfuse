@@ -223,13 +223,14 @@ internal class SeekScrubGesture(
         x: Float,
         downY: Float,
         width: Float,
+        from: Float? = null,
     ): Float {
         tier = SeekScrubTier.Normal
         frame = 0
         liftPx = 0f
         originY = downY
         anchorX = x
-        anchorFraction = (x / width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        anchorFraction = from ?: (x / width.coerceAtLeast(1f)).coerceIn(0f, 1f)
         return anchorFraction
     }
 

@@ -1292,16 +1292,31 @@ internal fun StandardSeekBar(
                             }
                         }
                     }.pointerInput(enabled) {
+                        var original = 0f
+                        var fromThumb = false
+                        var cancelAtOrigin = false
                         detectSeekScrubGestures(
-                            onPress = { latestOnPress() },
+                            onPress = {
+                                original = shownFraction.value
+                                cancelAtOrigin = false
+                                latestOnPress()
+                            },
+                            canLift = { abs(it.x - original * size.width) <= 24.dp.toPx() },
                             onTap = { offset ->
                                 val width = size.width.toFloat().coerceAtLeast(1f)
                                 val target = magneticTarget((offset.x / width).coerceIn(0f, 1f))
                                 if (commit(target.fraction)) haptics.play(HapticSignal.Select)
                             },
-                            onDragStart = { down, start ->
+                            onDragStart = { down, start, lifted ->
                                 val width = size.width.toFloat().coerceAtLeast(1f)
-                                val startFraction = scrubGesture.begin(start.x, down.y, width)
+                                fromThumb = abs(down.x - original * width) <= 24.dp.toPx()
+                                val startFraction =
+                                    scrubGesture.begin(
+                                        start.x,
+                                        down.y,
+                                        width,
+                                        original.takeIf { lifted },
+                                    )
                                 dragDirection = 0f
                                 previousDragFraction = startFraction
                                 dragging = true
@@ -1310,15 +1325,30 @@ internal fun StandardSeekBar(
                                 // The chapter the drag starts in is where it is, not a crossing.
                                 dragChapter = chapterAt(magneticTarget(startFraction).fraction)
                                 haptics.play(HapticSignal.Select)
-                                updateDrag(startFraction)
+                                if (lifted) {
+                                    scrubGesture.move(start.x, start.y, width, original, latestFrames)
+                                    latestScrubUi.tier = scrubGesture.tier
+                                    latestScrubUi.liftPx = scrubGesture.liftPx
+                                    latestScrubUi.frame = scrubGesture.frame
+                                    dragFraction = original
+                                    latestOnScrubTo(original)
+                                    cancelAtOrigin = true
+                                } else {
+                                    updateDrag(startFraction)
+                                }
                             },
                             onDragEnd = {
                                 dragging = false
                                 snappedMarkerIndex = null
                                 latestScrubUi.reset()
-                                haptics.play(HapticSignal.Confirm)
-                                latestOnCommit(dragFraction)
-                                currentLight.emit(LightEffect.Converge, fractionX = dragFraction)
+                                if (cancelAtOrigin) {
+                                    latestOnCancel()
+                                    currentLight.clear()
+                                } else {
+                                    haptics.play(HapticSignal.Confirm)
+                                    latestOnCommit(dragFraction)
+                                    currentLight.emit(LightEffect.Converge, fractionX = dragFraction)
+                                }
                             },
                             onDragCancel = {
                                 dragging = false
@@ -1350,7 +1380,15 @@ internal fun StandardSeekBar(
                             latestScrubUi.tier = tier
                             latestScrubUi.liftPx = scrubGesture.liftPx
                             latestScrubUi.frame = scrubGesture.frame
-                            updateDrag(raw, tier)
+                            val atOrigin = fromThumb && abs(raw - original) * latestDurationMs <= 500f
+                            if (atOrigin && !cancelAtOrigin) haptics.play(HapticSignal.ThresholdRelease)
+                            cancelAtOrigin = atOrigin
+                            if (atOrigin) {
+                                dragFraction = original
+                                latestOnScrubTo(original)
+                            } else {
+                                updateDrag(raw, tier)
+                            }
                         }
                     }
             },

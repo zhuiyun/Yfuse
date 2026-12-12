@@ -66,7 +66,8 @@ internal object BufferedScrubMedia {
         base: String,
     ) {
         val session =
-            active.get()?.takeIf { (it.root == root || it.root == base || it.child(base)) && it.plain } ?: return
+            active.get()?.takeIf { (it.root == root || it.root == base || it.child(base)) && it.permitsSegments }
+                ?: return
         val parsed = runCatching { parseYHlsPlaylist(manifest, base) }.getOrNull() ?: return
         if (parsed is YHlsPlaylist.Master) {
             parsed.variants.forEach { session.addChild(it.uri) }
@@ -75,8 +76,8 @@ internal object BufferedScrubMedia {
         val media = parsed as? YHlsPlaylist.Media ?: return
         if (!media.isLive) {
             media.segments.forEach {
-                if (it.encryption == null && it.initialization == null && it.byteRange == null) {
-                    session.map(it.uri, it.startTimeUs, it.durationUs)
+                if (it.encryption == null && it.initialization?.byteRange == null && it.byteRange == null) {
+                    session.map(it.uri, it.startTimeUs, it.durationUs, it.initialization?.uri)
                 }
             }
         }
@@ -87,12 +88,17 @@ internal object BufferedScrubMedia {
         private val headers: Map<String, String>,
         private val credentials: YTransportCredentials?,
     ) : Closeable {
-        internal val plain get() = headers.isEmpty() && credentials == null
+        internal val permitsSegments get() =
+            credentials == null &&
+                headers.keys.all { it.equals("User-Agent", true) || it.equals("Accept", true) }
+        private val initUrls = mutableSetOf<String>()
+        private val initWindows = LinkedHashMap<String, ScrubByteWindow>(4, .75f, true)
         private val file = ScrubByteWindow()
 
         private data class Segment(
             val start: Long,
             val duration: Long,
+            val initUri: String?,
         )
 
         private val children = HashSet<String>()
@@ -111,9 +117,12 @@ internal object BufferedScrubMedia {
             uri: String,
             start: Long,
             duration: Long,
+            initUri: String? = null,
         ) {
             if (closed.get() || segments.size >= 8192 || start < 0 || duration <= 0) return
-            segments[uri] = Segment(start, duration)
+            if (initUri == uri) return
+            if (initUri != null) initUrls.add(initUri)
+            segments[uri] = Segment(start, duration, initUri)
         }
 
         @Synchronized internal fun writer(
@@ -128,8 +137,14 @@ internal object BufferedScrubMedia {
                 return null
             }
             if (uri == root) return Writer(this, file)
-            if (!plain || uri !in segments) return null
-            val store = stores.getOrPut(uri) { ScrubByteWindow(maxPages = 24) }
+            if (!permitsSegments) return null
+            if (uri in initUrls) {
+                val init = initWindows.getOrPut(uri) { ScrubByteWindow(maxPages = 8) }
+                if (initWindows.size > 2) initWindows.remove(initWindows.keys.first())?.reset()
+                return Writer(this, init)
+            }
+            if (uri !in segments) return null
+            val store = stores.getOrPut(uri) { ScrubByteWindow(maxPages = 32) }
             if (stores.size > 4) stores.remove(stores.keys.first())?.reset()
             return Writer(this, store)
         }
@@ -140,10 +155,13 @@ internal object BufferedScrubMedia {
                 stores.keys.firstOrNull { key ->
                     segments[key]?.let { timeUs >= it.start && timeUs - it.start < it.duration } == true
                 }
+            if (entry == null && segments.isNotEmpty()) return null
+            val segment = entry?.let(segments::get)
+            val prefix = segment?.initUri?.let { initWindows[it]?.takeIf { w -> w.size() > 0L } ?: return null }
             val window = if (entry == null) file else stores[entry] ?: return null
             val cached = reader(entry ?: root, headers, credentials)
             if (window.size() <= 0 && cached == null) return null
-            return Input(this, window, cached) to (timeUs - (entry?.let { segments[it]?.start } ?: 0L))
+            return Input(this, window, cached, prefix) to (timeUs - (segment?.start ?: 0L))
         }
 
         fun current() = !closed.get() && active.get() === this
@@ -155,6 +173,9 @@ internal object BufferedScrubMedia {
             stores.values.forEach { it.reset() }
             stores.clear()
             segments.clear()
+            initWindows.values.forEach { it.reset() }
+            initWindows.clear()
+            initUrls.clear()
         }
     }
 
@@ -179,6 +200,7 @@ internal object BufferedScrubMedia {
         private val session: Session,
         private val window: ScrubByteWindow,
         private val fallback: CachedSource?,
+        private val prefix: ScrubByteWindow? = null,
     ) : MediaDataSource() {
         private val closed = AtomicBoolean()
         private val missed = AtomicBoolean()
@@ -194,7 +216,13 @@ internal object BufferedScrubMedia {
 
         fun valid() = !readerClosed && frameUsable()
 
-        override fun getSize(): Long = if (valid()) maxOf(window.size(), fallback?.cachedSize() ?: -1L) else -1L
+        private val prefixSize = prefix?.size() ?: 0L
+
+        override fun getSize(): Long {
+            if (!valid()) return -1L
+            val length = maxOf(window.size(), fallback?.cachedSize() ?: -1L)
+            return if (length <= 0L || length > Long.MAX_VALUE - prefixSize) -1L else length + prefixSize
+        }
 
         override fun readAt(
             position: Long,
@@ -203,17 +231,26 @@ internal object BufferedScrubMedia {
             size: Int,
         ): Int {
             if (!valid()) throw EOFException("Inactive playback buffer")
+            if (size == 0) return 0
+            if (position < 0) throw EOFException("Negative cache offset")
             return try {
-                window.read(position, buffer, offset, size)
-            } catch (e: EOFException) {
-                try {
-                    val current = fallback ?: throw e
-                    current.cachedRead(position, buffer, offset, size)
-                } catch (miss: java.io.IOException) {
-                    firstMissPosition = position
-                    missed.set(true)
-                    throw miss
+                // MediaDataSource permits short reads. Never let a sparse initialization
+                // window fall through to bytes belonging to the media segment.
+                if (position < prefixSize) {
+                    prefix!!.read(position, buffer, offset, minOf(size.toLong(), prefixSize - position).toInt())
+                } else {
+                    val mediaOffset = position - prefixSize
+                    try {
+                        window.read(mediaOffset, buffer, offset, size)
+                    } catch (missing: EOFException) {
+                        val cache = fallback ?: throw missing
+                        cache.cachedRead(mediaOffset, buffer, offset, size)
+                    }
                 }
+            } catch (miss: java.io.IOException) {
+                firstMissPosition = position
+                missed.set(true)
+                throw miss
             }
         }
 

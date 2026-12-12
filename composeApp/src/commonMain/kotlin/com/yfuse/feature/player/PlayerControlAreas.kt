@@ -62,6 +62,7 @@ internal data class PlayerTransportActions(
      * 长按中间: the speed to play at while the middle third is held, or null once it is let go.
      * Temporary by contract — the caller must not remember it as the series' speed.
      */
+    val onCancelPendingSeek: () -> Unit = {},
     val onSpeedBoost: (Float?) -> Unit = {},
     val skip: SkipSegmentActions = SkipSegmentActions(),
 )
