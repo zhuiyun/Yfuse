@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -262,23 +263,29 @@ private fun SeasonEpisodeList(
         remember(episodes, style.currentEpisodeId) {
             episodeFocusIndex(episodes, style.currentEpisodeId)
         }
-    var initialSelectionConsumed by remember { mutableStateOf(false) }
-    LaunchedEffect(style.currentEpisodeId, focusedEpisodeIndex, reduceMotion) {
+    // A lazy list restores its scroll independently of the active episode. Anchor just once
+    // when data arrives, including an asynchronously loaded long season, then follow real picks.
+    var anchored by rememberSaveable { mutableStateOf(false) }
+    var lastEpisode by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(style.currentEpisodeId, focusedEpisodeIndex, episodes.getOrNull(focusedEpisodeIndex)?.id) {
         if (focusedEpisodeIndex < 0) return@LaunchedEffect
-        if (!initialSelectionConsumed) {
-            // Keep the season hero in the first frame. A later episode choice may move the
-            // list, but merely opening this page must not fly past the title artwork.
-            initialSelectionConsumed = true
-        } else {
-            listState.motionAwareScrollToItem(
-                index = focusedEpisodeIndex + 1,
-                reduceMotion = reduceMotion,
-            )
+        val selected = episodes.getOrNull(focusedEpisodeIndex)?.id ?: return@LaunchedEffect
+        if (!anchored) {
+            anchored = true
+            if (focusedEpisodeIndex > 1 &&
+                listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0 &&
+                !listState.isScrollInProgress
+            ) {
+                listState.scrollToItem(focusedEpisodeIndex + 1)
+            }
+        } else if (selected != lastEpisode && style.currentEpisodeId == selected) {
+            listState.motionAwareScrollToItem(index = focusedEpisodeIndex + 1, reduceMotion = reduceMotion)
         }
+        lastEpisode = selected
     }
 
-    // Opening keeps the hero in view. When the current episode is out of sight — 第 150 集 of a
-    // 短剧 is a long way down — one tap on the chip takes the viewer there.
+    // After manual browsing a single action still returns to the active episode.
     val currentRowIndex = focusedEpisodeIndex + 1
     val currentRowOutOfSight by remember(listState, currentRowIndex) {
         derivedStateOf {

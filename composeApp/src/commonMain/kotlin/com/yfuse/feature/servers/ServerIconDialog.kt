@@ -237,7 +237,11 @@ internal fun ServerIconDialog(
             confirmLabel = "保存",
             onDismiss = onDismiss,
             confirmEnabled = address.isBlank() || url != null,
-            onConfirm = overlayAction { onSave(emoji.takeIf { it.isNotBlank() }, tint, url) },
+            onConfirm =
+                overlayAction {
+                    catalog.markUsed(url)
+                    onSave(emoji.takeIf { it.isNotBlank() }, tint, url)
+                },
         )
     }
 }

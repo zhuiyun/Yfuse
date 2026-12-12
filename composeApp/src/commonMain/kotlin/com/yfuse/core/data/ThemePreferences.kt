@@ -234,11 +234,24 @@ class ThemePreferences(
 
     private val _startupTab =
         MutableStateFlow(
-            load(KEY_STARTUP_TAB, StartupTab.entries, StartupTab.Automatic).let {
-                if (it == StartupTab.Home) StartupTab.Library else it
-            },
+            initialStartupTab(),
         )
     val startupTab: StateFlow<StartupTab> = _startupTab.asStateFlow()
+
+    private fun initialStartupTab(): StartupTab {
+        val saved = load(KEY_STARTUP_TAB, StartupTab.entries, StartupTab.Automatic)
+        if (saved == StartupTab.Home) return StartupTab.Library
+        // This marker belongs to the upgrade, not the current destination. Once migrated,
+        // a visit to the custom page cannot silently turn Automatic into LastHome.
+        val migrationKey = "appearance.startupChoiceMigrated"
+        if (!settings.getBoolean(migrationKey, false)) {
+            val upgraded = if (saved == StartupTab.Automatic && resumeCustomHome) StartupTab.LastHome else saved
+            if (upgraded != saved) settings.putString(KEY_STARTUP_TAB, upgraded.name)
+            settings.putBoolean(migrationKey, true)
+            return upgraded
+        }
+        return saved
+    }
 
     val resumeCustomHome: Boolean get() = settings.getBoolean(KEY_RESUME_CUSTOM_HOME, false)
 

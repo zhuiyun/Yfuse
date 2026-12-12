@@ -269,6 +269,7 @@ internal fun PlayerErrorLayer(
             onExternalPlayer = sourceActions.onExternalPlayer,
             onBack = onBack,
             alternatives = restart + otherVersions,
+            suggestedVersion = otherVersions.firstOrNull().takeIf { restart.isEmpty() },
             onExplain = { showProblem = true },
         )
     }
