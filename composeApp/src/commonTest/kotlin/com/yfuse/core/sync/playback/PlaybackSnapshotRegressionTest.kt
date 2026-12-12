@@ -123,6 +123,34 @@ class PlaybackSnapshotRegressionTest {
     }
 
     @Test
+    fun oversizedWriteBackQueueRetainsEveryTaskAndOnlyRetriesUnfinishedTargets() {
+        val queue =
+            List(512) { i ->
+                val state =
+                    PlaybackStateRecord(
+                        mediaKey = "tmdb:$i",
+                        deviceId = "device",
+                        aliases = List(24) { "source-$i-$it-" + "片".repeat(120) },
+                    )
+                PendingPlaybackServerApply("task-$i", PlaybackSyncDocument(state = state), listOf("one", "two"))
+            }
+        val key = "playback.cross_platform.server_applies.v1"
+        val raw = Json.encodeToString(queue)
+        assertTrue(raw.encodeToByteArray().size > 4 * 1024 * 1024)
+        settings.putString(key, raw)
+        val loaded = PlaybackSyncStore(settings)
+        assertEquals(512, loaded.serverApplyCount())
+        loaded.markServerApplySucceeded("task-0", "one")
+        val restored = PlaybackSyncStore(settings)
+        assertTrue(settings.keys.any { it.startsWith("$key.page.") })
+        assertEquals(512, restored.serverApplyCount())
+        assertEquals(listOf("two"), restored.pendingServerApplies(1L).first().remainingServerIds)
+        restored.bindAccount("first")
+        restored.bindAccount("second")
+        assertFalse(settings.keys.any { it.startsWith(key) })
+    }
+
+    @Test
     fun interruptedPageWriteLeavesPreviousGenerationReadableAndRetryReplacesIt() {
         var interrupt = false
         val failing =

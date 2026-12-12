@@ -64,9 +64,17 @@ private val sensitiveKeys =
         "zone",
     )
 
+// A quoted value can itself contain escaped quotes. Stay within the string on a second pass
+// over exported JSON, including a URL that ends with an empty signature parameter.
+private const val DOUBLE_QUOTED_CONTENT = """[^"\\\r\n]*+(?:\\.[^"\\\r\n]*+)*+"""
+private const val SINGLE_QUOTED_CONTENT = """[^'\\\r\n]*+(?:\\.[^'\\\r\n]*+)*+"""
 private val jsonSecret =
     Regex(
-        """(?i)("$SENSITIVE_IDENTITY_PATTERN"\s*:\s*")([^"]*)(")""",
+        """(?i)("$SENSITIVE_IDENTITY_PATTERN"\s*:\s*")($DOUBLE_QUOTED_CONTENT)(")""",
+    )
+private val quotedAssignmentSecret =
+    Regex(
+        """(?i)(\b$SENSITIVE_IDENTITY_PATTERN\s*[=:]\s*)(?:"$DOUBLE_QUOTED_CONTENT"|'$SINGLE_QUOTED_CONTENT')(?=$|[\s,;&}\])])""",
     )
 private val parameterSecret =
     Regex(
@@ -113,6 +121,7 @@ private val plainDomain =
 internal fun redactDiagnosticText(value: String): String =
     value
         .replace(jsonSecret, "$1$REDACTED$3")
+        .replace(quotedAssignmentSecret, "$1$REDACTED")
         .replace(parameterSecret, "$1$REDACTED")
         .replace(authorizationSecret, "$1$REDACTED")
         .replace(cookieSecret, "$1$REDACTED")

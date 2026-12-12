@@ -32,6 +32,23 @@ class DiagnosticRedactorTest {
     }
 
     @Test
+    fun quoted_assignments_stay_private_without_consuming_the_next_json_field() {
+        val marker = "quoted-secret-437"
+        val message = """token="$marker" sig='$marker with spaces' password="one\"two $marker" """
+        assertFalse(marker in formatSafeLogcatMessage(message = message))
+        val line = """{"url":"https://example.test/clip?sig=","event":"open","signature":"a\"$marker"}"""
+        val cleaned = redactDiagnosticText(redactDiagnosticText(line))
+        assertFalse(marker in cleaned)
+        assertTrue(
+            Json
+                .parseToJsonElement(cleaned)
+                .jsonObject
+                .getValue("event")
+                .jsonPrimitive.content == "open",
+        )
+    }
+
+    @Test
     fun redactsSecretsFromCommonLogShapes() {
         val input =
             """
