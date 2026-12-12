@@ -70,7 +70,6 @@ import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftAnchor
@@ -113,7 +112,6 @@ import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.rememberDelayedBusy
 import com.yfuse.core.designsystem.rememberDisclosureProgress
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
-import com.yfuse.core.designsystem.searchFieldArrival
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.designsystem.skeletonFill
@@ -979,50 +977,6 @@ private fun SearchFilterSheet(
     }
 }
 
-@Composable
-internal fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onClear: () -> Unit,
-    focusRequester: FocusRequester,
-    selectRequest: Int = 0,
-    motion: Modifier = Modifier,
-    iconMotion: Modifier = Modifier,
-    loading: Boolean = false,
-) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    GlassSearchField(
-        value = query,
-        selectRequest = selectRequest,
-        onValueChange = onQueryChange,
-        label = "搜索电影、剧集、演员",
-        onClear = onClear,
-        onSubmit = {
-            onSubmit()
-            keyboard?.hide()
-        },
-        modifier =
-            Modifier
-                .padding(horizontal = Dimens.pageHorizontal)
-                .searchFieldArrival()
-                .then(motion)
-                .focusRequester(focusRequester),
-        iconModifier = iconMotion,
-    ) {
-        val reduce = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
-        AnimatedVisibility(
-            visible = loading,
-            enter = fadeIn(Motion.tween(if (reduce) 0 else Motion.QUICK)),
-            exit = fadeOut(Motion.tween(if (reduce) 0 else Motion.QUICK)),
-        ) {
-            Box(Modifier.size(SearchFieldOrbSize), contentAlignment = Alignment.Center) {
-                OrbProgress(size = SearchFieldOrbSize, contentDescription = "正在搜索")
-            }
-        }
-    }
-}
-
 /** Types and presentation tools share a row; whole groups wrap when text needs the room. */
 @Composable
 private fun ResultsHeading(
@@ -1785,8 +1739,6 @@ private val SearchPosterWidth = 76.dp
 private val resultCardInset = 8.dp
 private val resultPosterShape = AppShapes.card.inset(resultCardInset)
 
-/** The loader at the end of the field: the orb's ring needs a little more room than a 15dp glyph. */
-private val SearchFieldOrbSize = 18.dp
 private val SearchPosterHeight = 114.dp
 
 /** 紧凑结果's poster, the same 2:3, for rows that leave the synopsis out. */
