@@ -79,7 +79,7 @@ internal fun UserAgentDialog(
         val accent = LocalAccentColors.current
         OverlayHeader(
             title = "自定义 User-Agent",
-            subtitle = "应用于服务器 API 与视频取流请求；留空时使用应用默认值。",
+            subtitle = "应用于服务器和取流请求，留空保存可恢复默认。",
             onClose = onDismiss,
         )
         Column(
@@ -114,7 +114,7 @@ internal fun UserAgentDialog(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "修改后新发起的请求立即生效；正在播放的媒体需重新进入播放器。",
+            "${draft.length} / 512 字符 · 保存后新请求生效，当前影片需重新打开。",
             style = AppTypography.caption.regular,
             color = palette.sub2,
         )
@@ -134,10 +134,10 @@ internal fun UserAgentDialog(
             }
             OverlayButton(
                 label = "保存",
-                onClick = { onSave(normalized) },
+                onClick = { if (normalized.isEmpty()) onClear() else onSave(normalized) },
                 modifier = Modifier.weight(1f),
                 tone = OverlayButtonTone.Primary,
-                enabled = normalized.isNotEmpty(),
+                enabled = normalized != current.trim(),
             )
         }
     }

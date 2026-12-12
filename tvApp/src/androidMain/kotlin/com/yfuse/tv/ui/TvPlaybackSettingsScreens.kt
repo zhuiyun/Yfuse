@@ -69,6 +69,7 @@ internal fun TvPlaybackSettingsPage(
                 title = "自动播放下一集",
                 checked = autoNext,
                 stableId = "playback:auto-next",
+                subtitle = "对这台电视上的剧集生效，播放到片尾时可取消本次连播",
                 focusMemory = focusMemory,
                 onToggle = component.themePreferences::setAutoNext,
                 icon = AppIcons.Next,

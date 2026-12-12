@@ -596,12 +596,18 @@ private fun TabletopTrackpadSurface(
                     color = Color.White.copy(alpha = 0.88f),
                 )
                 Text(
-                    "左右轻滑精细拖动进度（松手跳转）· 双击播放/暂停",
+                    if (state.durationMs > 0L) "左右轻滑调整进度，松手跳转 · 双击播放或暂停" else "当前无法拖动 · 双击播放或暂停",
                     style = AppTypography.caption.regular,
                     color = Color.White.copy(alpha = 0.56f),
                 )
                 Text(
-                    "${state.positionMs.asClock()} / ${state.durationMs.asClock()}",
+                    if (state.durationMs >
+                        0L
+                    ) {
+                        "${state.positionMs.asClock()} / ${state.durationMs.asClock()}"
+                    } else {
+                        state.positionMs.asClock()
+                    },
                     style = AppTypography.caption.medium,
                     color = accent,
                 )

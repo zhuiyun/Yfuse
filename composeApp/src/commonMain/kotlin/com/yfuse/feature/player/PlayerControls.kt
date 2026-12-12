@@ -592,13 +592,11 @@ internal fun PlayerControls(
         // A remote Range stall is still an active playback request, not a user pause.
         // During initial startup we wait until playback has actually advanced or rendered.
         val playbackActive = state.playing || (state.buffering && state.positionMs > 0L)
-        // A settled pause lets the controls go too, once nothing has touched them for as long: the
-        // paused key outlives them, and 暂停信息层 waits for them to be gone. Not at the end of an
-        // item, whose keys own that moment, and not under the lock.
-        val pausedAtRest = showPausedKey && !chrome.locked
+        // Keep paused controls until an explicit tap. The pause information layer is still
+        // available after hiding them and the OLED protection has its own timer.
         if (
             !chrome.visible ||
-            !(playbackActive || pausedAtRest) ||
+            !playbackActive ||
             // Never out from under a panel, a popup, the drawer or a dialog open over them.
             remotePanel != null ||
             // Focus holds the controls up for a keyboard, which has no other way to keep them. A
@@ -1323,21 +1321,28 @@ internal fun PlayerControls(
             coversScreen = true,
         ) {
             Box(Modifier.fillMaxSize()) {
-                PlayerResumeNotice(
-                    notice = resumeNotice,
-                    onRestart = {
-                        if (resumeNotice.visible) {
-                            resumeNotice.dismiss()
-                            latestSeekActions.onSeek(0L)
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            // The upright bottom bar stacks transport and keys: it stands taller.
-                            .padding(start = 22.dp, bottom = if (uprightWindow) 190.dp else 120.dp),
-                )
-
+                if (!creditsTakeover &&
+                    !nextUpCardShowing &&
+                    remotePanel == null &&
+                    skip.countdownSeconds == null &&
+                    skip.undoLabel == null &&
+                    !watchLocked
+                ) {
+                    PlayerResumeNotice(
+                        notice = resumeNotice,
+                        onRestart = {
+                            if (resumeNotice.visible) {
+                                resumeNotice.dismiss()
+                                latestSeekActions.onSeek(0L)
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                // The upright bottom bar stacks transport and keys: it stands taller.
+                                .padding(start = 22.dp, bottom = if (uprightWindow) 190.dp else 120.dp),
+                    )
+                }
                 // Top-level actions (投屏/更多) live with the title; media navigation stays below.
                 PlayerTopChrome(
                     chrome = chrome,

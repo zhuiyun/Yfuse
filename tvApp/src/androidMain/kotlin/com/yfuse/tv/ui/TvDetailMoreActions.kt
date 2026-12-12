@@ -489,7 +489,11 @@ internal fun TvEpisodeProgressDialog(
         ) {
             Text("剧集进度管理", color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.ExtraBold)
             Text(
-                "已选 ${state.progressSelection.size} / ${state.episodes.size} 集",
+                when {
+                    state.progressSelection.isEmpty() -> "请选择要修改进度的剧集"
+                    state.progressSelection.size == state.episodes.size -> "已选当前列表全部 ${state.episodes.size} 集"
+                    else -> "只修改选中的 ${state.progressSelection.size} 集，共 ${state.episodes.size} 集"
+                },
                 color = TvOnSurfaceMuted,
                 fontSize = TvType.caption,
             )

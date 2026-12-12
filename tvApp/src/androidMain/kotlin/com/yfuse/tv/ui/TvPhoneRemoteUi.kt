@@ -358,7 +358,6 @@ internal fun TvPhoneRemoteSettingsPage(
                 TvSettingRow(
                     title = phone.name ?: "未命名的手机",
                     value = "取消信任",
-                    subtitle = "下次连接时需重新允许此手机",
                     stableId = "settings:phone-remote:trusted:${phone.deviceId}",
                     focusMemory = focusMemory,
                     onClick = {
@@ -368,7 +367,7 @@ internal fun TvPhoneRemoteSettingsPage(
                     },
                     icon = AppIcons.Check,
                     focusScope = scope,
-                    subtitle = "移除后，它下次连接时电视会重新询问",
+                    subtitle = "取消信任后，下次连接时需重新允许此手机",
                     navigationRequester = navigationRequester,
                 )
             }

@@ -130,7 +130,7 @@ private fun CalendarTrackingList(
     val scope = rememberCoroutineScope()
     var refreshingTmdbId by remember { mutableStateOf<Int?>(null) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
-    var confirmUnfollowAll by remember { mutableStateOf(false) }
+    var confirmUnfollowAll by remember(followedSeries) { mutableStateOf(false) }
     var bulkExpanded by remember { mutableStateOf(false) }
     val inset = 12.dp
     val posterShape = AppShapes.card.inset(inset)
@@ -230,7 +230,7 @@ private fun CalendarTrackingList(
                                     }.touchTarget(),
                         )
                         Text(
-                            if (confirmUnfollowAll) "确认取消全部" else "取消全部",
+                            if (confirmUnfollowAll) "确认取消 ${followedSeries.size} 部" else "取消全部",
                             style = AppTypography.caption.strong,
                             color = palette.error,
                             modifier =
@@ -342,7 +342,7 @@ private fun CalendarTrackingList(
                                                             ),
                                                         )
                                                     }.onFailure {
-                                                        actionMessage = "${series.title}刷新失败：${it.message ?: "未知错误"}"
+                                                        actionMessage = "《${series.title}》刷新失败，已保留原日程。可在这部剧下重试。"
                                                     }
                                                 refreshingTmdbId = null
                                             }

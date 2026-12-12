@@ -108,9 +108,10 @@ internal fun WatchTogetherDialog(
             title = "一起看",
             subtitle =
                 if (connected) {
-                    "房主控制播放、暂停与进度，其他成员自动跟随。"
+                    val control = if (canControl) "你可控制播放" else "跟随播放"
+                    "${currentMediaTitle.ifBlank { "当前影片" }} · ${controlMode.label} · $control"
                 } else {
-                    "视频仍由每个人自己的媒体服务器播放，房间服务只同步状态。"
+                    "${currentMediaTitle.ifBlank { "当前影片" }} · 每位成员使用自己的片源，房间只同步播放状态。"
                 },
             onClose = onDismiss,
         )
