@@ -145,6 +145,7 @@ internal fun speedBoostRefusal(
 @Composable
 internal fun SpeedBoostPill(
     gear: Int?,
+    activeRate: Float? = null,
     origin: Offset,
     modifier: Modifier = Modifier,
 ) {
@@ -185,7 +186,7 @@ internal fun SpeedBoostPill(
                 layout(screen.width, screen.height) { pill.place(at.x, at.y) }
             },
     ) {
-        val current = SPEED_BOOST_GEARS[shown.coerceIn(0, SPEED_BOOST_GEARS.lastIndex)]
+        val current = activeRate ?: SPEED_BOOST_GEARS[shown.coerceIn(0, SPEED_BOOST_GEARS.lastIndex)]
         Row(
             Modifier
                 .clearAndSetSemantics {
@@ -200,7 +201,7 @@ internal fun SpeedBoostPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(AppIcons.Forward, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            if (cinemaMotion()) {
+            if (cinemaMotion() && current == SPEED_BOOST_GEARS[shown]) {
                 CinemaSpeedReadout(shown, held = gear != null)
             } else {
                 Text(speedBoostLabel(current), style = AppTypography.body.strong, color = Color.White)

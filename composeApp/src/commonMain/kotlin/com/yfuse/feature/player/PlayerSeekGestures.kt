@@ -56,9 +56,10 @@ internal class DoubleTapSeekBurst(
         direction: Int,
         stepMs: Long,
         taps: Int,
+        availableMs: Long = Long.MAX_VALUE,
     ): Long {
         val continuing = continues(direction)
-        val moved = if (continuing) stepMs * taps else stepMs
+        val moved = minOf(availableMs, if (continuing) stepMs * taps else stepMs)
         totalMs = if (continuing) totalMs + moved else moved
         this.direction = direction
         lastStepAtMs = nowMs()

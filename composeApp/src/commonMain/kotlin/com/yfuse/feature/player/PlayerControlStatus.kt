@@ -193,6 +193,7 @@ internal fun BoxScope.PlayerPictureStatus(
 
     SpeedBoostPill(
         gear = gestureState.boostGear,
+        activeRate = gestureState.activeRate,
         origin = gestureState.boostOrigin,
     )
 

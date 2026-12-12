@@ -205,4 +205,4 @@ internal fun ScrubPreviewPicture(
     )
 }
 
-private const val SCRUB_FIRST_FRAME_FADE_MS = 80
+private const val SCRUB_FIRST_FRAME_FADE_MS = 100

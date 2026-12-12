@@ -10,7 +10,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
 import com.yfuse.core.designsystem.DragAxis
-import com.yfuse.core.designsystem.resolveDragAxis
+import kotlin.math.abs
 
 /** Only the original DOWN matters: crossing the top later must not steal an app gesture. */
 internal fun allowsPlayerDrag(
@@ -28,7 +28,13 @@ internal fun lockedPlayerDragAxis(
     locked: DragAxis,
     totalX: Float,
     totalY: Float,
-): DragAxis = if (locked != DragAxis.Undecided) locked else resolveDragAxis(totalX, totalY, slop = 0f)
+): DragAxis =
+    when {
+        locked != DragAxis.Undecided -> locked
+        abs(totalX) > 1.2f * abs(totalY) -> DragAxis.Horizontal
+        abs(totalY) > 1.2f * abs(totalX) -> DragAxis.Vertical
+        else -> DragAxis.Undecided
+    }
 
 /**
  * Leave the complete top-origin stream untouched for Android's notification shade. Checking
@@ -53,15 +59,15 @@ internal suspend fun PointerInputScope.detectPlayerDragGestures(
                 overSlop = amount
             } ?: return@awaitEachGesture
         val travel = start.position - down.position
-        val horizontal = lockedPlayerDragAxis(DragAxis.Undecided, travel.x, travel.y) == DragAxis.Horizontal
-        if (horizontalOnly && !horizontal) return@awaitEachGesture
+        val direction = lockedPlayerDragAxis(DragAxis.Undecided, travel.x, travel.y)
+        if (horizontalOnly && direction != DragAxis.Horizontal) return@awaitEachGesture
         var released = false
         try {
             onDragStart(down.position)
             // A seek must include the distance used to recognise the drag, or
             // returning to DOWN leaves a residual seek in the opposite direction.
             // Keep the existing slop for volume, brightness and episode changes.
-            onDrag(start, if (horizontal) travel else overSlop)
+            onDrag(start, if (direction == DragAxis.Vertical) overSlop else travel)
             released = trackPlayerDrag(start) { change -> onDrag(change, change.positionChange()) }
         } finally {
             if (released) onDragEnd() else onDragCancel()
@@ -77,6 +83,7 @@ internal suspend fun AwaitPointerEventScope.trackPlayerDrag(
     var pointer = start.id
     while (true) {
         val change = awaitDragOrCancellation(pointer) ?: return false
+        if (change.id != pointer) return false
         if (!change.pressed) {
             if (change.position != change.previousPosition) onDrag(change)
             return true

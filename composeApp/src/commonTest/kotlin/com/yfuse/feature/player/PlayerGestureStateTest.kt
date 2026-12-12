@@ -84,11 +84,53 @@ class PlayerGestureStateTest {
     @Test
     fun aBurstStaysInsideTheItem() {
         assertEquals(0L, tap(direction = -1, taps = 2, positionMs = 4_000L))
-        assertEquals("快退 10 秒", gestures.hud)
+        assertEquals("快退 4 秒", gestures.hud)
+        assertNull(tap(-1, 1, 4000L))
         now += DOUBLE_TAP_BURST_WINDOW_MS
         assertFalse(gestures.burstContinues(-1))
         assertEquals(hour, tap(direction = 1, taps = 2, positionMs = hour - 3_000L))
-        assertEquals("快进 10 秒", gestures.hud)
+        assertEquals("快进 3 秒", gestures.hud)
+        assertNull(tap(1, 1, hour))
+    }
+
+    @Test
+    fun reverseUsesOutstandingPositionAndOtherInteractionsInvalidateIt() {
+        assertEquals(70000L, tap(1, 2, 60000L))
+        assertEquals(60000L, tap(-1, 2, 60000L))
+        gestures.scrub()
+        assertFalse(gestures.burstContinues(-1))
+        gestures.endScrub()
+        tap(1, 2, 60000L)
+        gestures.startBoost(250f)
+        assertFalse(gestures.burstContinues(1))
+        gestures.endBoost()
+        startDrag(100f)
+        drag(100f, 0f)
+        gestures.secondFinger()
+        assertNull(gestures.endDrag(hour, false))
+    }
+
+    @Test
+    fun bothEdgesReachEveryRateAndAFullSpeedHoldDoesNotSlowDown() {
+        for (x in listOf(20f, 780f)) {
+            val sign = if (x < 400f) 1 else -1
+            assertEquals(2f, gestures.startBoost(x, width = 800f))
+            assertEquals(
+                setOf(1.5f, 3f),
+                setOf(
+                    gestures.followBoost(x + sign * 44f, 44f),
+                    gestures.followBoost(
+                        x + sign * 88f,
+                        44f,
+                    ),
+                ),
+            )
+            assertEquals(2f, gestures.followBoost(x, 44f))
+            gestures.endBoost()
+        }
+        assertEquals(2.5f, gestures.startBoost(300f, currentSpeed = 2.5f))
+        gestures.endBoost()
+        assertEquals(3f, gestures.startBoost(300f, currentSpeed = 3f))
     }
 
     @Test

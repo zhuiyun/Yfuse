@@ -27,10 +27,10 @@ import com.yfuse.core.designsystem.ThemeText as Text
  * which side adjusts what, and how far a swipe moves.
  */
 internal fun pictureGestureHelpRows(gestures: PlayerGestureSettings): List<Pair<String, String>> {
-    val brightness = "调节亮度；也可使用系统亮度设置"
-    val volume = "调节音量；也可使用音量键或音量滑杆"
+    val brightness = if (!gestures.brightnessEnabled) "亮度手势已关闭" else "调节亮度；也可使用系统亮度设置"
+    val volume = if (!gestures.volumeEnabled) "音量手势已关闭" else "调节音量；也可使用音量键或音量滑杆"
     return buildList {
-        add("单击画面" to "显示或隐藏控制层；控制层隐藏时总是先显示它")
+        add("单击画面" to "显示或隐藏控制层；连续快进期间，同侧点按继续累计")
         add("单击弹幕" to "控制层显示时点中一条弹幕：复制、屏蔽此词或屏蔽同类")
         if (gestures.doubleTapPausesAnywhere) {
             add("双击画面" to "播放或暂停；也可使用底部播放按钮")
@@ -42,13 +42,15 @@ internal fun pictureGestureHelpRows(gestures: PlayerGestureSettings): List<Pair<
             add("双击中间" to "播放或暂停；也可使用底部播放按钮")
         }
         if (gestures.centerHoldSpeedBoost) {
-            add("长按画面任意位置" to "临时 2 倍速，左右滑动切换 1.5× / 2× / 3×，松手恢复")
+            val rate = gestures.holdSpeed.toString().removeSuffix(".0")
+            add("长按画面任意位置" to "临时 $rate 倍速，保留更高的原速。左右滑动换挡，靠边时向内滑，松手恢复")
         }
         add(
             "左侧锁键" to
                 if (gestures.unlockByLongPress) "锁定屏幕；锁定后长按锁键解锁" else "锁定屏幕；锁定后点按画面再点锁键解锁",
         )
         add("横向滑动" to "短滑微调，滑得越远跳得越多。长视频滑过四分之一屏约 45 秒，拖回起点松手取消。也可拖动进度条")
+        add("进度条" to "按住滑块向上拉可精调，有分镜时继续上拉展开胶片")
         add("双指捏合" to "张开裁剪填满，捏合恢复适应；也可使用顶部画面按钮")
         add("左半屏上下滑" to if (gestures.swapBrightnessVolume) volume else brightness)
         add("右半屏上下滑" to if (gestures.swapBrightnessVolume) brightness else volume)

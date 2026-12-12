@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -39,8 +40,10 @@ import com.yfuse.core2.api.YTrackType
 import com.yfuse.core2.legacy.YPlayerVideoEngineAdapter
 import com.yfuse.tv.player.TvPlayerChromeBridge
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * PlayerControls wired to the player root: each callback the chrome has, answered on the engine,
@@ -133,6 +136,17 @@ internal fun PlayerRootControls(
     val castState by castStateSource
     val watchState by watchStateSource
     val controlOwner = gestures.contextKey
+    val revision = castState.sessionRevision
+    val volumes = remember(castManager, revision, castState.activeDeviceId) { Channel<Int>(Channel.CONFLATED) }
+    LaunchedEffect(volumes, castState.hasActiveSession) {
+        if (!castState.hasActiveSession) return@LaunchedEffect
+        var last: Int? = null
+        for (value in volumes) {
+            val active = castManager.state.value
+            if (!active.hasActiveSession || active.sessionRevision != revision) break
+            if (last != value && castManager.setVolume(value / 100f)) last = value
+        }
+    }
     val playbackComponentsStuck by AndroidPlaybackEngineRetirements.registry.stuck.collectAsState()
     PlayerControls(
         playback = livePlayback,
@@ -186,6 +200,7 @@ internal fun PlayerRootControls(
                     }
                 },
                 onSeek = { positionMs -> gestures.seek(positionMs, controlOwner) },
+                onCancelPendingSeek = { gestures.cancelPendingSeek(controlOwner) },
                 onCommitSeek = { positionMs -> gestures.seek(positionMs, controlOwner, committed = true) },
                 onSelectItem = { index ->
                     gestures.invalidate()
@@ -331,7 +346,7 @@ internal fun PlayerRootControls(
                 },
                 onVolume = { requestedVolume ->
                     if (castState.hasActiveSession) {
-                        scope.launch { castManager.setVolume(requestedVolume) }
+                        volumes.trySend((requestedVolume.coerceIn(0f, 1f) * 100f).roundToInt())
                     } else {
                         setVolume(requestedVolume)
                     }

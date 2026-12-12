@@ -45,8 +45,9 @@ class PlayerDragGesturesTest {
     }
 
     @Test
-    fun aDiagonalFirstMoveIsTreatedAsVertical() {
-        // Horizontal only past the shared 1.2 bias, so a loose diagonal adjusts rather than seeks.
-        assertEquals(DragAxis.Vertical, lockedPlayerDragAxis(DragAxis.Undecided, totalX = 10f, totalY = 9f))
+    fun aDiagonalFirstMoveDefersUntilDominance() {
+        val diagonal = lockedPlayerDragAxis(DragAxis.Undecided, totalX = 10f, totalY = 9f)
+        assertEquals(DragAxis.Undecided, diagonal)
+        assertEquals(DragAxis.Horizontal, lockedPlayerDragAxis(diagonal, 170f, 9f))
     }
 }

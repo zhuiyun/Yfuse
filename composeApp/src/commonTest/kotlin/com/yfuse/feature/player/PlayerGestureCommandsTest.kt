@@ -30,6 +30,21 @@ class PlayerGestureCommandsTest {
             assertEquals(listOf(48_000L), delivered)
         }
 
+    @Test
+    fun takeoverCancelsOnlyPendingSteps() =
+        runTest {
+            deliver()
+            commands.seek(10000L)
+            runCurrent()
+            commands.cancelPendingSeek(commands.contextKey)
+            advanceTimeBy(300L)
+            assertTrue(delivered.isEmpty())
+            commands.seek(9000L, commands.contextKey, committed = true)
+            commands.cancelPendingSeek(commands.contextKey)
+            runCurrent()
+            assertEquals(listOf(9000L), delivered)
+        }
+
     private fun TestScope.deliver() {
         backgroundScope.launch { commands.deliverSeeks { delivered += it } }
         runCurrent()

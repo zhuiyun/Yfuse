@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -997,6 +998,11 @@ private fun HomeHeroCarousel(
             .height(height),
     ) {
         val artwork = livingPosterArtwork(maxWidth, maxHeight, showSidePreview)
+        val density = LocalDensity.current
+        var headerHeight by remember(maxWidth, maxHeight, density.fontScale) { mutableStateOf(96.dp) }
+        val captionSpace = maxHeight - headerHeight - if (items.size > 1) 36.dp else 16.dp
+        val compactCaption = captionSpace < 248.dp * density.fontScale
+        val minimalCaption = captionSpace < 165.dp * density.fontScale
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val request = HeroArtworkRequest.forFrame(heightPx * artwork.aspectRatio, heightPx)
         val ambientUrls = remember(ambientItem, request) { request.urls(ambientItem) }
@@ -1040,7 +1046,10 @@ private fun HomeHeroCarousel(
                     onRefresh = onRefresh,
                     onOpenProfile = onOpenProfile,
                     onOpenCalendar = onOpenCalendar,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier =
+                        Modifier.align(Alignment.TopStart).onSizeChanged {
+                            headerHeight = with(density) { it.height.toDp() }
+                        },
                     onBack = onBack,
                 )
             },
@@ -1063,6 +1072,8 @@ private fun HomeHeroCarousel(
                 pageColor = pageColor,
                 artwork = artwork,
                 framed = showSidePreview,
+                compactCaption = compactCaption,
+                minimalCaption = minimalCaption,
                 modifier = page.modifier,
             )
         }
@@ -1087,6 +1098,8 @@ private fun HeroSlide(
     pageColor: State<Color>? = null,
     artwork: LivingPosterArtwork,
     framed: Boolean = false,
+    compactCaption: Boolean = false,
+    minimalCaption: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -1148,6 +1161,8 @@ private fun HeroSlide(
         if (item != null) {
             HeroCaption(
                 item = item,
+                compact = compactCaption,
+                minimal = minimalCaption,
                 selected = settled,
                 backdrop = artworkBackdrop,
                 onPlay = if (canResolvePlayback) playerArtworkOnClick(playerArtworkKey, onPlay) else null,
@@ -1262,6 +1277,8 @@ private fun HeroHeader(
 @Composable
 private fun HeroCaption(
     item: TmdbItem,
+    compact: Boolean,
+    minimal: Boolean,
     backdrop: BackdropState?,
     selected: Boolean,
     onPlay: (() -> Unit)?,
@@ -1278,78 +1295,87 @@ private fun HeroCaption(
                 top = 24.dp,
             ),
     ) {
-        Text(
-            "TMDB · 今日精选",
-            style = AppTypography.caption.medium,
-            color = Color.White,
-            modifier =
-                Modifier
-                    .carouselCaptionEntry(captionProgress, stage = 0)
-                    .liquidGlass(
-                        shape = AppShapes.pill,
-                        fill = Color(0xFF141826).copy(alpha = 0.36f),
-                        border = Color.White.copy(alpha = 0.28f),
-                        over = HeroInk,
-                        sheen = 0.72f,
-                    ).padding(horizontal = 10.dp, vertical = 3.dp),
-        )
-        Spacer(Modifier.height(10.dp))
+        if (!compact) {
+            Text(
+                "TMDB · 今日精选",
+                style = AppTypography.caption.medium,
+                color = Color.White,
+                modifier =
+                    Modifier
+                        .carouselCaptionEntry(captionProgress, stage = 0)
+                        .liquidGlass(
+                            shape = AppShapes.pill,
+                            fill = Color(0xFF141826).copy(alpha = 0.36f),
+                            border = Color.White.copy(alpha = 0.28f),
+                            over = HeroInk,
+                            sheen = 0.72f,
+                        ).padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+        }
         Text(
             item.title,
             modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 0),
-            style = AppTypography.display.strong.copy(shadow = HeroTextShadow),
+            style =
+                (if (minimal) AppTypography.body.strong else AppTypography.display.strong).copy(
+                    shadow = HeroTextShadow,
+                ),
             color = Color.White,
-            maxLines = 2,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(6.dp))
-        // Rating stays visually distinct; the decision facts follow the reference order:
-        // year · type · duration. Runtime is detail-backed and disappears only when TMDB
-        // did not provide one.
-        Row(
-            modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item.rating
-                ?.takeIf { it > 0.0 }
-                ?.let { rating ->
-                    RatingBadges(
-                        ratings = listOf(MediaRating(RatingSource.Tmdb, rating)),
-                        onArtwork = true,
+        if (!minimal) {
+            // Rating stays visually distinct; the decision facts follow the reference order:
+            // year · type · duration. Runtime is detail-backed and disappears only when TMDB
+            // did not provide one.
+            Row(
+                modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item.rating
+                    ?.takeIf { it > 0.0 }
+                    ?.let { rating ->
+                        RatingBadges(
+                            ratings = listOf(MediaRating(RatingSource.Tmdb, rating)),
+                            onArtwork = true,
+                        )
+                    }
+                val facts =
+                    listOfNotNull(
+                        item.year,
+                        heroMediaTypeLabel(item.mediaType),
+                        heroDurationLabel(item.runtimeMinutes),
+                    )
+                if (facts.isNotEmpty()) {
+                    Text(
+                        facts.joinToString(" · "),
+                        style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-            val facts =
-                listOfNotNull(
-                    item.year,
-                    heroMediaTypeLabel(item.mediaType),
-                    heroDurationLabel(item.runtimeMinutes),
-                )
-            if (facts.isNotEmpty()) {
-                Text(
-                    facts.joinToString(" · "),
-                    style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
             }
         }
-        item.overview
-            ?.trim()
-            ?.takeIf(String::isNotEmpty)
-            ?.let { overview ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = overview,
-                    modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
-                    style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                    color = Color.White.copy(alpha = 0.80f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        if (!compact) {
+            item.overview
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+                ?.let { overview ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = overview,
+                        modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
+                        style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+        }
         Spacer(Modifier.height(14.dp))
         HeroActionDock(
             modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 2),

@@ -95,7 +95,7 @@ internal fun BoxScope.PlayerGestureTips(
     )
     ContextualTip(
         id = Tips.FINE_SCRUB,
-        text = "拖动进度条时手指上移可以精细定位",
+        text = "按住进度滑块向上拉可以精细定位",
         active = fineScrubArmed && chromeUp && seekable,
         modifier = place,
     )
