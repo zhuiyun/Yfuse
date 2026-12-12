@@ -214,16 +214,16 @@ fun Modifier.liftable(
                 val self = own.coordinates?.takeIf { it.isAttached } ?: return@awaitEachGesture
                 val session = lift(finger = self.localToRoot(pressed.position)) ?: return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
-                var pointer = pressed.id
+                val pointer = pressed.id
                 try {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         event.changes.forEach { it.consume() }
-                        val change =
-                            event.changes.firstOrNull { it.id == pointer }
-                                ?: event.changes.firstOrNull { it.pressed }
-                                ?: break
-                        pointer = change.id
+                        if (event.changes.any { it.id != pointer && it.pressed }) {
+                            session.dismiss()
+                            break
+                        }
+                        val change = event.changes.firstOrNull { it.id == pointer } ?: break
                         val at = self.takeIf { it.isAttached }?.localToRoot(change.position) ?: break
                         if (!change.pressed) {
                             session.steer(at, slop)

@@ -97,7 +97,11 @@ fun <T : Any> OfficialNavDisplay(
     val listKeys = if (listPane != null && usePanes) shownStack.filter(listPane).map(contentKey).toSet() else emptySet()
     val currentTop by rememberUpdatedState(shownStack.last())
     val latestBack by rememberUpdatedState(onBack)
-    val sharedMediaController = remember { SharedMediaTransitionController() }
+    val posture = LocalWindowPosture.current
+    val sharedMediaController =
+        remember(usePanes, posture.isBookMode, posture.isTabletop) {
+            SharedMediaTransitionController()
+        }
     // Register each stack with Activity before its pages, preserving the deepest visible
     // handler's priority while NavDisplay receives the matching private scene events.
     val zoom = if (usePanes) null else rememberZoomBackNavHost(canGoBack = parentRouteVisible && shownStack.size > 1)
@@ -160,7 +164,7 @@ fun <T : Any> OfficialNavDisplay(
     SharedTransitionLayout(modifier.windowSizeHandoff()) {
         // The key is cleared once the morph has actually run, not after a fixed 420ms: a slow
         // first frame on a low-end phone used to pull the key out from under a morph in flight.
-        LaunchedEffect(activeSharedKey) {
+        LaunchedEffect(sharedMediaController, activeSharedKey) {
             val key = activeSharedKey ?: return@LaunchedEffect
             withTimeoutOrNull(SHARED_MORPH_START_TIMEOUT_MS) {
                 snapshotFlow { isTransitionActive }.first { it }
@@ -232,6 +236,15 @@ fun <T : Any> OfficialNavDisplay(
                                         zoom?.controller?.active == true
                                 ),
                             ) {
+                                TrackMotion(MotionAction.Poster, activeSharedKey != null)
+                                TrackMotion(
+                                    MotionAction.Back,
+                                    zoom?.controller?.active == true ||
+                                        (
+                                            entryTransition.currentState == EnterExitState.Visible &&
+                                                entryTransition.targetState != EnterExitState.Visible
+                                        ),
+                                )
                                 currentContent(entryKey)
                             }
                         }

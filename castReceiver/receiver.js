@@ -202,6 +202,7 @@
         latestMediaStatus &&
         latestMediaStatus.playerState === cast.framework.messages.PlayerState.PLAYING;
       // A receipt probe that throws must not take the session-state message with it.
+      if (playing) showError(null);
       try {
         sendOutputReceipt(Boolean(playing), 'Receiver MediaStatus 实际 HDR/音轨回执');
       } catch (_) {
@@ -229,13 +230,21 @@
   player.addEventListener(
     cast.framework.events.EventType.ERROR,
     (event) => {
+      const failedMedia = event && event.media;
+      const failedRevision = failedMedia && failedMedia.customData && failedMedia.customData.yfuseRevision;
+      const load = currentLoadFacts();
+      if (failedRevision != null && load && Number(failedRevision) !== load.revision) return;
+      latestMediaStatus = null;
       const code = event && event.detailedErrorCode;
       const label = 'Receiver 报告播放错误' + (code ? '（' + code + '）' : '');
       showError('请在手机上重试或更换版本' + (code ? '\n播放失败 · 错误码 ' + code : '\n播放失败'));
       sendOutputReceipt(false, label);
     },
   );
-  player.addEventListener(cast.framework.events.EventType.PLAYING, () => showError(null));
+  player.addEventListener(cast.framework.events.EventType.PLAYING, () => {
+    const load = currentLoadFacts();
+    if (!load || statusForLoad(load)) showError(null);
+  });
   // Only media a sender can legitimately name is loaded: an absolute http(s) address. A
   // request with anything else is answered with a structured error instead of a stall.
   player.setMessageInterceptor(

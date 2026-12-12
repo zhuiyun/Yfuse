@@ -86,6 +86,12 @@ class YPlaybackBufferGate(
         healthyPlaybackUs = 0L
     }
 
+    /** A successful in-memory reposition does not start a second network startup. */
+    fun reposition(retained: Boolean) {
+        if (!retained || phase != YPlaybackBufferPhase.Ready) reset()
+        healthyPlaybackUs = 0L
+    }
+
     fun markStarved() {
         if (remote) {
             if (phase != YPlaybackBufferPhase.Rebuffering) rebufferCount = (rebufferCount + 1).coerceAtMost(3)

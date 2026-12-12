@@ -430,6 +430,41 @@ class AndroidDemuxReadAheadNodeTest {
     }
 
     @Test
+    fun rewind_recovers_consumed_sync_and_audio_and_refuses_holes_without_disturbing_the_queue() {
+        val audio = YTrackId(1)
+        val packets =
+            (0..7).flatMap { i ->
+                val v =
+                    YCompressedSample(
+                        TRACK,
+                        byteArrayOf(1),
+                        i * 100_000L,
+                        durationUs = 100_000L,
+                        flags = if (i % 3 == 0) setOf(YSampleFlag.Sync) else emptySet(),
+                    )
+                listOf(v, v.copy(trackId = audio, flags = emptySet()))
+            }
+        val fake = FakeDemuxer(packets)
+        val node = AndroidDemuxReadAheadNode(fake)
+        try {
+            node.open(YDemuxSource("file:///rewind.mkv"))
+            node.selectTracks(setOf(TRACK, audio))
+            awaitQueuedSamples(node, fake, packets.size)
+            repeat(10) { assertTrue(node.pollSample() is YQueuedDemuxResult.Sample) }
+            val before = node.snapshot()
+            assertFalse(node.seekInQueue(900_000L, TRACK))
+            assertEquals(before.queuedSamples, node.snapshot().queuedSamples)
+            assertTrue(node.seekInQueue(650_000L, TRACK))
+            assertTrue(node.seekInQueue(150_000L, TRACK))
+            assertEquals(before.generation, node.snapshot().generation)
+            assertEquals(0L, (node.pollSample(setOf(audio)) as YQueuedDemuxResult.Sample).value.presentationTimeUs)
+            assertEquals(0L, (node.pollSample(setOf(TRACK)) as YQueuedDemuxResult.Sample).value.presentationTimeUs)
+        } finally {
+            node.release()
+        }
+    }
+
+    @Test
     fun queued_seek_requires_continuous_av_and_starts_video_at_the_retained_sync_packet() {
         val audio = YTrackId(1)
         val packets =

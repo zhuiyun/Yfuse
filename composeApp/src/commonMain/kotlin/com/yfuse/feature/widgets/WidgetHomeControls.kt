@@ -35,12 +35,11 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccentColors
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.ThemeIcon
 import com.yfuse.core.designsystem.controlSurface
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.widget.WidgetStyle
@@ -75,7 +74,7 @@ internal fun WidgetHomeAction(
     val accent = LocalAccentColors.current.accent
     val ink = readableSurfaceInk(accent, palette.background)
     val rotation =
-        if (busy && !LocalAccessibilityOptions.current.reduceMotion && LocalRouteVisible.current) {
+        if (busy && decorationAllowed()) {
             val transition = rememberInfiniteTransition(label = "widgetRefresh")
             transition.animateFloat(
                 initialValue = 0f,

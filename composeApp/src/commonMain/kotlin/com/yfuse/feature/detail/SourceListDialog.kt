@@ -97,7 +97,7 @@ internal fun SourceListDialog(
             available.firstOrNull { it.serverId == selectedServerId && it.itemId == selectedItemId }
         }
 
-    GlassDialog(scrollable = false, onDismiss = onDismiss) {
+    GlassDialog(scrollable = false, onDismiss = onDismiss, growFromControl = true) {
         val palette = LocalPalette.current
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val density = LocalDensity.current

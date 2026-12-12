@@ -126,14 +126,11 @@ internal fun BoxScope.PlayerSettingsLayers(
                     chrome.danmakuSendTried = false
                     chrome.danmakuSendOpen = true
                 },
-                // Picking a track closes the panel, which used to be the only sign
-                // anything had happened — and the picture behind it rarely says so
-                // within the second. The HUD the gestures already use answers it.
+                // Confirmation comes from the receiver or the engine.
                 onSelectSubtitle = { id ->
                     // A pick is the viewer's own: 没听清 steps aside without putting anything back.
                     onEndSubtitlePeek()
                     trackActions.onSelectSubtitle(id)
-                    gestureState.say("字幕 · ${trackLabel(state.subtitleTracks, id)}")
                     chrome.settingsPanelKind = null
                 },
                 subtitleControls = tracks.subtitles,
@@ -167,7 +164,6 @@ internal fun BoxScope.PlayerSettingsLayers(
                 audioActions = trackActions.audio,
                 onSelectAudio = { id ->
                     trackActions.onSelectAudio(id)
-                    gestureState.say("音轨 · ${trackLabel(state.audioTracks, id)}")
                     chrome.settingsPanelKind = null
                 },
                 sleepTimer = panels.sleepTimer,

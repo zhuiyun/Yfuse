@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,12 +58,14 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.PosterCaption
 import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.SkeletonPosterTile
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.artworkPageSurface
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.cinemaDetailArrival
@@ -121,7 +124,11 @@ fun PersonScreen(component: PersonComponent) {
             identity = component.request.personId,
         )
     StatusBarIconStyle(darkIcons = !palette.isDark)
-    var biographyExpanded by rememberSaveable(component.request.personId) { mutableStateOf(false) }
+    val worksGrid = rememberLazyGridState()
+    TrackMotion(MotionAction.Grid, LocalRouteVisible.current && worksGrid.isScrollInProgress)
+    var biographyExpanded by rememberSaveable(component.request.serverId, component.request.personId) {
+        mutableStateOf(false)
+    }
     // The age beside the birth date is a label, not a clock: once per page is enough.
     val today = remember { currentIsoDate() }
     val routeVisible = LocalRouteVisible.current
@@ -153,6 +160,7 @@ fun PersonScreen(component: PersonComponent) {
                     )
                 } else {
                     LazyVerticalGrid(
+                        state = worksGrid,
                         columns = GridCells.Adaptive(PosterMinWidth),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding =

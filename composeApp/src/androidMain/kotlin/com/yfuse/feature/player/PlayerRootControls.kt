@@ -137,14 +137,81 @@ internal fun PlayerRootControls(
     val watchState by watchStateSource
     val controlOwner = gestures.contextKey
     val revision = castState.sessionRevision
-    val volumes = remember(castManager, revision, castState.activeDeviceId) { Channel<Int>(Channel.CONFLATED) }
+    val volumes =
+        remember(castManager, revision, castState.activeDeviceId, controlOwner, castState.hasActiveSession) {
+            Channel<Int>(Channel.CONFLATED)
+        }
     LaunchedEffect(volumes, castState.hasActiveSession) {
         if (!castState.hasActiveSession) return@LaunchedEffect
-        var last: Int? = null
-        for (value in volumes) {
+        val device = castState.activeDeviceId
+        deliverVolumeChanges(volumes, active = {
             val active = castManager.state.value
-            if (!active.hasActiveSession || active.sessionRevision != revision) break
-            if (last != value && castManager.setVolume(value / 100f)) last = value
+            active.hasActiveSession &&
+                active.sessionRevision == revision &&
+                active.activeDeviceId == device &&
+                gestures.contextKey == controlOwner
+        }, send = { castManager.setVolume(it / 100f) })
+    }
+
+    fun pickTrack(
+        audio: Boolean,
+        id: String,
+        confirmed: () -> Unit,
+    ) {
+        val tracks = if (audio) state.audioTracks else state.subtitleTracks
+        val track = tracks.firstOrNull { it.id == id }
+        if (track == null && (audio || id != EngineTrack.OFF)) return
+        val remote = castState.hasActiveSession
+        val original = tracks.firstOrNull { it.selected }?.id ?: EngineTrack.OFF
+        val token = Any()
+        if (audio) choices.audioRequest = token else choices.subtitleRequest = token
+        val kind = if (audio) YTrackType.Audio else YTrackType.Subtitle
+
+        fun current(): Boolean =
+            (if (audio) choices.audioRequest else choices.subtitleRequest) === token &&
+                gestures.contextKey == controlOwner &&
+                castManager.state.value.sessionRevision == revision &&
+                castManager.state.value.hasActiveSession == remote
+        scope.launch {
+            try {
+                if (!current()) return@launch
+                val ok =
+                    confirmTrackChange(
+                        id,
+                        remote =
+                            if (remote) {
+                                {
+                                    castManager.selectTrack(
+                                        kind = if (audio) CastTrackKind.Audio else CastTrackKind.Subtitle,
+                                        language = track?.language,
+                                        label = track?.label.orEmpty(),
+                                        enabled = id != EngineTrack.OFF,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        select = { player.selectTrack(kind, it) },
+                        selected = {
+                            val local = liveLocalState.value
+                            val candidates = if (audio) local.audioTracks else local.subtitleTracks
+                            candidates.firstOrNull { it.selected }?.id ?: EngineTrack.OFF
+                        },
+                        current = ::current,
+                    )
+                if (!current()) return@launch
+                val name = if (audio) "音轨" else "字幕"
+                if (ok) {
+                    confirmed()
+                    PlayerNotices.show(name + " · " + trackLabel(tracks, id))
+                } else {
+                    if (!remote && (!audio || original != EngineTrack.OFF)) player.selectTrack(kind, original)
+                    PlayerNotices.show(name + "切换未确认，已保留原设置")
+                }
+            } finally {
+                if (audio && choices.audioRequest === token) choices.audioRequest = null
+                if (!audio && choices.subtitleRequest === token) choices.subtitleRequest = null
+            }
         }
     }
     val playbackComponentsStuck by AndroidPlaybackEngineRetirements.registry.stuck.collectAsState()
@@ -396,24 +463,14 @@ internal fun PlayerRootControls(
         trackActions =
             PlayerTrackActions(
                 onSelectAudio = { id ->
-                    val selectedTrack = state.audioTracks.firstOrNull { it.id == id }
-                    selectedTrack?.let { track ->
-                        choices.handoverItemId = currentItem?.id
-                        choices.audioRestore = state.audioTracks.restorePreferenceFor(track)
-                        rememberSeriesPlayback { remembered ->
-                            remembered.copy(audio = track.toRememberedPlaybackTrack())
+                    val list = state.audioTracks
+                    val selected = list.firstOrNull { it.id == id }
+                    if (selected != null) {
+                        pickTrack(true, id) {
+                            choices.handoverItemId = currentItem?.id
+                            choices.audioRestore = list.restorePreferenceFor(selected)
+                            rememberSeriesPlayback { it.copy(audio = selected.toRememberedPlaybackTrack()) }
                         }
-                    }
-                    if (castState.hasActiveSession && selectedTrack != null) {
-                        scope.launch {
-                            castManager.selectTrack(
-                                kind = CastTrackKind.Audio,
-                                language = selectedTrack.language,
-                                label = selectedTrack.label,
-                            )
-                        }
-                    } else {
-                        player.selectTrack(YTrackType.Audio, id)
                     }
                 },
                 audio =
@@ -442,65 +499,27 @@ internal fun PlayerRootControls(
                             }
                         },
                     ),
-                onSelectSubtitle = selectSubtitle@{ id ->
-                    // An explicit pick ends any 没听清 replay subtitle; the pick is what stays.
+                onSelectSubtitle = { id ->
                     choices.subtitlePeek = null
-                    val track = state.subtitleTracks.firstOrNull { it.id == id }
-                    if (castState.hasActiveSession) {
-                        // The receiver applies it; the memory and the restore state are ours,
-                        // so a hand-back to the phone lands on the same subtitle.
+                    val list = state.subtitleTracks
+                    val track = list.firstOrNull { it.id == id }
+                    pickTrack(false, id) {
                         choices.handoverItemId = currentItem?.id
-                        choices.subtitleRestore = track?.let { state.subtitleTracks.restorePreferenceFor(it) }
+                        choices.subtitleRestore = track?.let { list.restorePreferenceFor(it) }
                         choices.restoreSubtitlesOff = id == EngineTrack.OFF
+                        if (track != null && choices.secondarySubtitleTrackId == id) {
+                            backendExtensions.selectSecondarySubtitleTrack(EngineTrack.OFF)
+                            choices.secondarySubtitleTrackId = null
+                            choices.secondarySubtitleRestore = null
+                        }
                         rememberSeriesPlayback { remembered ->
+                            val selected = track?.toRememberedPlaybackTrack()
                             remembered.copy(
                                 primarySubtitlesOff = id == EngineTrack.OFF,
-                                primarySubtitle = track?.toRememberedPlaybackTrack(),
+                                primarySubtitle = selected,
+                                secondarySubtitle = remembered.secondarySubtitle.takeUnless { it == selected },
                             )
                         }
-                        scope.launch {
-                            castManager.selectTrack(
-                                kind = CastTrackKind.Subtitle,
-                                language = track?.language,
-                                label = track?.label.orEmpty(),
-                                enabled = id != EngineTrack.OFF,
-                            )
-                        }
-                        return@selectSubtitle
-                    }
-                    if (id == EngineTrack.OFF) {
-                        choices.handoverItemId = currentItem?.id
-                        choices.subtitleRestore = null
-                        choices.restoreSubtitlesOff = true
-                        player.selectTrack(YTrackType.Subtitle, id)
-                        rememberSeriesPlayback { remembered ->
-                            remembered.copy(
-                                primarySubtitlesOff = true,
-                                primarySubtitle = null,
-                            )
-                        }
-                    } else {
-                        track?.let {
-                            choices.handoverItemId = currentItem?.id
-                            choices.subtitleRestore = state.subtitleTracks.restorePreferenceFor(it)
-                            choices.restoreSubtitlesOff = false
-                            if (choices.secondarySubtitleTrackId == id) {
-                                backendExtensions.selectSecondarySubtitleTrack(EngineTrack.OFF)
-                                choices.secondarySubtitleTrackId = null
-                                choices.secondarySubtitleRestore = null
-                            }
-                            rememberSeriesPlayback { remembered ->
-                                remembered.copy(
-                                    primarySubtitlesOff = false,
-                                    primarySubtitle = it.toRememberedPlaybackTrack(),
-                                    secondarySubtitle =
-                                        remembered.secondarySubtitle.takeUnless { secondary ->
-                                            secondary == it.toRememberedPlaybackTrack()
-                                        },
-                                )
-                            }
-                        }
-                        player.selectTrack(YTrackType.Subtitle, id)
                     }
                 },
                 // 没听清: straight to the engine and nowhere else — no series memory, no preference
@@ -886,10 +905,21 @@ internal fun PlayerRootControls(
             PlayerCastActions(
                 onDiscover = requestCastDiscovery,
                 onCastTo = castTo@{ deviceId ->
-                    val item = activeItems.getOrNull(state.currentIndex) ?: return@castTo
+                    val index = state.currentIndex
+                    if (activeItems.getOrNull(index) == null ||
+                        castState.status == CastPlaybackStatus.Connecting
+                    ) {
+                        return@castTo
+                    }
+                    val localOwner = gestures.localContextKey
                     scope.launch {
-                        if (loadCastItem(deviceId, state.currentIndex, livePlayback.value.positionMs)) {
+                        val loaded = loadCastItem(deviceId, index, livePlayback.value.positionMs)
+                        if (localOwner != gestures.localContextKey || state.currentIndex != index) return@launch
+                        val output = castManager.state.value
+                        if (loaded && output.activeDeviceId == deviceId && output.hasActiveSession) {
                             quickCast.noteCast(deviceId)
+                        } else if (!loaded && !output.hasActiveSession) {
+                            PlayerNotices.show("投屏未连接，保留本机播放")
                         }
                     }
                 },

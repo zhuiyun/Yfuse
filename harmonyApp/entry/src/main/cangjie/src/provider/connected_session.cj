@@ -71,16 +71,19 @@ public class ConnectedMediaSession {
         if (!ready) { return }
         match (registry.setDefault(server.id)) {
             case Failure(problem) => failed(problem)
-            case Success(_) => activeServer = Some(server); load("")
+            case Success(_) =>
+                generation++; activeServer = Some(server); items = ArrayList<MediaItemModel>()
+                hasMore = false; draftQuery = ""; load("")
         }
     }
     public func load(value: String, append!: Bool = false): Unit {
         if (!ready) { return }
         let server = match (activeServer) { case Some(value) => value; case None => return }
         generation++; let request = generation
+        let refreshing = !append && value == query
         route = 0; selected = None; source = ""; query = value
         loading = true; error = ""
-        if (!append) { items = ArrayList<MediaItemModel>() }
+        if (!append && !refreshing) { items = ArrayList<MediaItemModel>(); hasMore = false }
         let start = if (append) { items.size } else { 0 }
         changed()
         repository.search(server, value, start, 60, { result =>
@@ -89,7 +92,7 @@ public class ConnectedMediaSession {
                 case Failure(problem) => failed(problem)
                 case Success(page) =>
                     let next = ArrayList<MediaItemModel>()
-                    for (item in items) { next.add(item) }
+                    if (append) { for (item in items) { next.add(item) } }
                     for (item in page.items) { next.add(item) }
                     items = next; hasMore = !page.items.isEmpty() && next.size < page.totalCount
                     loading = false; changed()

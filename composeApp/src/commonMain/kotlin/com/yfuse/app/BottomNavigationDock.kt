@@ -77,6 +77,8 @@ import com.yfuse.core.designsystem.LocalPulseSweepEnabled
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.MotionAction
+import com.yfuse.core.designsystem.MotionPulse
 import com.yfuse.core.designsystem.SearchDockOrigin
 import com.yfuse.core.designsystem.attentionSweep
 import com.yfuse.core.designsystem.calmMotion
@@ -649,6 +651,7 @@ internal fun GlassTabBar(
     // -1 while 搜索 is open: it is not one of the cells any more, so the pill has nowhere to
     // be and is not drawn rather than parking under 首页 and claiming the user is there.
     val tabs = LocalNavigationTabs.current
+    MotionPulse(MotionAction.Tab, active)
     val selectedIndex = tabs.indexOfFirst { it.tab == active }
     val hasSelection = selectedIndex >= 0
     val enhanced = LocalPulseSweepEnabled.current && !reduceMotion

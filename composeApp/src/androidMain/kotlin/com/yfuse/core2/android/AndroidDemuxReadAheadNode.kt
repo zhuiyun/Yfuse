@@ -40,6 +40,10 @@ internal class AndroidDemuxReadAheadNode(
 ) {
     private val monitor = Any()
     private val samples = ArrayDeque<YQueuedDemuxResult.Sample>()
+
+    // Already polled packets stay in decode order within each track, including B frames.
+    private val rewind = ArrayDeque<YQueuedDemuxResult.Sample>()
+    private var rewindBytes = 0L
     private val trackTimeSpans = mutableMapOf<YTrackId, QueuedTrackTimeSpan>()
     private var nativeSubtitleTracks = emptySet<YTrackId>()
     private var subtitleTracks = emptySet<YTrackId>()
@@ -149,6 +153,7 @@ internal class AndroidDemuxReadAheadNode(
                     ?.coerceIn(MINIMUM_QUEUE_BYTES, MAXIMUM_QUEUE_BYTES)
                     ?: DEFAULT_MAXIMUM_QUEUE_BYTES
             maximumQueueBytes = maximumQueueBytes.coerceAtMost(memoryBudgetBytes.coerceAtLeast(1L))
+            trimRewindLocked()
         }
         requestFill()
     }
@@ -178,6 +183,24 @@ internal class AndroidDemuxReadAheadNode(
         }
     }
 
+    private fun rememberForRewindLocked(packet: YQueuedDemuxResult.Sample) {
+        if (packet.value.encrypted || packet.value.endOfStream) {
+            rewind.clear()
+            rewindBytes = 0L
+            return
+        }
+        rewind.addLast(packet)
+        rewindBytes += packet.memoryBytes
+        trimRewindLocked()
+    }
+
+    private fun trimRewindLocked() {
+        // The forward reader always wins, even when a lease shrinks mid-stream.
+        val limit =
+            minOf(queueBudgetBytes() / 4, 32L * 1024 * 1024, (queueBudgetBytes() - queuedBytes).coerceAtLeast(0L))
+        while (rewindBytes > limit || rewind.size > 4096) rewindBytes -= rewind.removeFirst().memoryBytes
+    }
+
     fun pollSample(excludedTrackIds: Set<YTrackId> = emptySet()): YQueuedDemuxResult {
         synchronized(monitor) {
             val iterator = samples.iterator()
@@ -195,6 +218,7 @@ internal class AndroidDemuxReadAheadNode(
                 span.remove(sample.value)
                 if (span.isEmpty) trackTimeSpans.remove(sample.value.trackId)
                 queuedBytes = (queuedBytes - sample.memoryBytes).coerceAtLeast(0L)
+                rememberForRewindLocked(sample)
                 if (bufferedDurationUsLocked() <= lowWatermarkUs) requestFillLocked()
                 return sample
             }
@@ -214,44 +238,55 @@ internal class AndroidDemuxReadAheadNode(
     ): Boolean =
         synchronized(monitor) {
             if (!tracksSelected || videoId !in selectedTrackIds || failure != null) return false
+            if (positionUs < 0L) return false
+            trimRewindLocked()
             val targetMs = positionUs / 1_000L
+            val packets = rewind + samples
             val anchor =
-                samples.lastOrNull {
+                packets.indexOfLast {
                     it.value.trackId == videoId &&
                         it.value.presentationTimeUs <= positionUs &&
                         YSampleFlag.Sync in it.value.flags
-                } ?: return false
-            val anchorUs = anchor.value.presentationTimeUs
+                }
+            if (anchor < 0) return false
+            val anchorUs = packets[anchor].value.presentationTimeUs
             val anchorMs = (anchorUs + 999L) / 1_000L
-            // A gap, or an audio track that has already drained past the target, needs a real seek.
+            val spans = mutableMapOf<YTrackId, QueuedTrackTimeSpan>()
+            val replay = ArrayDeque<YQueuedDemuxResult.Sample>()
+            val earlier = ArrayDeque<YQueuedDemuxResult.Sample>()
+            var size = 0L
+            for ((index, packet) in packets.withIndex()) {
+                val v = packet.value
+                val keep =
+                    if (v.trackId == videoId) {
+                        index >= anchor
+                    } else {
+                        v.presentationTimeUs >= anchorUs || (v.durationUs ?: 0L) >= anchorUs - v.presentationTimeUs
+                    }
+                if (!keep) {
+                    earlier.addLast(packet)
+                    continue
+                }
+                if (v.encrypted) return false
+                replay.addLast(packet)
+                size += packet.memoryBytes
+                spans.getOrPut(v.trackId) { QueuedTrackTimeSpan() }.add(v)
+            }
+            // Check the exact replay slice. No destructive change on a miss or an A/V hole.
             for (id in selectedTrackIds - subtitleTracks) {
                 val startMs = if (id == videoId) anchorMs else targetMs
-                val ranges = trackTimeSpans[id]?.ranges() ?: return false
+                val ranges = spans[id]?.ranges() ?: return false
                 if (ranges.none { it.startMs <= startMs && targetMs < it.endMs }) return false
             }
-            var reachedAnchor = false
-            val iterator = samples.iterator()
-            while (iterator.hasNext()) {
-                val packet = iterator.next()
-                if (packet === anchor) reachedAnchor = true
-                // Video packets are in decode order (B-frames can have earlier presentation times).
-                // Keep audio preroll from the keyframe and active subtitles spanning it.
-                val value = packet.value
-                val discard =
-                    if (value.trackId == videoId) {
-                        !reachedAnchor
-                    } else {
-                        value.presentationTimeUs < anchorUs &&
-                            (value.durationUs ?: 0L) < anchorUs - value.presentationTimeUs
-                    }
-                if (discard) {
-                    iterator.remove()
-                    val span = trackTimeSpans.getValue(value.trackId)
-                    span.remove(value)
-                    if (span.isEmpty) trackTimeSpans.remove(value.trackId)
-                    queuedBytes -= packet.memoryBytes
-                }
-            }
+            samples.clear()
+            samples.addAll(replay)
+            queuedBytes = size
+            trackTimeSpans.clear()
+            trackTimeSpans.putAll(spans)
+            rewind.clear()
+            rewindBytes = 0L
+            earlier.forEach(::rememberForRewindLocked)
+            maximumQueuedBytesObserved = maxOf(maximumQueuedBytesObserved, queuedBytes)
             requestFillLocked()
             true
         }
@@ -541,6 +576,7 @@ internal class AndroidDemuxReadAheadNode(
                         samples.addLast(queued)
                         trackTimeSpans.getOrPut(packet.trackId) { QueuedTrackTimeSpan() }.add(packet)
                         queuedBytes += queued.memoryBytes
+                        trimRewindLocked()
                         maximumQueuedBytesObserved = maxOf(maximumQueuedBytesObserved, queuedBytes)
                     }
                     lastPacketNs = System.nanoTime()
@@ -595,6 +631,8 @@ internal class AndroidDemuxReadAheadNode(
 
     private fun clearQueueLocked() {
         generation++
+        rewind.clear()
+        rewindBytes = 0L
         samples.clear()
         trackTimeSpans.clear()
         queuedBytes = 0L

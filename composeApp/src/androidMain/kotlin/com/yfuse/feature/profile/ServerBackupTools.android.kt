@@ -524,6 +524,15 @@ actual fun ServerBackupTools(
             )
         }
         if (pendingImportPayload != null) {
+            Text(
+                if (serverCount == 0) {
+                    "导入后会添加迁移包中的服务器和登录状态。"
+                } else {
+                    "本机已有 $serverCount 个服务器。相同地址和用户的配置将更新，其他服务器和已有的默认选择将保留。"
+                },
+                style = sc(13f, 500),
+                color = palette.text,
+            )
             YfButton(
                 label = if (work.busy) "正在导入…" else "确认导入",
                 enabled = !protectedExportRunning && !work.busy && migrationCredentialReady(passphrase, importingRelay),

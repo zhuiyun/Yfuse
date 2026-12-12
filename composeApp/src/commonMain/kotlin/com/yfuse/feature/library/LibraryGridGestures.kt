@@ -89,6 +89,7 @@ internal class GridDensityState(
 ) {
     /** Every poster's way from the old layout to the new one, on one clock. */
     val reflow = GridReflow()
+    var indexOfKey: ((Any) -> Int)? = null
 
     // How fast the pinch is moving through the column counts, so letting go settles with it.
     private val pinchVelocity = VelocityTracker()
@@ -226,7 +227,8 @@ internal class GridDensityState(
         val width = gridTileWidth(availableWidth, next, spacingPx)
         val height = width * GRID_POSTER_ASPECT + if (showPosterNames) captionPx else 0f
         val top = anchoredRowTop(held.focusY, held.fraction, height)
-        gridState.requestScrollToItem(held.index, -top.roundToInt())
+        val currentIndex = indexOfKey?.invoke(held.key) ?: held.index
+        if (currentIndex >= 0) gridState.requestScrollToItem(currentIndex, -top.roundToInt())
     }
 
     /** A poster of the grid was placed at [coordinates]: see [GridReflow.placed]. */
@@ -251,6 +253,7 @@ internal class GridDensityState(
         if (showPosterNames) captionPx = max(0f, height - tile * GRID_POSTER_ASPECT)
         return GridAnchor(
             item.index,
+            item.key,
             focusY = contentPoint.y,
             fraction = ((contentPoint.y - item.offset.y) / height).coerceIn(0f, 1f),
         )
@@ -486,6 +489,7 @@ internal fun Modifier.gridReflowItem(
 /** A poster held in place across a re-layout: its index, where the fingers are, and how far down it they are. */
 private class GridAnchor(
     val index: Int,
+    val key: Any,
     val focusY: Float,
     val fraction: Float,
 )

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
@@ -81,6 +82,7 @@ internal fun Modifier.playerHandoffStage(): Modifier {
         }
     val phase = PlayerHandoff.phase
     val launch = PlayerHandoff.launch
+    TrackMotion(MotionAction.Play, phase != HandoffPhase.Idle)
     if (phase == HandoffPhase.Idle || launch == null) return listening
 
     val clock = remember(launch) { StageClock() }
@@ -188,7 +190,9 @@ private suspend fun runStageClock(
                         // pass neither releasing nor keeping one, and a page in front stuck held.
                         withTimeoutOrNull(untilStuck.toLong() + 1L) { awaitLeavingEnds() }
                     } else {
-                        awaitLeavingEnds()
+                        combine(snapshotFlow { PlayerHandoff.phase }, lifecycle.currentStateFlow) { phase, state ->
+                            phase != HandoffPhase.Leaving || state.isAtLeast(Lifecycle.State.RESUMED)
+                        }.first { it }
                     }
                 }
             HandoffPhase.Returning, HandoffPhase.Releasing -> {

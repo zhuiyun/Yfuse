@@ -1302,7 +1302,7 @@ internal fun PlayerRoot(
                 !playbackGate.locked &&
                     castManager.state.value.let { !it.hasActiveSession && it.status != CastPlaybackStatus.Connecting }
             },
-            audioRestore = choices.audioRestore,
+            audioRestore = choices.audioRestore.takeIf { choices.audioRequest == null },
             subtitleRestore = choices.subtitleRestore,
             secondarySubtitleRestore = choices.secondarySubtitleRestore,
             restoreSubtitlesOff = choices.restoreSubtitlesOff,
@@ -1318,7 +1318,7 @@ internal fun PlayerRoot(
                 setting.reset(choices)
                 PlayerNotices.show("当前 YCore 管线不支持「${setting.label}」，已恢复此设置")
             },
-            subtitlePeekActive = choices.subtitlePeek != null,
+            subtitlePeekActive = choices.subtitlePeek != null || choices.subtitleRequest != null,
         )
 
         PlayerHandoverValidation(

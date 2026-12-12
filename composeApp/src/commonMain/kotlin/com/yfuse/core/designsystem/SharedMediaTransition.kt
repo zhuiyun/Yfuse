@@ -6,9 +6,12 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.currentCompositeKeyHashCode
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -19,6 +22,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -49,6 +54,40 @@ internal fun mediaLazyItemKey(
  */
 @Stable
 internal class SharedMediaTransitionController {
+    // One media item may appear in several rails. Pick the occurrence the user actually touched.
+    private val origins = mutableStateMapOf<MediaSharedElementKey, Int>()
+    private var touched: Pair<MediaSharedElementKey, Int>? = null
+    private var contactAt: TimeSource.Monotonic.ValueTimeMark? = null
+
+    fun contact(
+        key: MediaSharedElementKey,
+        slot: Int,
+    ) {
+        touched = key to slot
+        contactAt = TimeSource.Monotonic.markNow()
+    }
+
+    fun matches(
+        key: MediaSharedElementKey,
+        slot: Int,
+    ): Boolean = origins[key]?.let { it == slot } ?: true
+
+    private fun chooseSource(key: MediaSharedElementKey) {
+        val hit =
+            touched?.takeIf {
+                it.first == key &&
+                    contactAt?.let { mark -> mark.elapsedNow() < OriginClaimWindow } == true
+            }
+        touched = null
+        contactAt = null
+        if (hit == null) {
+            origins.remove(key)
+        } else {
+            if (origins.size >= 128 && key !in origins) origins.remove(origins.keys.first())
+            origins[key] = hit.second
+        }
+    }
+
     var activeKey by mutableStateOf<MediaSharedElementKey?>(null)
         private set
 
@@ -123,6 +162,7 @@ internal class SharedMediaTransitionController {
 
     /** A poster with [key] was tapped to open something. */
     fun noteOrigin(key: MediaSharedElementKey) {
+        chooseSource(key)
         pendingOrigin = key
         pendingSince = TimeSource.Monotonic.markNow()
     }
@@ -241,13 +281,29 @@ internal fun Modifier.sharedMediaArtwork(
     sourceUrls: List<String?> = emptyList(),
 ): Modifier {
     val controller = LocalSharedMediaTransitionController.current
-    if (key != null && sourceShape != null) {
-        SideEffect {
-            controller?.registerArtworkShape(key, sourceShape)
-            controller?.registerArtworkUrls(key, sourceUrls)
-        }
+    val slot = currentCompositeKeyHashCode.hashCode()
+    val matches by remember(controller, key, slot, sourceShape) {
+        derivedStateOf { key == null || sourceShape == null || controller == null || controller.matches(key, slot) }
     }
-    val base = zoomBackSource(key)
+    val tracked =
+        if (key != null && controller != null && sourceShape != null) {
+            if (matches) {
+                SideEffect {
+                    controller.registerArtworkShape(key, sourceShape)
+                    controller.registerArtworkUrls(key, sourceUrls)
+                }
+            }
+            pointerInput(key, slot, controller) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    controller.contact(key, slot)
+                }
+            }
+        } else {
+            this
+        }
+    if (!matches) return tracked
+    val base = tracked.zoomBackSource(key)
     if (key == null || controller == null || LocalAccessibilityOptions.current.reduceMotion || calmMotion()) return base
     val registered by remember(controller, key) { derivedStateOf { controller.isArtworkRegistered(key) } }
     if (!registered) return base

@@ -982,7 +982,7 @@ internal class AndroidNativeDirectSession(
         secondarySubtitleCues.clear()
         resetEndState()
         seekTargetVideoUs = targetUs
-        if (!buffered || bufferGate.phase != com.yfuse.core2.network.YPlaybackBufferPhase.Ready) bufferGate.reset()
+        bufferGate.reposition(buffered)
         lastBufferGatePositionUs = targetUs
         bufferWaitClock.reset()
         rebufferTracker.discontinuity(System.nanoTime() / 1_000_000L)

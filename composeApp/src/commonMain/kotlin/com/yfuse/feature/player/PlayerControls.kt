@@ -35,10 +35,13 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.designsystem.DragAxis
 import com.yfuse.core.designsystem.HapticSignal
@@ -726,7 +729,14 @@ internal fun PlayerControls(
         if (watch.connected || cast.deviceId != null) endSpeedBoost()
     }
     // A replacement item or output route never inherits the finger's previous hold.
-    LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId, watchLocked) {
+    val ownerState =
+        LocalLifecycleOwner.current.lifecycle.currentStateFlow
+            .collectAsState()
+            .value
+    val acceptsInput =
+        ownerState.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused && !chrome.locked
+    LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId, watchLocked, acceptsInput) {
+        if (!acceptsInput) latestSeekActions.onCancelPendingSeek()
         endSpeedBoost()
         gestureState.resetBurst()
         gestureState.cancelDrag()
@@ -1064,7 +1074,9 @@ internal fun PlayerControls(
                 // Every picture gesture stands down while playback has failed. The failure
                 // surface takes no touches of its own, and a double tap or a swipe used to reach
                 // the failed engine through it, moving the position a 重试 then resumed from.
-                .pointerInput(transport.interactionKey, state.currentIndex) {
+                .pointerInput(transport.interactionKey, state.currentIndex, acceptsInput, watchLocked) {
+                    if (!acceptsInput) return@pointerInput
+
                     fun burstSeek(
                         direction: Int,
                         at: Offset,
@@ -1172,11 +1184,13 @@ internal fun PlayerControls(
                     )
                 }.pointerInput(
                     state.currentIndex,
+                    acceptsInput,
+                    watchLocked,
                     transport.interactionKey,
                 ) {
                     detectPlayerDragGestures(
                         canStart = { origin ->
-                            !chrome.locked && state.error == null && allowsPlayerDrag(origin.y, currentSystemGestureTop)
+                            acceptsInput && state.error == null && allowsPlayerDrag(origin.y, currentSystemGestureTop)
                         },
                         onDragStart = { offset ->
                             latestSeekActions.onCancelPendingSeek()
@@ -1406,19 +1420,21 @@ internal fun PlayerControls(
                     PlayerLockKey(locked = false, onClick = chrome::lockScreen)
                 }
 
-                PlayerSkipPrompts(
-                    chrome = chrome,
-                    skip = skip,
-                    skipActions = skipActions,
-                    hintProgress = hintProgress,
-                    remoteChrome = remoteChrome,
-                    segmentJustEntered = skipSegmentJustEntered,
-                    creditsTakeover = creditsTakeover,
-                    errorMessage = errorMessage,
-                    nextUpCardShowing = nextUpCardShowing,
-                    creditsPhase = creditsPhaseState,
-                    uprightWindow = uprightWindow,
-                )
+                if (remotePanel == null && !chrome.askingStillWatching) {
+                    PlayerSkipPrompts(
+                        chrome = chrome,
+                        skip = skip,
+                        skipActions = skipActions,
+                        hintProgress = hintProgress,
+                        remoteChrome = remoteChrome,
+                        segmentJustEntered = skipSegmentJustEntered,
+                        creditsTakeover = creditsTakeover,
+                        errorMessage = errorMessage,
+                        nextUpCardShowing = nextUpCardShowing,
+                        creditsPhase = creditsPhaseState,
+                        uprightWindow = uprightWindow,
+                    )
+                }
 
                 val abLoop = rememberPlayerAbLoop(state.currentIndex, playback, transportActions.onSeek)
                 androidx.compose.runtime.CompositionLocalProvider(LocalPlayerAbLoop provides abLoop) {

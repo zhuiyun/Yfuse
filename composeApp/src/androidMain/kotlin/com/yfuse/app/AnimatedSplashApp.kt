@@ -69,6 +69,7 @@ import com.yfuse.core.designsystem.SplashMark
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.currentAppIconVariant
 import com.yfuse.core.designsystem.drawPhaseLight
+import com.yfuse.core.designsystem.rememberMotionBudget
 import com.yfuse.core.designsystem.rememberPhaseLightCount
 import com.yfuse.core.designsystem.resolveDark
 import kotlinx.coroutines.delay
@@ -87,7 +88,7 @@ fun AnimatedSplashApp(
     val reduceMotionSetting by root.themePreferences.reduceMotion.collectAsState()
     val motionTheme by root.themePreferences.motionTheme.collectAsState()
     // 静息 greets with the still frame too: the brand, held briefly, then a short fade.
-    val reduceMotion = reduceMotionSetting || motionTheme == MotionTheme.Calm
+    val reduceMotion = reduceMotionSetting || motionTheme == MotionTheme.Calm || rememberMotionBudget().reduced
     val systemDark = isSystemInDarkTheme()
     val dark = themeMode.resolveDark(systemDark)
 
@@ -118,6 +119,9 @@ fun AnimatedSplashApp(
         mutableStateOf(root.themePreferences.splashAnimation.value && !systemAnimationsOff)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(systemAnimationsOff) {
+        if (systemAnimationsOff) splashVisible = false
+    }
     DisposableEffect(lifecycleOwner, splashVisible) {
         if (!splashVisible) return@DisposableEffect onDispose { }
         val observer =

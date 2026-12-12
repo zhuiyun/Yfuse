@@ -1,5 +1,6 @@
 package com.yfuse.feature.history
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,8 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liquidGlass
@@ -136,7 +139,7 @@ internal fun PlaybackHistoryRichRowCard(
     val posterShape = AppShapes.thumb
     val cardSurface = palette.card.compositeOver(palette.background)
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
-    val progressFraction = if (entry.completed) 1f else row.progress.coerceIn(0f, 1f)
+    val progressFraction = historyProgress(row)
     val progressFillColor = if (entry.completed) palette.success else accent
     val trackColor = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.09f)
     val watchedLabel = remember(entry.watchedAtEpochMs) { historyWatchedTimeLabel(entry.watchedAtEpochMs) }
@@ -363,7 +366,7 @@ internal fun PlaybackHistoryGridTile(
     val urls = remember(row) { playbackHistoryPosterUrls(row) }
     val shape = AppShapes.card
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
-    val progressFraction = if (entry.completed) 1f else row.progress.coerceIn(0f, 1f)
+    val progressFraction = historyProgress(row)
     val tileMenu =
         if (!editMode && onDelete != null) {
             {
@@ -500,5 +503,17 @@ internal fun PlaybackHistoryGridTile(
                 Icon(AppIcons.Close, null, tint = Color.White, modifier = Modifier.size(13.dp))
             }
         }
+    }
+}
+
+@Composable
+internal fun historyProgress(row: PlaybackHistoryRow): Float {
+    val target = if (row.entry.completed) 1f else row.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    return androidx.compose.runtime.key(row.entry.identity) {
+        animateFloatAsState(
+            targetValue = target,
+            animationSpec = Motion.settle(!decorationAllowed()),
+            label = "historyPosition",
+        ).value.coerceIn(0f, 1f)
     }
 }

@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -43,6 +44,8 @@ import kotlin.math.tan
  * preview handler before focus moves, so the root writes it down here — see [recordTvFocusTravel].
  */
 internal class TvFocusTravel {
+    val inputEpoch = mutableLongStateOf(0L)
+
     private var direction: TvFocusDirection? = null
     private var repeated = false
     private var pressedAtMs = 0L
@@ -55,6 +58,7 @@ internal class TvFocusTravel {
         this.direction = direction
         this.repeated = repeated
         pressedAtMs = atMs
+        inputEpoch.longValue++
     }
 
     /**
