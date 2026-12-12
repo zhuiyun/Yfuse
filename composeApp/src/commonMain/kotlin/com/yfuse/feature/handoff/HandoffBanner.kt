@@ -502,7 +502,7 @@ private fun HandoffBannerCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BannerButton(secondary, prominent = false)
-                    BannerButton(together, prominent = true)
+                    BannerButton(together, prominent = primary == null)
                     primary?.let { BannerButton(it, prominent = true) }
                 }
             }

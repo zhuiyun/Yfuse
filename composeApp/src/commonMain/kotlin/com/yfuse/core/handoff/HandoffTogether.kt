@@ -50,7 +50,15 @@ internal class AccountWatchRooms(
     override fun join(
         code: String,
         key: String,
-    ) = client.joinRoomFromInvite(WatchTogetherPreferences.DEFAULT_ENDPOINT, code, key)
+    ) {
+        // An existing member needs the resume capability even when arriving from the device banner.
+        val endpoint = WatchTogetherPreferences.DEFAULT_ENDPOINT
+        if (client.resumableRoom.value?.roomCode == code) {
+            client.rejoinPersistedRoom(endpoint)
+        } else {
+            client.joinRoomFromInvite(endpoint, code, key)
+        }
+    }
 
     override fun cancelJoin(code: String) = client.cancelPendingInvite(code)
 }
