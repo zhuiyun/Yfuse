@@ -73,6 +73,7 @@ internal val AdvancedPage.parentPage: AdvancedPage
  */
 @Composable
 internal fun MorePanel(
+    recentTools: List<AdvancedPage>,
     advancedPage: AdvancedPage,
     onAdvancedPage: (AdvancedPage) -> Unit,
     reduceMotion: Boolean,
@@ -142,6 +143,15 @@ internal fun MorePanel(
                 PlayerDeviceHandoffPanel(watch.connected)
             }
             AdvancedPage.Root -> {
+                if (recentTools.isNotEmpty() && !LocalTelevisionChrome.current) {
+                    CompactChoiceGrid(
+                        options = recentTools.map { it.title },
+                        selectedIndex = -1,
+                        columns = recentTools.size,
+                        onSelect = { onAdvancedPage(recentTools[it]) },
+                    )
+                    PopupDivider()
+                }
                 PopupMenuRow(
                     icon = AppIcons.Cast,
                     title = "设备接力",
@@ -176,7 +186,14 @@ internal fun MorePanel(
                 PopupMenuRow(
                     icon = AppIcons.Grid,
                     title = "播放设置",
-                    subtitle = "定时与播放控制",
+                    subtitle =
+                        if (sleepTimer.selected ==
+                            SleepTimerOption.Off
+                        ) {
+                            "定时与播放控制"
+                        } else {
+                            "定时 · ${sleepTimer.displayLabel}"
+                        },
                     onClick = { onAdvancedPage(AdvancedPage.Playback) },
                 )
                 // On the first page rather than eleven rows into 播放设置: most of what
@@ -187,7 +204,7 @@ internal fun MorePanel(
                     PopupMenuRow(
                         icon = AppIcons.Gesture,
                         title = "手势与快捷键",
-                        subtitle = "画面手势、按键长按与键盘快捷键",
+                        subtitle = "长按画面变速 · 长按后退重听",
                         onClick = overlayAction(onOpenGestureHelp),
                     )
                 }
@@ -304,7 +321,7 @@ internal fun MorePanel(
                 val animePreferences = remember { GlobalContext.get().get<PlaybackPreferences>() }
                 // The same switch as 设置 → 播放; the episode playing follows it at once.
                 PopupToggleHeader(
-                    label = "自动播放下一集",
+                    label = "自动播放下一集 · 全局",
                     checked = autoNextEnabled,
                     onToggle = onToggleAutoNext,
                 )
@@ -371,7 +388,7 @@ internal fun MorePanel(
                 PopupMenuRow(
                     icon = AppIcons.Pause,
                     title = "睡眠定时",
-                    subtitle = sleepTimer.selected.label,
+                    subtitle = sleepTimer.displayLabel,
                     onClick = { onAdvancedPage(AdvancedPage.SleepTimer) },
                 )
                 if (!LocalTelevisionChrome.current) {

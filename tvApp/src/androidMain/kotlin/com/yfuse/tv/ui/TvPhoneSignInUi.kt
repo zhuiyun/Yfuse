@@ -1,5 +1,6 @@
 package com.yfuse.tv.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +40,7 @@ import com.yfuse.tv.focus.tvFocusScope
 import com.yfuse.tv.remote.TvPhoneRemote
 import com.yfuse.watch.protocol.RemoteSignInServer
 import com.yfuse.watch.protocol.WatchProtocol
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val SIGN_IN_SCOPE = "server-dialog:phone-sign-in"
@@ -117,7 +121,11 @@ internal fun TvPhoneSignInDialog(
             Modifier.fillMaxWidth().tvFocusScope(trapFocus = true),
             verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
-            Text("用手机登录", color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.ExtraBold)
+            if (request.asking) {
+                TvSignInCountdown()
+            } else {
+                Text("用手机登录", color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.ExtraBold)
+            }
             when (request) {
                 RemoteSignInRequest.Waiting -> TvPhoneSignInWaiting()
                 is RemoteSignInRequest.Offered -> TvPhoneSignInOffered(request)
@@ -162,6 +170,28 @@ internal fun TvPhoneSignInDialog(
             }
         }
     }
+}
+
+// The host owns expiry. A phone offering or withdrawing a server must not restart this clock.
+@Composable
+private fun TvSignInCountdown() {
+    val deadline = rememberSaveable { SystemClock.elapsedRealtime() + WatchProtocol.REMOTE_SIGN_IN_ASK_MS }
+    val seconds by produceState(WatchProtocol.REMOTE_SIGN_IN_ASK_MS / 1000L, deadline) {
+        do {
+            value = ((deadline - SystemClock.elapsedRealtime() + 999L) / 1000L).coerceAtLeast(0L)
+            if (value > 0) delay(1000L)
+        } while (value > 0)
+    }
+    val target = remember { deviceModel().take(TELEVISION_NAME_CHARS) }
+    val remaining = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    Text(
+        "用手机登录 · $target · $remaining",
+        color = if (seconds <= 30) TvWarning else TvOnSurface,
+        fontSize = TvType.section,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

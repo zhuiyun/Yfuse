@@ -246,7 +246,7 @@
       if (!isMediaUrl(contentId)) {
         const error = new cast.framework.messages.ErrorData(cast.framework.messages.ErrorType.LOAD_FAILED);
         error.reason = cast.framework.messages.ErrorReason.INVALID_REQUEST;
-        showError('手机发来的播放地址无效');
+        showError('请在手机上重试或更换版本\n手机发来的播放地址无效');
         return error;
       }
       latestMediaStatus = null;

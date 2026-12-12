@@ -248,7 +248,11 @@ enum class SleepTimerOption(
 
 data class SleepTimerState(
     val selected: SleepTimerOption = SleepTimerOption.Off,
-)
+    val remainingMinutes: Int? = null,
+) {
+    val displayLabel: String
+        get() = remainingMinutes?.takeIf { selected.durationMs != null }?.let { "剩余 $it 分钟" } ?: selected.label
+}
 
 data class SleepTimerActions(
     val onSelect: (SleepTimerOption) -> Unit = {},

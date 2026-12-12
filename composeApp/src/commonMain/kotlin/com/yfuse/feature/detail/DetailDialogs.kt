@@ -219,7 +219,23 @@ internal fun DetailDownloadSheet(
     range: OfflineBatchMode,
     onClose: () -> Unit,
 ) {
-    val target = state.playTarget ?: return
+    val target = state.playTarget
+    if (target == null || state.selectionLoading || state.playServer == null || target.versions.isEmpty()) {
+        val waiting = state.loading || state.selectionLoading || state.sourcesLoading || state.episodesLoading
+        GlassDialog(onDismiss = onClose) {
+            OverlayHeader(
+                title = if (range == OfflineBatchMode.Season) "下载本季" else "下载选项",
+                onClose = onClose,
+            )
+            Text(
+                if (waiting) "正在确认版本和文件，准备好后可选择画质与字幕" else "当前没有可下载的文件，请返回详情切换版本或片源。",
+                color = LocalPalette.current.sub,
+            )
+            com.yfuse.core.designsystem
+                .OverlayButton(if (waiting) "取消" else "返回详情", onClose, Modifier.fillMaxWidth())
+        }
+        return
+    }
     var batchResult by remember(target.id) { mutableStateOf<OfflineEnqueueResult?>(null) }
     batchResult?.let { result ->
         GlassDialog(onDismiss = onClose, scrollable = false) {
@@ -402,7 +418,7 @@ internal fun OrganizationContainerDialog(
         val palette = LocalPalette.current
         OverlayHeader(
             title = "加入合集或播放列表",
-            subtitle = "使用服务器上已有的容器",
+            subtitle = "保存到当前服务器已有的合集或播放列表",
             onClose = onDismiss,
         )
         when {

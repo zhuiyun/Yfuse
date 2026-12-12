@@ -86,7 +86,7 @@ internal class PictureDragAxis {
 
 /**
  * What the picture's gestures are in the middle of, and what the HUD says about them: a run of
- * 双击 taps, 长按中间's gear, a drag across the picture, a finger on the progress rail, and
+ * 双击 taps, 长按画面's gear, a drag across the picture, a finger on the progress rail, and
  * 捏合填充's second finger taking over from all of them.
  *
  * These were a dozen locals spread through PlayerControls. Held here and remembered once, they move
@@ -198,41 +198,9 @@ internal class PlayerGestureState(
         return doubleTapSeekTarget(base, durationMs, direction * moved).also { burstTargetMs = it }
     }
 
-    // -------------------------------------------------------- 长按左侧快退
+    // -------------------------------------------------------- 长按画面
 
-    private var heldRewindMs: Long? by mutableStateOf(null)
-
-    val rewinding: Boolean get() = heldRewindMs != null
-
-    fun startRewind(
-        positionMs: Long,
-        durationMs: Long,
-    ): Boolean {
-        if (positionMs <= 0L || durationMs <= 0L) return false
-        clearStepSeekPreview()
-        heldRewindMs = positionMs.coerceAtMost(durationMs)
-        return advanceRewind(durationMs)
-    }
-
-    fun advanceRewind(durationMs: Long): Boolean {
-        val current = heldRewindMs ?: return false
-        if (current <= 0L || durationMs <= 0L) return false
-        val target = (current.coerceAtMost(durationMs) - PICTURE_REWIND_STEP_MS).coerceAtLeast(0L)
-        heldRewindMs = target
-        follow("快退 · ${target.asClock()}", GestureHudKind.Seek)
-        return true
-    }
-
-    fun endRewind(commit: Boolean): Long? {
-        val target = heldRewindMs ?: return null
-        heldRewindMs = null
-        if (commit) settleHud() else reading = null
-        return target.takeIf { commit }
-    }
-
-    // -------------------------------------------------------- 长按中间
-
-    /** The gear while the centre is held, null otherwise. */
+    /** The gear while the picture is held, null otherwise. */
     var boostGear: Int? by mutableStateOf(null)
         private set
 
@@ -254,7 +222,7 @@ internal class PlayerGestureState(
         return SPEED_BOOST_GEARS[SPEED_BOOST_DEFAULT_GEAR]
     }
 
-    /** The finger holding the middle is at [x]: the new rate when a slide shifted gear, null otherwise. */
+    /** The finger holding the picture is at [x]: the new rate when a slide shifted gear, null otherwise. */
     fun followBoost(
         x: Float,
         stepPx: Float,
@@ -266,7 +234,7 @@ internal class PlayerGestureState(
         return SPEED_BOOST_GEARS[next]
     }
 
-    /** Lets go of 长按中间. True when it was held, and the caller puts the rate back. */
+    /** Lets go of 长按画面. True when it was held, and the caller puts the rate back. */
     fun endBoost(): Boolean {
         if (boostGear == null) return false
         boostGear = null
@@ -359,7 +327,7 @@ internal class PlayerGestureState(
         hasNext: Boolean = false,
         hasPrevious: Boolean = false,
     ): PictureLevel? {
-        if (boosting || rewinding) return null
+        if (boosting) return null
         dragTotalX += dx
         dragTotalY += dy
         axis.follow(dragTotalX, dragTotalY)
@@ -486,9 +454,9 @@ internal class PlayerGestureState(
         finishPicture("gesture_cancelled")
     }
 
-    /** The current target of a held rewind or a swipe across the picture. */
+    /** The current target of a swipe across the picture. */
     val previewMs: Long?
-        get() = heldRewindMs ?: pictureScrubMs
+        get() = pictureScrubMs
 
     // -------------------------------------------------------- 进度条
 
@@ -520,12 +488,11 @@ internal class PlayerGestureState(
     // -------------------------------------------------------- 捏合填充
 
     /**
-     * A second finger takes over: 长按中间 lets go, a swipe's preview goes with the drag it belonged
-     * to, and the HUD clears. True when that let go of 长按中间, and the caller puts the rate back.
+     * A second finger takes over: 长按画面 lets go, a swipe's preview goes with the drag it belonged
+     * to, and the HUD clears. True when that let go of 长按画面, and the caller puts the rate back.
      */
     fun secondFinger(): Boolean {
         val boostEnded = endBoost()
-        endRewind(commit = false)
         finishPicture("second_pointer")
         reading = null
         return boostEnded

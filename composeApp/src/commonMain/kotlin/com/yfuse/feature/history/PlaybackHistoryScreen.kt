@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -42,12 +43,14 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.StatusBarIconStyle
@@ -59,6 +62,7 @@ import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
+import com.yfuse.core.personal.PersonalEntry
 import com.yfuse.feature.profile.SettingsPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -95,14 +99,20 @@ fun PlaybackHistoryScreen(
         }
     }
     val scopeToken = component.personal.scopeToken
+    val removals = com.yfuse.app.LocalRemovals.current
+    val pending =
+        removals.pending
+            ?.takeIf { it.token == scopeToken }
+            ?.history
+            .orEmpty()
     val rows =
-        remember(personal.history, sessions, servers, policy, metadata, scopeToken, progressRevision) {
+        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressRevision) {
             val currentMetadata =
                 metadata
                     .filterKeys { it.scopeToken == scopeToken }
                     .mapKeys { it.key.serverId to it.key.itemId }
             playbackHistoryRows(
-                personal.history,
+                personal.history.filterNot { pending[it.identity]?.stamp == it.stamp },
                 sessions,
                 servers.servers,
                 policy,
@@ -127,15 +137,23 @@ fun PlaybackHistoryScreen(
         onDispose { component.updateVisibleRows(emptyList()) }
     }
     var notice by remember { mutableStateOf<String?>(null) }
-    var gridView by remember { mutableStateOf(false) }
-    var editMode by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var activeFilter by remember { mutableStateOf(HistoryFilter.All) }
+    var gridView by rememberSaveable(scopeToken) { mutableStateOf(false) }
+    var editMode by remember(scopeToken) { mutableStateOf(false) }
+    var target by remember(scopeToken) { mutableStateOf<PlaybackHistoryRow?>(null) }
+    var clearing by remember(scopeToken) { mutableStateOf<List<PersonalEntry>>(emptyList()) }
+    var clearingFiltered by remember(scopeToken) { mutableStateOf(false) }
+
+    fun stage(entries: List<PersonalEntry>) {
+        removals.stage(component.personal, scopeToken, history = entries)
+        clearing = emptyList()
+        target = null
+        notice = null
+    }
+    var searchQuery by rememberSaveable(scopeToken) { mutableStateOf("") }
+    var activeFilter by rememberSaveable(scopeToken) { mutableStateOf(HistoryFilter.All) }
     LaunchedEffect(rows.isEmpty()) {
         if (rows.isEmpty()) {
             editMode = false
-            confirmClear = false
         }
     }
     val filteredRows =
@@ -185,7 +203,7 @@ fun PlaybackHistoryScreen(
                 "${rows.size} 部作品 · 最近观看优先"
             }
         SettingsPage(
-            title = "播放记录",
+            title = if (rootTab) "观看" else "播放记录",
             subtitle = subtitle,
             onBack = component.onBack,
             state = component.listState,
@@ -229,7 +247,6 @@ fun PlaybackHistoryScreen(
                             contentDescription = if (editMode) "完成管理" else "管理或删除播放记录",
                             onClick = {
                                 editMode = !editMode
-                                if (!editMode) confirmClear = false
                             },
                         )
                     }
@@ -238,82 +255,64 @@ fun PlaybackHistoryScreen(
                 },
         ) {
             if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
+            if (rootTab && !editMode && searchQuery.isBlank() && activeFilter == HistoryFilter.All) {
+                rows.firstOrNull { !it.entry.completed && it.progress > 0f && component.canContinue(it) }?.let { next ->
+                    item(key = "watching-resume") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.pageHorizontal)
+                                .clip(
+                                    AppShapes.card,
+                                ).background(LocalPalette.current.card3)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    next.title,
+                                    style = AppTypography.body.strong,
+                                    color = LocalPalette.current.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        next.episodeLabel,
+                                        historyPositionLabel(next.entry.positionMs),
+                                    ).joinToString(" · "),
+                                    style = AppTypography.caption.medium,
+                                    color = LocalPalette.current.sub,
+                                )
+                            }
+                            TextButton(onClick = {
+                                if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
+                            }) { Text("继续播放") }
+                        }
+                    }
+                }
+            }
             if (editMode && rows.isNotEmpty()) {
                 item(key = "history-manage-bar") {
-                    val barPalette = LocalPalette.current
-                    val barAccent = LocalAccentColors.current.accent
+                    val filtered = searchQuery.isNotBlank() || activeFilter != HistoryFilter.All
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Dimens.pageHorizontal)
-                            .clip(AppShapes.thumb)
-                            .background(
-                                if (confirmClear) {
-                                    barPalette.error.copy(alpha = if (barPalette.isDark) 0.18f else 0.10f)
-                                } else {
-                                    barPalette.text.copy(alpha = if (barPalette.isDark) 0.09f else 0.05f)
-                                },
-                            ).padding(horizontal = Dimens.space.md, vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                     ) {
                         Text(
-                            if (confirmClear) "确认清空全部 ${rows.size} 条播放记录？" else "点击卡片按钮删除单条，或长按任意记录删除",
-                            style = AppTypography.caption.medium,
-                            color = if (confirmClear) barPalette.error else barPalette.sub,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            "${filteredRows.size} 部作品",
                             modifier = Modifier.weight(1f),
+                            style = AppTypography.caption.medium,
+                            color = LocalPalette.current.sub,
                         )
-                        if (confirmClear) {
-                            Text(
-                                "取消",
-                                style = AppTypography.caption.strong,
-                                color = barPalette.sub,
-                                modifier =
-                                    Modifier
-                                        .pressable(role = Role.Button, onClickLabel = "取消清空") {
-                                            confirmClear = false
-                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
-                            )
-                            Text(
-                                "确认清空",
-                                style = AppTypography.caption.strong,
-                                color = barPalette.error,
-                                modifier =
-                                    Modifier
-                                        .clip(AppShapes.pill)
-                                        .background(
-                                            barPalette.error.copy(alpha = if (barPalette.isDark) 0.24f else 0.14f),
-                                        ).pressable(role = Role.Button, onClickLabel = "确认清空播放记录") {
-                                            component.clearHistory()
-                                            confirmClear = false
-                                            editMode = false
-                                            notice = "已清空全部播放记录"
-                                        }.padding(horizontal = Dimens.space.md, vertical = 4.dp),
-                            )
-                        } else {
-                            Text(
-                                "清空全部",
-                                style = AppTypography.caption.strong,
-                                color = barPalette.error,
-                                modifier =
-                                    Modifier
-                                        .pressable(role = Role.Button, onClickLabel = "清空全部播放记录") {
-                                            confirmClear = true
-                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
-                            )
-                            Text(
-                                "完成",
-                                style = AppTypography.caption.strong,
-                                color = barAccent,
-                                modifier =
-                                    Modifier
-                                        .pressable(role = Role.Button, onClickLabel = "退出管理模式") {
-                                            editMode = false
-                                        }.padding(horizontal = Dimens.space.sm, vertical = 4.dp),
-                            )
-                        }
+                        TextButton(
+                            enabled = filteredRows.isNotEmpty(),
+                            onClick = {
+                                clearingFiltered = filtered
+                                clearing = filteredRows.flatMap { it.mergedEntries }
+                            },
+                        ) { Text(if (filtered) "清空筛选结果" else "清空全部") }
+                        TextButton(onClick = { editMode = false }) { Text("完成") }
                     }
                 }
             }
@@ -412,11 +411,15 @@ fun PlaybackHistoryScreen(
                                     posterState = component.posterState(row),
                                     sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) },
                                     editMode = editMode,
-                                    onDelete = {
-                                        if (component.removeRow(row)) {
-                                            notice = "已删除「${row.title}」的播放记录"
-                                        }
-                                    },
+                                    onContinue =
+                                        if (component.canContinue(row)) {
+                                            {
+                                                if (!component.continuePlayback(row)) notice = "请重新连接来源服务器"
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    onDelete = { target = row },
                                     onOpen = {
                                         if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
                                     },
@@ -459,11 +462,7 @@ fun PlaybackHistoryScreen(
                                 } else {
                                     null
                                 },
-                            onDelete = {
-                                if (component.removeRow(row)) {
-                                    notice = "已删除「${row.title}」的播放记录"
-                                }
-                            },
+                            onDelete = { target = row },
                             onOpen = {
                                 if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
                             },
@@ -471,6 +470,33 @@ fun PlaybackHistoryScreen(
                     }
                 }
             }
+        }
+        target?.let { row ->
+            GlassDialog(onDismiss = { target = null }) {
+                OverlayHeader(title = "删除观看记录", onClose = { target = null })
+                Text("「${row.title}」 · ${personal.activeProfile.name}，不删除视频文件", color = LocalPalette.current.sub)
+                TextButton(onClick = { stage(listOf(row.entry)) }) {
+                    Text(row.episodeLabel?.let { "仅删除 $it" } ?: "仅删除当前记录")
+                }
+                if (row.mergedEntries.size > 1) {
+                    TextButton(onClick = { stage(row.mergedEntries) }) {
+                        Text("删除本作品全部 ${row.mergedEntries.size} 条记录", color = LocalPalette.current.error)
+                    }
+                }
+            }
+        }
+        if (clearing.isNotEmpty()) {
+            com.yfuse.core.designsystem.ConfirmDialog(
+                title = if (clearingFiltered) "清空筛选结果？" else "清空播放记录？",
+                message = "将移除「${personal.activeProfile.name}」中选中作品的 ${clearing.size} 条记录，含合并剧集。开启同步后也会影响其他设备。",
+                confirmLabel = "删除 ${clearing.size} 条",
+                destructive = true,
+                onConfirm = {
+                    stage(clearing)
+                    editMode = false
+                },
+                onDismiss = { clearing = emptyList() },
+            )
         }
         ActionToast(message = notice, onDismiss = { notice = null })
     }

@@ -827,7 +827,7 @@ internal fun PlayerRootControls(
         panels =
             PlayerPanelState(
                 bookmarks = bookmarkBinding.first,
-                sleepTimer = SleepTimerState(sleepTimer.option),
+                sleepTimer = SleepTimerState(sleepTimer.option, sleepTimer.remainingMinutes),
                 shortDramaMode = shortDramaMode,
             ),
         panelActions =

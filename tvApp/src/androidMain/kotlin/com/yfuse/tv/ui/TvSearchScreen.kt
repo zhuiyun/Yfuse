@@ -82,9 +82,16 @@ internal fun TvSearchHomeScreen(
     val state by component.store.states.collectAsState(component.store.state)
     val store = component.store
     var managingRecent by remember { mutableStateOf(false) }
+    var confirmingClear by remember(managingRecent, state.recent, state.query) { mutableStateOf(false) }
 
-    // Before a term, or the history, leaves under the remote: focus goes to [term] if given, else
-    // to the first suggestion shown, else to the chosen type — never to nothing.
+    androidx.compose.runtime.LaunchedEffect(confirmingClear) {
+        if (confirmingClear) {
+            kotlinx.coroutines.delay(5_000L)
+            confirmingClear = false
+        }
+    }
+
+    // Move focus before removing the row that currently owns the remote.
     fun moveFocusOffTerms(term: String? = null) {
         if (term != null && focusMemory.requestFocus("search:terms", "search:recent:$term")) return
         val suggestion = tvSearchSuggestions.firstOrNull { it !in state.recent }
@@ -237,17 +244,20 @@ internal fun TvSearchHomeScreen(
                             )
                             if (managingRecent) {
                                 TvActionButton(
-                                    label = "清空",
+                                    label = if (confirmingClear) "确认清空" else "清空记录",
                                     stableId = "search:clear-recent",
                                     focusScope = "search:terms",
                                     focusMemory = focusMemory,
                                     onClick = {
-                                        // The whole row goes with the history.
-                                        moveFocusOffTerms()
-                                        store.accept(SearchIntent.ClearRecent)
-                                        managingRecent = false
+                                        if (confirmingClear) {
+                                            moveFocusOffTerms()
+                                            store.accept(SearchIntent.ClearRecent)
+                                            managingRecent = false
+                                        } else {
+                                            confirmingClear = true
+                                        }
                                     },
-                                    modifier = Modifier.width(104.dp),
+                                    modifier = Modifier.width(150.dp),
                                 )
                             }
                         }

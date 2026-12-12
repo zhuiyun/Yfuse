@@ -11,6 +11,23 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerSleepTimerTest {
+    @Test
+    fun remainingMinutesRoundUpAndResetWithTheSessionTimer() {
+        val timer = PlayerSleepTimer()
+        timer.select(SleepTimerOption.Minutes15, 0, null)
+        assertEquals(15, timer.remainingMinutes)
+        timer.tick(60_001L)
+        assertEquals(2, timer.remainingMinutes)
+        timer.tick(60_000L)
+        assertEquals("剩余 1 分钟", SleepTimerState(timer.option, timer.remainingMinutes).displayLabel)
+        timer.select(SleepTimerOption.EndOfEpisode, 1, null)
+        assertEquals(null, timer.remainingMinutes)
+        timer.select(SleepTimerOption.Minutes30, 1, null)
+        assertEquals(30, timer.remainingMinutes)
+        timer.finish()
+        assertEquals(null, timer.remainingMinutes)
+    }
+
     private val timer = PlayerSleepTimer()
 
     @Test

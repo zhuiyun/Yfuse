@@ -91,6 +91,11 @@ class ServerIconCatalogTest {
                 assertEquals(listOf(second, bad, first), ready.sources)
                 assertEquals(listOf(bad), ready.failedSources)
                 assertEquals(2, ready.icons.size)
+                catalog.markUsed(ready.icons.first().url)
+                catalog.markUsed(ready.icons.last().url)
+                assertEquals(0, catalog.recentRank(ready.icons.last().url))
+                assertEquals(1, catalog.recentRank(ready.icons.first().url))
+                assertEquals(Int.MAX_VALUE, catalog.recentRank("https://example.org/unknown"))
                 assertEquals("https://second.example/icon.png", matchServerIcon(ready.icons, "海棠", "")?.url)
                 val reopened = ServerIconCatalog(http, settings)
                 try {

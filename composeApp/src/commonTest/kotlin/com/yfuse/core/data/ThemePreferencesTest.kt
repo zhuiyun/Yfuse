@@ -17,6 +17,22 @@ import kotlin.test.assertTrue
 
 class ThemePreferencesTest {
     @Test
+    fun old_custom_home_is_honoured_once_and_never_overrides_a_fixed_destination() {
+        val settings = MapSettings().apply { putBoolean("appearance.resumeCustomHome", true) }
+        val migrated = ThemePreferences(settings)
+        assertEquals(StartupTab.LastHome, migrated.startupTab.value)
+        migrated.setStartupTab(StartupTab.Automatic)
+        migrated.rememberHome(true)
+        assertEquals(StartupTab.Automatic, ThemePreferences(settings).startupTab.value)
+        val fixed =
+            MapSettings().apply {
+                putString("appearance.startupTab", "Servers")
+                putBoolean("appearance.resumeCustomHome", true)
+            }
+        assertEquals(StartupTab.Servers, ThemePreferences(fixed).startupTab.value)
+    }
+
+    @Test
     fun retired_engines_migrate_to_real_ycore_and_rewrite_storage() {
         listOf("Exo", "Mpv", "Mdk", "Unknown").forEach { old ->
             val settings = MapSettings().apply { putString("player.engine", old) }

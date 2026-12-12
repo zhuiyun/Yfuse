@@ -490,50 +490,67 @@ actual fun ServerBackupTools(
             }
         }
 
-        OutlinedTextField(
-            value = passphrase,
-            enabled = !work.busy && !protectedExportRunning,
-            onValueChange = {
-                passphrase =
-                    if (pendingImportPayload?.let(onIsRelay) == true) {
-                        it.filter(Char::isDigit).take(6)
-                    } else {
-                        it.take(ServerMigrationCrypto.MAX_PASSPHRASE_LENGTH)
-                    }
-                message = null
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = {
-                Text(
-                    if (pendingImportPayload?.let(onIsRelay) == true) {
-                        "6 位数字迁移码"
-                    } else if (BackendAccess.Default.enabled) {
-                        "迁移码（6 位）或导出时设置的保护口令"
-                    } else {
-                        "保护口令（至少 12 个字符）"
-                    },
-                )
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType =
-                        if (pendingImportPayload?.let(onIsRelay) == true) {
-                            KeyboardType.NumberPassword
+        val importingRelay = pendingImportPayload?.let(onIsRelay) == true
+        if (pendingImportPayload != null || !BackendAccess.Default.enabled) {
+            OutlinedTextField(
+                value = passphrase,
+                enabled = !work.busy && !protectedExportRunning,
+                onValueChange = {
+                    passphrase = migrationCredentialInput(it, importingRelay)
+                    message = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(
+                        if (importingRelay) {
+                            "6 位数字迁移码"
                         } else {
-                            KeyboardType.Password
+                            "保护口令（至少 12 个字符）"
                         },
-                ),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-        )
+                    )
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType =
+                            if (importingRelay) {
+                                KeyboardType.NumberPassword
+                            } else {
+                                KeyboardType.Password
+                            },
+                    ),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+        }
         if (pendingImportPayload != null) {
             YfButton(
                 label = if (work.busy) "正在导入…" else "确认导入",
-                enabled = !protectedExportRunning,
+                enabled = !protectedExportRunning && !work.busy && migrationCredentialReady(passphrase, importingRelay),
                 loading = work.busy,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = ::importPendingPayload,
+            )
+            YfButton(
+                label = "取消本次导入",
+                enabled = !work.busy && !protectedExportRunning,
+                modifier = Modifier.fillMaxWidth(),
+                tone = YfButtonTone.Secondary,
+                onClick = {
+                    pendingImportPayload = null
+                    passphrase = ""
+                    message = null
+                },
+            )
+        } else {
+            Text(
+                if (BackendAccess.Default.enabled) {
+                    "现在换设备可生成一次性迁移码。保存受保护文件请选择口令导出。两种方式均需在 15 分钟内导入。"
+                } else {
+                    "离线迁移请设置保护口令，接收设备须在 15 分钟内使用同一口令导入。"
+                },
+                style = sc(12f, 500),
+                color = palette.sub2,
             )
         }
 
@@ -598,7 +615,11 @@ actual fun ServerBackupTools(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MigrationLink("导出文件", Modifier.weight(1f), serverCount > 0 && !work.busy && !protectedExportRunning) {
+            MigrationLink(
+                if (BackendAccess.Default.enabled) "迁移文件" else "导出文件",
+                Modifier.weight(1f),
+                serverCount > 0 && !work.busy && !protectedExportRunning,
+            ) {
                 work.launch(scope, "正在生成受保护备份…") {
                     createProtectedPayload()?.let {
                         pendingFilePayload = it
@@ -803,4 +824,20 @@ private tailrec fun Context.findActivity(): Activity? =
         is Activity -> this
         is ContextWrapper -> baseContext.findActivity()
         else -> null
+    }
+
+internal fun migrationCredentialInput(
+    value: String,
+    relay: Boolean,
+): String =
+    if (relay) value.filter { it in '0'..'9' }.take(6) else value.take(ServerMigrationCrypto.MAX_PASSPHRASE_LENGTH)
+
+internal fun migrationCredentialReady(
+    value: String,
+    relay: Boolean,
+): Boolean =
+    if (relay) {
+        value.length == 6 && value.all { it in '0'..'9' }
+    } else {
+        value.length in ServerMigrationCrypto.MIN_PASSPHRASE_LENGTH..ServerMigrationCrypto.MAX_PASSPHRASE_LENGTH
     }

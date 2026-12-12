@@ -81,8 +81,11 @@ internal fun ServerIconCatalogDialog(
         val missingIcon = rememberVectorPainter(AppIcons.Server)
         val term = query.trim()
         val matches =
-            remember(state.icons, term) {
-                state.icons.filter { it.name.contains(term, ignoreCase = true) }.distinctBy { it.url }
+            remember(state.icons, term, selectedUrl, catalog) {
+                state.icons
+                    .filter { it.name.contains(term, ignoreCase = true) }
+                    .distinctBy { it.url }
+                    .sortedBy { if (it.url == selectedUrl) -1 else catalog.recentRank(it.url) }
             }
         if (state.failedSources.isNotEmpty()) {
             Text("${state.failedSources.size} 个图标库刷新失败", style = AppTypography.caption.regular, color = palette.error)
@@ -142,7 +145,11 @@ internal fun ServerIconCatalogDialog(
                                     error = missingIcon,
                                 )
                                 Text(
-                                    icon.name,
+                                    when {
+                                        chosen -> "当前 · ${icon.name}"
+                                        catalog.recentRank(icon.url) < Int.MAX_VALUE -> "最近 · ${icon.name}"
+                                        else -> icon.name
+                                    },
                                     style = AppTypography.caption.regular,
                                     color = palette.text,
                                     maxLines = 1,

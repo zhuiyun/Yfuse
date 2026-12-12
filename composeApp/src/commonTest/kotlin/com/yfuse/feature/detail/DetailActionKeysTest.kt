@@ -87,9 +87,9 @@ class DetailActionKeysTest {
     }
 
     @Test
-    fun downloadWaitsForItsFileAndThenSaysHowFarItsCopyHasGot() {
+    fun downloadAllowsPreflightAndThenSaysHowFarItsCopyHasGot() {
         val resolving = keys(facts(downloadable = null)).last()
-        assertFalse(resolving.enabled)
+        assertTrue(resolving.enabled)
         assertEquals("下载", resolving.label)
         assertTrue(keys(facts()).last().enabled)
         val paused = keys(facts(download = DownloadStatus.Paused)).last()

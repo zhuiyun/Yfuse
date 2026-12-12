@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,8 +23,11 @@ import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionTheme
 import com.yfuse.core.designsystem.Section
@@ -33,6 +37,7 @@ import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.ThemeMode
+import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.platformAnimationsDisabled
 import com.yfuse.core.model.BuiltInBadgeStyle
@@ -223,7 +228,8 @@ private fun LayoutSettingsPage(
     val collapse by prefs.navCollapseOnScroll.collectAsState()
     var manageWidgets by remember { mutableStateOf(false) }
     if (manageWidgets) WidgetWorkspaceScreen(remember { widgetRepository() }, onClose = { manageWidgets = false })
-    SettingsPage(title = "首页与导航", onBack = onBack) {
+    val dock = if (customHome) "媒体库   首页   观看   服务器   我的" else "媒体库   观看   服务器   我的"
+    SettingsPage(title = "首页与导航", subtitle = dock, onBack = onBack) {
         motionItem(key = "layout-home") {
             Section("首页") {
                 SettingsCard {
@@ -237,12 +243,12 @@ private fun LayoutSettingsPage(
                     )
                     SettingsDivider()
                     SwitchRow(
-                        "自定义首页 Tab",
+                        "自定义首页",
                         customHome,
                         true,
                         icon = AppIcons.Home,
                         iconTint = SettingTint.components,
-                        description = "关闭后保留页面和组件",
+                        description = "在底栏显示为「首页」。关闭后保留页面和组件",
                         onChange = prefs::setCustomHomeVisible,
                     )
                     SettingsDivider()
@@ -295,7 +301,17 @@ private fun MotionSettingsPage(
     val theme by prefs.motionTheme.collectAsState()
     val reduced by prefs.reduceMotion.collectAsState()
     val systemOff = platformAnimationsDisabled()
-    SettingsPage(title = "动画与动效", onBack = onBack) {
+    val budget = LocalMotionBudget.current
+    val effective =
+        when {
+            systemOff -> "系统已关闭动画"
+            reduced -> "已启用减少动画"
+            budget.powerSave -> "省电模式 · 静息"
+            budget.lowRam -> "低内存设备 · 静息"
+            else -> "当前生效 · ${theme.label}"
+        }
+    val limited = reduced || systemOff || budget.reduced
+    SettingsPage(title = "动画与动效", subtitle = effective, onBack = onBack) {
         motionItem(key = "motion-theme") {
             Section("整体风格") {
                 SettingsCard {
@@ -306,16 +322,16 @@ private fun MotionSettingsPage(
                         { onAction(AppearanceAction.MotionTheme) },
                         AppIcons.Movie,
                         SettingTint.components,
-                        supporting = if (reduced || systemOff) "当前已减少动画，关闭后应用所选风格" else theme.description,
+                        supporting = if (limited) "已保存所选风格，限制解除后生效" else theme.description,
                         trailingLabel = theme.label,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                     )
-                    ThemeMotionPreview(theme, reduced || systemOff)
+                    ThemeMotionPreview(theme, limited)
                 }
             }
         }
         motionItem(key = "motion-details") {
-            Section("单项动效") { MotionDetailRows(prefs, theme, reduced || systemOff, onAction) }
+            Section("单项动效") { MotionDetailRows(prefs, theme, limited, onAction) }
         }
     }
 }
@@ -328,12 +344,19 @@ private fun ThemeMotionPreview(
     val amount = remember { Animatable(1f) }
     val ink = LocalAccentColors.current.accent
     val rail = LocalPalette.current.card3
-    LaunchedEffect(theme, reduced) {
-        if (reduced) {
+    var replay by remember { mutableStateOf(0) }
+    val visible = LocalRouteVisible.current
+    LaunchedEffect(theme, reduced, replay, visible) {
+        if (reduced || !visible) {
             amount.snapTo(1f)
         } else {
             amount.snapTo(0f)
             amount.animateTo(1f, Motion.tween(Motion.PUSH))
+        }
+    }
+    if (!reduced) {
+        TextButton(onClick = { replay++ }, modifier = Modifier.padding(horizontal = 8.dp)) {
+            ThemeText("重播当前动效", style = AppTypography.caption.medium, color = ink)
         }
     }
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(24.dp)) {
@@ -422,7 +445,17 @@ private fun AccessibilitySettingsPage(
     val largeText by prefs.largeText.collectAsState()
     val reduced by prefs.reduceMotion.collectAsState()
     val systemOff = platformAnimationsDisabled()
-    SettingsPage(title = "辅助功能", onBack = onBack) {
+    val budget = LocalMotionBudget.current
+    val active =
+        listOfNotNull(
+            "系统已关闭动画".takeIf { systemOff },
+            "减少动画".takeIf { reduced && !systemOff },
+            "省电模式".takeIf { budget.powerSave },
+            "低内存设备".takeIf { budget.lowRam },
+            "减少透明效果".takeIf { transparency },
+            "大号文字".takeIf { largeText },
+        )
+    SettingsPage(title = "辅助功能", subtitle = active.joinToString(" · ").ifEmpty { "使用标准显示" }, onBack = onBack) {
         motionItem(key = "accessibility-display") {
             Section("显示") {
                 SettingsCard {

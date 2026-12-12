@@ -332,6 +332,7 @@ internal fun TvPhoneRemoteSettingsPage(
             item(key = "phone-remote-disconnect") {
                 TvSettingRow(
                     title = "断开所有手机",
+                    subtitle = "只结束当前连接，已信任的手机仍可重新连接",
                     value = "$connected 部已连接",
                     stableId = "settings:phone-remote:disconnect",
                     focusMemory = focusMemory,
@@ -356,7 +357,7 @@ internal fun TvPhoneRemoteSettingsPage(
             item(key = "phone-remote-trusted:${phone.deviceId}") {
                 TvSettingRow(
                     title = phone.name ?: "未命名的手机",
-                    value = "移除",
+                    value = "取消信任",
                     stableId = "settings:phone-remote:trusted:${phone.deviceId}",
                     focusMemory = focusMemory,
                     onClick = {
@@ -366,7 +367,7 @@ internal fun TvPhoneRemoteSettingsPage(
                     },
                     icon = AppIcons.Check,
                     focusScope = scope,
-                    subtitle = "移除后，它下次连接时电视会重新询问",
+                    subtitle = "取消信任后，下次连接时需重新允许此手机",
                     navigationRequester = navigationRequester,
                 )
             }

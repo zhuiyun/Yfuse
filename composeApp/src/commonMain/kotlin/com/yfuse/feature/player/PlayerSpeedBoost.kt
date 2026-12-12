@@ -41,11 +41,10 @@ import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
- * Temporary playback speed while a press on the middle or right of the picture is held.
+ * Temporary playback speed while a press anywhere on the picture is held.
  *
- * Holding the centre plays faster: 2× to start, a sideways slide shifts between the gears, and letting
+ * Holding the picture plays faster: 2× to start, a sideways slide shifts between the gears, and letting
  * go restores whatever speed was set before. The boost is never remembered as the series' speed.
- * Holding the left 40% of the picture rewinds.
  */
 internal val SPEED_BOOST_GEARS = listOf(1.5f, 2f, 3f)
 

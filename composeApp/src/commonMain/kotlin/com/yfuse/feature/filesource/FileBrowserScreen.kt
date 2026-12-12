@@ -149,10 +149,10 @@ internal fun FileBrowserScreen(controller: FileSourcesController) {
             browser.path,
             ftp =
                 browser.source.kind == com.yfuse.core.filesource.FileSourceKind.Ftp,
+            directories = { path -> controller.destinationFolders(browser.source.id, path) },
             onDismiss = { moveFor = null },
-            onMove = { target ->
-                moveFor = null
-                controller.move(row.entry, target)
+            onMove = { target, done ->
+                controller.move(row.entry, target, done)
             },
         )
     }

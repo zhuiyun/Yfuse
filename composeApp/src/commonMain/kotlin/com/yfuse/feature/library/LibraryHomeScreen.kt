@@ -413,7 +413,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             state = hero,
                                             pageCount = slides.size,
                                             showSidePreview = showSidePreview,
-                                            held = !carouselVisible || serverMenuOpen,
+                                            held = !routeVisible || !carouselVisible || serverMenuOpen,
                                             ambientUrls = slideUrls,
                                             artwork = artwork,
                                             pageColor = pageColor,

@@ -586,22 +586,24 @@ private fun DanmakuSearchState.stage(): DanmakuSearchStage =
  */
 @Composable
 internal fun DanmakuSendDialog(
+    matchLabel: String?,
     sending: Boolean,
     error: String?,
     onSend: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(matchLabel) { mutableStateOf("") }
+    val submit: () -> Unit = { if (!sending && draft.isNotBlank()) onSend(draft.trim()) }
     GlassDialog(onDismiss = onDismiss) {
         OverlayHeader(
             title = "发送弹幕",
-            subtitle = "发到当前匹配的那一集，出现在此刻的位置。",
+            subtitle = matchLabel?.takeIf { it.isNotBlank() }?.let { "发送至 $it · 当前播放位置" } ?: "发送至当前匹配的剧集 · 当前播放位置",
             onClose = onDismiss,
         )
         SearchField(
             value = draft,
             onValueChange = { draft = it.take(120) },
-            onSubmit = { if (draft.isNotBlank()) onSend(draft) },
+            onSubmit = submit,
             autoFocus = true,
             placeholder = "说点什么",
             action = null,
@@ -617,7 +619,7 @@ internal fun DanmakuSendDialog(
             OverlayButton("取消", onDismiss, Modifier.weight(1f))
             OverlayButton(
                 label = if (sending) "发送中…" else "发送",
-                onClick = { onSend(draft) },
+                onClick = submit,
                 modifier = Modifier.weight(1f),
                 tone = OverlayButtonTone.Primary,
                 enabled = draft.isNotBlank() && !sending,

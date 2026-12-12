@@ -114,8 +114,8 @@ internal fun detailActionKeys(
                     completionOwner = facts.downloadOwner,
                     description = "下载",
                     stateDescription = episodeDownloadLabel(facts.download),
-                    // Seen while 播放's file resolves, so the row does not reflow when it arrives.
-                    enabled = facts.downloadable == true,
+                    // The preflight sheet can be opened and cancelled while the server resolves.
+                    enabled = true,
                     onClick = onDownload,
                 ),
             )
@@ -160,8 +160,6 @@ internal fun detailPageActionKeys(
             watchLater = state.watchLater,
             watchLaterMutating = state.watchLaterMutating,
             played = detail.played,
-            // Unknown, so seen but not usable, until 播放's target and its server have resolved — as
-            // on the television's detail page.
             downloadable =
                 target
                     ?.takeIf { state.playServer != null && !state.selectionLoading }

@@ -90,7 +90,7 @@ internal fun WidgetOrbitResume(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
     val density = LocalDensity.current
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
     var position by rememberSaveable { mutableFloatStateOf(0f) }
@@ -367,7 +367,7 @@ private fun OrbitPrimaryArtwork(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalGalleryMotionAllowed.current
     val progress = orbitProgress(item)
     val animatedProgress by animateFloatAsState(
         progress ?: 0f,

@@ -299,7 +299,7 @@ private fun SignedOutAccountCard(account: AccountRepository) {
                         } else {
                             account.login(username, secret)
                         }
-                    result.exceptionOrNull()?.let { error = it.message ?: "操作失败，请稍后重试" }
+                    result.exceptionOrNull()?.let { error = "操作失败，请稍后重试" }
                     busy = false
                 }
             },
@@ -423,7 +423,7 @@ private fun SignedInAccountCard(
                         account
                             .updateProfile(nickname, avatarId)
                             .onSuccess { onNotice("资料已保存") }
-                            .onFailure { localError = it.message ?: "保存资料失败" }
+                            .onFailure { localError = "保存失败，请检查输入和网络后重试" }
                         busy = false
                     }
                 },
@@ -534,7 +534,7 @@ private fun SignedInAccountCard(
                             scope.launch {
                                 val result = account.changePassword(currentSecret, newSecret)
                                 result.exceptionOrNull()?.let {
-                                    passwordFormError = it.message ?: "修改密码失败"
+                                    passwordFormError = "修改失败，请核对当前密码和新密码要求"
                                 }
                                 if (result.isSuccess) showPasswordForm = false
                                 busy = false
@@ -574,7 +574,7 @@ private fun SignedInAccountCard(
                         account
                             .issueInvite()
                             .onSuccess { issuedInvite = it }
-                            .onFailure { localError = it.message ?: "生成邀请码失败" }
+                            .onFailure { localError = "生成邀请码失败" }
                         inviteBusy = false
                     }
                 },
@@ -623,7 +623,7 @@ private fun SignedInAccountCard(
                                     .onSuccess {
                                         showUpgradeForm = false
                                         onNotice("账号已升级为更安全的登录方式")
-                                    }.onFailure { localError = it.message ?: "升级失败" }
+                                    }.onFailure { localError = "升级失败" }
                                 busy = false
                             }
                         },
@@ -660,7 +660,7 @@ private fun SignedInAccountCard(
                     account
                         .exportAccount()
                         .onSuccess(share::shareText)
-                        .onFailure { localError = it.message ?: "导出失败" }
+                        .onFailure { localError = "导出失败" }
                     busy = false
                 }
             },
@@ -830,7 +830,7 @@ private fun SignedInAccountCard(
                 localError = null
                 scope.launch {
                     val result = account.clearRemoteSync()
-                    result.exceptionOrNull()?.let { localError = it.message ?: "清空失败" }
+                    result.exceptionOrNull()?.let { localError = "清空失败" }
                     busy = false
                 }
             },
@@ -908,7 +908,7 @@ private fun SignedInAccountCard(
                             account
                                 .deleteAccount(password)
                                 .onSuccess { confirmDeleteAccount = false }
-                                .onFailure { deleteError = it.message ?: "账号删除失败" }
+                                .onFailure { deleteError = "账号删除失败" }
                             deletingAccount = false
                         }
                     },

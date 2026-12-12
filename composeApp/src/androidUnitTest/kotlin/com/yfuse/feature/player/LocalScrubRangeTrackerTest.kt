@@ -6,19 +6,70 @@ import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class LocalScrubRangeTrackerTest {
     @Test
-    fun rapidDragRetainsItsDecodedFrameUntilThereIsANearerAuthorizedSample() {
-        val cached = mutableMapOf(30_000L to "first")
-        assertEquals(30_000L to "first", selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
-        assertNull(selectDragPreviewSample(42_000L, 30_000L, false, cached::get))
-        cached[41_000L] = "near"
-        assertEquals(41_000L to "near", selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
-        cached.clear()
-        assertNull(selectDragPreviewSample(42_000L, 30_000L, true, cached::get))
+    fun rapidDragsNeverAttachAnOldOrAdjacentSampleToTheNewTime() {
+        val old = 60_000L to "first"
+        assertNull(matchingScrubSample(720_000L, old))
+        assertNull(matchingScrubSample(720_000L, 719_000L to "near"))
+        assertEquals("target", matchingScrubSample(720_000L, 720_000L to "target"))
+        assertNull(matchingScrubSample(180_000L, 720_000L to "late"))
+    }
+
+    @Test
+    fun traceCountsOnlyADrawnMatchingSampleAndResetsWhenTheTargetMoves() {
+        val trace = SeekPreviewTrace("picture", 60_000L)
+        val snapshot = YBufferSnapshot(sessionId = "sample")
+        trace.check(60_000L, snapshot, "", "local_file", null, 60_000L, "file")
+        trace.selectedSample(60_000L)
+        assertFalse(trace.targetSampleDrawn)
+        trace.drawn(true)
+        assertTrue(trace.targetSampleDrawn)
+        trace.check(720_000L, snapshot, "", "local_file", null, 720_000L, "file")
+        assertFalse(trace.targetSampleDrawn)
+        trace.selectedSample(60_000L)
+        trace.drawn(true)
+        assertFalse(trace.targetSampleDrawn)
+        trace.selectedSample(720_000L)
+        trace.drawn(true)
+        assertTrue(trace.targetSampleDrawn)
+        trace.blocked(180_000L, "session_missing")
+        assertFalse(trace.targetSampleDrawn)
+    }
+
+    @Test
+    fun newestRangeSurvivesCapacityInBothDirectionsWithoutFillingGaps() {
+        val tracker = LocalScrubRangeTracker()
+
+        fun checkWindow(index: Int) {
+            val start = index * 3_000L
+            val snapshot =
+                YBufferSnapshot(
+                    sessionId = "one",
+                    generation = index.toLong(),
+                    coverage = YBufferRangeCoverage.ForwardOnly,
+                    ranges = listOf(YBufferedRange(start, start + 1_500L)),
+                )
+            assertNotNull(tracker.rangeContaining(snapshot, start + 500L))
+            assertNull(tracker.rangeContaining(snapshot, start + 1_500L))
+            assertEquals(minOf(index + 1, 256), tracker.record(snapshot).size)
+        }
+        for (index in 0..300) checkWindow(index)
+        val earlier =
+            YBufferSnapshot(
+                sessionId = "one",
+                generation = 301L,
+                coverage = YBufferRangeCoverage.ForwardOnly,
+                ranges = listOf(YBufferedRange(0L, 1_500L), YBufferedRange(2_000_000L, 2_000_500L)),
+            )
+        assertNotNull(tracker.rangeContaining(earlier, 500L))
+        assertNotNull(tracker.rangeContaining(earlier, 2_000_001L))
+        assertEquals(256, tracker.record(earlier).size)
     }
 
     @Test

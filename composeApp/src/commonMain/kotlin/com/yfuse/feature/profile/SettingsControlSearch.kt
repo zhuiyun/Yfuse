@@ -35,7 +35,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                         "YCore 2.0", "纯原生模式（实验）" -> AppIcons.Play to SettingTint.playback
                         "显示海报名" -> AppIcons.Subtitle to SettingTint.appearance
                         "库页轮播图" -> AppIcons.Grid to SettingTint.library
-                        "自定义首页 Tab" -> AppIcons.Home to SettingTint.components
+                        "自定义首页" -> AppIcons.Home to SettingTint.components
                         "首页与组件管理" -> AppIcons.Grid to SettingTint.components
                         "滚动时收起导航栏" -> AppIcons.Collapse to SettingTint.general
                         "减少透明效果" -> AppIcons.AspectFill to SettingTint.components
@@ -66,12 +66,13 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                             when (label) {
                                 "音频直通" -> "音频输出 透传 passthrough"
                                 "熄屏继续播放声音" -> "后台播放 锁屏 熄屏 音频 background audio"
+                                "播放防误退" -> "系统返回 退出 二次确认 侧滑"
                                 "播放模式" -> "YCore 播放策略 自动 省电 兼容 画质"
                                 "YCore 2.0" -> "YCore2 YCore 2.0 自动模式"
                                 "纯原生模式（实验）" -> "YCore2 Native 原生 纯内核 自动模式"
                                 "Anime4K · YCore SDR 动漫（下次播放生效）" -> "anime4k 动漫 SDR 超分 画质"
                                 "刷新率匹配" -> "帧率 屏幕刷新率 无缝"
-                                "自定义首页 Tab" -> "首页 导航 Tab 组件 widget"
+                                "自定义首页" -> "首页 导航 Tab 组件 widget"
                                 "显示海报名" -> "海报 片名 年份 文字 隐藏"
                                 "首页与组件管理" -> "首页 组件 widget 布局 备份"
                                 "大号文字" -> "字体 字号 字体大小"
@@ -86,7 +87,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                 )
             }
         }
-        controls(ProfilePage.Playback, "播放", 1, "自动播放下一集", "默认倍速", "竖屏视频", "片头片尾")
+        controls(ProfilePage.Playback, "播放", 1, "自动播放下一集", "默认倍速", "竖屏视频", "片头片尾", "播放防误退")
         controls(ProfilePage.Playback, "播放", 2, "播放模式", "视频版本偏好", "智能跨服选源")
         controls(ProfilePage.Playback, "播放", 3, "详情页主题曲", "熄屏继续播放声音")
         controls(ProfilePage.Playback, "播放", 4, "视频缓存大小", "起播预热", "高级播放设置")
@@ -116,7 +117,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
         controls(ProfilePage.Appearance, "外观与交互", 1, "主题")
         controls(ProfilePage.Appearance, "外观与交互", 2, "背景图", "Logo 与开屏动画")
         controls(ProfilePage.Appearance, "外观与交互", 3, "显示海报名", "首页与导航", "动画与动效", "辅助功能")
-        controls(ProfilePage.AppearanceLayout, "首页与导航", 1, "启动进入", "自定义首页 Tab", "首页与组件管理")
+        controls(ProfilePage.AppearanceLayout, "首页与导航", 1, "启动进入", "自定义首页", "首页与组件管理")
         controls(ProfilePage.AppearanceLayout, "首页与导航", 2, "库页轮播图", "滚动时收起导航栏")
         controls(ProfilePage.AppearanceMotion, "动画与动效", 1, "动效主题")
         controls(

@@ -22,7 +22,7 @@ internal val DOUBLE_TAP_CHOICES = listOf("两侧快进快退", "全屏暂停")
 internal val UNLOCK_CHOICES = listOf("单击", "长按")
 
 /**
- * 手势 in 播放设置: 双击步长, what a held middle does, and which edge adjusts what.
+ * 手势 in 播放设置: 双击步长, what holding the picture does, and which edge adjusts what.
  *
  * Written straight to [preferences], which the controls read back through the player, so a change
  * applies to the next gesture without leaving the panel — the picture behind it is where to try it.
@@ -50,7 +50,7 @@ internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
             preferences.setGestureSettings(gestures.copy(doubleTapPausesAnywhere = index == 1))
         },
     )
-    GestureSettingCaption("中间 / 右侧长按")
+    GestureSettingCaption("画面长按")
     CompactChoiceGrid(
         options = CENTER_HOLD_CHOICES,
         selectedIndex = if (gestures.centerHoldSpeedBoost) 0 else 1,

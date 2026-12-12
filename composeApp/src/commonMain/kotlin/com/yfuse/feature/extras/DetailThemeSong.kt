@@ -33,7 +33,10 @@ import kotlinx.coroutines.flow.map
  * muted device — see [ThemeSongOutput].
  */
 @Composable
-fun DetailThemeSong(component: DetailComponent) {
+fun DetailThemeSong(
+    component: DetailComponent,
+    trailerStarted: Boolean = false,
+) {
     val enabled by component.dependencies.playbackPreferences.detailThemeSong
         .collectAsState()
     if (!enabled) return
@@ -42,7 +45,7 @@ fun DetailThemeSong(component: DetailComponent) {
     val itemId = state.detail?.id ?: return
     PageThemeSong(
         pageKey = "${server.id}:$itemId",
-        interrupted = state.resolvingPlay,
+        interrupted = state.resolvingPlay || trailerStarted,
         load = { component.themeSongs(server, itemId) },
     )
 }

@@ -4,7 +4,7 @@ package com.yfuse.core.data
  * 手势 — how the player's picture answers a finger, as 播放设置 sets it.
  *
  * Defaults are what the player did before each setting existed, so nobody's hands change underneath
- * them: ten-second double taps, 临时倍速 on a held middle, brightness on the left, a double tap in
+ * them: ten-second double taps, 临时倍速 on a picture hold, brightness on the left, a double tap in
  * the middle to pause. One default changed deliberately, for the habit most viewers bring from every
  * other Chinese player: the lock opens with a tap rather than a long press ([unlockByLongPress]).
  * Holding anywhere on the picture temporarily boosts speed; the stored key is retained for compatibility.

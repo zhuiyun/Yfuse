@@ -107,6 +107,7 @@ data class PersonalCenterState(
     val settingPin: Boolean = false,
     // Both removals used to run on the first tap, and neither has a way back on this page.
     val removingProfile: PersonalProfile? = null,
+    val removalCount: Int? = null,
     /** The record waiting on its 撤销: already gone from the list, still in the profile. */
     val pendingRemoval: PersonalEntry? = null,
     /** One more for every removal, so each gets a toast of its own even when two read alike. */
@@ -299,6 +300,7 @@ private sealed interface Msg {
 
     data class RemovalAsked(
         val profile: PersonalProfile?,
+        val count: Int? = null,
     ) : Msg
 
     data class EntryHeld(
@@ -406,9 +408,19 @@ class PersonalCenterStoreFactory(
                 PersonalCenterIntent.EditGuardianPin -> dispatch(Msg.PinOpened)
                 is PersonalCenterIntent.SaveGuardianPin -> saveGuardianPin(intent.currentPin, intent.newPin)
                 PersonalCenterIntent.DismissGuardianPin -> dispatch(Msg.PinClosed)
-                is PersonalCenterIntent.AskRemoveProfile -> dispatch(Msg.RemovalAsked(intent.profile))
+                is PersonalCenterIntent.AskRemoveProfile -> {
+                    val count = personal.profileRemovalCount(intent.profile.id)
+                    if (count != null) dispatch(Msg.RemovalAsked(intent.profile, count))
+                }
                 is PersonalCenterIntent.RemoveProfile -> {
-                    attempt(Attempt.Remove(intent.profile.id))
+                    if (state().scopeToken == personal.scopeToken && state().removingProfile == intent.profile) {
+                        val count = personal.profileRemovalCount(intent.profile.id)
+                        if (count != null && count != state().removalCount) {
+                            dispatch(Msg.RemovalAsked(intent.profile, count))
+                            return
+                        }
+                        if (count != null) attempt(Attempt.Remove(intent.profile.id))
+                    }
                     dispatch(Msg.RemovalAsked(null))
                 }
                 PersonalCenterIntent.KeepProfile -> dispatch(Msg.RemovalAsked(null))
@@ -552,6 +564,12 @@ class PersonalCenterStoreFactory(
                         library = msg.state,
                         scopeToken = msg.scopeToken,
                         pendingRemoval = pendingRemoval.takeIf { scopeToken == msg.scopeToken },
+                        removingProfile =
+                            removingProfile?.takeIf {
+                                scopeToken == msg.scopeToken &&
+                                    it in msg.state.profiles
+                            },
+                        removalCount = removalCount.takeIf { scopeToken == msg.scopeToken },
                     )
                 is Msg.Account -> copy(signedIn = msg.signedIn)
                 is Msg.Playback -> copy(playbackSync = msg.state)
@@ -570,7 +588,7 @@ class PersonalCenterStoreFactory(
                 Msg.PinOpened -> copy(settingPin = true, dialogError = null)
                 Msg.PinClosed -> copy(settingPin = false)
                 Msg.PinSaved -> copy(settingPin = false, message = "家长 PIN 已保存")
-                is Msg.RemovalAsked -> copy(removingProfile = msg.profile)
+                is Msg.RemovalAsked -> copy(removingProfile = msg.profile, removalCount = msg.count)
                 is Msg.EntryHeld -> copy(pendingRemoval = msg.entry, removalGeneration = removalGeneration + 1)
                 Msg.EntryReleased -> copy(pendingRemoval = null)
             }

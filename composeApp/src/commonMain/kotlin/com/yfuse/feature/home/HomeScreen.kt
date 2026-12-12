@@ -1199,7 +1199,7 @@ private fun HeroHeader(
             AppMark(Modifier.size(30.dp))
             Column {
                 Text(
-                    if (onBack != null) "影视推荐" else homeGreeting(currentHourOfDay()),
+                    if (onBack != null) "精选 · 榜单 · 专题" else homeGreeting(currentHourOfDay()),
                     style = AppTypography.caption.regular.copy(shadow = shadow),
                     color = if (onArtwork) Color.White.copy(alpha = 0.82f) else palette.sub2,
                 )

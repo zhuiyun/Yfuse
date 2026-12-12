@@ -135,14 +135,25 @@ internal fun ServerRoutesDialog(
     val atCapacity = routes.size >= ServerRoute.MAX_ROUTES
     var addingRoute by remember(server.id) { mutableStateOf(false) }
     val addingProgress = rememberDisclosureProgress(addingRoute)
-    GlassDialog(onDismiss = onDismiss) {
+    var confirmDiscard by remember(server.id) { mutableStateOf(false) }
+    val close = {
+        if (draftName.isNotBlank() || draftUrl.isNotBlank()) confirmDiscard = true else onDismiss()
+    }
+    GlassDialog(
+        onDismiss = onDismiss,
+        confirmDismiss = {
+            val dirty = draftName.isNotBlank() || draftUrl.isNotBlank()
+            if (dirty) confirmDiscard = true
+            !dirty
+        },
+    ) {
         val palette = LocalPalette.current
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         OverlayHeader(
             title = "线路",
             subtitle = "连接异常时自动切换可用线路",
-            onClose = onDismiss,
+            onClose = close,
         )
         Column(Modifier.motionAwareAnimateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             routes.forEach { route ->
@@ -330,6 +341,17 @@ internal fun ServerRoutesDialog(
                 )
             }
         }
+    }
+    if (confirmDiscard) {
+        com.yfuse.core.designsystem.ConfirmDialog(
+            title = "放弃未添加的线路？",
+            message = "名称和地址还没有添加到服务器。已保存的线路不受影响。",
+            confirmLabel = "放弃",
+            dismissLabel = "继续编辑",
+            destructive = true,
+            onConfirm = onDismiss,
+            onDismiss = { confirmDiscard = false },
+        )
     }
 }
 

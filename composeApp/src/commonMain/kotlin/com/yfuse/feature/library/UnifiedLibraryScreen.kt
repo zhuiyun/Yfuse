@@ -101,6 +101,12 @@ fun UnifiedLibraryScreen(
             )
         }
     val state = key(pager) { pager.state.collectAsState().value }
+    // Slow libraries can enrich a group without displacing a card already on screen.
+    val visibleGroups =
+        key(pager) {
+            com.yfuse.feature.search
+                .rememberSearchRows(state.groups, listOf(pager)) { it.identity }
+        }
     var sources by remember(policy, servers.servers) { mutableStateOf<CrossServerMediaGroup?>(null) }
     var shareTitle by remember(policy, servers.servers) { mutableStateOf<List<CrossServerMediaHit>?>(null) }
     val scope = rememberCoroutineScope()
@@ -143,7 +149,8 @@ fun UnifiedLibraryScreen(
                 }
             }
             Text(
-                "已加载 ${state.groups.size} 部 · ${state.completedLibraries}/${state.libraryCount} 个库已读完 · 已加载内容按片名排列",
+                "已加载 ${visibleGroups.size} 部 · 已读完 ${state.completedLibraries}/${state.libraryCount} 个库" +
+                    if (state.failures.isEmpty()) "" else " · ${state.failures.size} 项失败",
                 style = AppTypography.caption.regular,
                 color = palette.sub2,
                 modifier = Modifier.padding(horizontal = Dimens.pageHorizontal, vertical = 8.dp),
@@ -200,7 +207,7 @@ fun UnifiedLibraryScreen(
                         }
                     }
                 }
-                motionItems(state.groups, key = { it.identity }) { group ->
+                motionItems(visibleGroups, key = { it.identity }) { group ->
                     // A server's copy draws the card when there is one; it has the richer page.
                     val hit =
                         group.recommended.takeIf { it.fileSourceId == null }

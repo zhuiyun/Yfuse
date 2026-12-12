@@ -99,6 +99,7 @@ internal fun RandomPickDialog(
     var picked by remember(candidates) {
         mutableStateOf(candidates.randomOrNull(Random(System.currentTimeMillis())))
     }
+    val drawn = remember(candidates) { mutableSetOf<String>() }
     val flip = remember { Animatable(0f) }
     val sweep = remember { Animatable(1f) }
 
@@ -113,7 +114,13 @@ internal fun RandomPickDialog(
                 if (!reduceMotion) {
                     flip.animateTo(90f, Motion.tween(Motion.QUICK))
                 }
-                val pool = candidates.filterNot { it.id == picked?.id }.ifEmpty { candidates }
+                picked?.let { drawn.add(it.id) }
+                val pool =
+                    candidates.filterNot { it.id in drawn }.ifEmpty {
+                        drawn.clear()
+                        picked?.let { drawn.add(it.id) }
+                        candidates.filterNot { it.id in drawn }.ifEmpty { candidates }
+                    }
                 picked = pool.random(Random(System.currentTimeMillis() + rollCount++))
                 if (!reduceMotion) {
                     flip.snapTo(-90f)
@@ -126,6 +133,9 @@ internal fun RandomPickDialog(
     }
 
     LaunchedEffect(candidates) {
+        rollJob?.cancel()
+        flip.snapTo(0f)
+        sweep.snapTo(1f)
         if (picked != null && picked !in candidates) {
             picked = candidates.randomOrNull()
         }
@@ -139,7 +149,7 @@ internal fun RandomPickDialog(
         ) {
             OverlayHeader(
                 title = "片荒抽卡",
-                subtitle = "从当前媒体库随机推荐一部作品",
+                subtitle = "${filter.label} · ${candidates.size} 部候选 · 本轮不重复",
                 onClose = onDismiss,
             )
             Row(
@@ -320,6 +330,7 @@ internal fun RandomPickDialog(
                         val meta =
                             listOfNotNull(
                                 current.year?.toString(),
+                                current.runtimeMinutes?.takeIf { it > 0 }?.let { "$it 分钟" },
                                 current.communityRating?.let { "★ ${"%.1f".format(it)}" },
                                 if (current.type.equals("Series", ignoreCase = true)) "剧集" else "电影",
                             ).joinToString(" · ")
@@ -332,7 +343,7 @@ internal fun RandomPickDialog(
             Spacer(Modifier.height(2.dp))
             OverlayButtonRow(
                 dismissLabel = "换一部",
-                confirmLabel = "就看这部",
+                confirmLabel = "查看详情",
                 confirmEnabled = picked != null,
                 onDismiss = ::reroll,
                 onConfirm = {

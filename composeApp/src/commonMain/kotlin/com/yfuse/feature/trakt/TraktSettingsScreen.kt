@@ -56,10 +56,20 @@ fun TraktSettingsScreen(
     val accent = LocalAccentColors.current
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
+    var showMergePreview by remember(state.connected, state.signedIn, state.lastLibrarySyncAt) { mutableStateOf(false) }
     var copiedCode by remember(state.challenge) { mutableStateOf(false) }
     DisposableEffect(store) {
         store.accept(TraktSettingsIntent.PageShown)
         onDispose { store.accept(TraktSettingsIntent.PageHidden) }
+    }
+    if (showMergePreview && state.connected && !state.busy) {
+        FirstTraktMergePreview(
+            onDismiss = { showMergePreview = false },
+            onConfirm = {
+                showMergePreview = false
+                store.accept(TraktSettingsIntent.SyncLibrary)
+            },
+        )
     }
     SettingsPage(title = "Trakt", subtitle = "账号连接、观看记录与清单同步", onBack = onBack) {
         item {
@@ -123,7 +133,7 @@ fun TraktSettingsScreen(
                         if (confirmDisconnect) {
                             ConfirmDialog(
                                 title = "断开 Trakt 连接？",
-                                message = "断开后将停止当前资料的 Trakt 同步与观看进度上报。",
+                                message = "停止当前资料的 Trakt 同步和进度上报。本机观看记录仍会保留。",
                                 confirmLabel = "断开",
                                 destructive = true,
                                 onConfirm = {
@@ -208,7 +218,20 @@ fun TraktSettingsScreen(
                             },
                             embedded = true,
                             loading = state.operation == TraktOperation.FullSync,
-                            onClick = if (state.busy) null else ({ store.accept(TraktSettingsIntent.SyncLibrary) }),
+                            onClick =
+                                if (state.busy) {
+                                    null
+                                } else {
+                                    (
+                                        {
+                                            if (state.lastLibrarySyncAt == null) {
+                                                showMergePreview = true
+                                            } else {
+                                                store.accept(TraktSettingsIntent.SyncLibrary)
+                                            }
+                                        }
+                                    )
+                                },
                         )
                         if (state.operation == TraktOperation.FullSync) {
                             SettingsDivider()
@@ -325,4 +348,36 @@ fun TraktSettingsScreen(
             TraktSettingsStoreFactory(DefaultStoreFactory(), repository, television).create()
         }
     TraktSettingsScreen(store, onBack)
+}
+
+@Composable
+private fun FirstTraktMergePreview(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val personal =
+        remember {
+            org.koin.core.context.GlobalContext
+                .get()
+                .getOrNull<com.yfuse.core.personal.PersonalLibraryRepository>()
+        }
+    val library = personal?.state?.collectAsState()?.value
+    val scope = remember { personal?.scopeToken }
+    val summary =
+        if (library != null) {
+            val completed = library.history.count { it.completed }
+            "「${library.activeProfile.name}」本机有收藏 ${library.favorites.size} 项、想看 ${library.watchLater.size} 项、已看 $completed 条。"
+        } else {
+            "将合并当前家庭资料的本机记录。"
+        }
+    ConfirmDialog(
+        title = "首次同步到 Trakt",
+        message =
+            summary + "\n\n收藏与想看双向合并，首次冲突保留本机删除决定。已看历史只合并可匹配的影片和单集，续播进度不变。" +
+                "以上为本机范围，实际增减以同步结果为准。",
+        confirmLabel = "开始合并",
+        dismissLabel = "暂不合并",
+        onConfirm = { if (scope == personal?.scopeToken) onConfirm() else onDismiss() },
+        onDismiss = onDismiss,
+    )
 }

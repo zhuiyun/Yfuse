@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -32,7 +31,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * The preview over the picture during a held seek, swipe, or step. [positionMs] is read here so
+ * The preview over the picture during a swipe or step. [positionMs] is read here so
  * continuous gesture samples update this card without recomposing the chrome.
  */
 @Composable
@@ -186,22 +185,16 @@ internal fun ScrubPreviewPicture(
     val firstReveal = remember { Animatable(0.2f) }
     var revealStarted by remember { mutableStateOf(false) }
     var revealed by remember { mutableStateOf(false) }
-    var standIn by remember { mutableStateOf<ImageBitmap?>(null) }
     val firstExact = sample?.exact == true
     SideEffect {
         if (firstExact) revealStarted = true
-        if (sample != null && !sample.exact && !revealStarted) standIn = sample.bitmap
     }
     LaunchedEffect(revealStarted, reduced) {
         if (!revealStarted || revealed) return@LaunchedEffect
         if (!reduced) firstReveal.animateTo(1f, Motion.tween(SCRUB_FIRST_FRAME_FADE_MS))
         revealed = true
-        standIn = null
     }
     if (sample == null) return
-    if (firstExact && !revealed && !reduced) {
-        standIn?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-    }
     Image(
         sample.bitmap,
         "$time 预览",

@@ -7,7 +7,6 @@ import com.yfuse.core.sync.watchMatchKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.util.TreeMap
 import kotlin.random.Random
@@ -28,8 +27,16 @@ class PlaybackSyncStore(
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
-    private val serializer = ListSerializer(StoredPlaybackDocument.serializer())
-    private val serverApplySerializer = ListSerializer(PendingPlaybackServerApply.serializer())
+    private val documentStorage =
+        PlaybackListStorage(settings, KEY_DOCUMENTS, json, StoredPlaybackDocument.serializer(), MAX_LOCAL_DOCUMENTS)
+    private val applyStorage =
+        PlaybackListStorage(
+            settings,
+            KEY_SERVER_APPLIES,
+            json,
+            PendingPlaybackServerApply.serializer(),
+            MAX_SERVER_APPLIES,
+        )
     internal val coordinationLock = personal?.coordinationLock ?: Any()
     private val lock = coordinationLock
     private var documents = loadDocuments().toMutableList()
@@ -47,6 +54,7 @@ class PlaybackSyncStore(
     private var batchingServerProgress = false
     private var serverProgressBatchChanged = false
     private var serverApplies = loadServerApplies().toMutableList()
+    private var appliesUnsaved = false
 
     val deviceId: String =
         settings
@@ -93,9 +101,10 @@ class PlaybackSyncStore(
             documents.clear()
             documentsUnsaved = false
             serverApplies.clear()
+            appliesUnsaved = false
             sessionEpochs.clear()
-            settings.remove(KEY_DOCUMENTS)
-            settings.remove(KEY_SERVER_APPLIES)
+            documentStorage.clear()
+            applyStorage.clear()
             settings.putLong(KEY_CURSOR, 0L)
             settings.remove(KEY_VAULT_KEY_VERSION)
             if (userId ==
@@ -140,10 +149,14 @@ class PlaybackSyncStore(
 
     fun cursor(): Long = settings.getLong(KEY_CURSOR, 0L).coerceAtLeast(0L)
 
-    fun updateCursor(value: Long) {
-        val bounded = value.coerceAtLeast(0L)
-        if (bounded > cursor()) settings.putLong(KEY_CURSOR, bounded)
-    }
+    fun updateCursor(value: Long) =
+        synchronized(lock) {
+            // A page is not durable until both the progress and any server write-backs are saved.
+            flush()
+            if (documentsUnsaved || appliesUnsaved) return@synchronized
+            val bounded = value.coerceAtLeast(0L)
+            if (bounded > cursor()) settings.putLong(KEY_CURSOR, bounded)
+        }
 
     fun enqueueServerApply(
         document: PlaybackSyncDocument,
@@ -548,7 +561,7 @@ class PlaybackSyncStore(
      * Takes the media server's progress for an item as the truth wherever this device has
      * nothing unsent of its own, and the server saw a later playback than the one recorded here.
      *
-     * A record imported from the server mirrors it and always follows it. A record written by a
+     * An imported mirror follows the server unless a dated snapshot would regress. A record written by a
      * playback — on this device, or another Yfuse device through the cloud — is replaced only when
      * the server's [lastPlayedAtEpochMs] is later (an episode watched on the television). The
      * server's copy of *this* playback is not newer: Jellyfin turns an item shorter than
@@ -599,7 +612,11 @@ class PlaybackSyncStore(
         // Older versions could relabel a locally watched record as server-only after a pull.
         // Session history still proves its local provenance; preserve that freshness boundary.
         val imported = stored.mutationId.startsWith(SERVER_MUTATION_PREFIX) && stored.document.history.isEmpty()
-        if (!imported) {
+        if (imported) {
+            // A mirror with no date can follow an undated server. Once dated, never move
+            // its watermark backwards. A later rewatch can legitimately move the position back.
+            if ((serverPlayedAt ?: 0L) < current.lastPlayedAtEpochMs) return false
+        } else {
             val serverSawLaterPlayback =
                 if (serverPlayedAt != null) {
                     serverPlayedAt > current.lastPlayedAtEpochMs + SERVER_CLOCK_TOLERANCE_MS
@@ -608,7 +625,9 @@ class PlaybackSyncStore(
                 }
             if (!serverSawLaterPlayback) return false
         }
-        val valuesChanged = current.positionMs != normalizedPosition || current.played != input.played
+        val duration = input.durationMs.takeIf { it > 0L } ?: current.durationMs
+        val valuesChanged =
+            current.positionMs != normalizedPosition || current.played != input.played || current.durationMs != duration
         // Advance the freshness watermark even if a newer playback happens to stop at the same position.
         val dateHealed = serverPlayedAt != null && serverPlayedAt != current.lastPlayedAtEpochMs
         if (!valuesChanged && !dateHealed) return false
@@ -616,7 +635,7 @@ class PlaybackSyncStore(
             current.copy(
                 positionMs = normalizedPosition,
                 played = input.played,
-                durationMs = current.durationMs.takeIf { it > 0L } ?: input.durationMs.coerceAtLeast(0L),
+                durationMs = duration,
                 lastPlayedAtEpochMs =
                     serverPlayedAt ?: if (imported) current.lastPlayedAtEpochMs else nowEpochMs(),
                 revision = current.revision + 1L,
@@ -935,6 +954,7 @@ class PlaybackSyncStore(
     fun flush() =
         synchronized(lock) {
             if (documentsUnsaved) persistLocked()
+            if (appliesUnsaved) persistServerAppliesLocked()
         }
 
     /**
@@ -1192,7 +1212,7 @@ class PlaybackSyncStore(
 
     private fun persistLocked() {
         runCatching {
-            settings.putString(KEY_DOCUMENTS, json.encodeToString(serializer, documents))
+            documentStorage.write(documents)
             documentsUnsaved = false
             lastDocumentsPersistAtEpochMs = nowEpochMs()
         }.onFailure { error ->
@@ -1210,14 +1230,13 @@ class PlaybackSyncStore(
     private fun persistServerAppliesLocked() {
         runCatching {
             if (serverApplies.isEmpty()) {
-                settings.remove(KEY_SERVER_APPLIES)
+                applyStorage.clear()
             } else {
-                settings.putString(
-                    KEY_SERVER_APPLIES,
-                    json.encodeToString(serverApplySerializer, serverApplies),
-                )
+                applyStorage.write(serverApplies)
             }
+            appliesUnsaved = false
         }.onFailure { error ->
+            appliesUnsaved = true
             AppLog.error(
                 category = "playback.sync",
                 event = "server_apply_persist_failed",
@@ -1227,42 +1246,30 @@ class PlaybackSyncStore(
         }
     }
 
-    private fun loadDocuments(): List<StoredPlaybackDocument> {
-        val raw = settings.getStringOrNull(KEY_DOCUMENTS) ?: return emptyList()
-        if (raw.encodeToByteArray().size > MAX_STORED_BYTES) {
-            discardInvalidDocuments("oversized")
-            return emptyList()
+    private fun loadDocuments(): List<StoredPlaybackDocument> =
+        runCatching { documentStorage.read() }.getOrElse {
+            // The write-back queue is independently recoverable. Never erase it for a bad snapshot.
+            settings.putLong(KEY_CURSOR, 0L)
+            AppLog.warning(
+                category = "playback.sync",
+                event = "local_documents_unreadable",
+                message = "Local playback state could not be read. Cloud replay was requested",
+                attributes = mapOf("reason" to "invalid"),
+            )
+            emptyList()
         }
-        return runCatching { json.decodeFromString(serializer, raw) }
-            .onFailure { discardInvalidDocuments("invalid") }
-            .getOrDefault(emptyList())
-            .takeLast(MAX_LOCAL_DOCUMENTS)
-    }
 
-    private fun discardInvalidDocuments(reason: String) {
-        settings.remove(KEY_DOCUMENTS)
-        settings.remove(KEY_SERVER_APPLIES)
-        settings.putLong(KEY_CURSOR, 0L)
-        AppLog.warning(
-            category = "playback.sync",
-            event = "local_documents_discarded",
-            message = "Invalid local playback state was discarded and cloud replay was requested",
-            attributes = mapOf("reason" to reason),
-        )
-    }
-
-    private fun loadServerApplies(): List<PendingPlaybackServerApply> {
-        val raw = settings.getStringOrNull(KEY_SERVER_APPLIES) ?: return emptyList()
-        if (raw.encodeToByteArray().size > MAX_SERVER_APPLY_STORED_BYTES) {
-            settings.remove(KEY_SERVER_APPLIES)
-            return emptyList()
-        }
-        return runCatching { json.decodeFromString(serverApplySerializer, raw) }
-            .onFailure { settings.remove(KEY_SERVER_APPLIES) }
-            .getOrDefault(emptyList())
+    private fun loadServerApplies(): List<PendingPlaybackServerApply> =
+        runCatching { applyStorage.read() }
+            .onFailure {
+                AppLog.warning(
+                    category = "playback.sync",
+                    event = "server_applies_unreadable",
+                    message = "Playback write-back queue could not be read",
+                    attributes = mapOf("reason" to "invalid"),
+                )
+            }.getOrDefault(emptyList())
             .filter { it.id.isNotBlank() && it.remainingServerIds.isNotEmpty() }
-            .takeLast(MAX_SERVER_APPLIES)
-    }
 
     private fun nextProgressEpoch(current: Long): Long =
         if (current == Long.MAX_VALUE) Long.MAX_VALUE else current.coerceAtLeast(0L) + 1L
@@ -1293,11 +1300,9 @@ class PlaybackSyncStore(
 
         /** The most playback progress a process death can cost; see [replaceLocked]. */
         const val DEFERRED_PERSIST_MAX_AGE_MS = 60_000L
-        const val MAX_STORED_BYTES = 4 * 1024 * 1024
         const val MAX_SERVER_APPLIES = 512
         const val MAX_SERVER_APPLY_BATCH = 32
         const val MAX_SERVER_APPLY_ATTEMPTS = 20
-        const val MAX_SERVER_APPLY_STORED_BYTES = 4 * 1024 * 1024
         const val NEW_GENERATION_START_WINDOW_MS = 5_000L
         val TERMINAL_TRIGGERS =
             setOf(

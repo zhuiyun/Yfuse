@@ -304,6 +304,11 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 onClick = {
                                     if (signIn) {
                                         component.reauthenticate(server)
+                                    } else if (server.id != state.defaultServerId &&
+                                        health[server.id]?.status == ServerHealthStatus.Offline
+                                    ) {
+                                        component.refreshHealth(server)
+                                        actionsFor = server
                                     } else {
                                         if (server.id != state.defaultServerId) {
                                             component.store.accept(ServersIntent.SelectDefault(server.id))
@@ -323,8 +328,14 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                     "没有其他符合当前筛选的服务器",
                                     style = AppTypography.body.medium,
                                     color = palette.sub2,
-                                    modifier = Modifier.padding(bottom = 24.dp),
+                                    modifier = Modifier.padding(bottom = 8.dp),
                                 )
+                            }
+                            motionItem(key = "filtered-reset", span = { GridItemSpan(maxLineSpan) }) {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    component.setAccountFilter(null)
+                                    component.setLatencyFilter(ServerLatencyFilter.All)
+                                }) { Text("重置筛选") }
                             }
                         }
                     }
@@ -436,7 +447,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 if (isCurrent) {
                     "将退出「${server.serverName}」并从列表中移除，已下载的离线内容会保留。"
                 } else {
-                    "将从列表中移除「${server.serverName}」，之后可以重新登录。"
+                    "将从列表中移除「${server.serverName}」，已下载的离线内容会保留，可重新登录。"
                 },
             confirmLabel = "移除",
             destructive = true,

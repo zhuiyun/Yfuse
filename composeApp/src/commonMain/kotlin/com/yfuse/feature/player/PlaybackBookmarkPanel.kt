@@ -50,6 +50,7 @@ data class PlaybackBookmarkPanelState(
     val notice: String? = null,
     val highlightedPosition: Long? = null,
     val undoTitle: String? = null,
+    val returnPositionMs: Long? = null,
 )
 
 data class PlaybackBookmarkActions(
@@ -66,6 +67,9 @@ internal fun PlaybackBookmarkPanel(
 ) {
     var title by remember(state.mediaIdentity) { mutableStateOf("") }
     var note by remember(state.mediaIdentity) { mutableStateOf("") }
+    state.returnPositionMs?.let { original ->
+        OptionRow("返回跳转前 · ${formatTime(original)}", false, onClick = { actions.onSeek(original) })
+    }
     GroupLabel("标记当前时间")
     Text("名称", color = Color.White.copy(alpha = 0.78f), style = AppTypography.caption.medium)
     Spacer(Modifier.height(4.dp))

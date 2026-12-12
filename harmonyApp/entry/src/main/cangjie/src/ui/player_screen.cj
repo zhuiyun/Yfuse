@@ -89,16 +89,14 @@ class PlayerScreen {
                                 Text(formatTime(durationSeconds)).fontColor(Color(DesignTokens.darkText))
                             }
                             Row {
-                                Button("弹幕·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick({ => panel = 7 })
                                 Button("-10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => seek(positionSeconds - 10.0) })
                                 Button(if (playing) { "暂停" } else { "播放" }).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick({ =>
                                     if (playing) { controller.pause() } else { controller.start() }
                                 })
                                 Button("+10").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => seek(positionSeconds + 10.0) })
-                                Button("选集·未接入").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusSmall).onClick({ => panel = 4 })
                             }
                             Row {
-                                PanelButton("画质", 1, false); PanelButton("音轨", 2, false); PanelButton("字幕", 3, false)
+                                PanelButton("设备能力", 9, true)
                                 PanelButton("倍速", 5, true); PanelButton("画面", 6, true); PanelButton("诊断", 8, true)
                             }
                         }.padding(18).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
@@ -146,7 +144,10 @@ class PlayerScreen {
     @Builder func PlayerPanel(value: Int64) {
         Column {
             Row { Text(panelTitle(value)).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Button("关闭").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => panel = 0 }) }
-            if (value == 1) { Unavailable("播放中切换画质", "请返回媒体详情选择服务器实际提供的片源；本页未接入转码切换。") }
+            if (value == 9) {
+                Text("返回详情可改选片源。当前系统播放器暂不支持切换音轨、外挂字幕、选集与弹幕。").fontColor(Color(DesignTokens.darkSecondary))
+            }
+            else if (value == 1) { Unavailable("播放中切换画质", "请返回媒体详情选择服务器实际提供的片源；本页未接入转码切换。") }
             else if (value == 2) { Unavailable("音轨选择 / 音频直通", "当前系统 Video 未接入音轨枚举与选择，无法确认默认音轨或直通状态。") }
             else if (value == 3) { Unavailable("主字幕 / 双字幕 / 样式与偏移", "字幕轨道与渲染接口尚未接入。") }
             else if (value == 4) { Unavailable("下一集 / 剧集列表", "当前播放会话只含一个真实媒体源，请返回媒体库选择单集。") }
@@ -182,7 +183,7 @@ class PlayerScreen {
 private func panelTitle(value: Int64): String {
     return match (value) {
         case 1 => "画质与片源"; case 2 => "音轨"; case 3 => "字幕"; case 4 => "选集"
-        case 5 => "播放速度"; case 6 => "画面模式"; case 7 => "弹幕"; case _ => "内核与诊断"
+        case 5 => "播放速度"; case 6 => "画面模式"; case 7 => "弹幕"; case 9 => "设备能力"; case _ => "内核与诊断"
     }
 }
 

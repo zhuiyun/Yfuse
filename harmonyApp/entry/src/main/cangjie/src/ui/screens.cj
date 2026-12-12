@@ -131,16 +131,13 @@ class ProfileScreen {
     func build() {
         Scroll { Column {
             Text("我的").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
-            SettingsGroup("账户与同步", "登录账户", "设备会话", "导入与导出")
-            SettingsGroup("离线", "下载管理", "缓存与空间", "仅 Wi-Fi 下载")
-            SettingsGroup("播放", "播放器与解码", "字幕与弹幕", "片头片尾", "一起看")
-            SettingsGroup("视觉与系统", "外观", "应用图标", "投屏与发现")
-            SettingsGroup("支持", "诊断与日志", "检查更新", "关于 Yfuse")
+            Text("在服务器页管理媒体账号。播放进度保存在本机，并可上报媒体服务器。").fontColor(Color(DesignTokens.darkSecondary))
+            Text("应用账户同步、设备会话和离线下载暂不可用。").fontColor(Color(DesignTokens.darkSecondary))
             Text("快捷入口").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
             Row {
-                AccentAction("账户", onOpenAccount)
-                GlassAction("会话", onOpenSessions)
-                GlassAction("下载", onOpenDownloads)
+                AccentAction("账户与服务器", onOpenAccount)
+                GlassAction("会话说明", onOpenSessions)
+                GlassAction("下载说明", onOpenDownloads)
             }.width(100.percent)
             Blank().height(122)
         }.padding(18).width(100.percent) }.layoutWeight(1)

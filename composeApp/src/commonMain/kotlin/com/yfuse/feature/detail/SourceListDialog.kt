@@ -127,7 +127,7 @@ internal fun SourceListDialog(
                         item(key = "sources-header") {
                             OverlayHeader(
                                 title = "资源比较",
-                                subtitle = "${available.size} 个媒体库有这个片子 · 选择版本后即可播放",
+                                subtitle = "${available.size} 个媒体库可用 · 选中版本后点下方播放",
                                 onClose = onDismiss,
                             )
                         }

@@ -95,7 +95,7 @@ internal fun AccountSessionsScreen(
                 // used here because logging in twice on one phone creates two valid sessions.
                 sessions = deduplicateAccountSessions(loaded)
                 loadedOnce = true
-            }.onFailure { error = it.message ?: "无法读取登录设备" }
+            }.onFailure { error = "无法读取登录设备" }
         loading = false
     }
 
@@ -120,7 +120,7 @@ internal fun AccountSessionsScreen(
                     account
                         .revokeSession(sessionId)
                         .onSuccess { sessions = sessions.filterNot { it.id == sessionId } }
-                        .onFailure { error = it.message ?: "撤销失败" }
+                        .onFailure { error = "未能让设备退出，请刷新列表后重试" }
                     revokingIds = revokingIds - sessionId
                 }
             },
@@ -134,7 +134,7 @@ internal fun AccountSessionsScreen(
     if (confirmRevokeOthers) {
         ConfirmDialog(
             title = "退出其他设备？",
-            message = "其他设备的访问令牌和刷新令牌会立即失效，当前设备保持登录。",
+            message = "将退出其他 ${sessions.count { !it.current }} 个会话。当前设备保持登录。",
             confirmLabel = "确认退出",
             destructive = true,
             onConfirm = {
@@ -145,7 +145,7 @@ internal fun AccountSessionsScreen(
                     account
                         .revokeOtherSessions()
                         .onSuccess { reloadSessions() }
-                        .onFailure { error = it.message ?: "无法退出其他设备" }
+                        .onFailure { error = "无法退出其他设备" }
                     bulkBusy = false
                 }
             },
@@ -156,7 +156,7 @@ internal fun AccountSessionsScreen(
     if (confirmRevokeAll) {
         ConfirmDialog(
             title = "全部设备退出？",
-            message = "包括当前设备在内的所有会话都会立即失效，需要重新登录。",
+            message = "将退出全部 ${sessions.size} 个会话，包括当前设备。之后需要重新登录。",
             confirmLabel = "全部退出",
             destructive = true,
             onConfirm = {
@@ -167,7 +167,7 @@ internal fun AccountSessionsScreen(
                     account
                         .revokeAllSessions()
                         .onSuccess { onBack() }
-                        .onFailure { error = it.message ?: "无法退出全部设备" }
+                        .onFailure { error = "无法退出全部设备" }
                     bulkBusy = false
                 }
             },
@@ -447,8 +447,8 @@ private fun SessionDeviceRow(
             Text("此设备", style = AppTypography.caption.strong, color = palette.success)
         } else if (onRevoke != null) {
             CompactSessionAction(
-                label = "撤销",
-                accessibilityLabel = "撤销${session.deviceName.ifBlank { "未命名设备" }}的会话",
+                label = "退出",
+                accessibilityLabel = "让${session.deviceName.ifBlank { "未命名设备" }}退出登录",
                 enabled = !revoking,
                 loading = revoking,
                 destructive = true,

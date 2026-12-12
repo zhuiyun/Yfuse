@@ -76,6 +76,11 @@ internal val WatchChatPanelWidth = PlayerPanelWidth
 
 @Composable
 internal fun WatchChatPanel(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    locked: Boolean,
+    controlRequested: Boolean,
+    onRequestControl: () -> Unit,
     participants: List<WatchParticipant>,
     messages: List<WatchChatMessage>,
     error: String?,
@@ -88,7 +93,6 @@ internal fun WatchChatPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
@@ -150,7 +154,7 @@ internal fun WatchChatPanel(
     fun submit() {
         val text = draft.trim()
         if (text.isEmpty() || !sendingEnabled) return
-        if (onSend(text)) draft = ""
+        if (onSend(text)) onDraftChange("")
     }
 
     // Same drawer as 设置 and 搜索弹幕 — see [PlayerSidePanel].
@@ -212,6 +216,16 @@ internal fun WatchChatPanel(
             }
         }
 
+        if (!sendingEnabled) {
+            Text("正在重连，已保留草稿", style = AppTypography.caption.medium, color = Color.White)
+        } else if (locked) {
+            OptionRow(
+                if (controlRequested) "已申请控制，等待房主确认" else "房主控制播放 · 申请控制",
+                selected = false,
+                enabled = !controlRequested,
+                onClick = onRequestControl,
+            )
+        }
         if (participants.isNotEmpty()) {
             LazyRow(
                 Modifier
@@ -383,13 +397,14 @@ internal fun WatchChatPanel(
                     BasicTextField(
                         value = draft,
                         onValueChange = { value ->
-                            draft =
+                            onDraftChange(
                                 value
                                     .replace('\r', ' ')
                                     .replace('\n', ' ')
                                     .withoutControlCharacters()
                                     .takeGraphemes(MAX_CHAT_GRAPHEMES)
-                                    .takeGraphemesWithinUtf8Bytes(MAX_CHAT_BYTES)
+                                    .takeGraphemesWithinUtf8Bytes(MAX_CHAT_BYTES),
+                            )
                             onClearError()
                         },
                         singleLine = true,

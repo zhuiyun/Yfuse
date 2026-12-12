@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.designsystem.DragAxis
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -54,6 +55,7 @@ import com.yfuse.tv.player.TvPlayerChromePanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import org.koin.core.context.GlobalContext
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -152,7 +154,7 @@ internal fun PlayerControls(
     val anchorFocused = keyboardShortcuts && keyboardAnchorFocused
     val controlsHaveFocus = focusInside && !anchorFocused
     // The picture's gestures and the HUD that answers them. This body reads only what the whole
-    // screen answers to — the middle held, a finger on the rail — never a sample's value.
+    // screen answers to — a picture hold, a finger on the rail — never a sample's value.
     val gestureState = rememberPlayerGestureState()
     // 双击's pulse counts from each item's start, so the next item never replays the last one's.
     val pulseItemStart = remember(state.currentIndex) { gestureState.pulseRevision }
@@ -287,7 +289,7 @@ internal fun PlayerControls(
             finished = speedBoostFinished(playback.value),
         )
 
-    /** Starts 临时倍速 at 2× for a held middle; false when it may not, having said why where there is a reason. */
+    /** Starts 临时倍速 at 2× for a picture hold; false when it may not, having said why where there is a reason. */
     fun startSpeedBoost(origin: Offset): Boolean {
         val refusal = currentSpeedBoostRefusal()
         if (refusal != null) {
@@ -308,36 +310,6 @@ internal fun PlayerControls(
     /** Lets go of 长按画面; nothing to do when no boost is held. */
     fun endSpeedBoost() {
         if (gestureState.endBoost()) latestOnSpeedBoost(null)
-    }
-
-    fun canRewind(): Boolean =
-        !chrome.locked &&
-            !latestWatchLocked &&
-            !picturePanelOpen() &&
-            playback.value.let { it.error == null && it.durationMs > 0L }
-
-    fun startRewind(): Boolean {
-        if (latestWatchLocked) {
-            gestureState.say("房主控制播放")
-            haptics.play(HapticSignal.Reject)
-            return false
-        }
-        if (!canRewind() || !gestureState.startRewind(latestPosition, latestDuration)) return false
-        chrome.touchActivity()
-        haptics.play(HapticSignal.Confirm)
-        return true
-    }
-
-    val pictureRewinding by remember { derivedStateOf { gestureState.rewinding } }
-    LaunchedEffect(pictureRewinding, chrome.locked, watchLocked, state.error != null) {
-        while (gestureState.rewinding) {
-            if (!canRewind()) {
-                gestureState.endRewind(commit = false)
-                break
-            }
-            delay(PICTURE_REWIND_INTERVAL_MS)
-            if (!gestureState.advanceRewind(latestDuration)) break
-        }
     }
 
     // 没听清: the subtitle a held ⟲10 brought up for the replay, until the line has been heard.
@@ -603,7 +575,7 @@ internal fun PlayerControls(
 
     val pictureSeeking by remember { derivedStateOf { gestureState.previewMs != null } }
     val keepControlsForSeek =
-        pictureSeekKeepsControlsVisible(false, pictureSeeking, gestureState.scrubbing)
+        pictureSeekKeepsControlsVisible(pictureSeeking, gestureState.scrubbing)
     LaunchedEffect(
         chrome.visible,
         chrome.locked,
@@ -620,13 +592,11 @@ internal fun PlayerControls(
         // A remote Range stall is still an active playback request, not a user pause.
         // During initial startup we wait until playback has actually advanced or rendered.
         val playbackActive = state.playing || (state.buffering && state.positionMs > 0L)
-        // A settled pause lets the controls go too, once nothing has touched them for as long: the
-        // paused key outlives them, and 暂停信息层 waits for them to be gone. Not at the end of an
-        // item, whose keys own that moment, and not under the lock.
-        val pausedAtRest = showPausedKey && !chrome.locked
+        // Keep paused controls until an explicit tap. The pause information layer is still
+        // available after hiding them and the OLED protection has its own timer.
         if (
             !chrome.visible ||
-            !(playbackActive || pausedAtRest) ||
+            !playbackActive ||
             // Never out from under a panel, a popup, the drawer or a dialog open over them.
             remotePanel != null ||
             // Focus holds the controls up for a keyboard, which has no other way to keep them. A
@@ -739,14 +709,13 @@ internal fun PlayerControls(
             }
         }
     }
-    // A room or a cast that begins while the middle is held owns the rate from then on.
+    // A room or a cast that begins while the picture is held owns the rate from then on.
     LaunchedEffect(watch.connected, cast.deviceId) {
         if (watch.connected || cast.deviceId != null) endSpeedBoost()
     }
     // A replacement item or output route never inherits the finger's previous hold.
     LaunchedEffect(transport.interactionKey, state.currentIndex, cast.deviceId) {
         endSpeedBoost()
-        gestureState.endRewind(commit = false)
         gestureState.resetBurst()
         gestureState.cancelDrag()
         gestureState.endScrub()
@@ -843,8 +812,11 @@ internal fun PlayerControls(
     val backExitClock = remember { TimeSource.Monotonic.markNow() }
     val backExitGuard = remember { PlayerBackExitGuard() }
     var backExitArmed by remember { mutableStateOf(false) }
+    val preferences = remember { GlobalContext.get().get<PlaybackPreferences>() }
+    val confirmBackExit by preferences.confirmBackExit.collectAsState()
     val requiresDoubleBackExit =
-        remoteChrome == null &&
+        confirmBackExit &&
+            remoteChrome == null &&
             state.error == null &&
             !chrome.locked &&
             remotePanel == null &&
@@ -861,7 +833,7 @@ internal fun PlayerControls(
             backExitArmed = false
         }
     }
-    // 手机/平板播放页的边缘侧滑与系统返回需要二次确认，防止观影时误触退出；
+    // 只有用户开启防误退时才拦截手机或平板的首次系统返回。
     // 进入确认窗口后放行给外层的预测返回转场与退出逻辑，左上角返回按钮仍单击退出。
     PlatformBackHandler(
         enabled = requiresDoubleBackExit && !backExitArmed,
@@ -1104,14 +1076,9 @@ internal fun PlayerControls(
                     }
                     detectTapGestures(
                         onPress = {
-                            var released = false
                             try {
-                                released = tryAwaitRelease()
+                                tryAwaitRelease()
                             } finally {
-                                gestureState
-                                    .endRewind(
-                                        commit = released && canRewind(),
-                                    )?.let { latestSeekActions.onCommitSeek(it) }
                                 endSpeedBoost()
                             }
                         },
@@ -1183,13 +1150,8 @@ internal fun PlayerControls(
                             }
                             if (!allowsPlayerDrag(offset.y, currentSystemGestureTop)) return@detectTapGestures
                             val started =
-                                when (pictureHoldAction(offset.x, size.width)) {
-                                    PictureHoldAction.Rewind -> startRewind()
-                                    PictureHoldAction.SpeedBoost ->
-                                        latestGestures.centerHoldSpeedBoost &&
-                                            startSpeedBoost(offset)
-                                    PictureHoldAction.None -> false
-                                }
+                                pictureHoldBoostEnabled(offset.x, size.width, latestGestures.centerHoldSpeedBoost) &&
+                                    startSpeedBoost(offset)
                             if (started) {
                                 return@detectTapGestures
                             }
@@ -1226,7 +1188,7 @@ internal fun PlayerControls(
                                 )
                             val landing = gestureState.endDrag(latestDuration, latestWatchLocked)
                             // 长按画面 ends in its own release, with the chrome left hidden.
-                            if (!gestureState.boosting && !gestureState.rewinding) {
+                            if (!gestureState.boosting) {
                                 landing?.takeIf { state.error == null }?.let { target ->
                                     latestSeekActions.onCommitSeek(target)
                                     tips?.markUsed(Tips.PLAYER_SWIPE_SEEK)
@@ -1359,21 +1321,28 @@ internal fun PlayerControls(
             coversScreen = true,
         ) {
             Box(Modifier.fillMaxSize()) {
-                PlayerResumeNotice(
-                    notice = resumeNotice,
-                    onRestart = {
-                        if (resumeNotice.visible) {
-                            resumeNotice.dismiss()
-                            latestSeekActions.onSeek(0L)
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            // The upright bottom bar stacks transport and keys: it stands taller.
-                            .padding(start = 22.dp, bottom = if (uprightWindow) 190.dp else 120.dp),
-                )
-
+                if (!creditsTakeover &&
+                    !nextUpCardShowing.value &&
+                    remotePanel == null &&
+                    skip.countdownSeconds == null &&
+                    skip.undoLabel == null &&
+                    !watchLocked
+                ) {
+                    PlayerResumeNotice(
+                        notice = resumeNotice,
+                        onRestart = {
+                            if (resumeNotice.visible) {
+                                resumeNotice.dismiss()
+                                latestSeekActions.onSeek(0L)
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                // The upright bottom bar stacks transport and keys: it stands taller.
+                                .padding(start = 22.dp, bottom = if (uprightWindow) 190.dp else 120.dp),
+                    )
+                }
                 // Top-level actions (投屏/更多) live with the title; media navigation stays below.
                 PlayerTopChrome(
                     chrome = chrome,

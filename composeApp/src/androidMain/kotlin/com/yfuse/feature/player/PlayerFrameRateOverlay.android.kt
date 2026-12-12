@@ -37,15 +37,20 @@ internal fun PlayerFrameRateOverlay(
     if (!enabled || !visible) return
     val page by rememberPageFrameRate()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var output by remember(playback) { mutableStateOf("实时输出 — FPS · 暂无数据") }
-    var source by remember(playback) { mutableStateOf("片源 — FPS") }
+    var output by remember(playback, lifecycle) { mutableStateOf("实时输出 — FPS · 暂无数据") }
+    var source by remember(playback, lifecycle) { mutableStateOf("片源 — FPS") }
     LaunchedEffect(playback, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                val current = playback.value
-                output = current.outputFrameRateLabel(SystemClock.elapsedRealtime())
-                source = current.sourceFrameRateLabel()
-                delay(1_000L)
+            try {
+                while (true) {
+                    val current = playback.value
+                    output = current.outputFrameRateLabel(SystemClock.elapsedRealtime())
+                    source = current.sourceFrameRateLabel()
+                    delay(1_000L)
+                }
+            } finally {
+                output = "实时输出 — FPS · 暂无数据"
+                source = "片源 — FPS"
             }
         }
     }

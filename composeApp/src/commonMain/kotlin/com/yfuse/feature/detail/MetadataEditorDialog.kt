@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +65,30 @@ internal fun MetadataEditorDialog(
     val service = remember { GlobalContext.get().get<MetadataEditorService>() }
     var original by remember(server.id, itemId) { mutableStateOf<EditableMetadata?>(null) }
     var draft by remember(server.id, itemId) { mutableStateOf(MetadataDraft("", "")) }
+    // The restored text is bound to both the item and its original fields. No server token,
+    // raw server response or pending image is ever placed in saved instance state.
+    var savedText by rememberSaveable(server.id, itemId) { mutableStateOf<ArrayList<String>?>(null) }
+    var conflict by remember { mutableStateOf(false) }
+
+    fun edit(value: MetadataDraft) {
+        draft = value
+        val base = original?.draft ?: return
+        savedText =
+            if (value == base) {
+                null
+            } else {
+                arrayListOf(
+                    server.id,
+                    itemId,
+                    base.title,
+                    base.overview,
+                    base.tmdbId,
+                    value.title,
+                    value.overview,
+                    value.tmdbId,
+                )
+            }
+    }
     var images by remember { mutableStateOf<List<MetadataArtwork>?>(null) }
     var selected by remember { mutableStateOf<MetadataArtwork?>(null) }
     val work = remember(server.id, itemId) { ExclusiveUiOperation() }
@@ -89,14 +114,16 @@ internal fun MetadataEditorDialog(
             operation {
                 val loaded = service.load(server, itemId)
                 original = loaded
-                draft = loaded.draft
+                val saved = savedText?.takeIf { it.size == 8 && it[0] == server.id && it[1] == itemId }
+                conflict = saved != null && loaded.draft != MetadataDraft(saved[2], saved[3], saved[4])
+                draft = if (saved == null || conflict) loaded.draft else MetadataDraft(saved[5], saved[6], saved[7])
             }
         }
     }
     // Keep edited text and unapplied images until the person confirms discarding them.
     val editing = original?.let { draft != it.draft } == true
     // Nor something the scrim, back or 关闭 should drop unasked — a picked, unapplied image included.
-    val unsaved = editing || selected != null
+    val unsaved = savedText != null || editing || conflict || selected != null
     var confirmDiscard by remember { mutableStateOf(false) }
     GlassDialog(
         onDismiss = onDismiss,
@@ -108,11 +135,21 @@ internal fun MetadataEditorDialog(
     ) {
         val palette = LocalPalette.current
         OverlayHeader("编辑元数据", "修改将保存到 ${server.serverName}，需要服务器编辑权限")
-        if (original != null) {
-            MetadataField("标题", draft.title, 500, true, busy) { draft = draft.copy(title = it) }
-            MetadataField("简介", draft.overview, 20_000, false, busy) { draft = draft.copy(overview = it) }
+        if (conflict) {
+            OperationFeedback("服务器内容已更新，请选择要继续编辑的版本。", OperationTone.Error)
+            OverlayActionRow("使用服务器版本", {
+                conflict = false
+                savedText = null
+            })
+            OverlayActionRow("恢复本机草稿", {
+                savedText?.let { edit(MetadataDraft(it[5], it[6], it[7])) }
+                conflict = false
+            })
+        } else if (original != null) {
+            MetadataField("标题", draft.title, 500, true, busy) { edit(draft.copy(title = it)) }
+            MetadataField("简介", draft.overview, 20_000, false, busy) { edit(draft.copy(overview = it)) }
             if (server.kind != MediaServerKind.Plex) {
-                MetadataField("TMDB ID", draft.tmdbId, 20, true, busy) { draft = draft.copy(tmdbId = it) }
+                MetadataField("TMDB ID", draft.tmdbId, 20, true, busy) { edit(draft.copy(tmdbId = it)) }
             }
             OverlayActionRow("保存文字信息", {
                 val before = original
@@ -122,7 +159,9 @@ internal fun MetadataEditorDialog(
                             service.save(server, before, draft)
                             // The write succeeded even if a later read fails. Refresh the detail now.
                             onChanged()
-                            original = before.copy(draft = draft.copy(title = draft.title.trim()))
+                            draft = draft.copy(title = draft.title.trim())
+                            original = before.copy(draft = draft)
+                            savedText = null
                             notice = "文字信息已保存"
                         }
                     }
@@ -206,7 +245,7 @@ internal fun MetadataEditorDialog(
         if (confirmDiscard) {
             ConfirmDialog(
                 title = "放弃更改？",
-                message = if (editing) "修改的文字信息还没有保存。" else "选中的图片还没有应用。",
+                message = if (savedText != null || editing || conflict) "修改的文字信息还没有保存。" else "选中的图片还没有应用。",
                 confirmLabel = "放弃",
                 dismissLabel = "继续编辑",
                 destructive = true,

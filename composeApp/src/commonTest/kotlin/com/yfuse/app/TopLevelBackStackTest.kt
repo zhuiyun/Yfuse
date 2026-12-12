@@ -42,9 +42,17 @@ class TopLevelBackStackTest {
     @Test
     fun cold_start_resumes_custom_home_and_falls_back_when_it_is_hidden() {
         for (hasServers in listOf(false, true)) {
-            StartupTab.entries.forEach { preference ->
-                assertEquals(Tab.CustomHome, startupTab(preference, hasServers, resumeCustomHome = true))
+            assertEquals(Tab.CustomHome, startupTab(StartupTab.LastHome, hasServers, resumeCustomHome = true))
+            for (preference in StartupTab.entries - StartupTab.LastHome) {
+                assertEquals(
+                    startupTab(preference, hasServers),
+                    startupTab(preference, hasServers, resumeCustomHome = true),
+                )
             }
+            assertEquals(
+                startupTab(StartupTab.Automatic, hasServers),
+                startupTab(StartupTab.LastHome, hasServers, customHomeVisible = false, resumeCustomHome = true),
+            )
             assertEquals(
                 if (hasServers) Tab.Browse else Tab.Servers,
                 startupTab(StartupTab.Automatic, hasServers, customHomeVisible = false, resumeCustomHome = true),
