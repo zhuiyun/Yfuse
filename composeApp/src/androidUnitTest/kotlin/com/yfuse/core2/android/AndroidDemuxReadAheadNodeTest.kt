@@ -430,6 +430,62 @@ class AndroidDemuxReadAheadNodeTest {
     }
 
     @Test
+    fun memory_pressure_drops_rewind_before_live_packets_and_never_reuses_discarded_sync() {
+        val packets =
+            (0..7).map { index ->
+                YCompressedSample(
+                    TRACK,
+                    ByteArray(4096),
+                    index * 100_000L,
+                    durationUs = 100_000L,
+                    flags = if (index % 4 == 0) setOf(YSampleFlag.Sync) else emptySet(),
+                )
+            }
+        val fake = FakeDemuxer(packets)
+        val node = AndroidDemuxReadAheadNode(fake)
+        try {
+            node.open(YDemuxSource("file:///pressure.mkv"))
+            node.selectTracks(setOf(TRACK))
+            awaitQueuedSamples(node, fake, packets.size)
+            repeat(4) { assertTrue(node.pollSample() is YQueuedDemuxResult.Sample) }
+            node.configure(1_000_000L, null, 4096L)
+            node.configure(1_000_000L, null, 1_000_000L)
+            assertFalse(node.seekInQueue(150_000L, TRACK))
+            assertEquals(4, node.snapshot().queuedSamples)
+            assertTrue(node.seekInQueue(550_000L, TRACK))
+            assertEquals(400_000L, awaitSample(node, fake).presentationTimeUs)
+        } finally {
+            node.release()
+        }
+    }
+
+    @Test
+    fun a_real_gap_after_the_consumed_sync_must_use_a_normal_seek() {
+        val packets =
+            listOf(0L, 100_000L, 2_000_000L, 2_100_000L).map { time ->
+                YCompressedSample(
+                    TRACK,
+                    byteArrayOf(1),
+                    time,
+                    durationUs = 100_000L,
+                    flags = if (time == 0L) setOf(YSampleFlag.Sync) else emptySet(),
+                )
+            }
+        val fake = FakeDemuxer(packets)
+        val node = AndroidDemuxReadAheadNode(fake)
+        try {
+            node.open(YDemuxSource("file:///gap.mkv"))
+            node.selectTracks(setOf(TRACK))
+            awaitQueuedSamples(node, fake, packets.size)
+            repeat(2) { awaitSample(node, fake) }
+            assertFalse(node.seekInQueue(2_050_000L, TRACK))
+            assertEquals(2_000_000L, awaitSample(node, fake).presentationTimeUs)
+        } finally {
+            node.release()
+        }
+    }
+
+    @Test
     fun rewind_recovers_consumed_sync_and_audio_and_refuses_holes_without_disturbing_the_queue() {
         val audio = YTrackId(1)
         val packets =
