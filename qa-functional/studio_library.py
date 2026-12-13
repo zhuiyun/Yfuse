@@ -30,18 +30,27 @@ def generate():
 def edit(label, value):
     for _ in range(6):
         tree = ui.snapshot()
-        for node in ui.nodes(tree):
-            if node.get("class", "").endswith("EditText") and label in ui.labels(node):
-                if ui.coords(node)[1] < 1000:
-                    ui.tap(node)
-                    time.sleep(.8)
-                    ui.shell("input", "keycombination", "113", "29")
-                    ui.shell("input", "keyevent", "67")
-                    ui.shell("input", "text", value)
-                    time.sleep(.7)
-                    ui.hide_keyboard()
-                    time.sleep(1.2)
-                    return
+        anchor = ui.find(tree, label)
+        fields = [n for n in ui.nodes(tree) if n.get("class", "").endswith("EditText")]
+        if anchor is not None and fields:
+            # Compose can expose contentDescription on the label or its wrapping parent.
+            # Match both coordinates so adjacent port and path inputs stay distinct.
+            ax, ay = ui.coords(anchor)
+            def distance(n):
+                x, y = ui.coords(n)
+                return abs(y - ay) * 4 + abs(x - ax) + (900 if y < ay - 10 else 0)
+            field = min(fields, key=distance)
+            x, y = ui.coords(field)
+            if 160 < y < 1050 and abs(y - ay) < 126:
+                ui.tap(field)
+                time.sleep(.8)
+                ui.shell("input", "keycombination", "113", "29")
+                ui.shell("input", "keyevent", "67")
+                ui.shell("input", "text", value)
+                time.sleep(.7)
+                ui.hide_keyboard()
+                time.sleep(1.2)
+                return
         ui.shell("input", "swipe", 382, 917, 382, 550, 420)
         time.sleep(1)
     raise ValueError("Missing editable control")
@@ -52,7 +61,9 @@ def login():
     ui.wait(["登录服务器", "服务器地址", "连接到服务器"], 28)
     # These are generated inside the isolated network. No real accounts or external endpoints.
     stats["phase"] = "address"
-    edit("服务器地址", "http://127.0.0.1:18196")
+    edit("服务器地址", "127.0.0.1")
+    stats["phase"] = "port"
+    edit("端口", "18196")
     stats["phase"] = "user"
     edit("用户名", "seekqa")
     stats["phase"] = "password"
