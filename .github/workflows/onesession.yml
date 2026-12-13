@@ -1,0 +1,88 @@
+name: Single-session read-only device check
+on:
+  push:
+    branches: [codex/yfuse-qa-20261214]
+    paths: ['.github/workflows/onesession.yml']
+permissions: {contents: read, actions: read}
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            qa-functional
+            qa-scrub
+            composeApp/src/androidMain/assets/widget-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: device-test-only
+          run-id: 49129620820
+          github-token: ${{ github.token }}
+          path: input
+      - name: Verify package and enable KVM
+        env:
+          EXPECTED: 95192ef32869a28557fa98d02b9e924122aef18c8bc86efacbe1c9a8bb0905ee
+        run: |
+          set -euo pipefail
+          apk=$(find input -type f -name '*.apk' -print -quit)
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$EXPECTED"
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -Ex '(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest: d5ebda009292eddedd293985314c82e8697b3362b2c8bb2c82f481594f07eb49'
+          mv "$apk" studio.apk
+          python3 -m pip install pillow cryptography
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$RUNNER_TEMP/receiver.pem" 2>/dev/null
+          openssl pkey -in "$RUNNER_TEMP/receiver.pem" -pubout -out "$RUNNER_TEMP/receiver.pub"
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo rm -rf "${ANDROID_HOME:?}/cmdline-tools"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: one-time-public-key
+          path: ${{ runner.temp }}/receiver.pub
+          retention-days: 1
+      - name: Check for run-bound request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          for n in $(seq 1 220); do
+            h=$(curl -sfS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" "$api/contents/qa-functional/signal-$GITHUB_RUN_ID?ref=codex%2Fyfuse-qa-20261214" 2>/dev/null || true)
+            if [[ "$h" =~ ^[a-f0-9]{40}$ ]]; then
+              curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/blobs/$h" | jq -r .content | base64 -d > "$RUNNER_TEMP/input.b64"
+              test "$(wc -c <"$RUNNER_TEMP/input.b64")" = 512
+              break
+            fi
+            sleep 4
+          done
+          test -s "$RUNNER_TEMP/input.b64"
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 600
+          disable-animations: false
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: >-
+            bash qa-functional/driver-build.sh &&
+            python3 qa-functional/one_session.py >/dev/null 2>&1
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/receiver.pem" "$RUNNER_TEMP/input.b64"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sealed-measurement
+          path: ${{ runner.temp }}/measurement.bin
+          if-no-files-found: error
+          retention-days: 1
