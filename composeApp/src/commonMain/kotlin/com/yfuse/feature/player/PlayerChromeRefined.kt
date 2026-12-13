@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -121,6 +122,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
+
+// Keep the rail in the same place for the entire touch. Let previews measure at their own
+// height above its top edge without adding that height to the transport row. This also covers
+// a storyboard arriving mid-drag, large fonts and a change between a still and the filmstrip.
+private val SeekPreviewOverlay =
+    Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Bottom, unbounded = true)
 
 /**
  * Bottom playback chrome with a stable progress row. Auto-skip is deliberately not a child of
@@ -375,7 +382,9 @@ private fun RefinedBottomBarContent(
                 RefinedTimeText(durationMs) { shownPositionMs().coerceAtLeast(0L) / 1_000L }
             }
             Column(Modifier.weight(1f)) {
-                if (!scrubbing.value) picturePreview()
+                if (!scrubbing.value) {
+                    Box(SeekPreviewOverlay) { picturePreview() }
+                }
                 val preview = trickplay
                 val chapters = remember(progressMarkers) { progressMarkers.chapterMarkers() }
                 val filmstripFrames =
@@ -393,12 +402,13 @@ private fun RefinedBottomBarContent(
                 }
                 AnimatedVisibility(
                     visible = scrubbing.value || activeHoverFraction != null,
+                    modifier = SeekPreviewOverlay,
                     enter =
                         if (reduceMotion) {
                             EnterTransition.None
                         } else {
                             fadeIn(tween(Motion.QUICK, easing = Motion.Curve)) +
-                                // Unclipped: the card rises with the finger, out of the room it opened.
+                                // Expand above the fixed rail as the finger moves up.
                                 expandVertically(Motion.settle(), expandFrom = Alignment.Bottom, clip = false)
                         },
                     exit =
