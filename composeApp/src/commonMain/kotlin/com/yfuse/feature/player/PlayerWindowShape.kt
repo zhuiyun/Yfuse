@@ -25,15 +25,23 @@ internal fun rememberUprightPhoneWindow(): Boolean {
     }
 }
 
+/** Allow long labels to breathe, leaving a strip of the picture as a dismiss target. */
+internal fun fittedPanelWidth(
+    width: Dp,
+    height: Dp,
+    compactWidth: Dp,
+    fontScale: Float,
+): Dp {
+    val natural = if (useNavigationRail(width, height)) (width * 0.32f).coerceIn(320.dp, 420.dp) else compactWidth
+    val expanded = natural + 106.dp * (fontScale - 1f).coerceIn(0f, 0.75f)
+    val available = if (width >= 320.dp) width - 32.dp else width
+    return expanded.coerceIn(1.dp, available.coerceAtLeast(1.dp))
+}
+
 @Composable
 internal fun playerPanelWidth(compactWidth: Dp): Dp {
     val size = LocalWindowInfo.current.containerSize
     return with(LocalDensity.current) {
-        val width = size.width.toDp()
-        if (useNavigationRail(width, size.height.toDp())) {
-            (width * 0.32f).coerceIn(320.dp, 420.dp)
-        } else {
-            compactWidth
-        }
+        fittedPanelWidth(size.width.toDp(), size.height.toDp(), compactWidth, fontScale)
     }
 }

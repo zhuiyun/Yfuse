@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from android_performance import (
     apksigner_command, compare_results, export_profiles, main, require_profile_device,
-    summarize_results, target_package,
+    summarize_results, target_package, EXPECTED, LIVE, check_frame_limit,
 )
 
 
@@ -66,13 +66,16 @@ def measured_documents():
         {"className": "com.yfuse.macrobenchmark.DanmakuJourneyBenchmark", "name": "denseDanmakuFrames", "sampledMetrics": {
             "frameDurationCpuMs": {"runs": [[9, 12, 15]] * 5},
         }},
+        {"className": "com.yfuse.macrobenchmark.LiftMenuJourneyBenchmark", "name": "liftMenuOpenClose", "sampledMetrics": {
+            "frameDurationCpuMs": {"runs": [[7, 8, 9]] * 5},
+        }},
     ]}]
 
 
 class AndroidPerformanceTest(unittest.TestCase):
     def test_connected_run_retains_isolated_apks_until_raw_evidence_is_pulled(self):
-        for mode in ("benchmark", "profile"):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+        for mode, live in (("benchmark", False), ("benchmark", True), ("profile", False)):
+            with self.subTest(mode=mode, live=live), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 sdk, apk, test_apk = build_fixture(root, mode)
                 retained = False
@@ -92,6 +95,11 @@ class AndroidPerformanceTest(unittest.TestCase):
                         verified.append(Path(command[-1]))
                     if f":macrobenchmark:connected{mode.capitalize()}AndroidTest" in command:
                         self.assertEqual([apk, test_apk], verified)
+                        if mode == "benchmark":
+                            selectors = next(arg.split("=", 1)[1] for arg in command
+                                             if arg.startswith("-Pandroid.testInstrumentationRunnerArguments.class="))
+                            names = [selector.removeprefix("com.yfuse.macrobenchmark.") for selector in selectors.split(",")]
+                            self.assertCountEqual(names, EXPECTED if live else set(EXPECTED) - set(LIVE))
                         options = [value.split("=", 1)[1] for value in command if value.startswith(
                             "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun="
                         )]
@@ -102,7 +110,18 @@ class AndroidPerformanceTest(unittest.TestCase):
                         raw = Path(command[-1])
                         raw.mkdir()
                         if mode == "benchmark":
-                            (raw / "results-benchmarkData.json").write_text(json.dumps(measured_documents()[0]), encoding="utf-8")
+                            data = measured_documents()[0]
+                            if live:
+                                for key in LIVE:
+                                    suite, method = key.split("#")
+                                    data["benchmarks"].append({
+                                        "className": f"com.yfuse.macrobenchmark.{suite}", "name": method,
+                                        "sampledMetrics": {"frameDurationCpuMs": {"runs": [[7, 9]] * 5}},
+                                    })
+                                for case in data["benchmarks"]:
+                                    if "sampledMetrics" in case:
+                                        case["sampledMetrics"]["frameOverrunMs"] = {"runs": [[-6, -3]] * 5}
+                            (raw / "results-benchmarkData.json").write_text(json.dumps(data), encoding="utf-8")
                         else:
                             for suffix in ("baseline", "startup"):
                                 (raw / f"startup-{suffix}-prof.txt").write_text("HSLcom/yfuse/MainActivity;\n", encoding="utf-8")
@@ -115,9 +134,12 @@ class AndroidPerformanceTest(unittest.TestCase):
                     self.assertEqual(0, main([
                         "--mode", mode, "--serial", "physical1", "--sdk", str(sdk), "--output", str(output),
                         "--gradle-arg=-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=false",
+                        *(["--include-server", "--max-missed-frame-percent", "0"] if live else []),
                     ]))
                 self.assertTrue((output / "summary.json").is_file())
                 summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+                if mode == "benchmark":
+                    self.assertEqual(12 if live else 5, len(summary["measurements"]))
                 self.assertEqual(hashlib.sha256(test_apk.read_bytes()).hexdigest(), summary["test_apk_sha256"])
                 self.assertEqual("com.yfuse.macrobenchmark", summary["test_package"])
                 self.assertEqual(test_apk.read_bytes(), (output / "test.apk").read_bytes())
@@ -239,6 +261,70 @@ class AndroidPerformanceTest(unittest.TestCase):
             summarize_results(measured_documents(), benchmark_names=())
         with self.assertRaises(ValueError):
             summarize_results(measured_documents(), benchmark_names=("UnknownBenchmark",))
+
+    def test_twelve_journeys_include_each_method_and_require_all_live_measurements(self):
+        data = measured_documents()
+        for index, key in enumerate(LIVE):
+            suite, method = key.split("#")
+            data[0]["benchmarks"].append({
+                "className": f"com.yfuse.macrobenchmark.{suite}", "name": method + "[optimized]",
+                "sampledMetrics": {"frameDurationCpuMs": {"runs": [[index + 1]] * 5}},
+            })
+        summary = summarize_results(data, benchmark_names=EXPECTED)
+        self.assertEqual(12, len(summary))
+        self.assertEqual(7, summary["PlayerJourneyBenchmark#scrubIntoFilmstrip"]["p99_ms"])
+        data[0]["benchmarks"].pop()
+        with self.assertRaisesRegex(ValueError, "scrubIntoFilmstrip"):
+            summarize_results(data, benchmark_names=EXPECTED)
+
+    def test_overrun_is_signed_and_deadline_gate_fails_closed(self):
+        data = measured_documents()
+        key = "HomeJourneyBenchmark"
+        with self.assertRaisesRegex(ValueError, "frameOverrunMs"):
+            check_frame_limit(summarize_results(data), 1)
+        metrics = data[0]["benchmarks"][1]["sampledMetrics"]
+        metrics["frameOverrunMs"] = {"runs": [[-2, 0, .5, -1]] * 5}
+        result = summarize_results(data, benchmark_names=[key])
+        self.assertEqual(5, result[key]["missed_frames"])
+        self.assertEqual(25.0, result[key]["missed_frame_percent"])
+        self.assertEqual(.5, result[key]["overrun_p99_ms"])
+        check_frame_limit(result, 25.0)
+        with self.assertRaisesRegex(ValueError, key):
+            check_frame_limit(result, 1)
+        for invalid in (None, {"runs": [[]] * 5}, {"runs": [[True]] * 5}, {"runs": [[float("inf")]] * 5}):
+            metrics["frameOverrunMs"] = invalid
+            with self.assertRaises(ValueError):
+                summarize_results(data)
+
+    def test_invalid_frame_gate_and_server_combinations_never_reach_a_device(self):
+        cases = [
+            ["--benchmark", "HomeJourneyBenchmark", "--include-server"],
+            ["--max-missed-frame-percent", "nan"],
+            ["--max-missed-frame-percent", "-1"],
+            ["--max-missed-frame-percent", "101"],
+            ["--mode", "profile", "--include-server"],
+            ["--mode", "profile", "--max-missed-frame-percent", "10"],
+            ["--benchmark", "StartupBenchmark", "--max-missed-frame-percent", "1"],
+        ]
+        with patch("android_performance.run") as runner:
+            for args in cases:
+                with self.subTest(args=args), self.assertRaises(ValueError):
+                    main(["--serial", "physical1", "--output", "unused", *args])
+            runner.assert_not_called()
+
+    def test_selected_live_methods_are_distinct_even_in_a_shared_benchmark_class(self):
+        cases = [key for key in LIVE if key.startswith("PlayerJourneyBenchmark#")]
+        self.assertEqual(3, len(cases))
+        data = [{"benchmarks": [
+            {"className": "PlayerJourneyBenchmark", "name": key.split("#")[1],
+             "sampledMetrics": {"frameDurationCpuMs": {"runs": [[10 + index]] * 5}}}
+            for index, key in enumerate(cases)
+        ]}]
+        for index, key in enumerate(cases):
+            with self.subTest(key=key):
+                summary = summarize_results(data, benchmark_names=[key])
+                self.assertEqual([key], list(summary))
+                self.assertEqual(10 + index, summary[key]["p99_ms"])
 
     def test_empty_nan_and_missing_iterations_cannot_pass(self):
         for bad_runs in ([], [[8]] * 4, [[8], [8], [], [8], [8]], [[8], [8], [float("nan")], [8], [8]]):

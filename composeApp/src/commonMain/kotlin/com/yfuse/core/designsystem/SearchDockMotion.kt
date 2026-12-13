@@ -9,7 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -61,7 +66,11 @@ internal fun Modifier.searchDockSource(): Modifier =
 @Composable
 internal fun Modifier.searchFieldArrival(): Modifier {
     val origin = remember { SearchDockOrigin.consume() }
-    val moving = LocalRouteVisible.current && !LocalAccessibilityOptions.current.reduceMotion && !calmMotion()
+    val moving =
+        LocalRouteVisible.current &&
+            LocalMotionForeground.current &&
+            !LocalAccessibilityOptions.current.reduceMotion &&
+            !calmMotion()
     var target by remember { mutableStateOf<Rect?>(null) }
     val progress = remember { Animatable(if (origin == null || !moving) 1f else 0f) }
     LaunchedEffect(target, moving) {
@@ -76,6 +85,7 @@ internal fun Modifier.searchFieldArrival(): Modifier {
             )
         }
     }
+    val clip = remember { Path() }
     return onGloballyPositioned {
         // Capture the untransformed bounds once. Later graphics-layer positions are not targets.
         if (target == null) target = it.boundsInWindow()
@@ -93,9 +103,17 @@ internal fun Modifier.searchFieldArrival(): Modifier {
             val remaining = 1f - p
             translationX = (origin.center.x - destination.center.x) * remaining
             translationY = (origin.center.y - destination.center.y) * remaining
-            scaleX = 1f + (origin.width / destination.width - 1f) * remaining
-            scaleY = 1f + (origin.height / destination.height - 1f) * remaining
             alpha = 0.35f + 0.65f * p
+        }
+    }.drawWithContent {
+        // Reveal the field from the search key without stretching the query or the caret.
+        if (!moving || origin == null || progress.value >= 1f || size.isEmpty()) {
+            drawContent()
+        } else {
+            val frame = glassOpening(size, origin.size, progress.value, size.height / 2f)
+            clip.reset()
+            clip.addRoundRect(RoundRect(frame.bounds, CornerRadius(frame.radius)))
+            clipPath(clip) { this@drawWithContent.drawContent() }
         }
     }
 }

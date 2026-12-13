@@ -9,6 +9,7 @@ import com.yfuse.core.logging.AppLog
 import com.yfuse.core.network.embyHttpEngine
 import com.yfuse.watch.protocol.WatchProtocol
 import com.yfuse.watch.protocol.WatchWireMessage
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,19 +38,21 @@ class WatchTogetherClient internal constructor(
     private val resumeStore: WatchRoomResumeStore = WatchRoomResumeStore(null),
     private val backendAccess: BackendAccess = BackendAccess.Default,
     private val connector: WatchRelayConnector = KtorWatchRelayConnector(::embyHttpEngine, backendAccess),
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val json =
         Json {
             ignoreUnknownKeys = true
             encodeDefaults = false
         }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val sessionOwnership = WatchConnectionOwnership<WatchRelaySession>()
     private val waitingForGuest = HandoffRoomLease()
 
     /** Stops the relay connection and its reconnect loop when the DI graph is torn down. */
+    @Synchronized
     fun close() {
-        connectionJob?.cancel()
+        leaveInternal()
         scope.cancel()
     }
 
@@ -59,6 +63,7 @@ class WatchTogetherClient internal constructor(
     private val clock = ClockSync()
 
     private var connectionJob: Job? = null
+    private var expectedHandoffMedia: String? = null
     private var currentSession: WatchRelaySession? = null
 
     // Session parameters are written by UI callers and read on the connection coroutine;
@@ -222,8 +227,36 @@ class WatchTogetherClient internal constructor(
         start(endpoint, roomCode.uppercase(), mediaKey, name)
     }
 
-    internal fun cancelPendingInvite(code: String) {
-        if (pendingRoomCode == code && !state.value.connected && !state.value.isHost) leave()
+    /** Claim an idle client and return a cancellation handle for this connection only. */
+    @Synchronized
+    internal fun joinHandoffRoom(
+        endpoint: String,
+        code: String,
+        mediaKey: String,
+    ): (() -> Unit)? {
+        val current = state.value
+        if (current.connecting || current.connected || current.reconnecting || current.roomCode != null) return null
+        val resume = _resumableRoom.value?.takeIf { it.roomCode == code }
+        val generation =
+            start(
+                endpoint = endpoint,
+                roomCode = code,
+                mediaKey = mediaKey,
+                name = null,
+                handoff = true,
+                resumeCapability = resume?.resumeCapability,
+                hostCapability = resume?.hostCapability,
+            ) ?: return null
+        return {
+            synchronized(this) {
+                val room = state.value
+                if (sessionOwnership.isCurrent(generation) &&
+                    (room.connecting || room.reconnecting || room.connected)
+                ) {
+                    leave()
+                }
+            }
+        }
     }
 
     fun requestControl() {
@@ -565,18 +598,18 @@ class WatchTogetherClient internal constructor(
         resumeCapability: String? = null,
         hostCapability: String? = null,
         handoff: Boolean = false,
-    ) {
+    ): Long? {
         if (!backendAccess.enabled) {
             leaveInternal()
             _state.value = WatchTogetherState(error = BackendUnavailableException(BackendFeature.WatchTogether).message)
-            return
+            return null
         }
         if (!WatchTogetherPreferences.isOfficialEndpoint(endpoint) || !accountTokens.trusts(endpoint)) {
             _state.value =
                 WatchTogetherState(
                     error = "一起看协议 v5 仅支持 Yfuse 账号服务的官方 HTTPS 地址",
                 )
-            return
+            return null
         }
         val url = endpoint.toWebSocketUrl()
         if (url == null) {
@@ -586,7 +619,7 @@ class WatchTogetherClient internal constructor(
                 message = "Watch-together endpoint is invalid",
             )
             _state.value = WatchTogetherState(error = "一起看服务地址无效")
-            return
+            return null
         }
         leaveInternal()
         clock.reset()
@@ -604,6 +637,7 @@ class WatchTogetherClient internal constructor(
         pendingUrl = url
         pendingRoomCode = roomCode
         pendingMediaKey = mediaKey
+        expectedHandoffMedia = mediaKey.takeIf { handoff && roomCode != null }
         pendingResumeCapability = resumeCapability
         pendingHostCapability = hostCapability
         if (resumeCapability == null && hostCapability == null) clearPersistedRoom()
@@ -622,7 +656,7 @@ class WatchTogetherClient internal constructor(
                 ),
         )
         val generation = sessionOwnership.advance()
-        if (handoff) {
+        if (handoff && roomCode == null) {
             waitingForGuest.start(generation)
             scope.launch {
                 delay(HandoffRoomLease.TIMEOUT_MS)
@@ -632,16 +666,22 @@ class WatchTogetherClient internal constructor(
             }
         }
         connectionJob = scope.launch { connectionLoop(generation) }
+        return generation
     }
 
     private suspend fun connectionLoop(generation: Long) {
         while (currentCoroutineContext().isActive && isCurrentGeneration(generation)) {
-            val outcome =
-                com.yfuse.core.util
-                    .suspendRunCatching { runSession(generation) }
-            if (!currentCoroutineContext().isActive) return
-
-            val failure = outcome.exceptionOrNull()
+            // A half-open socket cancels its own session. Only cancelling the owner (leave,
+            // replacement or shutdown) should cancel the reconnect loop with it.
+            val failure =
+                try {
+                    runSession(generation)
+                    null
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    error
+                }
+            if (!currentCoroutineContext().isActive || !isCurrentGeneration(generation)) return
             if (failure != null && failure.isWatchAuthenticationFailure()) {
                 val endpoint = pendingUrl?.substringBeforeLast("/watch")
                 val refreshed =
@@ -657,7 +697,9 @@ class WatchTogetherClient internal constructor(
                         null
                     }
                 if (refreshed != null) continue
-                invalidateAccountSession()
+                synchronized(this) {
+                    if (sessionOwnership.isCurrent(generation)) invalidateAccountSession()
+                }
                 return
             }
 
@@ -672,11 +714,14 @@ class WatchTogetherClient internal constructor(
                 )
                 // A passing refusal (pacing, a full room) says nothing about the room itself: keep
                 // what 回到房间 needs to try again later.
-                if (failure !is RoomTemporarilyUnavailableException) clearPersistedRoom()
-                _state.value =
-                    WatchTogetherState(
-                        error = failure?.message?.takeIf(String::isNotBlank) ?: "一起看连接失败",
-                    )
+                synchronized(this) {
+                    if (!sessionOwnership.isCurrent(generation)) return
+                    if (failure !is RoomTemporarilyUnavailableException) clearPersistedRoom()
+                    _state.value =
+                        WatchTogetherState(
+                            error = failure?.message?.takeIf(String::isNotBlank) ?: "一起看连接失败",
+                        )
+                }
                 return
             }
 
@@ -699,8 +744,11 @@ class WatchTogetherClient internal constructor(
                 )
                 // The membership is still valid server-side; the persisted capabilities let
                 // 「回到房间」 rejoin without a new invite.
-                _state.value = WatchTogetherState(error = "一起看连接已断开，请重新加入房间")
-                _timeline.value = null
+                synchronized(this) {
+                    if (!sessionOwnership.isCurrent(generation)) return
+                    _state.value = WatchTogetherState(error = "一起看连接已断开，请重新加入房间")
+                    _timeline.value = null
+                }
                 return
             }
             val retryDelayMs = backoffDelayMs(reconnectAttempt)
@@ -716,7 +764,10 @@ class WatchTogetherClient internal constructor(
                         "offlineMs" to offlineMs.toString(),
                     ),
             )
-            _state.update { it.copy(connecting = false, reconnecting = true, error = null) }
+            synchronized(this) {
+                if (!sessionOwnership.isCurrent(generation)) return
+                _state.update { it.copy(connecting = false, reconnecting = true, error = null) }
+            }
             delay(retryDelayMs)
         }
     }
@@ -799,6 +850,7 @@ class WatchTogetherClient internal constructor(
                     var welcomedThisAttempt = false
                     while (true) {
                         val frameText = receiveText() ?: break
+                        if (!isCurrentGeneration(generation)) return@connect
                         liveness.heard()
                         val decoded =
                             runCatching {
@@ -846,22 +898,8 @@ class WatchTogetherClient internal constructor(
                                             }
                                         throw RoomUnavailableException(detail)
                                     }
-                                    wire.roomCode
-                                        ?.takeIf(WatchProtocol::isValidRoomCode)
-                                        ?.let { pendingRoomCode = it }
-                                    wire.resumeCapability?.let { pendingResumeCapability = it }
-                                    wire.hostCapability?.let { pendingHostCapability = it }
-                                    wire.mediaKey
-                                        ?.takeIf {
-                                            pendingMediaKey.isNullOrEmpty() &&
-                                                WatchProtocol.isValidMediaKey(it)
-                                        }?.let { pendingMediaKey = it }
-                                    persistRoom()
+                                    if (!acceptWelcome(generation, wire)) return@connect
                                     welcomedThisAttempt = true
-                                    everWelcomed = true
-                                    authenticationRetryUsed = false
-                                    reconnectAttempt = 0
-                                    reconnectingSinceEpochMs = null
                                     AppLog.info(
                                         category = "watch_together",
                                         event = "room_joined",
@@ -913,8 +951,11 @@ class WatchTogetherClient internal constructor(
                                 if (!WatchProtocol.isValidCapability(capability)) {
                                     throw RoomUnavailableException("服务器下发的主持凭据无效")
                                 }
-                                pendingHostCapability = capability
-                                persistRoom()
+                                synchronized(this@WatchTogetherClient) {
+                                    if (!sessionOwnership.isCurrent(generation)) return@connect
+                                    pendingHostCapability = capability
+                                    persistRoom()
+                                }
                             }
 
                             "kicked" -> {
@@ -1057,6 +1098,39 @@ class WatchTogetherClient internal constructor(
         _state.value = WatchTogetherState(error = "登录已失效，请重新登录后使用一起看")
         _timeline.value = null
         roomPlaylist.reset()
+    }
+
+    /** A delayed welcome must not overwrite the new room's persisted membership. */
+    @Synchronized
+    private fun acceptWelcome(
+        generation: Long,
+        wire: WatchWireMessage,
+    ): Boolean {
+        if (!sessionOwnership.isCurrent(generation)) return false
+        // The room follower can open media as soon as a snapshot is published. Reject a stale
+        // invite before that happens. Later timeline changes are normal for an existing guest.
+        if (expectedHandoffMedia != null &&
+            (wire.roomCode != pendingRoomCode || wire.mediaKey != expectedHandoffMedia || wire.isHost == true)
+        ) {
+            throw RoomUnavailableException("对方已切换影片或房间，请刷新后重试")
+        }
+        expectedHandoffMedia = null
+        wire.roomCode
+            ?.takeIf(WatchProtocol::isValidRoomCode)
+            ?.let { pendingRoomCode = it }
+        wire.resumeCapability?.let { pendingResumeCapability = it }
+        wire.hostCapability?.let { pendingHostCapability = it }
+        wire.mediaKey
+            ?.takeIf {
+                pendingMediaKey.isNullOrEmpty() &&
+                    WatchProtocol.isValidMediaKey(it)
+            }?.let { pendingMediaKey = it }
+        persistRoom()
+        everWelcomed = true
+        authenticationRetryUsed = false
+        reconnectAttempt = 0
+        reconnectingSinceEpochMs = null
+        return true
     }
 
     @Synchronized

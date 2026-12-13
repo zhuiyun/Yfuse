@@ -1,6 +1,8 @@
 package com.yfuse.feature.player
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -643,6 +645,135 @@ class PlaybackProgressReporterTest {
                 events.map(Event::summary),
             )
         }
+
+    @Test
+    fun rebindAndTheSamePlayerTickKeepThePlayingEpisodeUntilTheEngineRemaps() =
+        runTest {
+            val queue = listOf(episode("one"), episode("two"))
+            val events = mutableListOf<Event>()
+            val reporter = PlaybackProgressReporter(queue, RecordingSink(events), backgroundScope)
+            val sample = PlaybackState(playing = true, currentIndex = 1, positionMs = 42_000L, itemCount = 2)
+            reporter.update(sample)
+            runCurrent()
+            val oldClock = sample.copy(positionMs = 43_000L)
+            reporter.rebind(queue.reversed(), oldClock)
+            reporter.update(oldClock)
+            PlaybackBackgroundNotifier.notifyAppBackground()
+            runCurrent()
+            reporter.close(oldClock.copy(playing = false))
+            runCurrent()
+            assertTrue(events.all { it.itemId == "two" }, events.toString())
+            assertEquals("stopped:two:430000000:true", events.last().summary())
+        }
+
+    @Test
+    fun invalidEngineIndexNeverReportsAnotherEpisodesClock() =
+        runTest {
+            val events = mutableListOf<Event>()
+            val queue = listOf(episode("first"), episode("current"), episode("last"))
+            val reporter = PlaybackProgressReporter(queue, RecordingSink(events), backgroundScope)
+            val sample = PlaybackState(playing = true, currentIndex = 1, positionMs = 30_000L)
+            reporter.update(sample)
+            runCurrent()
+            reporter.update(sample.copy(positionMs = 32_000L))
+            reporter.update(PlaybackState(currentIndex = -1))
+            runCurrent()
+            reporter.close(PlaybackState(currentIndex = 3, ended = true))
+            runCurrent()
+            assertEquals(listOf("current", "current"), events.map(Event::itemId))
+            assertEquals(320_000_000L, events.last().ticks)
+        }
+
+    @Test
+    fun preloadingFollowsTheNewQueueEvenWhenTheReportingActorHasNotCaughtUp() =
+        runTest {
+            val warmed = mutableListOf<String>()
+            val preloader =
+                object : PlaybackSourcePreloader {
+                    override fun preload(item: PlayerMediaItem): PlaybackSourcePreload {
+                        warmed += item.id
+                        return noOpPlaybackSourcePreload()
+                    }
+                }
+            val current = episode("current")
+            val reporter =
+                PlaybackProgressReporter(
+                    listOf(current, episode("removed")),
+                    RecordingSink(mutableListOf()),
+                    backgroundScope,
+                    sourcePreloader = preloader,
+                )
+            val nearEnd = PlaybackState(playing = true, positionMs = 51_000L, durationMs = 60_000L)
+            reporter.rebind(listOf(current, episode("next")), nearEnd)
+            reporter.update(nearEnd)
+            reporter.close(nearEnd)
+            runCurrent()
+            assertEquals(listOf("next"), warmed)
+        }
+
+    @Test
+    fun aTimedOutStopDoesNotLoseTheNextStartOrTerminateReporting() =
+        runTest {
+            val events = mutableListOf<Event>()
+            val recording = RecordingSink(events)
+            val sink =
+                object : PlaybackEventSink by recording {
+                    override suspend fun stoppedWithMethod(
+                        itemId: String,
+                        sessionId: String,
+                        positionTicks: Long,
+                        isPaused: Boolean,
+                        playMethod: String,
+                    ) {
+                        if (itemId == "one") throw kotlinx.coroutines.CancellationException("request timeout")
+                        recording.stopped(itemId, sessionId, positionTicks, isPaused)
+                    }
+                }
+            val reporter = PlaybackProgressReporter(listOf(episode("one"), episode("two")), sink, backgroundScope)
+            reporter.update(PlaybackState(playing = true))
+            runCurrent()
+            val second = PlaybackState(playing = true, currentIndex = 1, positionMs = 7_000L)
+            reporter.update(second)
+            runCurrent()
+            reporter.close(second)
+            runCurrent()
+            assertEquals(
+                listOf("started:one:0:false", "started:two:70000000:false", "stopped:two:70000000:false"),
+                events.map(Event::summary),
+            )
+        }
+
+    @Test
+    fun closeOnANewIndexFlushesTheFinalUnreportedSampleOfTheDepartedItem() =
+        runTest {
+            val events = mutableListOf<Event>()
+            val reporter = PlaybackProgressReporter(listOf(episode("one"), episode("two")), RecordingSink(events), this)
+            val first = PlaybackState(playing = true, positionMs = 33_000L)
+            reporter.update(first)
+            runCurrent()
+            reporter.update(first.copy(positionMs = 36_000L))
+            reporter.close(PlaybackState(currentIndex = 1, positionMs = 500L))
+            runCurrent()
+            assertEquals(360_000_000L, events.single { it.kind == "stopped" && it.itemId == "one" }.ticks)
+            assertEquals("stopped:two:5000000:true", events.last().summary())
+        }
+
+    @Test
+    fun cancellingTheOwnerReleasesItsBackgroundListenerEvenWithoutClose() =
+        runTest {
+            val before = PlaybackBackgroundNotifier.listenerCount()
+            val job = Job()
+            val scope = CoroutineScope(coroutineContext + job)
+            val reporter = PlaybackProgressReporter(listOf(episode("one")), RecordingSink(mutableListOf()), scope)
+            assertEquals(before + 1, PlaybackBackgroundNotifier.listenerCount())
+            job.cancel()
+            runCurrent()
+            assertEquals(before, PlaybackBackgroundNotifier.listenerCount())
+            reporter.close(PlaybackState())
+            assertEquals(before, PlaybackBackgroundNotifier.listenerCount())
+        }
+
+    private fun episode(id: String) = PlayerMediaItem(id, "direct/$id", "hls/$id", id, playSessionId = "play-$id")
 
     private data class Event(
         val kind: String,

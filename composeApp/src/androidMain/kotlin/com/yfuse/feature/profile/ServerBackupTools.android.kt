@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ExclusiveUiOperation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -57,9 +58,7 @@ import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.YfButton
 import com.yfuse.core.designsystem.YfButtonTone
-import com.yfuse.core.designsystem.mr
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.sc
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.migration.MigrationRelayApi
 import com.yfuse.core.migration.createMigrationRelayApi
@@ -476,7 +475,7 @@ actual fun ServerBackupTools(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text("迁移服务器", style = sc(14f, 750), color = palette.text)
+                Text("迁移服务器", style = AppTypography.body.strong, color = palette.text)
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (serverCount > 0) {
@@ -484,7 +483,7 @@ actual fun ServerBackupTools(
                     } else {
                         "暂无可迁移的服务器"
                     },
-                    style = mr(10.5f, 450),
+                    style = AppTypography.caption.reading,
                     color = palette.sub2,
                 )
             }
@@ -530,7 +529,7 @@ actual fun ServerBackupTools(
                 } else {
                     "本机已有 $serverCount 个服务器。相同地址和用户的配置将更新，其他服务器和已有的默认选择将保留。"
                 },
-                style = sc(13f, 500),
+                style = AppTypography.body.medium,
                 color = palette.text,
             )
             YfButton(
@@ -558,7 +557,7 @@ actual fun ServerBackupTools(
                 } else {
                     "离线迁移请设置保护口令，接收设备须在 15 分钟内使用同一口令导入。"
                 },
-                style = sc(12f, 500),
+                style = AppTypography.body.medium,
                 color = palette.sub2,
             )
         }
@@ -668,7 +667,7 @@ actual fun ServerBackupTools(
                     "备份 15 分钟内有效，电视端也可导入。" +
                     "文件和二维码包含服务器登录信息，导入后请妥善清理。"
             },
-            style = mr(9.5f, 400),
+            style = AppTypography.caption.reading,
             color = palette.sub2,
         )
     }
@@ -721,7 +720,7 @@ actual fun ServerBackupTools(
             Spacer(Modifier.height(8.dp))
             Text(
                 exportPassphraseError ?: "口令无法找回；请勿与备份文件放在同一处。",
-                style = mr(10.5f, 500),
+                style = AppTypography.caption.medium,
                 color = if (exportPassphraseError != null) palette.error else palette.sub2,
             )
             OverlayButtonRow(
@@ -808,7 +807,7 @@ private fun MigrationLink(
 ) {
     Text(
         label,
-        style = mr(10.5f, 650),
+        style = AppTypography.caption.strong,
         color = if (enabled) LocalAccentColors.current.accent else LocalPalette.current.sub2,
         modifier =
             modifier

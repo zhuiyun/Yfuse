@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -77,6 +78,7 @@ internal fun PageGlassMenu(
     modifier: Modifier,
     inside: Modifier,
     progress: () -> Float,
+    anchorInRoot: Rect? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val page = LocalPalette.current
@@ -84,7 +86,20 @@ internal fun PageGlassMenu(
     val material = glassMaterialsFor(dark)
     val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
     val colors = rememberPopupPalette(material, page, dark, opaque)
-    val reveal = Modifier.dialogMotion(progress = progress)
+    val source =
+        anchorInRoot?.takeUnless {
+            it.isEmpty ||
+                LocalAccessibilityOptions.current.reduceMotion ||
+                calmMotion() ||
+                LocalMotionBudget.current.reduced
+        }
+    val reveal =
+        Modifier.dialogMotion(
+            controlBounds = source,
+            controlInRoot = true,
+            morphControlSize = source != null,
+            progress = progress,
+        )
     val surface = modifier.then(reveal).paintGlassPanel(shape, backdrop, material, dark, opaque)
     SurfaceContentTheme(colors) {
         Column(surface.then(inside), content = content)
@@ -116,6 +131,23 @@ private fun Modifier.paintGlassPanel(
     // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
     // the text colour is always chosen against the surface that is actually painted.
     val body = material.panelBody(dark, opaque)
+    val detailed =
+        !opaque &&
+            !LocalMotionBudget.current.reduced &&
+            !frostedGlass() &&
+            !LocalAccessibilityOptions.current.increaseContrast &&
+            !calmMotion()
+    val optics =
+        if (detailed) {
+            material.copy(
+                blur = (material.blur * 1.12f).coerceAtMost(26f),
+                refraction = (material.refraction * 1.32f).coerceAtMost(8f),
+                rim = (material.rim + 0.065f).coerceAtMost(1f),
+                prism = maxOf(0.12f, material.prism),
+            )
+        } else {
+            material
+        }
     // Low-haze, low-opacity recipes (e.g. Lens / Clear / Prism) let high-contrast artwork pass
     // straight through behind modal copy. A gentle theme-matched readability wash stabilizes text
     // legibility over busy posters without muddying the refractive rim.
@@ -129,18 +161,18 @@ private fun Modifier.paintGlassPanel(
         }
     val lowHazeWashColor =
         (if (dark) DarkPalette.background else LightPalette.background).copy(alpha = lowHazeWashAlpha)
-    val rimStart = (material.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
-    val rimSide = (material.rim * (0.14f + material.prism * 0.40f)).coerceIn(0f, 0.45f)
-    val rimEnd = (material.rim * (0.56f + material.prism * 0.34f)).coerceIn(0f, 0.72f)
+    val rimStart = (optics.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
+    val rimSide = (optics.rim * (0.14f + optics.prism * 0.40f)).coerceIn(0f, 0.45f)
+    val rimEnd = (optics.rim * (0.56f + optics.prism * 0.34f)).coerceIn(0f, 0.72f)
     // The brightest edge faces the app's one light ([GlassLight]): Compose's default linear
     // gradient already runs from the top-left corner to the bottom-right one, which is that
     // direction, so this needs no explicit start/end.
     val rim =
         Brush.linearGradient(
-            0f to lerp(Color.White, Color(0xFFBCF9EB), material.prism).copy(alpha = rimStart),
+            0f to lerp(Color.White, Color(0xFFBCF9EB), optics.prism).copy(alpha = rimStart),
             0.31f to Color.White.copy(alpha = rimSide),
-            0.81f to lerp(Color.White, Color(0xFFDBA9FF), material.prism).copy(alpha = rimSide),
-            1f to lerp(Color.White, Color(0xFFFFD9BC), material.prism).copy(alpha = rimEnd),
+            0.81f to lerp(Color.White, Color(0xFFDBA9FF), optics.prism).copy(alpha = rimSide),
+            1f to lerp(Color.White, Color(0xFFFFD9BC), optics.prism).copy(alpha = rimEnd),
         )
     val bevelAlpha = if (opaque) 0f else 1f
     return this
@@ -149,16 +181,16 @@ private fun Modifier.paintGlassPanel(
                 Modifier.backdropBlur(
                     backdrop,
                     shape,
-                    radius = material.blur.dp,
-                    saturation = material.saturation,
+                    radius = optics.blur.dp,
+                    saturation = optics.saturation,
                     refraction =
-                        if (material.refraction > 0f || material.fluted > 0f) {
+                        if (optics.refraction > 0f || optics.fluted > 0f) {
                             BackdropRefraction(
                                 edgeX = 0.10f,
                                 edgeY = 0.13f,
-                                strength = material.refraction.dp,
-                                fluted = material.fluted,
-                                fluteWidth = material.fluteWidth.dp,
+                                strength = optics.refraction.dp,
+                                fluted = optics.fluted,
+                                fluteWidth = optics.fluteWidth.dp,
                             )
                         } else {
                             null
@@ -187,7 +219,7 @@ private fun Modifier.paintGlassPanel(
                 0.82f to Color.Transparent,
                 1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.05f),
             ),
-        ).glassMaterialFinish(material, dark, opaque)
+        ).glassMaterialFinish(optics, dark, opaque)
         // The body and bevel gradients above are smooth by construction, which is exactly the
         // case 8-bit OLED banding shows up in — a wide dark panel under a slow vertical ramp.
         // The grain dithers the ramp below the quantisation step; it costs one AGSL pass and

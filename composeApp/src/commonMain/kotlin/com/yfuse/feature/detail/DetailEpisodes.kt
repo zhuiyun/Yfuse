@@ -128,9 +128,6 @@ private val EPISODE_CARD_MAX_WIDTH = 300.dp
 /** The still's height as a share of the card's width: 108dp on the 210dp phone card. */
 private const val EPISODE_STILL_RATIO = 108f / 210f
 
-/** Scale the season list grows from; the rest of the way is the settle spring. */
-private const val SEASON_PICKER_SCALE_FROM = 0.88f
-
 /** The last season's episodes while the one just picked loads: still there, plainly not current. */
 private const val STALE_EPISODES_ALPHA = 0.6f
 
@@ -330,7 +327,7 @@ private fun EpisodeHeaderActions(
  * at [anchor]: left-aligned under the season title, or above it when the title sits too close
  * to the bottom of the page.
  *
- * It scales in from the corner nearest the title with the settle spring and back out on a quick
+ * It unfolds from the measured title bounds with the settle spring and back out on a quick
  * tween, staying composed until the exit finishes; both cuts are instant under 减弱动态效果. A
  * tap anywhere else, the back key, or scrolling the page closes it.
  */
@@ -369,7 +366,6 @@ internal fun SeasonPickerOverlay(
     if (anchor == null) return
 
     val shape = AppShapes.sheet
-    val placement = remember { SeasonPickerPlacement() }
     var origin by remember { mutableStateOf(Offset.Zero) }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
@@ -389,17 +385,8 @@ internal fun SeasonPickerOverlay(
                         shape = shape,
                         backdrop = backdrop,
                         progress = { progress.value },
-                        modifier =
-                            Modifier
-                                .graphicsLayer {
-                                    val entered = progress.value
-                                    alpha = entered
-                                    val scale =
-                                        SEASON_PICKER_SCALE_FROM + (1f - SEASON_PICKER_SCALE_FROM) * entered
-                                    scaleX = scale
-                                    scaleY = scale
-                                    transformOrigin = TransformOrigin(0f, if (placement.above) 1f else 0f)
-                                }.shadow(Shadows.menu, shape),
+                        anchorInRoot = anchor,
+                        modifier = Modifier.shadow(Shadows.menu, shape),
                         inside =
                             Modifier
                                 .heightIn(max = SeasonPickerMaxHeight)
@@ -439,7 +426,6 @@ internal fun SeasonPickerOverlay(
                 val x = anchorLeft.coerceIn(margin.coerceAtMost(maxX), maxX)
                 val below = anchorBottom + gap
                 val fitsBelow = below + panel.height <= pageHeight
-                placement.above = !fitsBelow
                 val y = if (fitsBelow) below else (anchorTop - gap - panel.height).coerceAtLeast(0)
                 layout(pageWidth, pageHeight) { panel.place(x, y) }
             }
@@ -449,15 +435,6 @@ internal fun SeasonPickerOverlay(
 
 /** Share of the page width the list takes; wide enough for "第 12 季 · 特别篇" without wrapping. */
 private const val SEASON_PICKER_WIDTH_FRACTION = 0.58f
-
-/**
- * Which side of the title the list opened on, written by the layout pass and read by the draw
- * pass of the same frame. A plain field rather than snapshot state: the layout must not
- * invalidate the draw that follows it.
- */
-private class SeasonPickerPlacement {
-    var above = false
-}
 
 /**
  * Where the season title sits, in root coordinates. A plain field rather than snapshot state:

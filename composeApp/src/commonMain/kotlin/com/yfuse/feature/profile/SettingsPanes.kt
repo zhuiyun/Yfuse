@@ -7,12 +7,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalWindowPosture
+
+/** Keep room for the detail pane even with large labels. A physical hinge always takes priority. */
+internal fun settingsIndexWidth(
+    width: Dp,
+    fontScale: Float,
+): Dp {
+    val expansion = (fontScale - 1f).coerceIn(0f, 0.6f)
+    return (width * 0.34f + 76.dp * expansion)
+        .coerceIn(240.dp, 360.dp + 80.dp * expansion)
+        .coerceAtMost(width * 0.44f)
+}
 
 @Composable
 internal fun SettingsPanes(
@@ -36,7 +51,7 @@ internal fun SettingsPanes(
             if (bookHingeFraction != null) {
                 ((maxWidth - hingeGap).coerceAtLeast(1.dp)) * bookHingeFraction
             } else {
-                (maxWidth * 0.34f).coerceIn(240.dp, 360.dp)
+                settingsIndexWidth(maxWidth, LocalDensity.current.fontScale)
             }
         Row(Modifier.fillMaxSize()) {
             if (wide) {
@@ -47,7 +62,9 @@ internal fun SettingsPanes(
                     Box(Modifier.width(1.dp).fillMaxHeight().background(LocalPalette.current.border))
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) { detail() }
+            }
         }
     }
 }

@@ -9,12 +9,20 @@ internal class AndroidQueueCursor(
     private val items: () -> List<YMediaItem>,
 ) {
     private var itemId = initialItemId
+    private var lastIndex = -1
+
+    /** Validate the slot on every tick, even when the catalog was edited in place. */
+    fun indexOrMissing(): Int {
+        val queue = items()
+        if (queue.getOrNull(lastIndex)?.id == itemId) return lastIndex
+        lastIndex = queue.indexOfFirst { it.id == itemId }
+        return lastIndex
+    }
 
     operator fun getValue(
         owner: Any?,
         property: KProperty<*>,
-    ): Int =
-        items().indexOfFirst { it.id == itemId }.also { check(it >= 0) { "Current media was removed from the queue" } }
+    ): Int = indexOrMissing().also { check(it >= 0) { "Current media was removed from the queue" } }
 
     operator fun setValue(
         owner: Any?,
@@ -22,5 +30,6 @@ internal class AndroidQueueCursor(
         index: Int,
     ) {
         itemId = items()[index].id
+        lastIndex = -1
     }
 }

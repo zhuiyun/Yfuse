@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.systemNavigationContentInset
@@ -102,12 +103,12 @@ import org.koin.core.context.GlobalContext
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-/**
- * 「查看更多」 grid.
- *
- * Phones start at three columns. Other pane sizes adapt, and a saved density wins in either layout.
- */
-private val PosterMinWidth = 96.dp
+/** Initial density for the grid, skeleton and artwork requests. Keep a saved density when possible. */
+internal fun posterMinimumWidth(
+    fontScale: Float,
+    captions: Boolean,
+    base: Dp = 96.dp,
+): Dp = if (captions) base * fontScale.coerceIn(1f, 1.5f) else base
 
 /** The gap between two columns. */
 private val GridSpacing = 10.dp
@@ -142,7 +143,8 @@ fun LibraryGridScreen(
     selectedItemId: String? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val defaultColumns = if (maxWidth in 300.dp..599.dp) 3 else null
+        val minimum = posterMinimumWidth(LocalDensity.current.fontScale, LocalPosterCaptionsVisible.current)
+        val defaultColumns = if (maxWidth in 300.dp..599.dp && minimum == 96.dp) 3 else null
         LibraryGridContent(component, selectedItemId, defaultColumns)
     }
 }
@@ -194,12 +196,13 @@ private fun LibraryGridContent(
             GridDensityState(gridState, scope, columnStore?.columns(component.densityKey))
         }
     val titles = LocalPosterCaptionsVisible.current
+    val posterMinWidth = posterMinimumWidth(pixels.fontScale, titles)
     val effectiveColumns =
         clampedGridColumns(
             savedColumns = gridDensity.columns ?: defaultColumns,
             availableWidthPx = gridDensity.availableWidth,
-            minTilePx = with(pixels) { PosterMinWidth.toPx() },
-            minReadableTilePx = with(pixels) { 60.dp.toPx() },
+            minTilePx = with(pixels) { posterMinWidth.toPx() },
+            minReadableTilePx = with(pixels) { posterMinimumWidth(fontScale, titles, 60.dp).toPx() },
             spacingPx = with(pixels) { GridSpacing.toPx() },
         )
     val showRating = effectiveColumns?.let(::gridShowsRating) ?: true
@@ -216,7 +219,7 @@ private fun LibraryGridContent(
         gridDensity.still = still
         with(pixels) {
             gridDensity.spacingPx = GridSpacing.toPx()
-            gridDensity.minTilePx = PosterMinWidth.toPx()
+            gridDensity.minTilePx = posterMinWidth.toPx()
             if (gridDensity.captionPx <= 0f) gridDensity.captionPx = CaptionEstimate.toPx()
         }
         gridDensity.onSettled = { settled, pinched ->
@@ -302,7 +305,15 @@ private fun LibraryGridContent(
             SkeletonHandoff(
                 loading = state.loading && state.loadedCount == 0,
                 modifier = Modifier.fillMaxSize().backdropSource(gridBackdrop, record = { routeVisible }),
-                skeleton = { SkeletonGrid(toolbarHeight, bottomContentInset, effectiveColumns, titles) },
+                skeleton = {
+                    SkeletonGrid(
+                        toolbarHeight,
+                        bottomContentInset,
+                        effectiveColumns,
+                        titles,
+                        posterMinWidth,
+                    )
+                },
             ) {
                 when {
                     state.error != null && state.loadedCount == 0 ->
@@ -338,12 +349,12 @@ private fun LibraryGridContent(
                             val available = constraints.maxWidth - 2f * with(pixels) { Dimens.pageHorizontal.toPx() }
                             val columns =
                                 effectiveColumns
-                                    ?: adaptiveGridColumns(available, with(pixels) { PosterMinWidth.toPx() }, spacing)
+                                    ?: adaptiveGridColumns(available, with(pixels) { posterMinWidth.toPx() }, spacing)
                             val posterHeight = artworkEdge(gridTileWidth(available, columns, spacing) / POSTER_RATIO)
                             LazyVerticalGrid(
                                 columns =
                                     effectiveColumns?.let { GridCells.Fixed(it) }
-                                        ?: GridCells.Adaptive(PosterMinWidth),
+                                        ?: GridCells.Adaptive(posterMinWidth),
                                 state = gridState,
                                 contentPadding =
                                     PaddingValues(
@@ -610,11 +621,12 @@ private fun SkeletonGrid(
     bottomContentInset: androidx.compose.ui.unit.Dp,
     columns: Int?,
     titles: Boolean,
+    posterMinWidth: Dp,
 ) {
     // Only needs to be plausible for the adaptive layout; a remembered density is the real count.
     val waveColumns = columns ?: SKELETON_GRID_COLUMNS
     LazyVerticalGrid(
-        columns = columns?.let { GridCells.Fixed(it) } ?: GridCells.Adaptive(PosterMinWidth),
+        columns = columns?.let { GridCells.Fixed(it) } ?: GridCells.Adaptive(posterMinWidth),
         contentPadding =
             PaddingValues(
                 start = Dimens.pageHorizontal,

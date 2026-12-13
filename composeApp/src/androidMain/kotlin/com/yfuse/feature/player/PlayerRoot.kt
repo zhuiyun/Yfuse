@@ -344,10 +344,9 @@ internal fun PlayerRoot(
 
     fun cachedPlaybackSink(item: PlayerMediaItem?): PlaybackEventSink? {
         val target = playbackReportingTarget(item)
-        return if (playbackSinkCache.containsKey(target)) {
+        return synchronized(playbackSinkCache) {
+            if (!playbackSinkCache.containsKey(target)) playbackSinkCache[target] = playbackSinkFor(target)
             playbackSinkCache[target]
-        } else {
-            playbackSinkFor(target).also { playbackSinkCache[target] = it }
         }
     }
 
@@ -474,12 +473,9 @@ internal fun PlayerRoot(
             val remappedChoices =
                 sources.serverChoices
                     .mapNotNull { (oldIndex, chosen) ->
-                        val original = items.getOrNull(oldIndex)
+                        val original = items.getOrNull(oldIndex) ?: return@mapNotNull null
                         val nextIndex =
-                            refreshed.indexOfFirst {
-                                it.id == original?.id &&
-                                    it.serverId == original?.serverId
-                            }
+                            refreshed.indexOfFirst { it.id == original.id && it.serverId == original.serverId }
                         nextIndex.takeIf { it >= 0 }?.let { it to chosen }
                     }.toMap()
             val prepared =
@@ -1229,7 +1225,7 @@ internal fun PlayerRoot(
         BindPlaybackReporting(
             engine,
             castManager,
-            playbackReportingQueue(reportingQueue, activeItems),
+            remember(reportingQueue, activeItems) { playbackReportingQueue(reportingQueue, activeItems) },
             ::cachedPlaybackSink,
             liveLocalState,
             liveCastState,

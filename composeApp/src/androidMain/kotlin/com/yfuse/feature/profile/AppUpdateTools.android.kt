@@ -11,13 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yfuse.backend.BackendAccess
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SettingTint
 import com.yfuse.core.designsystem.SettingsCard
-import com.yfuse.core.designsystem.mr
-import com.yfuse.core.designsystem.sc
 import com.yfuse.update.LocalAppUpdateManager
 import com.yfuse.update.UpdateState
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -89,12 +88,12 @@ actual fun AppVersionFooter() {
     ) {
         Text(
             text = "Yfuse",
-            style = sc(11f, 600),
+            style = AppTypography.caption.strong,
             color = palette.sub2,
         )
         Text(
             text = "版本 ${BuildConfig.VERSION_NAME} · 构建 ${BuildConfig.VERSION_CODE}",
-            style = mr(10f, 400),
+            style = AppTypography.caption.reading,
             color = palette.sub,
             modifier = Modifier.padding(top = 3.dp),
         )

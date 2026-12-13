@@ -22,12 +22,53 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 TEST_NAMESPACE = "com.yfuse.macrobenchmark"
 TEST_RUNNER = "androidx.test.runner.AndroidJUnitRunner"
-EXPECTED = {
+FIXTURES = {
     "StartupBenchmark": ("coldStartupAndFirstFrames", "timeToInitialDisplayMs", "metrics"),
     "HomeJourneyBenchmark": ("homeScrollFrames", "frameDurationCpuMs", "sampledMetrics"),
     "NavigationJourneyBenchmark": ("searchAndTabTransitions", "frameDurationCpuMs", "sampledMetrics"),
     "DanmakuJourneyBenchmark": ("denseDanmakuFrames", "frameDurationCpuMs", "sampledMetrics"),
+    "LiftMenuJourneyBenchmark": ("liftMenuOpenClose", "frameDurationCpuMs", "sampledMetrics"),
 }
+# Each class can contain multiple journeys. Use the AndroidJUnitRunner class#method
+# selector as the identity for the live cases. An assumption skip is never a pass.
+LIVE = {
+    f"{suite}#{method}": (method, "frameDurationCpuMs", "sampledMetrics")
+    for suite, methods in {
+        "LibraryGridJourneyBenchmark": ("pinchDensity", "fastFling"),
+        "DetailJourneyBenchmark": ("pullDownBack", "compareSourcesAndReturnToPoster"),
+        "PlayerJourneyBenchmark": ("enterExit", "reversePictureDrag", "scrubIntoFilmstrip"),
+    }.items()
+    for method in methods
+}
+EXPECTED = {**FIXTURES, **LIVE}
+
+
+def overrun_summary(measurement, iterations):
+    """Signed actual frame overruns use the device deadline, including variable refresh rate."""
+    runs = measurement.get("runs") if isinstance(measurement, dict) else None
+    if not isinstance(runs, list) or len(runs) != iterations:
+        raise ValueError("Missing frameOverrunMs iterations")
+    values = []
+    for run_values in runs:
+        if not isinstance(run_values, list) or not run_values:
+            raise ValueError("Missing frameOverrunMs samples")
+        for n in run_values:
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
+                raise ValueError("Invalid frameOverrunMs")
+            values.append(n)
+    missed = sum(n > 0 for n in values)
+    return {"frame_samples": len(values), "missed_frames": missed,
+            "missed_frame_percent": 100.0 * missed / len(values),
+            "overrun_p95_ms": percentile(values, .95), "overrun_p99_ms": percentile(values, .99)}
+
+
+def check_frame_limit(measurements, limit):
+    timed = {key: value for key, value in measurements.items() if key != "StartupBenchmark"}
+    if not timed or any("missed_frame_percent" not in value for value in timed.values()):
+        raise ValueError("A missed frame limit requires frameOverrunMs on every selected frame journey")
+    failures = [name for name, value in timed.items() if value["missed_frame_percent"] > limit]
+    if failures:
+        raise ValueError(f"Missed frame limit exceeded: {', '.join(sorted(failures))}")
 
 
 def run(command: list[str], *, env=None, log: Path | None = None) -> str:
@@ -71,19 +112,21 @@ def numeric_samples(values, name: str) -> list[float]:
 
 
 def summarize_results(documents: list[dict], iterations: int = 5, benchmark_names=None) -> dict:
-    expected = set(EXPECTED if benchmark_names is None else benchmark_names)
+    expected = set(FIXTURES if benchmark_names is None else benchmark_names)
     if not expected or not expected <= set(EXPECTED):
         raise ValueError("Unknown or empty benchmark selection")
     selected = {}
     for document in documents:
         for benchmark in document.get("benchmarks", []):
             short_class = benchmark.get("className", "").split(".")[-1]
-            if short_class not in expected:
+            actual_method = benchmark.get("name", "").split("[")[0]
+            key = short_class if short_class in FIXTURES else f"{short_class}#{actual_method}"
+            if key not in expected:
                 continue
-            method, metric, bucket = EXPECTED[short_class]
-            if benchmark.get("name", "").split("[")[0] != method:
+            method, metric, bucket = EXPECTED[key]
+            if actual_method != method:
                 continue
-            if short_class in selected:
+            if key in selected:
                 raise ValueError(f"Ambiguous duplicate benchmark result: {short_class}")
             measurement = benchmark.get(bucket, {}).get(metric)
             if not isinstance(measurement, dict):
@@ -95,11 +138,14 @@ def summarize_results(documents: list[dict], iterations: int = 5, benchmark_name
                 [value for index, samples in enumerate(runs) for value in numeric_samples(samples, f"{metric}/{index}")]
                 if bucket == "sampledMetrics" else numeric_samples(runs, metric)
             )
-            selected[short_class] = {
+            selected[key] = {
                 "method": method, "metric": metric, "iterations": len(runs), "samples": len(values),
                 "median_ms": statistics.median(values), "p95_ms": percentile(values, 0.95),
+                "p99_ms": percentile(values, 0.99),
                 "params": benchmark.get("params", {}),
             }
+            if bucket == "sampledMetrics" and "frameOverrunMs" in benchmark[bucket]:
+                selected[key].update(overrun_summary(benchmark[bucket]["frameOverrunMs"], iterations))
     if set(selected) != expected:
         raise ValueError(f"Incomplete benchmark run; missing {sorted(expected - set(selected))}")
     return selected
@@ -229,10 +275,7 @@ def verify_apks(apk: Path, test_apk: Path, package: str, aapt: Path, apksigner: 
 def fixture_hash() -> str:
     digest = hashlib.sha256()
     files = sorted((ROOT / "composeApp/src/performance").rglob("*"))
-    files += [ROOT / "macrobenchmark/src/main/kotlin/com/yfuse/macrobenchmark" / name for name in (
-        "HomeJourney.kt", "HomeJourneyBenchmark.kt", "StartupBenchmark.kt", "NavigationJourneyBenchmark.kt",
-        "DanmakuJourneyBenchmark.kt",
-    )]
+    files += sorted((ROOT / "macrobenchmark/src/main/kotlin/com/yfuse/macrobenchmark").glob("*.kt"))
     for path in files:
         if path.is_file():
             digest.update(str(path.relative_to(ROOT)).replace("\\", "/").encode())
@@ -244,6 +287,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("benchmark", "profile"), default="benchmark")
     parser.add_argument("--benchmark", action="append", choices=EXPECTED, help="Run only the named benchmark; repeat to select several")
+    parser.add_argument("--include-server", action="store_true",
+                        help="Run all 12 journeys, using a signed-in benchmark app and a playable multi-source library")
+    parser.add_argument("--max-missed-frame-percent", type=float,
+                        help="Optional frame deadline gate. Requires frameOverrunMs, not CPU duration.")
     parser.add_argument("--serial", required=True, help="Explicit physical device serial")
     parser.add_argument("--sdk", type=Path, default=os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME"))
     parser.add_argument("--app-id", default="com.yfuse")
@@ -254,7 +301,15 @@ def main(argv=None) -> int:
     parser.add_argument("--export-profiles", action="store_true", help="After real profile capture, update production source rules")
     parser.add_argument("--gradle-arg", action="append", default=[])
     args = parser.parse_args(argv)
-    selected_benchmarks = tuple(args.benchmark or EXPECTED)
+    if args.include_server and args.benchmark:
+        raise ValueError("Choose individual benchmarks or --include-server")
+    if args.mode == "profile" and (args.include_server or args.max_missed_frame_percent is not None):
+        raise ValueError("Frame journeys are only available in benchmark mode")
+    if args.max_missed_frame_percent is not None and not 0 <= args.max_missed_frame_percent <= 100:
+        raise ValueError("Use a missed frame percentage between 0 and 100")
+    selected_benchmarks = tuple(args.benchmark or (EXPECTED if args.include_server else FIXTURES))
+    if args.max_missed_frame_percent is not None and not (set(selected_benchmarks) - {"StartupBenchmark"}):
+        raise ValueError("The startup metric alone has no per-frame deadline data")
     if len(selected_benchmarks) != len(set(selected_benchmarks)):
         raise ValueError("Duplicate benchmark selection")
     if args.mode == "profile" and args.benchmark:
@@ -348,6 +403,8 @@ def main(argv=None) -> int:
     if args.mode == "benchmark" and args.baseline and args.max_regression_percent is not None:
         # Even a threshold failure leaves the validated current measurements available for review.
         compare_results(metadata, baseline, args.max_regression_percent)
+    if args.max_missed_frame_percent is not None:
+        check_frame_limit(metadata["measurements"], args.max_missed_frame_percent)
     print(f"Validated {variant} evidence: {output / 'summary.json'}")
     return 0
 

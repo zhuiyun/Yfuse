@@ -25,13 +25,14 @@ import androidx.compose.ui.unit.dp
 fun rememberCarouselCaptionProgress(selected: Boolean): State<Float> {
     val cinema = cinemaMotion()
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val visible = LocalRouteVisible.current
+    val visible = LocalRouteVisible.current && LocalMotionForeground.current
+    val calm = calmMotion()
     // A restored, already selected card starts at rest, so returning from detail never replays it.
     val progress = remember { Animatable(if (selected) 1f else 0f) }
-    LaunchedEffect(selected, reduceMotion, visible, cinema) {
+    LaunchedEffect(selected, reduceMotion, visible, cinema, calm) {
         when {
-            reduceMotion || !visible -> progress.snapTo(1f)
-            !selected -> progress.snapTo(0f)
+            reduceMotion || !visible || calm -> progress.snapTo(1f)
+            !selected -> progress.animateTo(0f, Motion.tween(Motion.STANDARD))
             else ->
                 progress.animateTo(
                     1f,
@@ -68,9 +69,17 @@ fun Modifier.carouselArtworkMotion(
     offset: () -> Float,
     reduceMotion: Boolean,
 ): Modifier {
-    val cinema = cinemaMotion() && !reduceMotion
+    val still = reduceMotion || calmMotion() || !LocalRouteVisible.current || !LocalMotionForeground.current
+    val cinema = cinemaMotion() && !still
     return graphicsLayer {
-        val visual = if (cinema) cinemaArtworkVisual(offset()) else carouselArtworkVisual(offset(), reduceMotion)
+        val visual =
+            if (cinema) {
+                cinemaArtworkVisual(offset())
+            } else if (still) {
+                carouselArtworkVisual(0f, true)
+            } else {
+                carouselArtworkVisual(offset(), false)
+            }
         scaleX = visual.scale
         scaleY = visual.scale
         translationX = size.width * visual.translationFraction

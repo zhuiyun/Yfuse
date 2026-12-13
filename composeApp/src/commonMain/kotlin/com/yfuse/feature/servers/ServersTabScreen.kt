@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
@@ -70,8 +71,24 @@ import com.yfuse.feature.profile.AddServerDialog
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeText as Text
 
-/** Two on a 360dp phone; wider windows fill with more cards rather than stretching them. */
-private val ServerCardMinWidth = 146.dp
+/** The header and results share one edge, including when a large font switches cards to rows. */
+internal fun serverPageInset(
+    width: Dp,
+    rows: Boolean,
+    minimum: Dp,
+): Dp {
+    val readableWidth = if (rows) 760.dp else 1180.dp
+    val gutter =
+        if (width >= 840.dp) {
+            32.dp
+        } else if (width >= 600.dp) {
+            24.dp
+        } else {
+            minimum
+        }
+    return maxOf(minimum, gutter, (width - readableWidth) / 2)
+}
+
 internal const val SERVER_LARGE_TEXT_SCALE = 1.3f
 
 /** How often 「上次观看」 re-reads the clock, so 「刚刚看过」 becomes 「1 分钟前」 on its own. */
@@ -204,11 +221,13 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             defaultHeaderReserve
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rows = layout == ServerLayout.List || largeText || maxWidth < 300.dp
+        val gutter = serverPageInset(maxWidth, rows, Dimens.pageHorizontal)
         val gridColumns =
             when {
-                layout == ServerLayout.List || largeText || maxWidth < 300.dp -> GridCells.Fixed(1)
+                rows -> GridCells.Fixed(1)
                 maxWidth < 600.dp -> GridCells.Fixed(2)
-                else -> GridCells.Adaptive(ServerCardMinWidth)
+                else -> GridCells.Adaptive(168.dp * density.fontScale.coerceIn(1f, SERVER_LARGE_TEXT_SCALE))
             }
         PullToRefreshBox(
             isRefreshing = refreshing && refreshByPull,
@@ -239,8 +258,8 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         modifier = Modifier.fillMaxSize(),
                         contentPadding =
                             PaddingValues(
-                                start = Dimens.pageHorizontal,
-                                end = Dimens.pageHorizontal,
+                                start = gutter,
+                                end = gutter,
                                 top = statusTop + headerReserve + Dimens.contentTop,
                                 // Clears the dock however tall it is: three-key navigation and
                                 // large text both push it up past a fixed inset.
@@ -295,7 +314,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                             ServerCard(
                                 server = server,
                                 isCurrent = server.id == state.defaultServerId,
-                                gridMode = layout == ServerLayout.Grid && !largeText,
+                                gridMode = !rows,
                                 health = health[server.id],
                                 checking = (checking[server.id] ?: 0) > 0,
                                 stats = serverStats[server.id],
@@ -369,7 +388,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = Dimens.pageHorizontal, vertical = Dimens.contentTop)
+                    .padding(horizontal = gutter, vertical = Dimens.contentTop)
                     .let { base ->
                         base.onSizeChanged { measuredHeaderHeightPx = it.height }
                     },

@@ -26,14 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.DiagnosticPreferences
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SwitchRow
-import com.yfuse.core.designsystem.mr
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.sc
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.logging.DiagnosticLogStats
 import com.yfuse.core.logging.DiagnosticLogStore
@@ -122,13 +121,13 @@ actual fun DiagnosticLogTools() {
             .glass(AppShapes.card, palette.card2, palette.border),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("本地诊断日志", style = sc(13f, 550), color = palette.text)
+            Text("本地诊断日志", style = AppTypography.body.strong, color = palette.text)
             Spacer(Modifier.height(3.dp))
             Text(
                 stats?.let {
                     "${it.entryCount} 条记录 · ${formatDiagnosticBytes(it.totalBytes)} · ${it.fileCount} 个文件"
                 } ?: "正在统计…",
-                style = mr(10.5f, 400),
+                style = AppTypography.caption.reading,
                 color = palette.sub2,
             )
         }
@@ -186,11 +185,11 @@ actual fun DiagnosticLogTools() {
             .glass(AppShapes.card, palette.card2, palette.border),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("原生播放能力", style = sc(13f, 550), color = palette.text)
+            Text("原生播放能力", style = AppTypography.body.strong, color = palette.text)
             Spacer(Modifier.height(3.dp))
             Text(
                 "YCore 自研管线",
-                style = mr(10.5f, 400),
+                style = AppTypography.caption.reading,
                 color = palette.sub2,
             )
         }
@@ -214,7 +213,7 @@ actual fun DiagnosticLogTools() {
     status?.let {
         Text(
             it,
-            style = mr(10.5f, 600),
+            style = AppTypography.caption.strong,
             color = LocalAccentColors.current.accent,
             modifier =
                 Modifier
@@ -283,7 +282,7 @@ private fun DiagnosticActionRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = sc(12.5f, 550),
+                style = AppTypography.body.strong,
                 color =
                     when {
                         !enabled -> palette.sub2
@@ -292,9 +291,9 @@ private fun DiagnosticActionRow(
                     },
             )
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = mr(10f, 400), color = palette.sub2)
+            Text(subtitle, style = AppTypography.caption.reading, color = palette.sub2)
         }
-        Text("›", style = mr(16f, 500), color = palette.sub2)
+        Text("›", style = AppTypography.section.medium, color = palette.sub2)
     }
 }
 

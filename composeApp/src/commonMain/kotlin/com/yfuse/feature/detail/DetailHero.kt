@@ -100,6 +100,7 @@ import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.oneTakeArrival
 import com.yfuse.core.designsystem.playerArtworkSource
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberLiftExpansion
 import com.yfuse.core.designsystem.rememberOneTakeArrival
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
@@ -284,7 +285,7 @@ internal fun Hero(
             .drawBehind { drawRect(surfaceColor.value) }
             .graphicsLayer {
                 val over = (-scroll.value).coerceAtLeast(0f)
-                if (over > 0f) {
+                if (!still && over > 0f && size.height > 0f) {
                     val grow = 1f + over / size.height
                     scaleX = grow
                     scaleY = grow
@@ -645,24 +646,13 @@ internal fun TitleBlock(
     val faintInk = if (darkArtwork) ArtworkInkFaint else LightArtworkInkFaint
     val captionShadow = if (darkArtwork) HeroTextShadow else HeroLightTextShadow
     val accent = LocalAccentColors.current.accent
+    // Keep the title in the artwork's palette. Both gradient stops remain readable on the
+    // supporting page even for near-white posters and saturated accent overrides.
     val titleBrush =
-        remember(accent, darkArtwork) {
-            if (darkArtwork) {
-                val brightAccent =
-                    androidx.compose.ui.graphics
-                        .lerp(accent, Color.White, 0.32f)
-                val warmGold = Color(0xFFFFD88A)
-                val softCyan =
-                    androidx.compose.ui.graphics
-                        .lerp(accent, Color(0xFF9BE7FF), 0.35f)
-                Brush.horizontalGradient(listOf(warmGold, brightAccent, softCyan))
-            } else {
-                val deepAccent =
-                    androidx.compose.ui.graphics
-                        .lerp(accent, Color.Black, 0.18f)
-                val richGold = Color(0xFFC27803)
-                Brush.horizontalGradient(listOf(richGold, deepAccent))
-            }
+        remember(accent, primaryInk, palette.background) {
+            val ink = readableSurfaceInk(primaryInk, palette.background, 7f)
+            val tint = readableSurfaceInk(lerp(ink, accent, 0.22f), palette.background, 4.5f)
+            Brush.horizontalGradient(listOf(ink, tint))
         }
     val arrival = rememberOneTakeArrival(detail.id)
     var row = 0

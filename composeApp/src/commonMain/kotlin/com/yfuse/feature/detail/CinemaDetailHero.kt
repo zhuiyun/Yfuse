@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,9 +38,12 @@ internal fun rememberCinemaDetailArtwork(
     itemId: String,
 ): CinemaDetailArtwork? {
     val theme = LocalMotionTheme.current
-    val continuous = rememberSaveable(itemId) { theme == MotionTheme.Cinema }
-    if (!continuous) return null
     val controller = LocalSharedMediaTransitionController.current
+    val continuous =
+        rememberSaveable(itemId) {
+            retainDetailArtwork(theme, controller?.activeKey, serverId, itemId)
+        }
+    if (!continuous) return null
     val key =
         remember(itemId, serverId) {
             controller?.activeKey?.takeIf { it.itemId == itemId && (serverId == null || serverId == it.serverId) }
@@ -47,6 +51,16 @@ internal fun rememberCinemaDetailArtwork(
         }
     return CinemaDetailArtwork(key, controller?.artworkUrls(key).orEmpty())
 }
+
+/** Classic uses the same persistent hero for a direct poster tap, without enabling Cinema effects. */
+internal fun retainDetailArtwork(
+    theme: MotionTheme,
+    source: MediaSharedElementKey?,
+    serverId: String?,
+    itemId: String,
+): Boolean =
+    theme == MotionTheme.Cinema ||
+        (theme == MotionTheme.Classic && source?.itemId == itemId && (serverId == null || source.serverId == serverId))
 
 /** This node survives loading, content and error; the skeleton never owns a shared element. */
 @Composable
@@ -94,20 +108,23 @@ internal fun CinemaHeroImage(
 ) {
     var ready by remember(urls) { mutableStateOf(false) }
     val still = LocalAccessibilityOptions.current.reduceMotion
-    val reveal by animateFloatAsState(
-        targetValue = if (ready) 1f else 0f,
-        animationSpec = Motion.tween(if (still) 0 else Motion.POSTER_FADE),
-        label = "cinemaHeroBackdrop",
-    )
+    val reveal =
+        animateFloatAsState(
+            targetValue = if (ready) 1f else 0f,
+            animationSpec = Motion.tween(if (still) 0 else Motion.POSTER_FADE),
+            label = "cinemaHeroBackdrop",
+        )
+    // Only insert/remove the backing artwork at the boundary. Crossfade in the draw phase.
+    val showingStandIn by remember(reveal) { derivedStateOf { reveal.value < 1f } }
     Box(modifier) {
-        if (reveal < 1f && standInUrls.isNotEmpty()) {
+        if (showingStandIn && standInUrls.isNotEmpty()) {
             FallbackImage(standInUrls, null, Modifier.fillMaxSize(), revealDurationMillis = 0, fitNarrow = true)
         }
         if (urls.any { !it.isNullOrBlank() } || standInUrls.isEmpty()) {
             FallbackImage(
                 urls,
                 title,
-                Modifier.fillMaxSize().graphicsLayer { alpha = if (standInUrls.isEmpty()) 1f else reveal },
+                Modifier.fillMaxSize().graphicsLayer { alpha = if (standInUrls.isEmpty()) 1f else reveal.value },
                 revealDurationMillis = 0,
                 fitNarrow = true,
                 onResolvedUrl = {

@@ -8,6 +8,17 @@ import kotlin.test.assertTrue
 
 class SharedMediaTransitionTest {
     @Test
+    fun tappedRailWinsEvenWhenAnotherCopyWasComposedLast() {
+        val controller = SharedMediaTransitionController()
+        val key = MediaSharedElementKey("server", "same")
+        controller.contact(key, 2, listOf("portrait", null, "portrait"))
+        controller.registerArtworkUrls(key, listOf("landscape"))
+        controller.begin(key)
+        assertEquals(listOf("portrait"), controller.artworkUrls(key))
+        assertFalse(controller.matches(key, 3))
+    }
+
+    @Test
     fun oneOccurrenceOwnsTheFlightAndKeyboardNavigationDoesNotReuseTheLastTouch() {
         val controller = SharedMediaTransitionController()
         val poster = MediaSharedElementKey("server", "movie")

@@ -12,10 +12,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -808,8 +811,11 @@ fun Modifier.liquidGlassInteractive(
     enabled: Boolean = true,
     pressScale: Float = 1.035f,
 ): Modifier {
-    val pressed by interactionSource.collectVisiblePressAsState()
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    val contact = remember(interactionSource) { mutableStateOf(Offset.Unspecified) }
+    val pressed by interactionSource.collectVisiblePressAsState(contact)
+    val options = LocalAccessibilityOptions.current
+    val reduceMotion = options.reduceMotion || calmMotion() || LocalMotionBudget.current.reduced
+    val useContact = !reduceMotion && !options.opaqueGlass && !options.increaseContrast
     val transition =
         androidx.compose.animation.core.updateTransition(
             targetState = enabled && pressed,
@@ -817,28 +823,12 @@ fun Modifier.liquidGlassInteractive(
         )
     val glowAlpha =
         transition.animateFloat(
-            transitionSpec = {
-                if (reduceMotion) {
-                    androidx.compose.animation.core
-                        .snap()
-                } else {
-                    androidx.compose.animation.core
-                        .spring(dampingRatio = 0.65f, stiffness = 480f)
-                }
-            },
+            transitionSpec = { Motion.pressSpec(targetState, reduceMotion) },
             label = "liquidGlassGlow",
         ) { active -> if (active) 1f else 0f }
     val scale =
         transition.animateFloat(
-            transitionSpec = {
-                if (reduceMotion) {
-                    androidx.compose.animation.core
-                        .snap()
-                } else {
-                    androidx.compose.animation.core
-                        .spring(dampingRatio = 0.52f, stiffness = 460f)
-                }
-            },
+            transitionSpec = { Motion.pressSpec(targetState, reduceMotion) },
             label = "liquidGlassElasticScale",
         ) { active -> if (active && !reduceMotion) pressScale else 1f }
     return this
@@ -853,15 +843,13 @@ fun Modifier.liquidGlassInteractive(
                     0f to Color.White.copy(alpha = 0.28f),
                     0.65f to Color.White.copy(alpha = 0.08f),
                     1f to Color.Transparent,
-                    center =
-                        androidx.compose.ui.geometry
-                            .Offset(size.width * 0.5f, size.height * 0.35f),
+                    center = glassContact(size, if (useContact) contact.value else Offset.Unspecified),
                     radius = (maxOf(size.width, size.height) * 0.72f).coerceAtLeast(1f),
                 )
             onDrawBehind {
                 val a = glowAlpha.value
                 if (a > 0.005f) {
-                    drawOutline(outline, brush = glow, alpha = a)
+                    drawOutline(outline, brush = glow, alpha = a.coerceIn(0f, 1f) * if (useContact) 1f else 0.55f)
                 }
             }
         }

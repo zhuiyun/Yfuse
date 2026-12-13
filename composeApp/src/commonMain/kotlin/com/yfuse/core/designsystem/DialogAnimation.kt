@@ -13,8 +13,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -23,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
@@ -164,6 +167,7 @@ internal fun Modifier.dialogMotion(
      */
     controlBounds: Rect? = null,
     morphControlSize: Boolean = false,
+    controlInRoot: Boolean = false,
     progress: () -> Float,
 ): Modifier {
     val host = LocalDialogMotionHost.current
@@ -172,7 +176,12 @@ internal fun Modifier.dialogMotion(
     val inFlight by remember(progress) { derivedStateOf { progress() > 0f && progress() < 1f } }
     TrackMotion(MotionAction.Panel, inFlight)
     val clipShape = remember { Path() }
-    return onGloballyPositioned { position.origin = it.positionInWindow() }
+    val edgeLight =
+        !LocalAccessibilityOptions.current.opaqueGlass &&
+            !LocalAccessibilityOptions.current.reduceMotion &&
+            !LocalMotionBudget.current.reduced &&
+            !calmMotion()
+    return onGloballyPositioned { position.origin = if (controlInRoot) it.positionInRoot() else it.positionInWindow() }
         .graphicsLayer {
             val raw = progress()
             val entered = raw.coerceIn(0f, 1f)
@@ -236,13 +245,20 @@ internal fun Modifier.dialogMotion(
                 drawContent()
             } else {
                 // Clip a full-size panel so letters, icons and subtitles keep their aspect ratio.
-                val insetX = (size.width - controlBounds.width).coerceAtLeast(0f) * (1f - part) / 2f
-                val insetY = (size.height - controlBounds.height).coerceAtLeast(0f) * (1f - part) / 2f
-                val aperture = Rect(insetX, insetY, size.width - insetX, size.height - insetY)
-                val corner = minOf(24.dp.toPx(), minOf(aperture.width, aperture.height) / 2f)
+                val opening = glassOpening(size, controlBounds.size, part, AppShapes.sheet.radius.toPx())
+                val aperture = opening.bounds
                 clipShape.reset()
-                clipShape.addRoundRect(RoundRect(aperture, CornerRadius(corner)))
-                clipPath(clipShape) { this@drawWithContent.drawContent() }
+                clipShape.addRoundRect(RoundRect(aperture, CornerRadius(opening.radius)))
+                clipPath(clipShape) {
+                    this@drawWithContent.drawContent()
+                    if (edgeLight) {
+                        drawPath(
+                            clipShape,
+                            Color.White.copy(alpha = 0.32f * openingEdgeLight(part)),
+                            style = Stroke(1.6.dp.toPx()),
+                        )
+                    }
+                }
             }
         }
 }

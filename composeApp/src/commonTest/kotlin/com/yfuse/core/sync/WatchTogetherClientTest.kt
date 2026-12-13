@@ -5,10 +5,23 @@ import com.yfuse.backend.BackendAccess
 import com.yfuse.core.account.AccountAccessTokenSource
 import com.yfuse.core.data.WatchTogetherPreferences
 import com.yfuse.core.security.TestSecureStore
+import com.yfuse.watch.protocol.WatchProtocol
+import com.yfuse.watch.protocol.WatchWireMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -134,6 +147,117 @@ class WatchTogetherClientTest {
         assertEquals(0, connections)
         assertEquals("此版本未启用在线服务", client.state.value.error)
         assertFalse(client.state.value.connecting)
+    }
+
+    @Test
+    fun aStaleSocketReconnectsButExplicitLeaveCancelsTheRetry() =
+        runTest {
+            var attempts = 0
+            val client =
+                relayClient(testScheduler = testScheduler) {
+                    attempts++
+                    "tmdb:603"
+                }
+            try {
+                client.joinRoom(WatchTogetherPreferences.DEFAULT_ENDPOINT, "ABC234", "tmdb:603")
+                runCurrent()
+                assertTrue(client.state.value.reconnecting)
+                advanceTimeBy(1_900)
+                assertEquals(2, attempts)
+                client.leave()
+                advanceTimeBy(60_000)
+                assertEquals(2, attempts)
+                assertEquals(WatchTogetherState(), client.state.value)
+            } finally {
+                client.close()
+            }
+        }
+
+    @Test
+    fun aCancelledInviteCannotLeaveAManuallyReopenedRoomWithTheSameCode() =
+        runTest {
+            val endpoint = WatchTogetherPreferences.DEFAULT_ENDPOINT
+            val client = relayClient(testScheduler) { awaitCancellation() }
+            try {
+                val cancel = assertNotNull(client.joinHandoffRoom(endpoint, "ABC234", "tmdb:603"))
+                runCurrent()
+                assertNull(client.joinHandoffRoom(endpoint, "ABC235", "tmdb:603"))
+                client.joinRoom(endpoint, "ABC234", "tmdb:603")
+                runCurrent()
+                cancel()
+                assertTrue(client.state.value.connecting)
+                client.leave()
+                val current = assertNotNull(client.joinHandoffRoom(endpoint, "ABC234", "tmdb:603"))
+                current()
+                runCurrent()
+                assertEquals(WatchTogetherState(), client.state.value)
+            } finally {
+                client.close()
+            }
+        }
+
+    @Test
+    fun switchedEpisodeIsRejectedBeforePublishingOrPersistingTheRoom() =
+        runTest {
+            val client = relayClient(testScheduler) { "tmdb:next" }
+            try {
+                assertNotNull(client.joinHandoffRoom(WatchTogetherPreferences.DEFAULT_ENDPOINT, "ABC234", "tmdb:603"))
+                runCurrent()
+                assertFalse(client.state.value.connected)
+                assertNull(client.state.value.roomCode)
+                assertNull(client.timeline.value)
+                assertNull(client.resumableRoom.value)
+                assertEquals("对方已切换影片或房间，请刷新后重试", client.state.value.error)
+            } finally {
+                client.close()
+            }
+        }
+
+    /** A fresh socket welcomes once and then fails as a silent peer would after the ping deadline. */
+    private fun relayClient(
+        testScheduler: TestCoroutineScheduler,
+        welcomeMedia: suspend () -> String,
+    ): WatchTogetherClient {
+        val access = BackendAccess(enabled = true)
+        val tokens = AccountAccessTokenSource(backendAccess = access)
+        tokens.bind({ "test" }, { null })
+        val relay =
+            WatchRelayConnector { _, accessToken, session ->
+                accessToken()
+                coroutineScope {
+                    val scope = this
+                    val socket =
+                        object : WatchRelaySession, CoroutineScope by scope {
+                            var first = true
+
+                            override suspend fun send(text: String) = Unit
+
+                            override suspend fun receiveText(): String {
+                                if (!first) throw WatchConnectionStaleException()
+                                first = false
+                                return Json.encodeToString(
+                                    WatchWireMessage(
+                                        type = "welcome",
+                                        protocolVersion = WatchProtocol.VERSION,
+                                        capabilities = WatchProtocol.SERVER_CAPABILITIES,
+                                        roomCode = "ABC234",
+                                        mediaKey = welcomeMedia(),
+                                    ),
+                                )
+                            }
+
+                            override suspend fun close(reason: String) = Unit
+                        }
+                    session(socket)
+                }
+            }
+        return WatchTogetherClient(
+            WatchTogetherPreferences(MapSettings()),
+            tokens,
+            backendAccess = access,
+            connector = relay,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
     }
 
     private fun client(

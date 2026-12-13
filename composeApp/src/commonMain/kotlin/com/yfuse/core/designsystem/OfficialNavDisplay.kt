@@ -117,6 +117,7 @@ fun <T : Any> OfficialNavDisplay(
     val topIsDetail = isDetail(shownStack.last())
     val returnPoster = routeOrigins.returningTo(routeKeys)
     val cinemaPoster = cinema && (sharedMediaController.activeKey != null || returnPoster != null)
+    val sharedDetail = topIsDetail && !calm && sharedMediaController.activeKey != null
     val previousDepth = remember { intArrayOf(shownStack.size) }
     SideEffect {
         // A route pushed right after a poster was tapped is a route from that poster.
@@ -270,7 +271,7 @@ fun <T : Any> OfficialNavDisplay(
                     transitionSpec = {
                         if (reduceMotion) {
                             noBackTransition()
-                        } else if (cinemaPoster && motion == OfficialNavMotion.Stack) {
+                        } else if ((cinemaPoster || sharedDetail) && motion == OfficialNavMotion.Stack) {
                             cinemaPosterPageTransform(popping = false)
                         } else if (calm && !reduceMotion) {
                             calmContentTransform(motion, calmTravelPx, popping = false)
@@ -328,7 +329,7 @@ fun <T : Any> OfficialNavDisplay(
                         } else if (reduceMotion) {
                             noBackTransition()
                         } else {
-                            opaqueBackTransform(predictive = true)
+                            opaqueBackTransform(predictive = true, depth = !calm)
                         }
                     },
                     entryProvider = entryProvider,
@@ -354,7 +355,7 @@ private fun calmContentTransform(
     popping: Boolean,
     predictive: Boolean = false,
 ): ContentTransform {
-    if (popping) return opaqueBackTransform(predictive = predictive)
+    if (popping) return opaqueBackTransform(predictive = predictive, depth = false)
     val easing = if (predictive) LinearEasing else Motion.Curve
     val swap = tween<Float>(CALM_SWAP_MS, easing = easing)
     val transform =
@@ -457,11 +458,21 @@ private fun rootContentTransform(
     )
 }
 
-/** Full-size page translation; the destination stays fixed and both surfaces remain opaque. */
-private fun opaqueBackTransform(predictive: Boolean = false): ContentTransform {
+/** The outgoing page travels right above an opaque destination with optional shallow parallax. */
+private fun opaqueBackTransform(
+    predictive: Boolean = false,
+    depth: Boolean = true,
+): ContentTransform {
     val easing = if (predictive) LinearEasing else Motion.Curve
     return ContentTransform(
-        targetContentEnter = EnterTransition.None,
+        targetContentEnter =
+            if (depth) {
+                slideInHorizontally(tween(Motion.POP, easing = easing)) {
+                    (-BACK_NAVIGATION_TOWARD * it * DETAIL_BACK_PARALLAX).toInt()
+                }
+            } else {
+                EnterTransition.None
+            },
         initialContentExit =
             slideOutHorizontally(tween(Motion.POP, easing = easing)) { (BACK_NAVIGATION_TOWARD * it).toInt() },
         targetContentZIndex = -1f,
@@ -477,7 +488,7 @@ private fun stackPushTransform(pushTravelPx: Int): ContentTransform =
             }
     ) togetherWith fadeOut(tween<Float>(Motion.PUSH, easing = Motion.Curve), targetAlpha = 1f)
 
-private const val SEARCH_SCALE_FROM = 0.97f
+private const val SEARCH_SCALE_FROM = Motion.TAB_SCALE_FROM
 
 /** 静息's travel: a few dp, enough to say which way the page went. */
 private val CalmTravel = 8.dp
