@@ -32,7 +32,12 @@ public final class Driver extends Instrumentation {
             final UiAutomation ui=getUiAutomation();
             if("studioField".equals(args.getString("mode"))) {
                 java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo> out = new java.util.ArrayList<>();
-                fields(ui.getRootInActiveWindow(),out);
+                for (int attempt = 0; attempt < 10; attempt++) {
+                    out.clear();
+                    fields(ui.getRootInActiveWindow(), out);
+                    if (out.size() == 6) break;
+                    SystemClock.sleep(160);
+                }
                 int slot = Integer.parseInt(args.getString("slot"));
                 result.putInt("count",out.size());
                 if(out.size()==6 && slot>=0 && slot<6) {

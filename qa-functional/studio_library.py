@@ -36,6 +36,7 @@ def edit(label, value):
         if "outcome=filled" in r:
             time.sleep(.9)
             return
+        ui.hide_keyboard()
         time.sleep(2)
     raise RuntimeError("Fixture field not ready")
 
@@ -44,14 +45,14 @@ def login():
     ui.tap(ui.grab("添加服务器"))
     ui.wait(["登录服务器", "服务器地址"], 30)
     time.sleep(2)
-    stats["phase"] = "name"
-    edit("显示名称", "Cinema")
     stats["phase"] = "address"
     edit("服务器地址", "http://127.0.0.1:18196/emby")
     stats["phase"] = "user"
     edit("用户名", "seekqa")
     stats["phase"] = "password"
     edit("密码", Path("qa-emby-local/local.secret").read_text().strip())
+    stats["phase"] = "name"
+    edit("显示名称", "Cinema")
     ui.hide_keyboard()
     time.sleep(1)
     labels = [w for n in ui.nodes(ui.snapshot()) for w in ui.labels(n)]
@@ -109,11 +110,22 @@ def main():
     time.sleep(12)
     ui.launch()
     # Never start a recorder on a credential page, even for the local fixture.
-    login()
+    try:
+        login()
+    except RuntimeError:
+        if stats.get("phase") not in {"address", "user", "password", "name"}:
+            raise
+        # Activity recreation or an IME transition can temporarily hide the editable nodes.
+        assert "Success" in ui.shell("pm", "clear", PKG)
+        stats["field_retry"] = True
+        ui.launch()
+        login()
     stats["phase"] = "library"
     library()
     stats["fixture_login"] = True
     time.sleep(5)
+    if not any("Cinema" in word for node in ui.nodes(ui.snapshot()) for word in ui.labels(node)):
+        raise RuntimeError("Missing demo server label")
     ui.snap("library")
     record("collection", details)
     shot = stats["sessions"]["collection"]

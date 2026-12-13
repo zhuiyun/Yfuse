@@ -20,6 +20,12 @@ def populate():
     secret = Path("qa-emby-local/local.secret").read_text().strip()
     auth = emby.call("/Users/AuthenticateByName", {"Username": "seekqa", "Pw": secret})
     emby.token = auth["AccessToken"]
+    try:
+        config = emby.call("/System/Configuration")
+        config["ServerName"] = "Cinema"
+        emby.call("/System/Configuration", config)
+    except OSError:
+        pass
     path = "/Users/" + auth["User"]["Id"] + "/Items"
     media = Path("qa-media")
     titles = {p.stem for p in media.glob("*.mp4")}
