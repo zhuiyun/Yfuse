@@ -18,7 +18,7 @@ on:
         type: choice
         description: Capture scenes, test media or exercise a local library
         default: all
-        options: [all, overview, media, library]
+        options: [all, overview, portrait, media, library]
 
 permissions: {contents: read, actions: read}
 jobs:
@@ -26,10 +26,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.suite == 'all' && '["overview","media","library"]' || format('["{0}"]', inputs.suite)) }}
+        suite: ${{ fromJSON(inputs.suite == 'all' && '["overview","portrait","media","library"]' || format('["{0}"]', inputs.suite)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
+      - name: Check capture parameters
+        env:
+          SUITE: ${{ matrix.suite }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$SUITE" =~ ^(overview|media|portrait|library)$ ]]
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ && "$ATTEMPT" =~ ^[1-9][0-9]*$ ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -93,6 +102,7 @@ jobs:
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
           script: >-
             if [ "${{ matrix.suite }}" = library ]; then bash qa-functional/studio_library.sh;
+            elif [ "${{ matrix.suite }}" = portrait ]; then python3 qa-functional/studio_portrait.py;
             elif [ "${{ matrix.suite }}" = media ]; then
             bash qa-functional/driver-build.sh && touch /tmp/yfuse-tree-active && python3 qa-functional/studio_media.py;
             else python3 qa-functional/studio.py; fi
@@ -100,14 +110,23 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          if [[ -f studio/audit.json ]]; then
-            mkdir -p export
-            cp studio/audit.json export/
-          fi
-          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection; do
+          test -s studio/audit.json
+          mkdir -p export
+          cp studio/audit.json export/
+          # Keep only recordings whose named scene completed and finalized on this device.
+          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection portrait theme; do
             file="studio/$scene.mp4"
-            if [[ -s "$file" ]]; then
-              ffmpeg -nostdin -v error -xerror -i "$file" -map 0:v:0 -map_metadata -1 -an -c:v copy -movflags +faststart "export/$scene.mp4"
+            if [[ -s "$file" ]] && jq -e --arg key "$scene" '.sessions[$key] | .completed == true and (.recording_error != true)' studio/audit.json >/dev/null; then
+              size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$file")
+              case "$size" in
+                720,1280) crop=720:1192:0:44 ;;
+                720,1568) crop=720:1468:0:50 ;;
+                720,1660) crop=720:1560:0:50 ;;
+                1280,720) crop=1280:620:0:100 ;;
+                *) echo "::error::Unexpected screen geometry"; exit 1 ;;
+              esac
+              ffmpeg -nostdin -v error -xerror -i "$file" -map 0:v:0 -map_metadata -1 -an -vf "crop=$crop" -fps_mode vfr \
+                -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -movflags +faststart "export/$scene.mp4"
               ffmpeg -nostdin -v error -xerror -i "export/$scene.mp4" -f null -
             fi
           done

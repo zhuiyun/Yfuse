@@ -168,6 +168,8 @@ def main():
         if screen().width > 800:
             record("continuum", showcase)
     server.shutdown()
+    if "--av1" not in sys.argv and not stats["sessions"].get("continuum", {}).get("completed"):
+        raise RuntimeError("Missing player demonstration")
     if not all(row.get("after_drag_seconds") for row in outcomes.values()):
         raise RuntimeError("Review playback matrix. No unconfirmed result is a pass.")
 
@@ -181,4 +183,3 @@ if __name__ == "__main__":
         finally:
             report()
             ui.shell("pm", "clear", PKG)
-
