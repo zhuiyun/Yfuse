@@ -99,13 +99,23 @@ def advancing(target=0, wait=23):
     return None
 
 
-def seek():
+def seek(row, precise):
     for _ in range(4):
         bounds = rail(ui.snapshot())
         if bounds:
             x0, y0, x1, y1 = bounds
             y = (y0 + y1) // 2
-            ui.shell("input", "swipe", x0 + (x1-x0)//5, y, x0 + (x1-x0)*2//3, y, 360)
+            x, end = x0 + (x1-x0)//5, x0 + (x1-x0)*2//3
+            row["bar"] = bounds
+            row["origin_seconds"] = marker(screen())
+            if precise:
+                result = ui.adb("shell", "am", "instrument", "-w", "-e", "x", x, "-e", "end", end,
+                                "-e", "y", y, "-e", "moves", 12, "qa.yfuse.gesture/.Driver", t=38)
+                row["injected"] = "outcome=injected" in result
+                if not row["injected"]:
+                    return None
+            else:
+                ui.shell("input", "swipe", x, y, end, y, 360)
             return advancing(40, 16)
         img = screen()
         ui.shell("input", "tap", int(img.width*.49), int(img.height*.35))
@@ -135,24 +145,28 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 18207), partial(Server, directory=MEDIA))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     outcomes = stats["media"] = {}
-    for name in MATRIX:
-        row = outcomes[name] = {}
+    cases = ["av1.mp4"] * 3 if "--av1" in sys.argv else list(MATRIX)
+    for index, name in enumerate(cases):
+        key = str(index) + "-" + name
+        row = outcomes[key] = {}
         try:
             open_clip(name)
             row["decoded_seconds"] = advancing()
             if row["decoded_seconds"]:
-                row["after_drag_seconds"] = seek()
+                row["precise"] = "--av1" not in sys.argv or index != 0
+                row["after_drag_seconds"] = seek(row, row["precise"])
             img = screen()
             img.thumbnail((800, 480))
-            img.save(OUT / (name + ".png"))
+            img.save(OUT / (key + ".png"))
         except Exception as exc:
             row["error"] = type(exc).__name__
         print(name, row, flush=True)
         report()
-    open_clip("Continuum.mp4")
-    time.sleep(4)
-    if screen().width > 800:
-        record("continuum", showcase)
+    if "--av1" not in sys.argv:
+        open_clip("Continuum.mp4")
+        time.sleep(4)
+        if screen().width > 800:
+            record("continuum", showcase)
     server.shutdown()
     if not all(row.get("after_drag_seconds") for row in outcomes.values()):
         raise RuntimeError("Review playback matrix. No unconfirmed result is a pass.")
