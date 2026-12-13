@@ -44,6 +44,8 @@ def login():
     ui.tap(ui.grab("添加服务器"))
     ui.wait(["登录服务器", "服务器地址"], 30)
     time.sleep(2)
+    stats["phase"] = "name"
+    edit("显示名称", "Cinema")
     stats["phase"] = "address"
     edit("服务器地址", "http://127.0.0.1:18196/emby")
     stats["phase"] = "user"
@@ -98,7 +100,8 @@ def main():
     ui.shell("wm", "size", "720x1660")
     ui.shell("wm", "density", "260")
     ui.shell("wm", "dismiss-keyguard")
-    ui.shell("svc", "wifi", "disable")
+    # Coil refuses fresh image loads without an active Android network. Only fictional data is used.
+    ui.shell("svc", "wifi", "enable")
     ui.shell("svc", "data", "disable")
     ui.adb("reverse", "tcp:18196", "tcp:18196")
     assert "Success" in ui.adb("install", "-r", "studio.apk", t=150)
@@ -110,8 +113,12 @@ def main():
     stats["phase"] = "library"
     library()
     stats["fixture_login"] = True
+    time.sleep(5)
     ui.snap("library")
     record("collection", details)
+    shot = stats["sessions"]["collection"]
+    if not shot.get("completed") or shot.get("recording_error"):
+        raise RuntimeError("Incomplete library scene")
     stats["phase"] = "edit"
     ui.root("服务器")
     more = next(n for n in ui.nodes(ui.snapshot()) if any("更多操作" in v for v in ui.labels(n)))

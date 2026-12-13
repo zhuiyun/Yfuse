@@ -11,5 +11,8 @@ for ((i=0;i<160;i++)); do
 done
 test -S "$sock"
 /usr/bin/python3 qa-scrub/isolated.py relay "$sock" >/dev/null 2>&1 &
+relay=$!
+trap 'kill "$relay" 2>/dev/null || true; sudo kill "$pid" 2>/dev/null || true' EXIT
+python3 qa-functional/studio_art.py
 bash qa-functional/driver-build.sh
 python3 qa-functional/studio_library.py
