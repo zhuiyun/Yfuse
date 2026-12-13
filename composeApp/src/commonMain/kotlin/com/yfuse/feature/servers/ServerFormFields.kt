@@ -1,9 +1,12 @@
 package com.yfuse.feature.servers
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,15 +23,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,14 +54,18 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.awaitOverlayEntered
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.controlBorder
 import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.formDivider
@@ -58,10 +73,12 @@ import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.mutedGlassControl
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaServerKind
+import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /*
@@ -80,10 +97,12 @@ internal fun ServerFormRow(
     label: String,
     divider: Boolean,
     labelBottomPadding: Dp = 3.dp,
+    capsule: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    val inset = if (capsule) 0.dp else 12.dp
+    Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (capsule) 3.dp else 6.dp)) {
         Text(
             label,
             style = AppTypography.caption.regular,
@@ -123,13 +142,17 @@ internal fun ServerFormInput(
     autoFocus: Boolean = false,
     /** Separate editable controls from the surrounding server section. */
     outlined: Boolean = false,
+    capsule: Boolean = false,
+    fieldFocus: FocusRequester? = null,
+    nextField: FocusRequester? = null,
+    leading: (@Composable () -> Unit)? = null,
     onValueChange: (String) -> Unit,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val focusManager = LocalFocusManager.current
-    var revealPassword by rememberSaveable { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
+    var revealPassword by remember(password, enabled, value.isEmpty()) { mutableStateOf(false) }
+    val focusRequester = fieldFocus ?: remember { FocusRequester() }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     if (autoFocus) {
@@ -141,7 +164,12 @@ internal fun ServerFormInput(
             runCatching { focusRequester.requestFocus() }
         }
     }
-    ServerFormRow(label = label, divider = divider, labelBottomPadding = if (outlined) 6.dp else 3.dp) {
+    ServerFormRow(
+        label = label,
+        divider = divider,
+        labelBottomPadding = if (outlined || capsule) 6.dp else 3.dp,
+        capsule = capsule,
+    ) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -164,7 +192,9 @@ internal fun ServerFormInput(
                 ),
             keyboardActions =
                 KeyboardActions(
-                    onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                    onNext = {
+                        if (nextField != null) nextField.requestFocus() else focusManager.moveFocus(FocusDirection.Down)
+                    },
                     onDone = {
                         focusManager.clearFocus()
                         onSubmit?.invoke()
@@ -174,11 +204,11 @@ internal fun ServerFormInput(
                 Modifier
                     .fillMaxWidth()
                     .then(
-                        if (outlined) {
+                        if (outlined || capsule) {
                             Modifier
                                 .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
                                 .mutedGlassControl(
-                                    shape = AppShapes.control,
+                                    shape = if (capsule) AppShapes.pill else AppShapes.control,
                                     fill =
                                         if (focused) {
                                             lerp(
@@ -199,7 +229,10 @@ internal fun ServerFormInput(
                                             palette.controlBorder
                                         },
                                 ).defaultMinSize(minHeight = MinTouchTarget)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(
+                                    horizontal = if (capsule) 15.dp else 12.dp,
+                                    vertical = if (capsule && (password || leading != null)) 0.dp else 8.dp,
+                                )
                         } else {
                             Modifier
                         },
@@ -210,13 +243,41 @@ internal fun ServerFormInput(
                     },
             decorationBox = { innerTextField ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    leading?.invoke()
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty() && placeholder != null) {
-                            Text(placeholder, style = AppTypography.body.medium, color = palette.sub)
+                            Text(
+                                placeholder,
+                                style = AppTypography.body.medium,
+                                color = palette.sub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         innerTextField()
                     }
-                    if (password) {
+                    if (password && capsule) {
+                        val action = if (revealPassword) "隐藏密码" else "显示密码"
+                        Box(
+                            Modifier.pressableTarget(AppShapes.pill, enabled = enabled, onClickLabel = action) {
+                                revealPassword = !revealPassword
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(AppIcons.Eye, action, tint = palette.text, modifier = Modifier.size(21.dp))
+                            if (revealPassword) {
+                                Canvas(Modifier.size(22.dp)) {
+                                    drawLine(
+                                        palette.text,
+                                        Offset(1.dp.toPx(), 1.dp.toPx()),
+                                        Offset(size.width, size.height),
+                                        2.dp.toPx(),
+                                        StrokeCap.Round,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (password) {
                         Text(
                             if (revealPassword) "隐藏" else "显示",
                             style = AppTypography.caption.strong,
@@ -295,7 +356,7 @@ internal fun ServerProtocolSegment(
     }
 }
 
-/** [ServerProtocolSegment] keyed off which [MediaServerKind] is currently selected. */
+/** Stable equal-width cards. Scale only the artwork to keep the text and touch target still. */
 @Composable
 internal fun ServerProviderSegment(
     label: String,
@@ -303,15 +364,81 @@ internal fun ServerProviderSegment(
     selectedKind: MediaServerKind,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    outlined: Boolean = false,
     onClick: () -> Unit,
 ) {
-    ServerProtocolSegment(
-        label = label,
-        selected = kind == selectedKind,
-        modifier = modifier,
-        enabled = enabled,
-        outlined = outlined,
-        onClick = onClick,
+    val palette = LocalPalette.current
+    val active = kind == selectedKind
+    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    val scale by animateFloatAsState(
+        targetValue = if (active) 1f else 0.88f,
+        animationSpec = if (still) snap() else Motion.tween(Motion.QUICK),
+        label = "providerArtwork",
     )
+    Column(
+        modifier =
+            modifier
+                .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
+                .pressableTarget(AppShapes.card, enabled, role = Role.RadioButton, onClick = onClick)
+                .semantics { selected = active }
+                .mutedGlassControl(
+                    shape = AppShapes.card,
+                    fill = if (active) lerp(palette.controlSurface, palette.text, 0.14f) else palette.controlSurface,
+                    border = if (active) palette.text.copy(alpha = 0.33f) else palette.controlBorder,
+                ).padding(horizontal = 2.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.providerArtwork(kind),
+        )
+        Text(
+            label,
+            style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
+
+private fun Modifier.providerArtwork(kind: MediaServerKind): Modifier =
+    drawWithCache {
+        val unit = size.minDimension / 32f
+
+        fun polygon(vararg xy: Int): Path =
+            Path().apply {
+                moveTo(xy[0] * unit, xy[1] * unit)
+                for (i in 2 until xy.size step 2) lineTo(xy[i] * unit, xy[i + 1] * unit)
+                close()
+            }
+
+        when (kind) {
+            MediaServerKind.Emby -> {
+                val tile = polygon(16, 0, 32, 16, 16, 32, 0, 16)
+                val play = polygon(13, 9, 23, 16, 13, 23)
+                onDrawBehind {
+                    drawPath(tile, Color(0xFF46B844))
+                    drawPath(play, Color.White)
+                }
+            }
+            MediaServerKind.Jellyfin -> {
+                val outer = polygon(16, 4, 29, 27, 3, 27)
+                val inner = polygon(16, 12, 21, 22, 11, 22)
+                val tint = Brush.linearGradient(listOf(Color(0xFFC15CDD), Color(0xFF059DE6)))
+                val line = Stroke(width = 4f * unit, join = StrokeJoin.Round)
+                onDrawBehind {
+                    drawPath(outer, tint, style = line)
+                    drawPath(inner, tint)
+                }
+            }
+            MediaServerKind.Plex -> {
+                val chevron = polygon(7, 1, 17, 1, 26, 16, 17, 31, 7, 31, 16, 16)
+                onDrawBehind { drawPath(chevron, Color(0xFFEAA20F)) }
+            }
+        }
+    }
