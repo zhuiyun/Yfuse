@@ -19,8 +19,29 @@ def report():
     (OUT / "audit.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2))
 
 
-def visit(label, name, expected=None):
-    ui.tap(ui.grab(label, 4))
+def profile_row(label):
+    # A clipped row may be present underneath the status bar or the floating dock.
+    w, h = ui.size()
+    for _ in range(8):
+        tree = ui.snapshot()
+        node = ui.find(tree, label)
+        y = ui.coords(node)[1] if node is not None else 0
+        if .12*h < y < .80*h:
+            return node
+        if node is not None:
+            delta = max(-.32*h, min(.32*h, .46*h-y))
+        elif label == "外观与交互" or (label == "播放设置" and ui.find(tree, "关于") is not None):
+            delta = .42*h
+        else:
+            delta = -.30*h
+        start = int(.28*h if delta > 0 else .68*h)
+        ui.shell("input", "swipe", w//2, start, w//2, start + int(delta), 780)
+        time.sleep(1.25)
+    raise LookupError("Settings item not fully visible")
+
+
+def visit(label, name, expected=None, profile=False):
+    ui.tap(profile_row(label) if profile else ui.grab(label, 4))
     if expected:
         ui.wait(expected, 25)
     time.sleep(1.5)
@@ -100,14 +121,7 @@ def playlist():
 
 
 def preferences():
-    # A cropped label near the status bar can still be in the accessibility tree.
-    for _ in range(4):
-        node = ui.find(ui.snapshot(), "外观与交互")
-        if node is not None and 150 < ui.coords(node)[1] < 940:
-            break
-        ui.shell("input", "swipe", 360, 320, 360, 1010, 500)
-        time.sleep(1.4)
-    visit(["外观与交互", "外观设置"], "appearance", "主题")
+    visit("外观与交互", "appearance", "主题", profile=True)
     ui.tap(ui.grab("浅色"))
     time.sleep(2.2)
     ui.wait("浅色")
@@ -115,9 +129,10 @@ def preferences():
 
 
 def player():
-    visit(["播放设置", "播放与字幕", "播放与兼容"], "player", "默认倍速")
+    visit("播放设置", "player", "默认倍速", profile=True)
     ui.tap(ui.grab("默认倍速"))
     time.sleep(2)
+    ui.wait(["1.25x", "1.5x", "1.25×", "1.5×", "1.25", "1.5"], 12)
     ui.snap("speeds")
 
 
@@ -153,6 +168,8 @@ def main():
         ("我的", "together", lambda: visit("一起看", "together", ["登录账号", "返回"])),
     ]:
         try:
+            if name in ("appearance", "player"):
+                ui.launch()
             ui.root(tab)
             record(name, fn)
         except Exception as exc:
@@ -168,4 +185,3 @@ if __name__ == "__main__":
     finally:
         report()
         ui.shell("pm", "clear", PKG)
-

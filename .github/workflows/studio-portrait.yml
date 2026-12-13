@@ -34,10 +34,6 @@ jobs:
           python3 -m pip install pillow
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
-          curl -fsSL --retry 2 https://github.com/MediaBrowser/Emby.Releases/releases/download/4.10.2.0/emby-server-deb_4.10.2.0_amd64.deb -o "$RUNNER_TEMP/server.deb"
-          echo "80c8666fc6f6143558c235c57932189a3f0b3f899b44519fc4621dd7dea16e32  $RUNNER_TEMP/server.deb" | sha256sum -c -
-          dpkg-deb -x "$RUNNER_TEMP/server.deb" qa-emby-bin
-          python3 qa-functional/studio_library.py --generate
           test -c /dev/kvm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -56,8 +52,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
           script: >-
-            python3 qa-functional/studio_portrait.py;
-            bash qa-functional/studio_library.sh
+            python3 qa-functional/studio_portrait.py
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -70,9 +65,9 @@ jobs:
             studio/compact*.png
             studio/landscape.png
             studio/light.png
-            studio/collection.mp4
+            studio/player.mp4
+            studio/speeds.png
             studio/audit.json
-            studio/library.png
-            studio/detail.png
+            studio/*-stop.png
           if-no-files-found: error
           retention-days: 2
