@@ -41,13 +41,14 @@ def edit(label, value):
                 return abs(y - ay) * 4 + abs(x - ax) + (900 if y < ay - 10 else 0)
             field = min(fields, key=distance)
             x, y = ui.coords(field)
-            if 160 < y < 1050 and abs(y - ay) < 126:
+            if 130 < y < ui.size()[1] - 132 and abs(y - ay) < 145:
+                stats.setdefault("field_hits", {})[label] = [x, y]
                 ui.tap(field)
-                time.sleep(.8)
+                time.sleep(1.5)
                 ui.shell("input", "keycombination", "113", "29")
                 ui.shell("input", "keyevent", "67")
                 ui.shell("input", "text", value)
-                time.sleep(.7)
+                time.sleep(1.3)
                 ui.hide_keyboard()
                 time.sleep(1.2)
                 return
@@ -69,6 +70,8 @@ def login():
     stats["phase"] = "password"
     edit("密码", Path("qa-emby-local/local.secret").read_text().strip())
     stats["phase"] = "submit"
+    tree = ui.snapshot()
+    stats["submit_visible"] = ui.find(tree, ["登录", "连接到服务器"]) is not None
     ui.tap(ui.grab(["登录", "连接到服务器"]))
     time.sleep(5)
     stats["phase"] = "verify"
@@ -105,13 +108,13 @@ def details():
 
 
 def main():
-    ui.shell("wm", "size", "720x1280")
-    ui.shell("wm", "density", "280")
+    ui.shell("wm", "size", "720x1568")
+    ui.shell("wm", "density", "300")
     ui.shell("wm", "dismiss-keyguard")
     ui.shell("svc", "wifi", "disable")
     ui.shell("svc", "data", "disable")
     ui.adb("reverse", "tcp:18196", "tcp:18196")
-    assert "Success" in ui.adb("install", "studio.apk", t=150)
+    assert "Success" in ui.adb("install", "-r", "studio.apk", t=150)
     assert "Success" in ui.shell("pm", "clear", PKG)
     ui.launch()
     # Never start a recorder on a credential page, even for the local fixture.
@@ -144,10 +147,13 @@ if __name__ == "__main__":
             main()
         except Exception as exc:
             stats["error"] = type(exc).__name__
-            # Expose only fixed control names and counts. No hierarchy, entered text or account screen.
+            # Expose only allowlisted markers, input positions and counts.
             tree = ui.snapshot()
             stats["visible"] = [k for k in ("服务器地址", "用户名", "密码", "登录", "连接到服务器", "添加服务器",
                                          "管理", "编辑服务器", "媒体库", "Seek", *TITLES) if ui.find(tree, k) is not None]
+            stats["feedback"] = [k for k in ("用户名或密码", "登录失败", "超时", "不可达", "拒绝", "证书", "无法连接",
+                                         "地址", "校验", "网络", "失败", "无效", "密码错误", "端口", "输入", "Studio")
+                             if any(k in w for n in ui.nodes(tree) for w in ui.labels(n))]
             stats["inputs"] = sum(n.get("class", "").endswith("EditText") for n in ui.nodes(tree))
             print("Review isolated fixture stage", stats.get("phase"), type(exc).__name__)
             sys.exit(1)

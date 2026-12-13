@@ -72,7 +72,7 @@ def open_clip(name):
     ui.shell("am", "force-stop", PKG)
     ui.shell("am", "start", "-a", "android.intent.action.VIEW", "-n",
              PKG + "/com.yfuse.feature.player.ExternalPlaybackActivity",
-             "-t", "video/" + MATRIX.get(name, "mp4"), "-d", "http://127.0.0.1:18207/" + name)
+             "-t", ("application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/" + MATRIX.get(name, "mp4")), "-d", "http://127.0.0.1:18207/" + name)
     time.sleep(2)
     for _ in range(4):
         node = ui.find(ui.snapshot(), ["打开", "Open", "允许", "Allow"])

@@ -68,21 +68,11 @@ def server():
     ui.snap("fields")
 
 
-def watching():
-    visit("发现", "discover")
-    for _ in range(2):
-        ui.shell("input", "swipe", 370, 975, 370, 420, 520)
-        time.sleep(1.6)
-
-
 def tabs():
     for tab in ["观看", "媒体库", "服务器", "我的"]:
         ui.tap(ui.dock(ui.snapshot(), tab))
         time.sleep(1.25)
     ui.snap("profile")
-    ui.shell("input", "swipe", 355, 955, 355, 330, 680)
-    time.sleep(1)
-    ui.snap("profile2")
 
 
 def measure():
@@ -110,9 +100,17 @@ def playlist():
 
 
 def preferences():
+    # A cropped label near the status bar can still be in the accessibility tree.
+    for _ in range(4):
+        node = ui.find(ui.snapshot(), "外观与交互")
+        if node is not None and 150 < ui.coords(node)[1] < 940:
+            break
+        ui.shell("input", "swipe", 360, 320, 360, 1010, 500)
+        time.sleep(1.4)
     visit(["外观与交互", "外观设置"], "appearance", "主题")
     ui.tap(ui.grab("浅色"))
     time.sleep(2.2)
+    ui.wait("浅色")
     ui.snap("light")
 
 

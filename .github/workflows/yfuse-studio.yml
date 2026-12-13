@@ -14,36 +14,66 @@ on:
         description: Expected APK SHA-256
         required: true
         type: string
-  push:
-    branches: [codex/yfuse-studio-20261213]
-    paths: ['.github/workflows/yfuse-studio.yml', 'qa-functional/studio.py']
+      suite:
+        type: choice
+        description: Capture scenes, test media or exercise a local library
+        default: all
+        options: [all, overview, media, library]
 
 permissions: {contents: read, actions: read}
 jobs:
   capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.suite == 'all' && '["overview","media","library"]' || format('["{0}"]', inputs.suite)) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 32
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: qa-functional
+          sparse-checkout: |
+            qa-functional
+            qa-scrub
+            composeApp/src/androidMain/assets/widget-preview
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: android-release-signed-${{ inputs.attempt || '1' }}
-          run-id: ${{ inputs.run_id || '49082892956' }}
+          name: android-release-signed-${{ inputs.attempt }}
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
           path: input
-      - name: Verify package and enable KVM
+      - name: Verify exact release APK and production signer
         env:
-          EXPECTED: ${{ inputs.sha256 || 'cef2f1e599eae9f31d27225da8a0d57a4b84c0f35a471af123b0bc89bda4e43c' }}
+          EXPECTED: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          test "$(find input -type f -name '*.apk' | wc -l)" = 1
           apk=$(find input -type f -name '*.apk' -print -quit)
           test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$EXPECTED"
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -Ex '(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest: 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84'
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
+          certs=$(awk '/^(Signer #[0-9]+|V[0-9.]+ Signer:) certificate SHA-256 digest: / {print tolower($NF)}' "$RUNNER_TEMP/signature.txt" | sort -u)
+          test "$certs" = 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84
+          "$bt/aapt" dump badging "$apk" | sed -n '1p' | grep -F "package: name='com.yfuse'"
           mv "$apk" studio.apk
+      - name: Prepare emulator and local fixtures
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
           python3 -m pip install pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          if [[ "$SUITE" == library ]]; then
+            curl -fsSL --retry 2 https://github.com/MediaBrowser/Emby.Releases/releases/download/4.10.2.0/emby-server-deb_4.10.2.0_amd64.deb -o "$RUNNER_TEMP/server.deb"
+            echo "80c8666fc6f6143558c235c57932189a3f0b3f899b44519fc4621dd7dea16e32  $RUNNER_TEMP/server.deb" | sha256sum -c -
+            dpkg-deb -x "$RUNNER_TEMP/server.deb" qa-emby-bin
+            python3 qa-functional/studio_library.py --generate
+          elif [[ "$SUITE" == media ]]; then
+            python3 qa-functional/studio_media.py --generate
+          fi
           test -c /dev/kvm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -61,14 +91,30 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: false
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
-          script: python3 qa-functional/studio.py
+          script: >-
+            if [ "${{ matrix.suite }}" = library ]; then bash qa-functional/studio_library.sh;
+            elif [ "${{ matrix.suite }}" = media ]; then
+            bash qa-functional/driver-build.sh && touch /tmp/yfuse-tree-active && python3 qa-functional/studio_media.py;
+            else python3 qa-functional/studio.py; fi
+      - name: Check and export only the clean clips and numeric results
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -f studio/audit.json ]]; then
+            mkdir -p export
+            cp studio/audit.json export/
+          fi
+          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection; do
+            file="studio/$scene.mp4"
+            if [[ -s "$file" ]]; then
+              ffmpeg -nostdin -v error -xerror -i "$file" -map 0:v:0 -map_metadata -1 -an -c:v copy -movflags +faststart "export/$scene.mp4"
+              ffmpeg -nostdin -v error -xerror -i "export/$scene.mp4" -f null -
+            fi
+          done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: studio-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            studio/*.mp4
-            studio/*.json
-            studio/*.png
+          name: studio-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: export/
           if-no-files-found: error
           retention-days: 2
