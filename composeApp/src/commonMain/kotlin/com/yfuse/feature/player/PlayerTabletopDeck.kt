@@ -344,6 +344,15 @@ internal fun PlayerTabletopDeck(
                                     }
                                 } else if (targetMs != null) {
                                     UnavailableSeekPreview(targetMs, "tabletop_rail", step = preview)
+                                    Box(Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                                        RailAnchoredPreview(
+                                            targetMs,
+                                            state.durationMs,
+                                            Modifier.offset(y = -44.dp),
+                                        ) { slot ->
+                                            SeekPositionCard(targetMs, state.durationMs, null, modifier = slot)
+                                        }
+                                    }
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -438,7 +447,7 @@ internal fun PlayerTabletopDeck(
             }
 
             TabletopDeckTab.Episodes -> {
-                if (hasEpisodes && onSelectEpisode != null) {
+                if (hasEpisodes) {
                     val listState =
                         rememberLazyListState(initialFirstVisibleItemIndex = currentEpisodeIndex.coerceAtLeast(0))
                     LazyColumn(

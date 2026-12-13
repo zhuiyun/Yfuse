@@ -15,12 +15,14 @@ internal fun chapterIndexAt(
     chapters: List<PlaybackProgressMarker>,
     positionMs: Long,
 ): Int {
-    var found = -1
-    for (index in chapters.indices) {
-        if (chapters[index].positionMs > positionMs) break
-        found = index
+    // Upper bound keeps the last chapter on duplicate timestamps during a fast scrub.
+    var start = 0
+    var end = chapters.size
+    while (start < end) {
+        val mid = (start + end) ushr 1
+        if (chapters[mid].positionMs <= positionMs) start = mid + 1 else end = mid
     }
-    return found
+    return start - 1
 }
 
 /** The name of the chapter [positionMs] falls in; null before the first chapter or without any. */

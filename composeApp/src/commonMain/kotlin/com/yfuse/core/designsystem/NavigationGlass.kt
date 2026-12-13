@@ -250,6 +250,7 @@ fun DrawScope.drawLensIsland(
     val edgePx = minOf(NavigationGlassRim.toPx(), rect.width * 0.25f, rect.height * 0.25f)
     val rimRect = navigationLensRimRect(rect, edgePx) ?: return
     val ink = navigationSelectionInk(dark, accent, if (dark) DarkPalette else LightPalette)
+    val glint = edgeLight.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
     val body =
         Brush.verticalGradient(
             0f to ink.top.copy(alpha = ink.top.alpha * a),
@@ -271,7 +272,7 @@ fun DrawScope.drawLensIsland(
                 0f to Color.White.copy(alpha = (if (dark) 0.22f else 0.34f) * a),
                 0.65f to Color.White.copy(alpha = (if (dark) 0.05f else 0.09f) * a),
                 1f to Color.Transparent,
-                center = Offset(rect.center.x, rect.top),
+                center = lensHighlightCenter(rect, glint),
                 radius = (rect.width * 0.65f).coerceAtLeast(1f),
             ),
         topLeft = rect.topLeft,
@@ -286,12 +287,12 @@ fun DrawScope.drawLensIsland(
         cornerRadius = CornerRadius(minOf(rimRect.width, rimRect.height) / 2f),
         style = Stroke(edgePx),
     )
-    if (edgeLight != 0f) {
-        val near = if (edgeLight > 0f) rimRect.right else rimRect.left
+    if (glint != 0f) {
+        val near = if (glint > 0f) rimRect.right else rimRect.left
         drawRoundRect(
             brush =
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.55f * a * kotlin.math.abs(edgeLight)), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.55f * a * kotlin.math.abs(glint)), Color.Transparent),
                     center = Offset(near, rimRect.top + rimRect.height * 0.33f),
                     radius = rimRect.height.coerceAtLeast(1f) * 0.8f,
                 ),

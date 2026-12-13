@@ -1,7 +1,6 @@
 package com.yfuse.core.designsystem
 
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -737,7 +736,9 @@ object Motion {
     const val POSTER_FADE = 180
     const val NEXT_UP_INTERPOLATION = 500
     const val SEARCH_REVEAL = 1100
-    const val SEARCH_ROW_STAGGER = 55
+
+    /** Interval between rows when expanding a lifted poster into its detail page. */
+    const val SEARCH_ROW_STAGGER = 34
     const val WAIT_HALF_CYCLE = 850
     const val ARRIVAL_REVEAL = 480
     const val ATTENTION_SWEEP = 520
@@ -750,7 +751,7 @@ object Motion {
     const val CONTINUITY_ENTER = 140
     const val CONTINUITY_EXIT = 320
     const val OLED_PROTECTION = 450
-    const val PLAYER_CHROME_STAGGER = 40
+    const val PLAYER_CHROME_STAGGER = 28
     const val WATCH_REACTION = 2_600
     const val SEARCH_WIGGLE_OUT = 90
     const val SEARCH_WIGGLE_BACK = 110
@@ -758,7 +759,8 @@ object Motion {
     const val TAB_BOUNCE_RESELECT = 95
     const val DOLBY_SHEEN = 900
     const val RANDOM_PICK_SWEEP = 540
-    const val TAB_SWEEP = 220
+    const val TAB = 240
+    const val TAB_SWEEP = TAB
     const val COMPLETION_EDGE = 240
 
     /** Shared dialog timing slots; stored enum names and all existing durations stay intact. */
@@ -820,7 +822,7 @@ object Motion {
     fun pressSpec(
         pressed: Boolean,
         reduceMotion: Boolean,
-    ): AnimationSpec<Float> =
+    ): FiniteAnimationSpec<Float> =
         when {
             reduceMotion -> snap()
             pressed -> tween(PRESS_IN, easing = Curve)
@@ -962,15 +964,8 @@ object Motion {
     /** 搜索 arrives from just below its resting place; a full slide would read as a sheet. */
     val searchTravel = 14.dp
 
-    /**
-     * 平级切 tab — 0.97 缩放淡入.
-     *
-     * It was 0.986, which is a scale nobody can see: the tab switch read as a plain crossfade
-     * while 搜索 — the one tab with its own entrance — arrived from 0.97 alongside it. Equal-level
-     * destinations now share that figure, and 搜索 keeps its slide as the thing that sets it apart.
-     */
-    const val TAB = STANDARD
-    const val TAB_SCALE_FROM = 0.97f
+    /** Keep text nearly at its resting size while the selected lens travels across the dock. */
+    const val TAB_SCALE_FROM = 0.986f
 
     /** 覆盖（播放器 / 菜单）— 上滑淡入；每处覆盖层自带其行程. */
     const val MODAL = EMPHASIZED

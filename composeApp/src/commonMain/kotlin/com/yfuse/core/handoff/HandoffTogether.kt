@@ -32,12 +32,11 @@ interface HandoffWatchRooms {
 
     fun host(key: String)
 
+    /** Null if no join started. The returned function cancels only this attempt. */
     fun join(
         code: String,
         key: String,
-    )
-
-    fun cancelJoin(code: String)
+    ): (() -> Unit)?
 }
 
 internal class AccountWatchRooms(
@@ -50,17 +49,7 @@ internal class AccountWatchRooms(
     override fun join(
         code: String,
         key: String,
-    ) {
-        // An existing member needs the resume capability even when arriving from the device banner.
-        val endpoint = WatchTogetherPreferences.DEFAULT_ENDPOINT
-        if (client.resumableRoom.value?.roomCode == code) {
-            client.rejoinPersistedRoom(endpoint)
-        } else {
-            client.joinRoomFromInvite(endpoint, code, key)
-        }
-    }
-
-    override fun cancelJoin(code: String) = client.cancelPendingInvite(code)
+    ): (() -> Unit)? = client.joinHandoffRoom(WatchTogetherPreferences.DEFAULT_ENDPOINT, code, key)
 }
 
 private val WatchTogetherState.occupied: Boolean
@@ -140,18 +129,22 @@ internal class HandoffTogether(
                 reply.together.room ?: return "对方未能创建房间，请重试"
             }
         if (!ready() || rooms.state.value.occupied) return "当前播放状态已变化，请重试"
+        val cancel = rooms.join(code, card.mediaKey) ?: return rooms.state.value.error ?: "当前播放状态已变化，请重试"
         var joined = false
         try {
-            rooms.join(code, card.mediaKey)
             // The existing room follower opens the exact episode from the host timeline.
             val result =
                 withTimeoutOrNull(15_000L) {
                     rooms.state.first { it.connected || (!it.connecting && !it.reconnecting) }
                 }
-            joined = result?.connected == true && result.roomCode == code && !result.isHost
-            return if (joined) null else result?.error ?: "未能加入房间，请稍后重试"
+            if (result?.connected != true || result.roomCode != code || result.isHost) {
+                return result?.error ?: "未能加入房间，请稍后重试"
+            }
+            if (result.mediaKey != card.mediaKey) return "对方已切换影片，请刷新后重试"
+            joined = true
+            return null
         } finally {
-            if (!joined) rooms.cancelJoin(code)
+            if (!joined) cancel()
         }
     }
 

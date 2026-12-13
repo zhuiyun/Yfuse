@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.LocalPulseSweepEnabled
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
@@ -292,7 +293,11 @@ internal fun rememberSearchResultsHandoff(
     /** The result skeleton is on screen and already says the first answer is on its way. */
     skeleton: Boolean = false,
 ): SearchRevealMotion {
-    val moving = !scrolling && LocalRouteVisible.current && !LocalAccessibilityOptions.current.reduceMotion
+    val moving =
+        !scrolling &&
+            LocalRouteVisible.current &&
+            LocalMotionForeground.current &&
+            !LocalAccessibilityOptions.current.reduceMotion
     // 静息 keeps the fades and nothing else, whatever 搜索与导航动效 says: rows arrive together,
     // and no band crosses the page and nothing squashes or turns in the field.
     val calm = calmMotion()

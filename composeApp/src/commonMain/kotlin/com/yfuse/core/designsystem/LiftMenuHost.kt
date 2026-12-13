@@ -308,18 +308,21 @@ private fun LiftLayer(
         PageGlassMenu(
             shape = menuShape,
             backdrop = backdrop,
+            anchorInRoot = session.source.takeIf { menu.anchored && !still },
             progress = {
-                if (still) 1f else (reveal.value * revealMs / Motion.DISCLOSURE).coerceIn(0f, 1f) * presence.value
+                if (still) {
+                    1f
+                } else {
+                    val open = ((reveal.value * revealMs - LIFT_PANEL_DELAY_MS) / Motion.DISCLOSURE).coerceIn(0f, 1f)
+                    open * presence.value
+                }
             },
             modifier =
                 Modifier
                     .offset {
                         IntOffset((menuRect.left - origin.x).roundToInt(), (menuRect.top - origin.y).roundToInt())
                     }.size(with(density) { menuRect.width.toDp() }, with(density) { menuRect.height.toDp() })
-                    .graphicsLayer {
-                        val elapsed = reveal.value * revealMs
-                        alpha = presence.value * ((elapsed - LIFT_PANEL_DELAY_MS) / Motion.DISCLOSURE).coerceIn(0f, 1f)
-                    }.shadow(Shadows.menu, menuShape),
+                    .shadow(Shadows.menu, menuShape),
             inside =
                 Modifier
                     .then(

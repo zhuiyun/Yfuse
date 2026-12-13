@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -56,14 +58,22 @@ internal fun mediaLazyItemKey(
 internal class SharedMediaTransitionController {
     // One media item may appear in several rails. Pick the occurrence the user actually touched.
     private val origins = mutableStateMapOf<MediaSharedElementKey, Int>()
-    private var touched: Pair<MediaSharedElementKey, Int>? = null
+
+    private data class Contact(
+        val key: MediaSharedElementKey,
+        val slot: Int,
+        val urls: List<String?>,
+    )
+
+    private var touched: Contact? = null
     private var contactAt: TimeSource.Monotonic.ValueTimeMark? = null
 
     fun contact(
         key: MediaSharedElementKey,
         slot: Int,
+        urls: List<String?> = emptyList(),
     ) {
-        touched = key to slot
+        touched = Contact(key, slot, urls)
         contactAt = TimeSource.Monotonic.markNow()
     }
 
@@ -75,7 +85,7 @@ internal class SharedMediaTransitionController {
     private fun chooseSource(key: MediaSharedElementKey) {
         val hit =
             touched?.takeIf {
-                it.first == key &&
+                it.key == key &&
                     contactAt?.let { mark -> mark.elapsedNow() < OriginClaimWindow } == true
             }
         touched = null
@@ -84,7 +94,10 @@ internal class SharedMediaTransitionController {
             origins.remove(key)
         } else {
             if (origins.size >= 128 && key !in origins) origins.remove(origins.keys.first())
-            origins[key] = hit.second
+            origins[key] = hit.slot
+            // The same film can have portrait artwork in one rail and a landscape image in
+            // another. A later SideEffect from the other rail must not own the first frame.
+            registerArtworkUrls(key, hit.urls)
         }
     }
 
@@ -293,10 +306,11 @@ internal fun Modifier.sharedMediaArtwork(
                     controller.registerArtworkUrls(key, sourceUrls)
                 }
             }
+            val currentUrls by rememberUpdatedState(sourceUrls)
             pointerInput(key, slot, controller) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    controller.contact(key, slot)
+                    controller.contact(key, slot, currentUrls)
                 }
             }
         } else {
@@ -334,7 +348,7 @@ internal fun Modifier.sharedMediaArtwork(
                 // 一镜到底's spring, not the route's 280 ms tween: a back pressed mid-morph turns it
                 // round from where it is, at the speed it has, where a tween restarted from the far end.
                 boundsTransform = { _, _ -> Motion.oneTake(MorphLandingThreshold) },
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop),
                 // The incoming poster keeps its exact corners from its first overlay frame. The hero
                 // rounds towards them, without baking a second mask into its scaled image texture.
                 clipInOverlayDuringTransition = OverlayClip(overlayShape),

@@ -6,8 +6,21 @@ import com.yfuse.core2.api.YPlayer
 import com.yfuse.core2.api.YTrackType
 import com.yfuse.core2.api.YVideoOutput
 import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.atomic.AtomicReference
 
 internal sealed interface AndroidRouterCommand {
+    /** Decoder callbacks stay with the instance that emitted them, even on a same-item retry. */
+    sealed interface FromChild : AndroidRouterCommand {
+        val fromChild: YPlayer
+
+        fun belongsTo(active: YPlayer?): Boolean = fromChild === active
+    }
+
+    data class Advance(
+        override val fromChild: YPlayer,
+        val seekRevision: Long,
+    ) : FromChild
+
     data class SetAudioDelay(
         val delayMs: Long,
     ) : AndroidRouterCommand
@@ -17,18 +30,18 @@ internal sealed interface AndroidRouterCommand {
     ) : AndroidRouterCommand
 
     data class AdaptiveTransition(
-        val fromChild: YPlayer,
+        override val fromChild: YPlayer,
         val globalPositionMs: Long,
         val target: YAdaptivePlaybackTarget?,
-    ) : AndroidRouterCommand
+    ) : FromChild
 
     data object ApplyChildSettings : AndroidRouterCommand
 
     data object Prepare : AndroidRouterCommand
 
-    data object Play : AndroidRouterCommand
-
-    data object Pause : AndroidRouterCommand
+    class SetPlayback(
+        val requested: Boolean,
+    ) : AndroidRouterCommand
 
     data object Retry : AndroidRouterCommand
 
@@ -78,10 +91,10 @@ internal sealed interface AndroidRouterCommand {
     ) : AndroidRouterCommand
 
     data class FallbackFromTunnel(
-        val index: Int,
+        override val fromChild: YPlayer,
         val positionMs: Long,
         val renewProbeBudget: Boolean = false,
-    ) : AndroidRouterCommand
+    ) : FromChild
 
     /**
      * [renewProbeBudget] grants a bounded retry its own deadline. Transport retries are
@@ -89,21 +102,32 @@ internal sealed interface AndroidRouterCommand {
      * cancel the replacement before it can open the source.
      */
     data class RecoverSameRoute(
-        val fromChild: YPlayer,
+        override val fromChild: YPlayer,
         val positionMs: Long,
         val route: YPlaybackRoute,
         val renewProbeBudget: Boolean = false,
-    ) : AndroidRouterCommand
+    ) : FromChild
 
     data class FallbackToSoftware(
-        val index: Int,
+        override val fromChild: YPlayer,
         val positionMs: Long,
         val renewProbeBudget: Boolean = false,
-    ) : AndroidRouterCommand
+    ) : FromChild
 
     data class FallbackToEnhanced(
-        val fromChild: YPlayer,
+        override val fromChild: YPlayer,
         val positionMs: Long,
         val renewProbeBudget: Boolean = false,
-    ) : AndroidRouterCommand
+    ) : FromChild
+}
+
+/** A newer selection or playback request supersedes a queued command, even with the same value. */
+internal class PendingRouterCommand<T : AndroidRouterCommand> {
+    private val pending = AtomicReference<T?>(null)
+
+    fun offer(command: T): T = command.also(pending::set)
+
+    fun latest(): T? = pending.get()
+
+    fun consume(command: T): Boolean = pending.compareAndSet(command, null)
 }

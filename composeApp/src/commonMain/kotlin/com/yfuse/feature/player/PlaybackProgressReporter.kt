@@ -3,11 +3,12 @@ package com.yfuse.feature.player
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.sync.playback.PlaybackSyncManager
 import com.yfuse.core.sync.playback.PlaybackSyncTrigger
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import kotlin.math.abs
@@ -60,9 +61,7 @@ internal class PlaybackProgressReporter(
     private var activeSink: PlaybackEventSink? = null
 
     private fun reportingSink(item: PlayerMediaItem): PlaybackEventSink? =
-        if (sinkForItem !=
-            null
-        ) {
+        if (sinkForItem != null) {
             sinkForItem.invoke(item)
         } else {
             sink.takeIf { playbackReportingTarget(item) == fixedTarget }
@@ -81,6 +80,7 @@ internal class PlaybackProgressReporter(
         data class Rebind(
             val items: List<PlayerMediaItem>,
             val state: PlaybackState,
+            val seeked: Boolean,
         ) : Command
 
         data class Close(
@@ -92,7 +92,9 @@ internal class PlaybackProgressReporter(
     private var observedItems = items
     private val localScopeToken = playbackSync?.playbackScopeToken
     private val generatedSessions = mutableMapOf<Triple<String?, String, String>, String>()
-    private var observedBinding = items.reportingBinding()
+
+    // A queue refresh can precede the engine's remapped index by one snapshot.
+    private var oldIndexSample: PlaybackState? = null
     private val commandLock = Any()
     private val pendingCommands = ArrayDeque<Command>()
     private val commandWakeups = Channel<Unit>(Channel.CONFLATED)
@@ -100,10 +102,8 @@ internal class PlaybackProgressReporter(
     @Volatile
     private var closed = false
 
-    @Volatile
     private var latestState: PlaybackState? = null
 
-    private var observedIndex = -1
     private var observedItem: PlayerMediaItem? = null
     private var observedPlaying: Boolean? = null
     private var observedEnded = false
@@ -147,59 +147,59 @@ internal class PlaybackProgressReporter(
 
     private val removeBackgroundListener =
         PlaybackBackgroundNotifier.register {
-            val state = latestState
-            if (!closed && state != null) {
-                enqueue(Command.Background(state))
+            synchronized(commandLock) {
+                if (!closed) latestState?.let { enqueue(Command.Background(it)) }
             }
         }
 
     init {
-        scope.launch {
-            for (ignored in commandWakeups) {
-                while (true) {
-                    val command =
-                        synchronized(commandLock) {
-                            pendingCommands.removeFirstOrNull()
-                        } ?: break
-                    val closeAfterCommand = command is Command.Close
-                    try {
-                        when (command) {
-                            is Command.Update -> handleUpdate(command.state, command.seeked)
-                            is Command.Background -> handleBackground(command.state)
-                            is Command.Rebind -> handleRebind(command.items, command.state)
-                            is Command.Close ->
-                                try {
-                                    if (activeIndex >= 0 || !command.state.ended) {
-                                        handleUpdate(command.state)
+        val reporter =
+            scope.launch {
+                for (ignored in commandWakeups) {
+                    while (true) {
+                        val command =
+                            synchronized(commandLock) {
+                                pendingCommands.removeFirstOrNull()
+                            } ?: break
+                        val closeAfterCommand = command is Command.Close
+                        try {
+                            when (command) {
+                                is Command.Update -> handleUpdate(command.state, command.seeked)
+                                is Command.Background -> handleBackground(command.state)
+                                is Command.Rebind -> handleRebind(command)
+                                is Command.Close ->
+                                    try {
+                                        if (activeIndex >= 0 || !command.state.ended) {
+                                            handleUpdate(command.state)
+                                        }
+                                    } finally {
+                                        stopActive(
+                                            if (command.state.ended) {
+                                                PlaybackSyncTrigger.Completed
+                                            } else {
+                                                PlaybackSyncTrigger.Stop
+                                            },
+                                        )
                                     }
-                                } finally {
-                                    stopActive(
-                                        if (command.state.ended) {
-                                            PlaybackSyncTrigger.Completed
-                                        } else {
-                                            PlaybackSyncTrigger.Stop
-                                        },
-                                    )
-                                }
+                            }
+                        } catch (error: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            AppLog.error(
+                                category = "playback.reporting",
+                                event = "command_failed",
+                                message = "Playback reporting command failed; actor will continue",
+                                throwable = error,
+                                attributes = mapOf("command" to command.logName),
+                            )
                         }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Throwable) {
-                        AppLog.error(
-                            category = "playback.reporting",
-                            event = "command_failed",
-                            message = "Playback reporting command failed; actor will continue",
-                            throwable = error,
-                            attributes = mapOf("command" to command.logName),
-                        )
-                    }
-                    if (closeAfterCommand) {
-                        commandWakeups.close()
-                        return@launch
+                        if (closeAfterCommand) {
+                            commandWakeups.close()
+                            return@launch
+                        }
                     }
                 }
             }
-        }
+        reporter.invokeOnCompletion { removeBackgroundListener() }
     }
 
     /**
@@ -214,56 +214,76 @@ internal class PlaybackProgressReporter(
         if (sample.error == null && sample.errorKind == null) return sample
         val previous = observedItem ?: return sample
         val current = queue.getOrNull(sample.currentIndex) ?: return sample
-        if (current.serverId != previous.serverId ||
-            current.id != previous.id ||
-            current.playSessionId != previous.playSessionId
-        ) {
-            return sample
-        }
+        if (!current.sameReportingSession(previous)) return sample
         return sample.copy(positionMs = observedPositionMs, durationMs = observedDurationMs)
     }
 
-    fun update(state: PlaybackState) = updateObserved(reportableClock(state, observedItems))
+    fun update(state: PlaybackState) {
+        val preload =
+            synchronized(commandLock) {
+                if (closed) return
+                val sample = resolveIndex(state)
+                if (sample.currentIndex !in observedItems.indices) return
+                val clock = reportableClock(sample, observedItems)
+                observe(clock, rebind = false)
+                nextPreload(clock)
+            }
+        if (preload != null) sourcePreloader?.preloadNext(preload.first, holdMs = preload.second)
+    }
 
-    private fun updateObserved(state: PlaybackState) {
-        if (closed || items.isEmpty()) return
-        latestState = state
-        preloadNextIfNeeded(state)
+    // The binding passes the same tick to rebind and update. A pause/dispose may also use
+    // that tick before the engine emits a new index. Never pin future selections to it.
+    private fun resolveIndex(state: PlaybackState): PlaybackState {
+        val stale = oldIndexSample ?: return state
+        if (state.currentIndex == stale.currentIndex &&
+            state.positionMs == stale.positionMs &&
+            state.durationMs == stale.durationMs
+        ) {
+            return state.copy(currentIndex = latestState?.currentIndex ?: state.currentIndex)
+        }
+        oldIndexSample = null
+        return state
+    }
 
+    private fun rememberDeparture(previous: PlayerMediaItem?) {
+        if (previous == null) return
+        pendingDepartures[previous.serverId to previous.id] =
+            Departure(previous, observedPositionMs, observedDurationMs)
+    }
+
+    /** Publish the queue and its matching sample together, including to background flushes. */
+    private fun observe(
+        state: PlaybackState,
+        rebind: Boolean,
+    ) {
         val currentItem = observedItems.getOrNull(state.currentIndex)
-        val identityChanged = currentItem?.serverId != observedItem?.serverId || currentItem?.id != observedItem?.id
-        val itemChanged = state.currentIndex != observedIndex || identityChanged
+        val previous = observedItem
+        val itemChanged = currentItem == null || !currentItem.sameReportingSession(previous)
         val playStateChanged = state.playing != observedPlaying
         val endedChanged = state.ended != observedEnded
-        val seeked = abs(state.positionMs - observedPositionMs) >= SEEK_THRESHOLD_MS
+        val seeked = !itemChanged && abs(state.positionMs - observedPositionMs) >= SEEK_THRESHOLD_MS
         val periodic =
             enqueuedPositionMs == Long.MIN_VALUE ||
                 abs(state.positionMs - enqueuedPositionMs) >= REPORT_INTERVAL_MS
 
-        if (identityChanged) {
-            synchronized(commandLock) {
-                if (closed) return
-                observedItem?.let { departed ->
-                    pendingDepartures[departed.serverId to departed.id] =
-                        Departure(departed, observedPositionMs, observedDurationMs)
-                }
-                // Re-entry supersedes the previous visit, including a previous session for this
-                // item. A queued stop must never restore that visit over the new playback clock.
-                observedItems.getOrNull(state.currentIndex)?.let { current ->
-                    pendingDepartures.remove(current.serverId to current.id)
-                }
-            }
+        if (itemChanged) {
+            rememberDeparture(previous)
+            // A later visit supersedes the old stop for this item, even across versions.
+            if (currentItem != null) pendingDepartures.remove(currentItem.serverId to currentItem.id)
         }
-        observedIndex = state.currentIndex
-        observedItem = observedItems.getOrNull(state.currentIndex)
+        latestState = state
+        observedItem = currentItem
         observedPlaying = state.playing
         observedEnded = state.ended
         observedPositionMs = state.positionMs
         observedDurationMs = state.durationMs
 
-        if (itemChanged || playStateChanged || endedChanged || seeked || periodic) {
-            enqueuedPositionMs = state.positionMs
-            enqueue(Command.Update(state, seeked = seeked && !itemChanged))
+        val due = currentItem != null && (itemChanged || playStateChanged || endedChanged || seeked || periodic)
+        if (due) enqueuedPositionMs = state.positionMs
+        if (rebind) {
+            enqueue(Command.Rebind(observedItems, state, seeked))
+        } else if (due) {
+            enqueue(Command.Update(state, seeked))
         }
     }
 
@@ -275,15 +295,13 @@ internal class PlaybackProgressReporter(
      * The platform implementation de-duplicates concurrent requests and writes into the player's
      * shared cache, so this is cheap to call from the normal 500 ms playback-state sampling path.
      */
-    private fun preloadNextIfNeeded(state: PlaybackState) {
-        val preloader = sourcePreloader ?: return
-        if (state.durationMs <= 0L) return
+    private fun nextPreload(state: PlaybackState): Pair<PlayerMediaItem, Long>? {
+        if (sourcePreloader == null || state.durationMs <= 0L) return null
         val remaining = state.remainingMs
-        if (remaining <= 0L || remaining > nextSourcePreloadWindowMs(state.durationMs)) return
-        val next = items.getOrNull(state.currentIndex + 1) ?: return
-        if (!next.canPreloadSource) return
-        if (!preloadedSources.add(next.url)) return
-        preloader.preloadNext(next, holdMs = nextSourceHoldMs(remaining))
+        if (remaining <= 0L || remaining > nextSourcePreloadWindowMs(state.durationMs)) return null
+        val next = observedItems.getOrNull(state.currentIndex + 1) ?: return null
+        if (!next.canPreloadSource || !preloadedSources.add(next.url)) return null
+        return next to nextSourceHoldMs(remaining)
     }
 
     /**
@@ -297,37 +315,50 @@ internal class PlaybackProgressReporter(
         items: List<PlayerMediaItem>,
         state: PlaybackState,
     ) {
-        if (closed || items.isEmpty()) return
-        val clock = reportableClock(state, items)
-        latestState = clock
-        val binding = items.reportingBinding()
-        if (binding == observedBinding && items == observedItems) return
         synchronized(commandLock) {
-            if (closed) return
-            observedItem?.let { previous ->
-                if (items.none { it.serverId == previous.serverId && it.id == previous.id }) {
-                    pendingDepartures[previous.serverId to previous.id] =
-                        Departure(previous, observedPositionMs, observedDurationMs)
+            if (closed || items.isEmpty() || items == observedItems) return
+            val sample = resolveIndex(state)
+            val previous = observedItem
+            val oldEntry = observedItems.getOrNull(sample.currentIndex)
+            val retained =
+                if (previous != null && oldEntry?.sameReportingSession(previous) == true) {
+                    items.indexOfFirst { it.sameReportingSession(previous) }
+                } else {
+                    -1
                 }
-            }
-            observedBinding = binding
+            val mapped =
+                if (retained >= 0 && retained != sample.currentIndex) {
+                    oldIndexSample = state
+                    sample.copy(currentIndex = retained)
+                } else {
+                    sample
+                }
             observedItems = items
+            observe(reportableClock(mapped, items), rebind = true)
         }
-        enqueue(Command.Rebind(items, clock))
     }
 
-    fun close(state: PlaybackState) = closeObserved(reportableClock(state, observedItems))
-
-    private fun closeObserved(state: PlaybackState) {
+    fun close(finalState: PlaybackState) {
+        val state: PlaybackState
         synchronized(commandLock) {
             if (closed) return
-            latestState = state
+            val resolved = resolveIndex(finalState)
+            state =
+                if (resolved.currentIndex in observedItems.indices) {
+                    reportableClock(resolved, observedItems)
+                } else {
+                    latestState ?: resolved
+                }
             closed = true
             // Close can overtake a pending episode transition. Preserve that episode's sampled
             // stop too, since all subsequent actor-side local writes are suppressed after close.
             val closingItem = observedItems.getOrNull(state.currentIndex)
+            if (closingItem?.sameReportingSession(observedItem) != true) rememberDeparture(observedItem)
             pendingDepartures.values.forEach { departure ->
-                if (departure.item.id != closingItem?.id || departure.item.serverId != closingItem?.serverId) {
+                if (closingItem == null ||
+                    departure.item.id != closingItem.id ||
+                    departure.item.serverId != closingItem.serverId
+                ) {
                     recordLocalPlayback(
                         departure.item,
                         departure.positionMs,
@@ -339,7 +370,7 @@ internal class PlaybackProgressReporter(
             }
             // Persist the final sample before waiting for an in-flight server request. The actor
             // cannot subsequently replace it with an older queued sample.
-            observedItems.getOrNull(state.currentIndex)?.let { item ->
+            closingItem?.let { item ->
                 recordLocalPlayback(
                     item,
                     state.positionMs,
@@ -421,7 +452,8 @@ internal class PlaybackProgressReporter(
         state: PlaybackState,
         seeked: Boolean = false,
     ) {
-        val index = state.currentIndex.coerceIn(0, items.lastIndex)
+        val index = state.currentIndex
+        if (index !in items.indices) return
         val terminal = state.ended
         if (terminal && index == terminalIndex && activeIndex < 0) return
         if (index != activeIndex) {
@@ -495,7 +527,8 @@ internal class PlaybackProgressReporter(
             handleUpdate(state)
             return
         }
-        val index = state.currentIndex.coerceIn(0, items.lastIndex)
+        val index = state.currentIndex
+        if (index !in items.indices) return
         if (index != activeIndex) handleUpdate(state)
         if (activeIndex < 0) return
 
@@ -515,55 +548,20 @@ internal class PlaybackProgressReporter(
         )
     }
 
-    private suspend fun handleRebind(
-        newItems: List<PlayerMediaItem>,
-        state: PlaybackState,
-    ) {
-        val oldItems = items
-        val oldActive = oldItems.getOrNull(activeIndex)
-        val oldActiveId = activeItemId.ifBlank { oldActive?.id.orEmpty() }
-        val oldStateItem =
-            if (oldItems.isEmpty()) {
-                null
-            } else {
-                oldItems[state.currentIndex.coerceIn(0, oldItems.lastIndex)]
-            }
-        val stateStillNamesOldActive =
-            oldStateItem?.let { item ->
-                item.serverId == oldActive?.serverId &&
-                    item.id == oldActiveId &&
-                    item.playSessionId == activeBindingSessionId
-            } == true
-        val retainedIndex =
-            newItems.indexOfFirst { item ->
-                item.serverId == oldActive?.serverId &&
-                    item.id == oldActiveId &&
-                    item.playSessionId == activeBindingSessionId
-            }
-
-        if (activeIndex >= 0 && stateStillNamesOldActive && retainedIndex >= 0) {
-            items = newItems
-            activeIndex = retainedIndex
-            return
-        }
-
-        val newIndex = state.currentIndex.coerceIn(0, newItems.lastIndex)
-        val newActive = newItems.getOrNull(newIndex)
-        val activeChanged =
-            oldActive?.serverId != newActive?.serverId ||
-                oldActiveId != newActive?.id ||
-                activeBindingSessionId != newActive?.playSessionId
-        if (activeChanged) {
+    private suspend fun handleRebind(command: Command.Rebind) {
+        val (newItems, state, seeked) = command
+        val active = items.getOrNull(activeIndex)
+        val incoming = newItems.getOrNull(state.currentIndex)
+        val sameSession = active != null && incoming?.sameReportingSession(active) == true
+        val terminal = items.getOrNull(terminalIndex)
+        if (!sameSession) {
             applyDeparture()
             stopActive(PlaybackSyncTrigger.Stop)
         }
         items = newItems
-        if (activeChanged) {
-            terminalIndex = -1
-            handleUpdate(state)
-        } else {
-            activeIndex = newIndex
-        }
+        if (sameSession) activeIndex = state.currentIndex
+        terminalIndex = if (terminal == null) -1 else items.indexOfFirst { it.sameReportingSession(terminal) }
+        handleUpdate(state, seeked)
     }
 
     /** Stops the departed entry where it was last seen rather than where it was last reported. */
@@ -596,13 +594,24 @@ internal class PlaybackProgressReporter(
         try {
             if (activeIndex >= 0 && itemId.isNotBlank()) {
                 item?.let { recordCrossPlatform(it, trigger) }
-                activeSink?.stoppedWithMethod(
-                    itemId = itemId,
-                    sessionId = activeSessionId,
-                    positionTicks = activePositionMs.toTicks(),
-                    isPaused = activePaused,
-                    playMethod = activePlayMethod,
-                )
+                try {
+                    activeSink?.stoppedWithMethod(
+                        itemId = itemId,
+                        sessionId = activeSessionId,
+                        positionTicks = activePositionMs.toTicks(),
+                        isPaused = activePaused,
+                        playMethod = activePlayMethod,
+                    )
+                } catch (error: Exception) {
+                    // A failed HTTP request must not abort the next item's start in this command.
+                    currentCoroutineContext().ensureActive()
+                    AppLog.error(
+                        category = "playback.reporting",
+                        event = "stop_failed",
+                        message = "Could not report the end of the previous playback session",
+                        throwable = error,
+                    )
+                }
             }
         } finally {
             activeIndex = -1
@@ -648,9 +657,10 @@ internal class PlaybackProgressReporter(
         sessionId: String,
         trigger: PlaybackSyncTrigger,
     ) {
-        if (reportingSink(item) == null) return
+        val sync = playbackSync ?: return
         runCatching {
-            playbackSync?.recordPlayback(
+            if (reportingSink(item) == null) return
+            sync.recordPlayback(
                 mediaKey = item.watchKey,
                 aliases = item.matchKeys,
                 positionMs = positionMs,
@@ -692,9 +702,6 @@ internal class PlaybackProgressReporter(
                 is Command.Close -> "close"
             }
 }
-
-private fun List<PlayerMediaItem>.reportingBinding(): List<Triple<String?, String, String>> =
-    map { Triple(it.serverId, it.id, it.playSessionId) }
 
 private fun PlaybackState.playMethodFor(item: PlayerMediaItem): String =
     if (transcoding) "Transcode" else item.playMethod.embyValue

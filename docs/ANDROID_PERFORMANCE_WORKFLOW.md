@@ -1,6 +1,6 @@
 # Android 性能验证与 Profile 采集
 
-宏基准包含固定本地数据的生产首页滚动和真实 App 冷启动，分别验证渲染与初始启动。
+默认运行 5 个无需登录的场景。使用已登录测试片库的独立包时，可以通过 `--include-server` 一次运行全部 12 个场景。场景已接入脚本，真机表现以对应构建的 `summary.json` 为准。
 
 **2026-09-08 验证状态：S10 上真实冷启动的 5 次测量已通过；首页首次真机测试失败，滚动手势已调整，尚待复测。S10 现已断开，本轮还没有完整通过的启动与首页组合结果。**
 
@@ -17,6 +17,27 @@
 `HomeScreen` 仍负责真实 Store、路由可见性、刷新及导航。其状态渲染拆为 `HomeContentBody`，正常页面和测试使用同一段 LazyColumn、海报、轮播及片架代码。测试 activity、8 张可重复的 RGB PNG 和本地 URL 映射只存在于 performance 专用源目录；release/debug 不包含这个入口。测试使用生产 ImageLoader 派生实例，保留缓存预算和组件。
 
 首页测试必须等到生产 UI 至少绘制两帧、本地图片至少成功解码一次才出现 ready 标记；随后找到生产 `home-feed` LazyColumn，并验证滚动真正到达第三个有数据的片架。图片映射缺失、空列表、错误页面或滚动未发生会让测试失败。
+
+## UI 和动画验收
+
+| 测量范围 | 测试场景 | 核查重点 |
+| --- | --- | --- |
+| 默认运行的 5 项 | 冷启动、首页滚动、搜索与标签切换、密集弹幕、长按浮起菜单 | 首次显示时间、连续滚动、标签切换、菜单展开与收回 |
+| 片库增加 2 项 | 双指缩放密度、快速滑动 | 骨架和海报对齐，已保存密度随窗口宽度适配 |
+| 详情增加 2 项 | 下拉返回、片源比较后返回海报 | 进入和返回同一张海报，手势中断后内容保持可见 |
+| 播放增加 3 项 | 进出播放页、反向拖动、进度条进入胶片预览 | 控件显隐、拖动反馈、预览指针跟随 |
+
+完整测试需在隔离的 `.benchmark` 包中登录测试账号，提供有足够影片、多个可比较片源及可播放内容的媒体库。测试会改变隔离包内的浏览和播放状态。使用独立测试账号，避免影响常用账号的进度。缺少前置条件而跳过的场景不会通过完整性校验。只测单个动作可传 `--benchmark 'PlayerJourneyBenchmark#scrubIntoFilmstrip'`，可重复指定，不能同时传 `--include-server`。
+
+```sh
+python3 scripts/android_performance.py --serial "$ANDROID_SERIAL" --include-server --output artifacts/android-performance/full
+```
+
+每个场景要求 5 轮有效样本。脚本记录中位数、P95 和 P99。帧耗时使用 `frameDurationCpuMs`。设备提供 `frameOverrunMs` 时，同时统计超时量 P95、P99、帧数及超时帧占比。只有大于零的样本计为超时，快速完成的负值仍参与分位数计算。单次测试按全部帧加权，不假定设备始终运行在 60 Hz。
+
+`--max-missed-frame-percent` 可选范围为 0 到 100。开启后，任一选定帧场景缺少超时数据或超出限值都会失败，已汇总的有效耗时仍保留供排查。单独测冷启动时不适用。手动工作流提供同名输入 `max_missed_frame_percent` 和 `include_server`。比较时两次运行必须选择相同场景并使用同一套测试代码。
+
+视觉复核另行观察亮色、暗色、长标题、缺图、字体放大、横屏分栏和减弱动态效果。检查中途返回取消、同片多入口、没有预览图的进度条以及快速连续开关菜单。帧耗时本身无法验证触点、画面和文字是否对齐。
 
 ## 液态玻璃视觉样本
 
@@ -52,7 +73,7 @@ connected 测试明确保留本次隔离目标包和测试包，避免 AGP 卸�
 
 双 APK 身份及验签通过后即保留 `target.apk`、`test.apk` 和 `apk-identity.json`；身份文件包含目标/测试包名、runner、instrumentation 目标及两份 APK 的 SHA-256。`target-signature.txt`、`test-signature.txt` 保留验签日志；之后 connected 测试失败也不会删除已经验证的构建证据。成功汇总中同样记录 `test_apk_sha256` 和测试包身份。
 
-其余证据按实际执行进度保留：`device.json`、构建与仪器日志、R8 mapping 哈希、旅程 hash、测量前后电池信息，以及拉取成功的原始 JSON/trace。benchmark 模式的 `summary.json` 要求冷启动、首页滚动、搜索/我的/首页导航均存在，且各有 5 个非空有效测量轮次；空结果、重复结果、缺失测试和非有限数字都不能通过。只有启动测试通过不能作为完整宏基准基线。
+其余证据按实际执行进度保留：`device.json`、构建与仪器日志、R8 mapping 哈希、旅程 hash、测量前后电池信息，以及拉取成功的原始 JSON/trace。benchmark 模式的 `summary.json` 要求本次选择的每个场景均存在，且各有 5 个非空有效测量轮次；空结果、重复结果、缺失测试和非有限数字都不能通过。只有启动测试通过不能作为完整宏基准基线。
 
 ```powershell
 python scripts/android_performance.py --serial RF8M223V4MD --sdk D:/AndroidSDK --output artifacts/android-performance/second-run --baseline artifacts/android-performance/first-run/summary.json --gradle-arg=--offline

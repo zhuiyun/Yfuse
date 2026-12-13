@@ -100,7 +100,6 @@ import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
 import com.yfuse.core.designsystem.liquidGlass
-import com.yfuse.core.designsystem.liquidGlassInteractive
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
@@ -891,16 +890,7 @@ internal fun CircleControl(
                     when {
                         !bodyVisible -> it
                         filled -> it.background(PlayerTokens.playFill, CircleShape)
-                        else ->
-                            it
-                                .liquidGlassInteractive(CircleShape, interactions, enabled = enabled && interactive)
-                                .liquidGlass(
-                                    shape = CircleShape,
-                                    fill = videoControlBody(LocalAccessibilityOptions.current.opaqueGlass),
-                                    border = Color.White.copy(alpha = 0.26f),
-                                    over = Color.Black,
-                                    sheen = 0.78f,
-                                )
+                        else -> it.playerControlRim(interactions)
                     }
                 }.softSelectionSurface(
                     interactionSource = interactions,

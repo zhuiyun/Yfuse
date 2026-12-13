@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.floatingNavigationContentInset
@@ -162,7 +163,10 @@ fun UnifiedLibraryScreen(
                     .background(palette.border.copy(alpha = 0.6f)),
             )
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(125.dp),
+                columns =
+                    GridCells.Adaptive(
+                        posterMinimumWidth(LocalDensity.current.fontScale, captions = true, base = 125.dp),
+                    ),
                 modifier = Modifier.weight(1f),
                 // The dock's real clearance — it grows with 三键导航 and 大号文字 — not a fixed 122dp.
                 contentPadding =

@@ -94,21 +94,21 @@ import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogMotionHost
 import com.yfuse.core.designsystem.LocalHaptics
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionAction
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.Tips
 import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.ambientSeekAccent
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
@@ -265,7 +265,7 @@ private fun RefinedBottomBarContent(
     pictureTargetMs: () -> Long? = { null },
     picturePreview: @Composable () -> Unit = {},
 ) {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion() || !LocalMotionForeground.current
     val tips = LocalTips.current
     // Where the finger left the thumb. Read from derived state only, never from composition:
     // under a drag it changes sixty times a second.
@@ -385,17 +385,14 @@ private fun RefinedBottomBarContent(
                             ?.let { SeekFilmstripFrames(it, durationMs) }
                             ?.takeIf { it.count > 1 }
                     }
-                val retainedPreview = remember { mutableStateOf<TrickplayStoryboard?>(null) }
                 var hoverFraction by remember { mutableStateOf<Float?>(null) }
-                LaunchedEffect(preview) {
-                    if (preview != null) retainedPreview.value = preview
-                }
                 val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
+                TrackMotion(MotionAction.Seek, scrubbing.value)
                 if (preview == null && scrubbing.value) {
                     UnavailableSeekPreview(shownPositionMs(), "timeline", gestureTrace = railTrace)
                 }
                 AnimatedVisibility(
-                    visible = (scrubbing.value || activeHoverFraction != null) && preview != null,
+                    visible = scrubbing.value || activeHoverFraction != null,
                     enter =
                         if (reduceMotion) {
                             EnterTransition.None
@@ -416,8 +413,24 @@ private fun RefinedBottomBarContent(
                                 )
                         },
                 ) {
-                    val activePreview = preview ?: retainedPreview.value
-                    if (activePreview != null) {
+                    val activePreview = preview
+                    if (activePreview == null) {
+                        val target = activeHoverFraction?.let { scrubPositionMs(it, durationMs) } ?: shownPositionMs()
+                        RailAnchoredPreview(
+                            target,
+                            durationMs,
+                            Modifier.offset { IntOffset(0, -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx())) },
+                        ) { anchor ->
+                            SeekPositionCard(
+                                target,
+                                durationMs,
+                                chapterNameAt(chapters, target),
+                                chapterLine = chapters.isNotEmpty(),
+                                fine = activeHoverFraction == null && scrubUi.tier == SeekScrubTier.Fine,
+                                modifier = anchor,
+                            )
+                        }
+                    } else {
                         val previewHeight = trickplayPreviewHeight(activePreview, chapterLine = chapters.isNotEmpty())
                         BoxWithConstraints(
                             Modifier
@@ -429,10 +442,12 @@ private fun RefinedBottomBarContent(
                             // with the finger, which would otherwise cover it in the finer tiers.
                             val trackWidthPx = constraints.maxWidth
                             val tier = scrubUi.tier
-                            TrackMotion(MotionAction.Seek, activeHoverFraction == null)
                             val scrubFadeMs = if (reduceMotion) 0 else Motion.QUICK
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = tier != SeekScrubTier.Filmstrip || activeHoverFraction != null,
+                                visible =
+                                    filmstripFrames == null ||
+                                        tier != SeekScrubTier.Filmstrip ||
+                                        activeHoverFraction != null,
                                 enter = fadeIn(Motion.tween(scrubFadeMs)),
                                 exit = fadeOut(Motion.tween(scrubFadeMs)),
                                 label = "seek-preview-card",
@@ -505,7 +520,6 @@ private fun RefinedBottomBarContent(
                     accent = progressAccent,
                     onPress = onScrub,
                     enabled = !seekLocked && durationMs > 0L,
-                    showTimeBubble = trickplay == null,
                     trickplay = trickplay,
                     scrub = scrubUi,
                     onHoverFractionChanged = { hoverFraction = it },
@@ -945,7 +959,7 @@ private fun RefinedSpeedControl(
             ).touchTarget()
             .semantics { stateDescription = unavailableReason ?: "$figure 倍" }
             .graphicsLayer { alpha = if (unavailableReason == null) 1f else 0.44f }
-            .size(ring + ControlTouchPadding * 2),
+            .size(maxOf(ring + ControlTouchPadding * 2, MinTouchTarget)),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1043,8 +1057,6 @@ internal fun StandardSeekBar(
     modifier: Modifier = Modifier,
     onPress: () -> Unit = {},
     enabled: Boolean = true,
-    /** Without a trickplay preview, the scrubbed time rides above the thumb instead. */
-    showTimeBubble: Boolean = false,
     /**
      * The storyboard behind the filmstrip tier and Shift + arrow frame steps. Without one, moving
      * up off the rail stops at fine.
@@ -1522,100 +1534,12 @@ internal fun StandardSeekBar(
                     }
                 },
         )
-
-        // The storyboard usually resolves a beat into the drag, and the bubble is what the
-        // preview replaces. Cutting it out with an `if` took the readout away mid-gesture; the
-        // two hand over to each other instead.
-        AnimatedVisibility(
-            visible = showTimeBubble && dragging,
-            enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.QUICK, easing = Motion.Curve)),
-            exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.QUICK, easing = Motion.Curve)),
-            label = "seek-time-bubble",
-        ) {
-            // Grows out of the thumb on the same spring as the track, and settles back into
-            // it on release — the preview bubble's smaller sibling.
-            Box(
-                Modifier
-                    .width(SeekTimeBubbleWidth)
-                    .height(SeekTimeBubbleHeight)
-                    .offset {
-                        val bubblePx = SeekTimeBubbleWidth.roundToPx()
-                        IntOffset(
-                            x =
-                                (widthPx * shownFraction.value - bubblePx / 2f)
-                                    .toInt()
-                                    .coerceIn(0, (widthPx - bubblePx).coerceAtLeast(0)),
-                            // Up with the finger, which would otherwise sit on it in the finer tiers.
-                            y = -SeekTimeBubbleRise.roundToPx() - scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx()),
-                        )
-                    }.graphicsLayer {
-                        alpha = interaction.value
-                        val scale = 0.8f + 0.2f * interaction.value
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = 6.dp.toPx() * (1f - interaction.value)
-                    }.liquidGlass(
-                        shape = AppShapes.pill,
-                        fill = PlayerSurfaceColors.PanelBody.copy(alpha = 0.78f),
-                        border = Color.White.copy(alpha = 0.30f),
-                        over = Color.Black,
-                        sheen = 0.82f,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                val bubbleLabel by remember { derivedStateOf { formatTime(latestPositionMs()) } }
-                Text(bubbleLabel, style = AppTypography.caption.medium, color = Color.White)
-            }
-            // 精细, said over the time it is fine-tuning for as long as the tier lasts. With a
-            // storyboard the preview card says it instead, beside its own time.
-            val tierFadeMs = if (reduceMotion) 0 else Motion.QUICK
-            androidx.compose.animation.AnimatedVisibility(
-                visible = scrubUi.tier == SeekScrubTier.Fine,
-                enter = fadeIn(Motion.tween(tierFadeMs)),
-                exit = fadeOut(Motion.tween(tierFadeMs)),
-            ) {
-                Box(
-                    Modifier
-                        .width(SeekTierPillWidth)
-                        .height(SeekTimeBubbleHeight)
-                        .offset {
-                            val pillPx = SeekTierPillWidth.roundToPx()
-                            IntOffset(
-                                x =
-                                    (widthPx * shownFraction.value - pillPx / 2f)
-                                        .toInt()
-                                        .coerceIn(0, (widthPx - pillPx).coerceAtLeast(0)),
-                                y =
-                                    -(SeekTimeBubbleRise + SeekTimeBubbleHeight + SeekTierPillGap).roundToPx() -
-                                        scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx()),
-                            )
-                        }.liquidGlass(
-                            shape = AppShapes.pill,
-                            fill =
-                                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
-                                    .copy(alpha = 0.62f),
-                            border = Color.White.copy(alpha = 0.28f),
-                            over = Color.Black,
-                            sheen = 0.80f,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("精细 · $SEEK_FINE_LABEL", style = AppTypography.caption.medium, color = Color.White)
-                }
-            }
-        }
     }
 }
 
 /** The heat curve's strip: from just under the bar's top edge down to just above the rail. */
 private val SeekHeatTop = 4.dp
 private val SeekHeatHeight = 14.dp
-
-private val SeekTimeBubbleWidth = 60.dp
-private val SeekTierPillWidth = 80.dp
-private val SeekTierPillGap = 4.dp
-private val SeekTimeBubbleHeight = 22.dp
-private val SeekTimeBubbleRise = 26.dp
 
 /** Rail and thumb geometry: laid out at pressed size and scaled to resting size so press springs never re-measure. */
 private val SeekTrackRestingHeight = 3.5.dp

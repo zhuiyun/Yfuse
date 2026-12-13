@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -221,9 +222,9 @@ class TouchTargetFocusShape(
  * layer ever reached the screen. A cancel — the finger turned into a scroll — clears at once.
  */
 @Composable
-internal fun InteractionSource.collectVisiblePressAsState(): State<Boolean> {
+internal fun InteractionSource.collectVisiblePressAsState(contact: MutableState<Offset>? = null): State<Boolean> {
     val visible = remember(this) { mutableStateOf(false) }
-    LaunchedEffect(this) {
+    LaunchedEffect(this, contact) {
         val presses = mutableListOf<PressInteraction.Press>()
         var shownAt: TimeMark? = null
         var clearing: Job? = null
@@ -232,11 +233,13 @@ internal fun InteractionSource.collectVisiblePressAsState(): State<Boolean> {
                 is PressInteraction.Press -> {
                     clearing?.cancel()
                     presses += interaction
+                    contact?.value = interaction.pressPosition
                     shownAt = TimeSource.Monotonic.markNow()
                     visible.value = true
                 }
                 is PressInteraction.Release -> {
                     presses -= interaction.press
+                    if (presses.isNotEmpty()) contact?.value = presses.last().pressPosition
                     if (presses.isEmpty()) {
                         val shown = shownAt?.elapsedNow()?.inWholeMilliseconds ?: MIN_PRESS_VISIBLE_MS.toLong()
                         val remaining = MIN_PRESS_VISIBLE_MS - shown
@@ -253,6 +256,7 @@ internal fun InteractionSource.collectVisiblePressAsState(): State<Boolean> {
                 }
                 is PressInteraction.Cancel -> {
                     presses -= interaction.press
+                    if (presses.isNotEmpty()) contact?.value = presses.last().pressPosition
                     if (presses.isEmpty()) {
                         clearing?.cancel()
                         visible.value = false

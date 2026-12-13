@@ -29,6 +29,7 @@ class HandoffTogetherTest {
         var joins = 0
         var cancellations = 0
         var wait = false
+        var joinedMedia: String? = null
 
         override fun host(key: String) {
             hosts++
@@ -38,19 +39,18 @@ class HandoffTogetherTest {
         override fun join(
             code: String,
             key: String,
-        ) {
+        ): () -> Unit {
             joins++
             state.value =
                 if (wait) {
                     WatchTogetherState(connecting = true)
                 } else {
-                    WatchTogetherState(connected = true, roomCode = code, mediaKey = key)
+                    WatchTogetherState(connected = true, roomCode = code, mediaKey = joinedMedia ?: key)
                 }
-        }
-
-        override fun cancelJoin(code: String) {
-            cancellations++
-            state.value = WatchTogetherState()
+            return {
+                cancellations++
+                state.value = WatchTogetherState()
+            }
         }
     }
 
@@ -238,6 +238,18 @@ class HandoffTogetherTest {
             assertFalse(guest.controller.state.value.signedIn)
             assertEquals(0, guest.rooms.joins)
             guest.controller.close()
+        }
+
+    @Test
+    fun aRoomWhoseHostChangedEpisodesDuringJoinIsNotAccepted() =
+        runTest {
+            val rooms = Rooms().apply { joinedMedia = "tmdb:next" }
+            val guest = HandoffTogether(rooms)
+            val offer = assertNotNull(guest.presence(movie))
+            val card = offer.copy(together = offer.together!!.copy(room = "ABC234"))
+            assertEquals("对方已切换影片，请刷新后重试", guest.watch(target, card, 0, { true }) { error("direct") })
+            assertEquals(1, rooms.cancellations)
+            assertFalse(rooms.state.value.connected)
         }
 
     @Test

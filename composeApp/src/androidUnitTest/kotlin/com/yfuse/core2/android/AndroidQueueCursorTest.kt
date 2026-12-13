@@ -3,6 +3,7 @@ package com.yfuse.core2.android
 import com.yfuse.core2.api.YMediaItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class AndroidQueueCursorTest {
     @Test
@@ -16,7 +17,36 @@ class AndroidQueueCursorTest {
         assertEquals(1, index)
         index = 2
         items = listOf(next, previous, current)
-        assertEquals(0, index.toInt())
+        assertEquals(0, index)
         assertEquals(next.id, items[index].id)
+    }
+
+    @Test
+    fun repeatedStateTicksReadOneSlotUntilThePlayingItemMoves() {
+        val catalog = List(2_000) { YMediaItem("id-$it", "https://media/$it") }.toMutableList()
+        var reads = 0
+        val items =
+            object : AbstractList<YMediaItem>() {
+                override val size get() = catalog.size
+
+                override fun get(index: Int): YMediaItem {
+                    reads++
+                    return catalog[index]
+                }
+            }
+        var index by AndroidQueueCursor(catalog.last().id) { items }
+        assertEquals(1_999, index)
+        reads = 0
+        repeat(100) { assertEquals(1_999, index) }
+        assertEquals(100, reads)
+
+        val moved = catalog.removeAt(catalog.lastIndex)
+        catalog.add(1, moved)
+        assertEquals(1, index)
+        index = 10
+        val selected = catalog.removeAt(10)
+        assertFailsWith<IllegalStateException> { items[index] }
+        catalog.add(0, selected)
+        assertEquals(0, index)
     }
 }

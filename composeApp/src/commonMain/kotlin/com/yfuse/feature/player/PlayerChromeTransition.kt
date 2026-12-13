@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.CALM_DURATION_SCALE
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.calmMotion
 import kotlinx.coroutines.delay
@@ -86,7 +87,7 @@ internal fun ChromeVisibility(
     instantExit: Boolean = false,
     content: @Composable AnimatedVisibilityScope.() -> Unit,
 ) {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalMotionForeground.current
     val calm = !reduceMotion && calmMotion()
     // The two bars are one gesture in two halves: the title bar leads on the way in and
     // the transport follows a beat later; leaving, the transport goes first and the title
@@ -106,7 +107,8 @@ internal fun ChromeVisibility(
 
     val enter =
         when {
-            !moving || coversScreen -> fadeIn(fade)
+            !moving -> EnterTransition.None
+            coversScreen -> fadeIn(fade)
             edge == ChromeEdge.Top -> fadeIn(fade) + slideInVertically(slide) { -travel(it) }
             edge == ChromeEdge.Bottom -> fadeIn(fade) + slideInVertically(slide) { travel(it) }
             edge == ChromeEdge.End -> fadeIn(fade) + slideInHorizontally(slide) { travel(it) }
@@ -123,7 +125,8 @@ internal fun ChromeVisibility(
         }
     val exit =
         when {
-            !moving || coversScreen -> fadeOut(fadeAway)
+            !moving -> ExitTransition.None
+            coversScreen -> fadeOut(fadeAway)
             edge == ChromeEdge.Top -> fadeOut(fadeAway) + slideOutVertically(slideAway) { -travel(it) }
             edge == ChromeEdge.Bottom -> fadeOut(fadeAway) + slideOutVertically(slideAway) { travel(it) }
             edge == ChromeEdge.End -> fadeOut(fadeAway) + slideOutHorizontally(slideAway) { travel(it) }

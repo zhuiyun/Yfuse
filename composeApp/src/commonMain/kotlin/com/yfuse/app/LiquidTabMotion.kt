@@ -126,11 +126,16 @@ internal fun rememberLiquidTabMotion(
     // then cross the whole bar from there to wherever the person went next. It stays put while
     // hidden, and comes back already at the new tab: the bar fades it in, nothing slides.
     val lastShown = remember { intArrayOf(selected.coerceAtLeast(0)) }
-    if (selected >= 0) lastShown[0] = selected
+    val rest = (if (selected >= 0) selected else lastShown[0]).coerceIn(0, (count - 1).coerceAtLeast(0))
+    val foreground = LocalMotionForeground.current
     val wasHidden = remember { booleanArrayOf(selected < 0) }
     val reappearing = selected >= 0 && wasHidden[0]
-    SideEffect { wasHidden[0] = selected < 0 }
-    val target = dragIndex ?: lastShown[0].toFloat()
+    SideEffect {
+        wasHidden[0] = selected < 0
+        if (selected >= 0 && count > 0) lastShown[0] = rest
+    }
+    val instant = reduceMotion || !foreground || reappearing || selected < 0
+    val target = dragIndex?.coerceIn(0f, (count - 1).coerceAtLeast(0).toFloat()) ?: rest.toFloat()
     val previousTarget = remember { floatArrayOf(target) }
     val previousDirection = remember { booleanArrayOf(true) }
     val rightward = if (target == previousTarget[0]) previousDirection[0] else target > previousTarget[0]
@@ -142,31 +147,30 @@ internal fun rememberLiquidTabMotion(
     // settle more slowly, allowing the stretched lens to become round again.
     val left =
         animateFloatAsState(
-            target + 0.09f,
-            Motion.liquidTabEdge(reduceMotion || reappearing, dragging = dragIndex != null, leading = !rightward),
+            tabPillTargetLeft(target),
+            Motion.liquidTabEdge(instant, dragging = dragIndex != null, leading = !rightward),
             label = "liquidTabLeft",
         )
     val right =
         animateFloatAsState(
-            target + 0.91f,
-            Motion.liquidTabEdge(reduceMotion || reappearing, dragging = dragIndex != null, leading = rightward),
+            tabPillTargetRight(target),
+            Motion.liquidTabEdge(instant, dragging = dragIndex != null, leading = rightward),
             label = "liquidTabRight",
         )
     val sweep = remember { Animatable(1f) }
     var previousSelection by remember { mutableStateOf(selected) }
     var previousRelease by remember { mutableStateOf(release) }
-    LaunchedEffect(selected, release, dragIndex != null, reduceMotion) {
+    LaunchedEffect(selected, release, dragIndex != null, instant) {
         val changed = selected != previousSelection || release != previousRelease
         previousSelection = selected
         previousRelease = release
         sweep.snapTo(1f)
-        if (changed && selected >= 0 && dragIndex == null && !reduceMotion) {
+        if (changed && selected in 0 until count && dragIndex == null && !instant) {
             sweep.snapTo(0f)
             sweep.animateTo(1f, tween(Motion.TAB_SWEEP, easing = Motion.Curve))
         }
     }
-    val foreground = LocalMotionForeground.current
-    TrackMotion(MotionAction.Tab, dragIndex != null)
+    TrackMotion(MotionAction.Tab, foreground && dragIndex != null)
     val gestures =
         Modifier.pointerInput(selected, count, rtl, foreground) {
             if (!foreground || count <= 0) return@pointerInput

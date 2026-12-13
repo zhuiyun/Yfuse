@@ -39,9 +39,11 @@ internal class MediaRouteOrigins {
 /** Keep the surfaces stationary while the shared artwork supplies the spatial movement. */
 internal fun cinemaPosterPageTransform(popping: Boolean): ContentTransform =
     ContentTransform(
-        targetContentEnter = fadeIn(Motion.tween(CinemaMotion.POSTER_PAGE)),
-        initialContentExit = fadeOut(Motion.tween(CinemaMotion.POSTER_PAGE)),
-        targetContentZIndex = if (popping) -1f else 0f,
+        // Only the front surface changes opacity. Two partial alphas expose the window
+        // between posters, especially visible on a light-to-dark artwork change.
+        targetContentEnter = fadeIn(Motion.tween(CinemaMotion.POSTER_PAGE), initialAlpha = if (popping) 1f else 0f),
+        initialContentExit = fadeOut(Motion.tween(CinemaMotion.POSTER_PAGE), targetAlpha = if (popping) 0f else 1f),
+        targetContentZIndex = if (popping) -1f else 1f,
         sizeTransform = null,
     )
 

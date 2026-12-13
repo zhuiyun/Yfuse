@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,8 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
+import com.yfuse.core.designsystem.calmMotion
+import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.widget.WidgetSection
 
 internal val LocalGalleryMotionAllowed = compositionLocalOf { true }
@@ -109,7 +112,11 @@ internal fun WidgetHomeSections(
 ) {
     val state = rememberLazyListState()
     ScrollToTopOnReselect(state)
-    val visible = LocalRouteVisible.current
+    val visible =
+        LocalRouteVisible.current &&
+            LocalMotionForeground.current &&
+            !LocalAccessibilityOptions.current.reduceMotion &&
+            !calmMotion()
     val leading by remember(state) {
         derivedStateOf {
             val view = state.layoutInfo
@@ -140,7 +147,7 @@ internal fun WidgetHomeSections(
                 verticalArrangement = Arrangement.spacedBy(if (maxWidth >= 600.dp) 28.dp else 18.dp),
             ) {
                 if (sections.isEmpty()) item { empty() }
-                items(sections, key = { it.id }) { section ->
+                motionItems(sections, key = { it.id }) { section ->
                     val scroll =
                         remember(section.id, state) {
                             {

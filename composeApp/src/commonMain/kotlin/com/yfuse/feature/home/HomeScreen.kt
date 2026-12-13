@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -556,7 +557,7 @@ internal fun HomeContentBody(
                     } else if (recommendationsFailed) {
                         motionItem(key = "recommendations-error") {
                             ErrorState(
-                                message = state.error!!,
+                                message = state.error,
                                 onRetry = {
                                     onIntent(HomeIntent.Retry)
                                     if (calendarState.error != null) onRefreshCalendar()
@@ -718,7 +719,7 @@ internal fun HomeContentBody(
                                     calendarState.error != null && !recommendationsFailed -> {
                                         motionItem(key = "airing-calendar-error") {
                                             ErrorState(
-                                                message = calendarState.error!!,
+                                                message = calendarState.error,
                                                 onRetry = onRefreshCalendar,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
@@ -1284,6 +1285,7 @@ private fun HeroCaption(
     val captionProgress = rememberCarouselCaptionProgress(selected)
     Column(
         modifier
+            .widthIn(max = 560.dp)
             .fillMaxWidth()
             .padding(
                 start = Dimens.pageHorizontal,
@@ -1365,8 +1367,8 @@ private fun HeroCaption(
                     Text(
                         text = overview,
                         modifier = Modifier.carouselCaptionEntry(captionProgress, stage = 1),
-                        style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                        color = Color.White.copy(alpha = 0.80f),
+                        style = AppTypography.body.regular.copy(shadow = HeroTextShadow),
+                        color = Color.White.copy(alpha = 0.90f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

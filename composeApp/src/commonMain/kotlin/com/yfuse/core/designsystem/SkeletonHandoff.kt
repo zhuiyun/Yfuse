@@ -31,16 +31,18 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The one row stagger: search results and skeleton hand-offs arrive on the same beat. */
-internal const val HANDOFF_ROW_MS = Motion.SEARCH_ROW_STAGGER
-private const val HANDOFF_REVEAL_MS = 1000
+/** Twelve delayed rows plus the final 340 ms reveal fill one second. Independent of the poster lift. */
+internal const val HANDOFF_ROW_MS = 55
+private const val HANDOFF_MAX_INDEX = 12
+private const val HANDOFF_ROW_REVEAL_MS = 340
+private const val HANDOFF_REVEAL_MS = HANDOFF_MAX_INDEX * HANDOFF_ROW_MS + HANDOFF_ROW_REVEAL_MS
 
 internal class SkeletonArrival(
     val progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
 ) {
     private val order = mutableMapOf<Any, Int>()
 
-    fun index(key: Any): Int = order.getOrPut(key) { order.size.coerceAtMost(12) }
+    fun index(key: Any): Int = order.getOrPut(key) { order.size.coerceAtMost(HANDOFF_MAX_INDEX) }
 }
 
 internal val LocalSkeletonArrival = staticCompositionLocalOf<SkeletonArrival?> { null }
@@ -49,8 +51,8 @@ internal fun skeletonRowProgress(
     progress: Float,
     index: Int,
 ): Float {
-    val delay = index.coerceIn(0, 12) * HANDOFF_ROW_MS
-    return Motion.Curve.transform(((progress * HANDOFF_REVEAL_MS - delay) / 340f).coerceIn(0f, 1f))
+    val delay = index.coerceIn(0, HANDOFF_MAX_INDEX) * HANDOFF_ROW_MS
+    return Motion.Curve.transform(((progress * HANDOFF_REVEAL_MS - delay) / HANDOFF_ROW_REVEAL_MS).coerceIn(0f, 1f))
 }
 
 /** Also supports mixed lazy feeds: animateItem retains their removed skeletons during dissolution. */
@@ -62,6 +64,7 @@ internal fun SkeletonArrivalScope(
     // 静息 drops the row-by-row arrival: the skeleton's own fade out is enough.
     val moving =
         LocalRouteVisible.current &&
+            LocalMotionForeground.current &&
             !LocalRouteTransitionRunning.current &&
             !LocalAccessibilityOptions.current.reduceMotion &&
             !calmMotion()
@@ -92,7 +95,8 @@ internal fun SkeletonHandoff(
     skeleton: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val reduce = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
+    val reduce =
+        LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current || !LocalMotionForeground.current
     val showSkeleton = rememberDelayedBusy(loading)
     // The arrival only follows a skeleton that was actually seen.
     SkeletonArrivalScope(showSkeleton) {

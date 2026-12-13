@@ -29,10 +29,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalMotionForeground
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.TrackMotion
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackChapter
 import kotlinx.coroutines.delay
@@ -66,14 +68,14 @@ internal fun PictureScrubPreview(
             gestureTrace,
         )
     }
-    val visible = position != null && !overlayOpen && storyboard != null
+    val visible = position != null && !overlayOpen
     val retainedPosition = androidx.compose.runtime.remember { longArrayOf(0L) }
     val retainedStep = androidx.compose.runtime.remember { arrayOfNulls<StepSeekPreview>(1) }
-    if (visible && position != null) {
+    if (visible) {
         retainedPosition[0] = position
         retainedStep[0] = activeStep
     }
-    val reduceMotion = com.yfuse.core.designsystem.LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion() || !LocalMotionForeground.current
     val enterMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
     val exitMs = if (reduceMotion) 0 else com.yfuse.core.designsystem.Motion.QUICK
     val reveal =
@@ -95,10 +97,20 @@ internal fun PictureScrubPreview(
                     .tween(exitMs, easing = com.yfuse.core.designsystem.Motion.Curve),
             ),
     ) {
-        val board = storyboard ?: return@AnimatedVisibility
-        val shownPosition = if (visible && position != null) position else retainedPosition[0]
+        val board = storyboard
+        val shownPosition = if (visible) position else retainedPosition[0]
         val shownStep = if (visible) activeStep else retainedStep[0]
         RailAnchoredPreview(shownPosition, durationMs, modifier) { placement ->
+            if (board == null) {
+                SeekPositionCard(
+                    shownPosition,
+                    durationMs,
+                    fileChapterNameAt(chapters, shownPosition),
+                    chapterLine = chapters.isNotEmpty(),
+                    modifier = placement,
+                )
+                return@RailAnchoredPreview
+            }
             TrickplayPreview(
                 board,
                 shownPosition,

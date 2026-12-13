@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -42,7 +43,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.cos
@@ -81,11 +81,11 @@ fun ErrorState(
         }
         Text(
             message,
-            style = AppTypography.body.regular.copy(lineHeight = 21.sp),
+            style = AppTypography.body.reading,
             color = palette.error,
             textAlign = TextAlign.Center,
             // A failure stops what the person was doing, so a screen reader says it at once.
-            modifier = entrance.item(1).liveStatus(assertive = true),
+            modifier = entrance.item(1).widthIn(max = 480.dp).liveStatus(assertive = true),
         )
         Box(entrance.item(2)) {
             AccentChipButton(label = retryLabel, onClick = onRetry)
@@ -139,7 +139,7 @@ fun PageHint(
                 style = AppTypography.section.strong,
                 color = palette.text,
                 textAlign = TextAlign.Center,
-                modifier = entrance.item(1),
+                modifier = entrance.item(1).widthIn(max = 480.dp),
             )
         }
         Text(
@@ -147,7 +147,7 @@ fun PageHint(
             style = AppTypography.body.reading,
             color = palette.sub,
             textAlign = TextAlign.Center,
-            modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).liveStatus(),
+            modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).widthIn(max = 480.dp).liveStatus(),
         )
         if (actionContent != null) {
             Box(entrance.item(if (title.isNullOrBlank()) 2 else 3)) {
@@ -238,8 +238,9 @@ internal fun skeletonSweepAt(millis: Long): Float {
 
 @Composable
 fun SkeletonPulseProvider(content: @Composable () -> Unit) {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val visible = LocalRouteVisible.current
+    val reduceMotion =
+        LocalAccessibilityOptions.current.reduceMotion || calmMotion() || LocalMotionBudget.current.reduced
+    val visible = LocalRouteVisible.current && LocalMotionForeground.current
     val clock = remember { SkeletonPulseClock() }
     val hasConsumers = clock.consumerCount > 0
 
@@ -277,7 +278,7 @@ fun SkeletonBlock(
     phaseMs: Int = 0,
 ) {
     val clock = LocalSkeletonPulseClock.current
-    val visible = LocalRouteVisible.current
+    val visible = LocalRouteVisible.current && LocalMotionForeground.current
     DisposableEffect(clock, visible) {
         if (visible) clock?.registerConsumer()
         onDispose { if (visible) clock?.unregisterConsumer() }
@@ -289,7 +290,7 @@ fun SkeletonBlock(
                 val pulse = clock
                 alpha =
                     when {
-                        pulse == null -> 1f
+                        !visible || pulse == null -> 1f
                         pulse.millis.longValue < 0L || phaseMs == 0 -> pulse.alpha.floatValue
                         else -> skeletonPulseAt(pulse.millis.longValue, phaseMs)
                     }
@@ -307,7 +308,7 @@ fun SkeletonBlock(
 fun Modifier.skeletonSweep(enabled: Boolean = true): Modifier {
     if (!enabled) return this
     val clock = LocalSkeletonPulseClock.current ?: return this
-    val visible = LocalRouteVisible.current
+    val visible = LocalRouteVisible.current && LocalMotionForeground.current
     DisposableEffect(clock, visible) {
         if (visible) clock.registerConsumer()
         onDispose { if (visible) clock.unregisterConsumer() }
@@ -315,6 +316,7 @@ fun Modifier.skeletonSweep(enabled: Boolean = true): Modifier {
     val band = skeletonSweepBand()
     return drawWithContent {
         drawContent()
+        if (!visible) return@drawWithContent
         val progress = skeletonSweepAt(clock.millis.longValue)
         if (progress < 0f) return@drawWithContent
         // The band travels the diagonal, 120° like the page-level sweep in the design:
