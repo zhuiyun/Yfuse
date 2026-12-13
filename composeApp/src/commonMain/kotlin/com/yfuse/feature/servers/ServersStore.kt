@@ -80,17 +80,17 @@ data class LoginForm(
                 hasValidEndpoint &&
                 !submitting
 
+    internal val hasValidAddress: Boolean
+        get() = parseServerAddress(host)?.host?.isNotBlank() == true && validServerPort(port)
+
+    internal val hasCredentials: Boolean
+        get() = if (kind == MediaServerKind.Plex) password.isNotBlank() else username.isNotBlank()
+
     private val hasValidEndpoint: Boolean
-        get() =
-            parseServerAddress(host)?.host?.isNotBlank() == true &&
-                validServerPort(port) &&
-                validateEmbyServerEndpoint(url, httpRiskAccepted).allowed
+        get() = hasValidAddress && validateEmbyServerEndpoint(url, httpRiskAccepted).allowed
 
     val canSubmit: Boolean
-        get() =
-            hasValidEndpoint &&
-                !submitting &&
-                if (kind == MediaServerKind.Plex) password.isNotBlank() else username.isNotBlank()
+        get() = !submitting && hasCredentials && hasValidEndpoint
 }
 
 /**
@@ -541,6 +541,7 @@ class ServersStoreFactory(
                 }
                 is ServersIntent.ServerNameChanged -> dispatch(Msg.ServerName(intent.value))
                 is ServersIntent.ProviderChanged -> {
+                    if (intent.kind == state().form.kind) return
                     stopQuickConnect(resetState = true, notifyGateway = true)
                     stopPlexAccount(resetState = true)
                     dispatch(Msg.Provider(intent.kind))
@@ -1347,16 +1348,16 @@ class ServersStoreFactory(
                             form.copy(
                                 https = msg.https,
                                 port =
-                                    if (form.kind == MediaServerKind.Plex) {
-                                        "32400"
-                                    } else {
-                                        defaultServerPort(msg.https)
+                                    when {
+                                        form.portChosen && validServerPort(form.port) -> form.port
+                                        form.kind == MediaServerKind.Plex -> "32400"
+                                        else -> defaultServerPort(msg.https)
                                     },
                                 httpRiskAccepted = false,
                                 error = null,
-                                // The port was just reset to the protocol's own, so it follows again.
+                                // A manually entered reverse-proxy port is independent of the scheme.
                                 protocolChosen = true,
-                                portChosen = false,
+                                portChosen = form.portChosen && validServerPort(form.port),
                             ),
                         connectionEdited = true,
                     )

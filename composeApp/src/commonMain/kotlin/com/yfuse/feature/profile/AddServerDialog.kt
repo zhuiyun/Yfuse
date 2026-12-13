@@ -1,17 +1,20 @@
 package com.yfuse.feature.profile
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +78,21 @@ fun AddServerDialog(
     val form = state.form
     val uriHandler = LocalUriHandler.current
     val editing = state.editingServerId != null
-    val endpointValidation = validateEmbyServerEndpoint(form.url, form.httpRiskAccepted)
+    // Editing credentials must not repeatedly parse the endpoint or keep credentials in a key.
+    val endpointValidation =
+        remember(form.host, form.port, form.https, form.basePath, form.httpRiskAccepted) {
+            validateEmbyServerEndpoint(form.url, form.httpRiskAccepted)
+        }
+    val validEndpoint =
+        remember(form.host, form.port, endpointValidation.allowed) {
+            endpointValidation.allowed && form.hasValidAddress
+        }
+    val quickAvailable = validEndpoint && form.kind != MediaServerKind.Plex
+    val hostFocus = remember { FocusRequester() }
+    val portFocus = remember { FocusRequester() }
+    val pathFocus = remember { FocusRequester() }
+    val userFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
     // What the form held when it opened: empty to add a server, its saved details to edit one.
     val openedForm = remember(state.editingServerId) { form }
     val holdsInput = form.hasInputSince(openedForm)
@@ -81,9 +102,11 @@ fun AddServerDialog(
     // the credentials, so a Plex server offers 重新登录 once a token is in or its account signs in.
     val quick = state.quickConnect
     val authorizing = quick is QuickConnectUiState.AwaitingApproval || quick == QuickConnectUiState.CheckingSupport
+    val nameOnly = editing && !state.connectionEdited && !state.reauthenticating
     val canSubmit =
         !authorizing &&
-            (form.canSubmit || (editing && !state.connectionEdited && !state.reauthenticating)) &&
+            ((validEndpoint && form.hasCredentials) || nameOnly) &&
+            !form.submitting &&
             endpointValidation.allowed &&
             (!editing || form.serverName.isNotBlank())
     val submit = { if (canSubmit && !form.submitting) sendIntent(ServersIntent.Submit) }
@@ -91,6 +114,10 @@ fun AddServerDialog(
     GlassDialog(
         onDismiss = onDismiss,
         scrollable = false,
+        contentPadding = 20.dp,
+        windowPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(24.dp),
+        growFromControl = true,
         // Once anything is entered, closing asks before discarding the form.
         confirmDismiss = {
             if (holdsInput) confirmDiscard = true
@@ -104,15 +131,10 @@ fun AddServerDialog(
                 when {
                     state.reauthenticating -> "重新登录"
                     editing -> "编辑服务器"
-                    else -> "添加服务器"
+                    else -> "登录服务器"
                 },
-            subtitle =
-                when {
-                    state.reauthenticating -> "保存的登录已失效，重新登录后即可继续浏览"
-                    editing -> "名称可直接修改；连接信息变更后需重新登录"
-                    else -> "连接 Emby、Jellyfin 或 Plex 服务器"
-                },
-            onClose = onDismiss,
+            subtitle = if (state.reauthenticating) "保存的登录已失效，请重新登录" else null,
+            onClose = { if (holdsInput) confirmDiscard = true else onDismiss() },
         )
 
         // Only the fields scroll. The header, validation message, and submit button remain
@@ -124,335 +146,301 @@ fun AddServerDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FieldLabel("服务器信息")
-            ServerFormSection {
-                ServerFormRow(label = "服务类型", divider = true, labelBottomPadding = 6.dp) {
-                    Row(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                MediaServerKind.entries.forEach { provider ->
+                    ServerProviderSegment(
+                        label = provider.name,
+                        kind = provider,
+                        selectedKind = form.kind,
+                        modifier = Modifier.weight(1f),
+                        enabled = !form.submitting,
                     ) {
-                        ServerProviderSegment(
-                            "Emby",
-                            MediaServerKind.Emby,
-                            form.kind,
-                            Modifier.weight(1f),
-                            enabled = !form.submitting,
-                            outlined = true,
-                        ) {
-                            sendIntent(ServersIntent.ProviderChanged(MediaServerKind.Emby))
-                        }
-                        ServerProviderSegment(
-                            "Jellyfin",
-                            MediaServerKind.Jellyfin,
-                            form.kind,
-                            Modifier.weight(1f),
-                            enabled = !form.submitting,
-                            outlined = true,
-                        ) {
-                            sendIntent(ServersIntent.ProviderChanged(MediaServerKind.Jellyfin))
-                        }
-                        ServerProviderSegment(
-                            "Plex",
-                            MediaServerKind.Plex,
-                            form.kind,
-                            Modifier.weight(1f),
-                            enabled = !form.submitting,
-                            outlined = true,
-                        ) {
-                            sendIntent(ServersIntent.ProviderChanged(MediaServerKind.Plex))
-                        }
+                        if (provider != form.kind) sendIntent(ServersIntent.ProviderChanged(provider))
                     }
-                }
-                ServerFormRow(label = "协议", divider = true, labelBottomPadding = 6.dp) {
-                    Row(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        ServerProtocolSegment(
-                            "HTTPS",
-                            form.https,
-                            Modifier.weight(1f),
-                            enabled = !form.submitting,
-                            outlined = true,
-                        ) {
-                            sendIntent(ServersIntent.ProtocolChanged(true))
-                        }
-                        ServerProtocolSegment(
-                            "HTTP",
-                            !form.https,
-                            Modifier.weight(1f),
-                            enabled = !form.submitting,
-                            outlined = true,
-                        ) {
-                            sendIntent(ServersIntent.ProtocolChanged(false))
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(0.68f)) {
-                        ServerFormInput(
-                            outlined = true,
-                            label = "服务器地址",
-                            value = form.host,
-                            placeholder = "emby.example.com",
-                            enabled = !form.submitting,
-                            keyboardType = KeyboardType.Uri,
-                            divider = true,
-                        ) { sendIntent(ServersIntent.HostChanged(it)) }
-                    }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(0.32f)) {
-                        ServerFormInput(
-                            outlined = true,
-                            label = "端口",
-                            value = form.port,
-                            enabled = !form.submitting,
-                            keyboardType = KeyboardType.Number,
-                            divider = true,
-                        ) { sendIntent(ServersIntent.PortChanged(it)) }
-                    }
-                }
-                if (form.host.isNotBlank() &&
-                    !endpointValidation.allowed &&
-                    !endpointValidation.message.isNullOrBlank()
-                ) {
-                    Text(
-                        endpointValidation.message,
-                        style = AppTypography.caption.medium,
-                        color = palette.error,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-                ServerFormInput(
-                    outlined = true,
-                    label = "显示名称",
-                    value = form.serverName,
-                    placeholder = if (editing) "输入服务器名称" else "选填，留空跟随服务器名",
-                    enabled = !form.submitting,
-                    divider = true,
-                ) { sendIntent(ServersIntent.ServerNameChanged(it)) }
-                if (editing && form.serverName.isBlank()) {
-                    Text(
-                        "请输入服务器显示名称",
-                        style = AppTypography.caption.medium,
-                        color = palette.error,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
                 }
             }
-            val credentialsVisible =
-                editing ||
-                    form.kind == MediaServerKind.Plex ||
-                    form.canStartQuickConnect ||
-                    form.submitting ||
-                    form.username.isNotEmpty() ||
-                    form.password.isNotEmpty()
-            if (credentialsVisible) {
-                if (form.canStartQuickConnect) {
-                    QuickConnectBlock(
-                        quick,
-                        authorizing,
-                        onStart = { sendIntent(ServersIntent.StartQuickConnect) },
-                        onCancel = { sendIntent(ServersIntent.CancelQuickConnect) },
-                    )
+            ServerFormInput(
+                capsule = true,
+                label = "显示名称",
+                value = form.serverName,
+                placeholder = if (editing) "输入服务器名称" else "留空使用服务器名称",
+                enabled = !form.submitting,
+                divider = false,
+                nextField = hostFocus,
+            ) { sendIntent(ServersIntent.ServerNameChanged(it)) }
+            if (editing && form.serverName.isBlank()) {
+                Text("请输入服务器显示名称", style = AppTypography.caption.medium, color = palette.error)
+            }
+            Column {
+                ServerFormInput(
+                    capsule = true,
+                    label = "服务器地址",
+                    value = form.host,
+                    placeholder = "media.example.com",
+                    enabled = !form.submitting,
+                    keyboardType = KeyboardType.Uri,
+                    divider = false,
+                    fieldFocus = hostFocus,
+                    nextField = portFocus,
+                    leading = {
+                        val scheme = if (form.https) "https://" else "http://"
+                        Text(
+                            scheme,
+                            style = AppTypography.body.medium,
+                            color = palette.text,
+                            modifier =
+                                Modifier.pressableTarget(
+                                    AppShapes.pill,
+                                    enabled = !form.submitting,
+                                    onClickLabel = if (form.https) "切换到 HTTP" else "切换到 HTTPS",
+                                ) { sendIntent(ServersIntent.ProtocolChanged(!form.https)) },
+                        )
+                    },
+                ) { sendIntent(ServersIntent.HostChanged(it)) }
+                val invalid = form.host.isNotBlank() && !validEndpoint
+                Text(
+                    when {
+                        invalid -> endpointValidation.message ?: "请检查服务器地址和端口"
+                        !form.https -> "HTTP 未加密，轻点 http:// 切换到 HTTPS"
+                        else -> "可粘贴完整地址，轻点 https:// 切换协议"
+                    },
+                    style = AppTypography.caption.regular,
+                    color = if (invalid) palette.error else palette.sub2,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(0.34f)) {
+                    ServerFormInput(
+                        capsule = true,
+                        label = "端口",
+                        value = form.port,
+                        enabled = !form.submitting,
+                        keyboardType = KeyboardType.Number,
+                        divider = false,
+                        fieldFocus = portFocus,
+                        nextField = pathFocus,
+                    ) { sendIntent(ServersIntent.PortChanged(it)) }
                 }
-                if (!authorizing) {
-                    FieldLabel("账号")
-                    ServerFormSection {
-                        if (form.kind == MediaServerKind.Plex) {
-                            ServerFormRow(label = "Plex 云账号", divider = true) {
-                                Column(
-                                    Modifier.motionAwareAnimateContentSize().contentHandoff(state.plexAccount::class),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    PlexAccountStage(state.plexAccount)
-                                    when (val account = state.plexAccount) {
-                                        PlexAccountUiState.Idle,
-                                        PlexAccountUiState.Cancelled,
-                                        PlexAccountUiState.Expired,
-                                        is PlexAccountUiState.Error,
-                                        -> {
+                Box(Modifier.weight(0.66f)) {
+                    ServerFormInput(
+                        capsule = true,
+                        label = "路径（可空）",
+                        value = form.basePath,
+                        enabled = !form.submitting,
+                        keyboardType = KeyboardType.Uri,
+                        divider = false,
+                        fieldFocus = pathFocus,
+                        nextField =
+                            when {
+                                authorizing -> null
+                                form.kind == MediaServerKind.Plex -> passwordFocus
+                                else -> userFocus
+                            },
+                    ) { sendIntent(ServersIntent.BasePathChanged(it)) }
+                }
+            }
+            if (!authorizing) {
+                ServerFormSection {
+                    if (form.kind == MediaServerKind.Plex) {
+                        ServerFormRow(label = "Plex 云账号", divider = true) {
+                            Column(
+                                Modifier.motionAwareAnimateContentSize().contentHandoff(state.plexAccount::class),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PlexAccountStage(state.plexAccount)
+                                when (val account = state.plexAccount) {
+                                    PlexAccountUiState.Idle,
+                                    PlexAccountUiState.Cancelled,
+                                    PlexAccountUiState.Expired,
+                                    is PlexAccountUiState.Error,
+                                    -> {
+                                        Text(
+                                            when (account) {
+                                                PlexAccountUiState.Expired -> "登录码已过期，请重新开始。"
+                                                PlexAccountUiState.Cancelled -> "已取消 Plex 账号登录。"
+                                                is PlexAccountUiState.Error -> account.message
+                                                else -> "使用 plex.tv 账号发现服务器，并保留远程与 Relay 线路。"
+                                            },
+                                            style = AppTypography.caption.regular,
+                                            color =
+                                                if (account is PlexAccountUiState.Error) {
+                                                    palette.error
+                                                } else {
+                                                    palette.sub2
+                                                },
+                                        )
+                                        ServerFormButton(
+                                            label =
+                                                if (account ==
+                                                    PlexAccountUiState.Idle
+                                                ) {
+                                                    "使用 Plex 账号登录"
+                                                } else {
+                                                    "重新登录"
+                                                },
+                                            onClick = { sendIntent(ServersIntent.StartPlexAccountSignIn) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    PlexAccountUiState.Starting,
+                                    PlexAccountUiState.LoadingAccount,
+                                    PlexAccountUiState.LoadingServers,
+                                    PlexAccountUiState.Connecting,
+                                    -> {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            OrbProgress(size = 14.dp, color = accent.accent)
                                             Text(
                                                 when (account) {
-                                                    PlexAccountUiState.Expired -> "登录码已过期，请重新开始。"
-                                                    PlexAccountUiState.Cancelled -> "已取消 Plex 账号登录。"
-                                                    is PlexAccountUiState.Error -> account.message
-                                                    else -> "使用 plex.tv 账号发现服务器，并保留远程与 Relay 线路。"
+                                                    PlexAccountUiState.Starting -> "正在申请登录码…"
+                                                    PlexAccountUiState.LoadingAccount -> "正在读取 Plex Home…"
+                                                    PlexAccountUiState.LoadingServers -> "正在发现账号服务器…"
+                                                    else -> "正在验证服务器线路…"
                                                 },
-                                                style = AppTypography.caption.regular,
-                                                color =
-                                                    if (account is PlexAccountUiState.Error) {
-                                                        palette.error
-                                                    } else {
-                                                        palette.sub2
-                                                    },
+                                                style = AppTypography.caption.medium,
+                                                color = palette.body,
+                                            )
+                                        }
+                                    }
+                                    is PlexAccountUiState.AwaitingAuthorization -> {
+                                        androidx.compose.foundation.text.selection.SelectionContainer {
+                                            Text(
+                                                "登录码  ${account.code}",
+                                                style = AppTypography.body.strong,
+                                                color = palette.text,
+                                            )
+                                        }
+                                        Text(
+                                            "在 Plex 页面确认后会自动继续。",
+                                            style = AppTypography.caption.regular,
+                                            color = palette.sub2,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ServerFormButton(
+                                                label = "打开 Plex 授权页",
+                                                onClick = { uriHandler.openUri(account.authUrl) },
+                                                modifier = Modifier.weight(1f),
                                             )
                                             ServerFormButton(
-                                                label =
-                                                    if (account ==
-                                                        PlexAccountUiState.Idle
-                                                    ) {
-                                                        "使用 Plex 账号登录"
-                                                    } else {
-                                                        "重新登录"
+                                                label = "取消",
+                                                onClick = { sendIntent(ServersIntent.CancelPlexAccountSignIn) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                    is PlexAccountUiState.SelectingHomeUser -> {
+                                        Text(
+                                            "选择 Plex Home 用户",
+                                            style = AppTypography.caption.strong,
+                                            color = palette.text,
+                                        )
+                                        if (account.users.any { it.pinProtected }) {
+                                            ServerFormInput(
+                                                capsule = true,
+                                                label = "Home PIN（受保护用户）",
+                                                value = state.plexHomePin,
+                                                divider = false,
+                                                password = true,
+                                                keyboardType = KeyboardType.Number,
+                                            ) { sendIntent(ServersIntent.PlexHomePinChanged(it)) }
+                                        }
+                                        account.error?.let {
+                                            Text(it, style = AppTypography.caption.medium, color = palette.error)
+                                        }
+                                        account.users.forEach { user ->
+                                            PlexChoiceRow(
+                                                title = user.name,
+                                                subtitle =
+                                                    buildString {
+                                                        append(if (user.admin) "管理员" else "家庭用户")
+                                                        if (user.pinProtected) append(" · 需要 PIN")
                                                     },
-                                                onClick = { sendIntent(ServersIntent.StartPlexAccountSignIn) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
+                                            ) { sendIntent(ServersIntent.SelectPlexHomeUser(user.id)) }
                                         }
-                                        PlexAccountUiState.Starting,
-                                        PlexAccountUiState.LoadingAccount,
-                                        PlexAccountUiState.LoadingServers,
-                                        PlexAccountUiState.Connecting,
-                                        -> {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                OrbProgress(size = 14.dp, color = accent.accent)
-                                                Text(
-                                                    when (account) {
-                                                        PlexAccountUiState.Starting -> "正在申请登录码…"
-                                                        PlexAccountUiState.LoadingAccount -> "正在读取 Plex Home…"
-                                                        PlexAccountUiState.LoadingServers -> "正在发现账号服务器…"
-                                                        else -> "正在验证服务器线路…"
-                                                    },
-                                                    style = AppTypography.caption.medium,
-                                                    color = palette.body,
-                                                )
-                                            }
-                                        }
-                                        is PlexAccountUiState.AwaitingAuthorization -> {
-                                            androidx.compose.foundation.text.selection.SelectionContainer {
-                                                Text(
-                                                    "登录码  ${account.code}",
-                                                    style = AppTypography.body.strong,
-                                                    color = palette.text,
-                                                )
-                                            }
-                                            Text(
-                                                "在 Plex 页面确认后会自动继续。",
-                                                style = AppTypography.caption.regular,
-                                                color = palette.sub2,
-                                            )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                ServerFormButton(
-                                                    label = "打开 Plex 授权页",
-                                                    onClick = { uriHandler.openUri(account.authUrl) },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                ServerFormButton(
-                                                    label = "取消",
-                                                    onClick = { sendIntent(ServersIntent.CancelPlexAccountSignIn) },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                        }
-                                        is PlexAccountUiState.SelectingHomeUser -> {
-                                            Text(
-                                                "选择 Plex Home 用户",
-                                                style = AppTypography.caption.strong,
-                                                color = palette.text,
-                                            )
-                                            if (account.users.any { it.pinProtected }) {
-                                                ServerFormInput(
-                                                    outlined = true,
-                                                    label = "Home PIN（受保护用户）",
-                                                    value = state.plexHomePin,
-                                                    divider = true,
-                                                    password = true,
-                                                    keyboardType = KeyboardType.Number,
-                                                ) { sendIntent(ServersIntent.PlexHomePinChanged(it)) }
-                                            }
-                                            account.error?.let {
-                                                Text(it, style = AppTypography.caption.medium, color = palette.error)
-                                            }
-                                            account.users.forEach { user ->
-                                                PlexChoiceRow(
-                                                    title = user.name,
-                                                    subtitle =
-                                                        buildString {
-                                                            append(if (user.admin) "管理员" else "家庭用户")
-                                                            if (user.pinProtected) append(" · 需要 PIN")
-                                                        },
-                                                ) { sendIntent(ServersIntent.SelectPlexHomeUser(user.id)) }
-                                            }
-                                        }
-                                        is PlexAccountUiState.SelectingServer -> {
-                                            Text(
-                                                "选择 Plex Media Server",
-                                                style = AppTypography.caption.strong,
-                                                color = palette.text,
-                                            )
-                                            account.servers.forEach { server ->
-                                                PlexChoiceRow(
-                                                    title = server.name,
-                                                    subtitle =
-                                                        "${if (server.owned) "自有" else "共享"} · " +
-                                                            "${server.routeCount} 条线路",
-                                                ) { sendIntent(ServersIntent.SelectPlexCloudServer(server.id)) }
-                                            }
+                                    }
+                                    is PlexAccountUiState.SelectingServer -> {
+                                        Text(
+                                            "选择 Plex Media Server",
+                                            style = AppTypography.caption.strong,
+                                            color = palette.text,
+                                        )
+                                        account.servers.forEach { server ->
+                                            PlexChoiceRow(
+                                                title = server.name,
+                                                subtitle =
+                                                    "${if (server.owned) "自有" else "共享"} · " +
+                                                        "${server.routeCount} 条线路",
+                                            ) { sendIntent(ServersIntent.SelectPlexCloudServer(server.id)) }
                                         }
                                     }
                                 }
                             }
-                            ServerFormInput(
-                                outlined = true,
-                                label = "手动 Plex Token（备用）",
-                                value = form.password,
-                                placeholder =
-                                    when {
-                                        state.reauthenticating -> "输入新的 X-Plex-Token"
-                                        editing -> "修改连接时重新填写 Token"
-                                        else -> "输入 X-Plex-Token"
-                                    },
-                                enabled = !form.submitting,
-                                password = true,
-                                divider = true,
-                                onSubmit = submit,
-                            ) { sendIntent(ServersIntent.PasswordChanged(it)) }
-                        } else {
-                            ServerFormInput(
-                                outlined = true,
-                                label = "用户名",
-                                value = form.username,
-                                placeholder = "输入用户名",
-                                enabled = !form.submitting,
-                                divider = true,
-                                autofillType = ContentType.Username,
-                            ) { sendIntent(ServersIntent.UsernameChanged(it)) }
-                            ServerFormInput(
-                                outlined = true,
-                                label = "密码",
-                                value = form.password,
-                                placeholder =
-                                    when {
-                                        state.reauthenticating -> "输入密码重新登录"
-                                        editing -> "留空保持当前登录态"
-                                        else -> "留空表示无密码"
-                                    },
-                                enabled = !form.submitting,
-                                password = true,
-                                divider = true,
-                                autofillType = ContentType.Password,
-                                onSubmit = submit,
-                                autoFocus = state.reauthenticating,
-                            ) { sendIntent(ServersIntent.PasswordChanged(it)) }
                         }
+                        ServerFormInput(
+                            capsule = true,
+                            label = "手动 Plex Token（备用）",
+                            value = form.password,
+                            placeholder =
+                                when {
+                                    state.reauthenticating -> "输入新的 X-Plex-Token"
+                                    editing -> "修改连接时重新填写 Token"
+                                    else -> "输入 X-Plex-Token"
+                                },
+                            enabled = !form.submitting,
+                            password = true,
+                            divider = false,
+                            fieldFocus = passwordFocus,
+                            onSubmit = submit,
+                        ) { sendIntent(ServersIntent.PasswordChanged(it)) }
+                    } else {
+                        ServerFormInput(
+                            capsule = true,
+                            label = "用户名",
+                            fieldFocus = userFocus,
+                            nextField = passwordFocus,
+                            value = form.username,
+                            placeholder = "输入用户名",
+                            enabled = !form.submitting,
+                            divider = false,
+                            autofillType = ContentType.Username,
+                        ) { sendIntent(ServersIntent.UsernameChanged(it)) }
+                        ServerFormInput(
+                            capsule = true,
+                            label = "密码",
+                            value = form.password,
+                            placeholder =
+                                when {
+                                    state.reauthenticating -> "输入密码重新登录"
+                                    editing -> "留空保持当前登录态"
+                                    else -> "留空表示无密码"
+                                },
+                            enabled = !form.submitting,
+                            password = true,
+                            divider = false,
+                            autofillType = ContentType.Password,
+                            fieldFocus = passwordFocus,
+                            onSubmit = submit,
+                            autoFocus = state.reauthenticating,
+                        ) { sendIntent(ServersIntent.PasswordChanged(it)) }
                     }
                 }
-            } else {
-                Text(
-                    "填写有效地址和端口后，可使用账号或快速连接。",
-                    style = AppTypography.caption.medium,
-                    color = palette.sub2,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+            }
+            // Place optional actions after the fields so validating a host never displaces the IME target.
+            if (quickAvailable && !form.submitting) {
+                QuickConnectBlock(
+                    quick,
+                    authorizing,
+                    onStart = { sendIntent(ServersIntent.StartQuickConnect) },
+                    onCancel = { sendIntent(ServersIntent.CancelQuickConnect) },
                 )
             }
             // Offer any public users already loaded for the current server.
-            if (!authorizing && form.canStartQuickConnect && state.publicUsers.isNotEmpty()) {
+            if (!authorizing && quickAvailable && !form.submitting && state.publicUsers.isNotEmpty()) {
                 Row(
                     modifier = Modifier.selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -497,7 +485,7 @@ fun AddServerDialog(
                 when {
                     state.reauthenticating -> "重新登录"
                     editing -> "保存修改"
-                    else -> "连接到服务器"
+                    else -> "登录"
                 },
             onClick = submit,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -561,12 +549,6 @@ private fun PlexChoiceRow(
     }
 }
 
-/** Section labels sit outside the non-interactive grouping surface. */
-@Composable
-private fun FieldLabel(text: String) {
-    Text(text, style = AppTypography.body.strong, color = LocalPalette.current.text)
-}
-
 /**
  * A group of rows on the dialog's own glass.
  *
@@ -592,6 +574,25 @@ private fun ServerFormButton(
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
+    if (primary) {
+        val dark = LocalPalette.current.isDark
+        val ink = if (dark) Color(0xFF18202B) else Color.White
+        val fill = if (dark) Color(0xFFEDF1F8) else Color(0xFF1E2631)
+        Row(
+            modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .background(fill.copy(alpha = if (enabled || loading) 1f else 0.55f), AppShapes.pill)
+                .pressableTarget(AppShapes.pill, enabled = enabled && !loading, onClick = onClick)
+                .semantics { if (loading) stateDescription = "处理中" }
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (loading) OrbProgress(size = 16.dp, color = ink)
+            Text(label, style = AppTypography.body.medium, color = ink)
+        }
+        return
+    }
     YfButton(
         label = label,
         onClick = onClick,
@@ -599,7 +600,7 @@ private fun ServerFormButton(
         // The spinner retains the action's identity while pressable blocks repeat submissions.
         enabled = enabled || loading,
         loading = loading,
-        tone = if (primary) YfButtonTone.Primary else YfButtonTone.Secondary,
+        tone = YfButtonTone.Secondary,
     )
 }
 

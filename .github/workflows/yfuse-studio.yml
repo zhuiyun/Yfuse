@@ -1,0 +1,139 @@
+name: Yfuse Studio
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Production build run with a signed APK
+        required: true
+        type: string
+      attempt:
+        description: Build attempt
+        default: "1"
+        type: string
+      sha256:
+        description: Expected APK SHA-256
+        required: true
+        type: string
+      suite:
+        type: choice
+        description: Capture scenes, test media or exercise a local library
+        default: all
+        options: [all, overview, portrait, media, library]
+
+permissions: {contents: read, actions: read}
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.suite == 'all' && '["overview","portrait","media","library"]' || format('["{0}"]', inputs.suite)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check capture parameters
+        env:
+          SUITE: ${{ matrix.suite }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$SUITE" =~ ^(overview|media|portrait|library)$ ]]
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ && "$ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            qa-functional
+            qa-scrub
+            composeApp/src/androidMain/assets/widget-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android-release-signed-${{ inputs.attempt }}
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: input
+      - name: Verify exact release APK and production signer
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          test "$(find input -type f -name '*.apk' | wc -l)" = 1
+          apk=$(find input -type f -name '*.apk' -print -quit)
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$EXPECTED"
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
+          certs=$(awk '/^(Signer #[0-9]+|V[0-9.]+ Signer:) certificate SHA-256 digest: / {print tolower($NF)}' "$RUNNER_TEMP/signature.txt" | sort -u)
+          test "$certs" = 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84
+          "$bt/aapt" dump badging "$apk" | sed -n '1p' | grep -F "package: name='com.yfuse'"
+          mv "$apk" studio.apk
+      - name: Prepare emulator and local fixtures
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          if [[ "$SUITE" == library ]]; then
+            curl -fsSL --retry 2 https://github.com/MediaBrowser/Emby.Releases/releases/download/4.10.2.0/emby-server-deb_4.10.2.0_amd64.deb -o "$RUNNER_TEMP/server.deb"
+            echo "80c8666fc6f6143558c235c57932189a3f0b3f899b44519fc4621dd7dea16e32  $RUNNER_TEMP/server.deb" | sha256sum -c -
+            dpkg-deb -x "$RUNNER_TEMP/server.deb" qa-emby-bin
+            python3 qa-functional/studio_library.py --generate
+          elif [[ "$SUITE" == media ]]; then
+            python3 qa-functional/studio_media.py --generate
+          fi
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo rm -rf "${ANDROID_HOME:?}/cmdline-tools"
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 600
+          disable-animations: false
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: >-
+            if [ "${{ matrix.suite }}" = library ]; then bash qa-functional/studio_library.sh;
+            elif [ "${{ matrix.suite }}" = portrait ]; then python3 qa-functional/studio_portrait.py;
+            elif [ "${{ matrix.suite }}" = media ]; then
+            bash qa-functional/driver-build.sh && touch /tmp/yfuse-tree-active && python3 qa-functional/studio_media.py;
+            else python3 qa-functional/studio.py; fi
+      - name: Check and export only the clean clips and numeric results
+        if: always()
+        run: |
+          set -euo pipefail
+          test -s studio/audit.json
+          mkdir -p export
+          cp studio/audit.json export/
+          # Keep only recordings whose named scene completed and finalized on this device.
+          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection portrait theme; do
+            file="studio/$scene.mp4"
+            if [[ -s "$file" ]] && jq -e --arg key "$scene" '.sessions[$key] | .completed == true and (.recording_error != true)' studio/audit.json >/dev/null; then
+              size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$file")
+              case "$size" in
+                720,1280) crop=720:1192:0:44 ;;
+                720,1568) crop=720:1468:0:50 ;;
+                720,1660) crop=720:1560:0:50 ;;
+                1280,720) crop=1280:620:0:100 ;;
+                *) echo "::error::Unexpected screen geometry"; exit 1 ;;
+              esac
+              ffmpeg -nostdin -v error -xerror -i "$file" -map 0:v:0 -map_metadata -1 -an -vf "crop=$crop" -fps_mode vfr \
+                -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -movflags +faststart "export/$scene.mp4"
+              ffmpeg -nostdin -v error -xerror -i "export/$scene.mp4" -f null -
+            fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: studio-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: export/
+          if-no-files-found: error
+          retention-days: 2

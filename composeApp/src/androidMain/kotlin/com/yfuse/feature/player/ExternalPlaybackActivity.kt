@@ -282,7 +282,7 @@ internal data class ExternalPlaybackTarget(
  * What an incoming intent asks to play, decided from its parts alone, or null to refuse it.
  *
  * ACTION_VIEW plays its data: a `content://` document, an absolute `file:///` path or an `http(s)`
- * address. A declared type has to be `video/…`; an explicit intent may leave it out, and then the
+ * address. Accept video types and, only for web links, HLS playlist types. With no declared type the
  * address alone decides. ACTION_SEND plays the first `http(s)` link in its text. Every other
  * action and scheme — `intent:`, `javascript:`, `data:`, `smb://`, `rtsp://` and the rest — is
  * refused, as is anything padded with whitespace or control characters.
@@ -303,9 +303,14 @@ private fun viewedPlaybackTarget(
     data: String?,
     type: String?,
 ): ExternalPlaybackTarget? {
-    if (type != null && !type.startsWith("video/", ignoreCase = true)) return null
     val address = data?.takeIf { it.isNotEmpty() && it.length <= MAX_EXTERNAL_STREAM_URL_CHARS } ?: return null
     if (address.any { it.isWhitespace() || it.isISOControl() }) return null
+    val mime = type?.substringBefore(';')?.trim()?.lowercase()
+    if (mime == "application/vnd.apple.mpegurl" || mime == "application/x-mpegurl") {
+        // Do not treat a local document as a playlist or bypass local network confirmation.
+        return webPlaybackTarget(address)
+    }
+    if (mime != null && !mime.startsWith("video/")) return null
     return when {
         // Exact lower-case schemes, as the manifest filter matches them and ContentResolver reads them.
         address.startsWith(CONTENT_PREFIX) ->
