@@ -26,6 +26,20 @@ class ExternalPlaybackIntentTest {
     }
 
     @Test
+    fun hls_mime_is_accepted_only_for_valid_web_addresses() {
+        val url = "https://cdn.example.com/live/index.m3u8"
+        val expected = ExternalPlaybackTarget(url, ExternalPlaybackSource.Web)
+        for (mime in listOf("application/vnd.apple.mpegurl", "APPLICATION/X-MPEGURL; charset=UTF-8")) {
+            assertEquals(expected, externalPlaybackTarget(Intent.ACTION_VIEW, url, mime, null))
+            for (invalid in listOf("content://doc/name", "file:///v.m3u8", "ftp://cdn/a", "https://:443/x")) {
+                assertNull(externalPlaybackTarget(Intent.ACTION_VIEW, invalid, mime, null))
+            }
+            assertNull(externalPlaybackTarget(Intent.ACTION_SEND, null, mime, url))
+        }
+        assertNull(externalPlaybackTarget(Intent.ACTION_VIEW, url, "application/octet-stream", null))
+    }
+
+    @Test
     fun a_declared_type_other_than_video_is_refused() {
         listOf("image/png", "text/html", "application/vnd.android.package-archive", "audio/mpeg").forEach { type ->
             assertNull(externalPlaybackTarget(Intent.ACTION_VIEW, "content://files/document/1", type, null), type)

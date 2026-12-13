@@ -60,6 +60,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DisabledAlpha
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
@@ -368,7 +369,7 @@ internal fun ServerProviderSegment(
 ) {
     val palette = LocalPalette.current
     val active = kind == selectedKind
-    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion() || LocalMotionBudget.current.reduced
     val scale by animateFloatAsState(
         targetValue = if (active) 1f else 0.88f,
         animationSpec = if (still) snap() else Motion.tween(Motion.QUICK),

@@ -1348,16 +1348,16 @@ class ServersStoreFactory(
                             form.copy(
                                 https = msg.https,
                                 port =
-                                    if (form.kind == MediaServerKind.Plex) {
-                                        "32400"
-                                    } else {
-                                        defaultServerPort(msg.https)
+                                    when {
+                                        form.portChosen && validServerPort(form.port) -> form.port
+                                        form.kind == MediaServerKind.Plex -> "32400"
+                                        else -> defaultServerPort(msg.https)
                                     },
                                 httpRiskAccepted = false,
                                 error = null,
-                                // The port was just reset to the protocol's own, so it follows again.
+                                // A manually entered reverse-proxy port is independent of the scheme.
                                 protocolChosen = true,
-                                portChosen = false,
+                                portChosen = form.portChosen && validServerPort(form.port),
                             ),
                         connectionEdited = true,
                     )

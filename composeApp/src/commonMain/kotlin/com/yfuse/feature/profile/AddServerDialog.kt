@@ -102,10 +102,11 @@ fun AddServerDialog(
     // the credentials, so a Plex server offers 重新登录 once a token is in or its account signs in.
     val quick = state.quickConnect
     val authorizing = quick is QuickConnectUiState.AwaitingApproval || quick == QuickConnectUiState.CheckingSupport
+    val nameOnly = editing && !state.connectionEdited && !state.reauthenticating
     val canSubmit =
         !authorizing &&
-            ((validEndpoint && form.hasCredentials) ||
-                (editing && !state.connectionEdited && !state.reauthenticating)) &&
+            ((validEndpoint && form.hasCredentials) || nameOnly) &&
+            !form.submitting &&
             endpointValidation.allowed &&
             (!editing || form.serverName.isNotBlank())
     val submit = { if (canSubmit && !form.submitting) sendIntent(ServersIntent.Submit) }
