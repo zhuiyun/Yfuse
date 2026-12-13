@@ -11,4 +11,5 @@ for ((i=0;i<160;i++)); do
 done
 test -S "$sock"
 /usr/bin/python3 qa-scrub/isolated.py relay "$sock" >/dev/null 2>&1 &
+bash qa-functional/driver-build.sh
 python3 qa-functional/studio_library.py

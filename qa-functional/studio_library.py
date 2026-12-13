@@ -28,47 +28,34 @@ def generate():
 
 
 def edit(label, value):
-    for _ in range(6):
-        tree = ui.snapshot()
-        anchor = ui.find(tree, label)
-        fields = [n for n in ui.nodes(tree) if n.get("class", "").endswith("EditText")]
-        if anchor is not None and fields:
-            # Compose can expose contentDescription on the label or its wrapping parent.
-            # Match both coordinates so adjacent port and path inputs stay distinct.
-            ax, ay = ui.coords(anchor)
-            def distance(n):
-                x, y = ui.coords(n)
-                return abs(y - ay) * 4 + abs(x - ax) + (900 if y < ay - 10 else 0)
-            field = min(fields, key=distance)
-            x, y = ui.coords(field)
-            if 130 < y < ui.size()[1] - 132 and abs(y - ay) < 145:
-                stats.setdefault("field_hits", {})[label] = [x, y]
-                ui.tap(field)
-                time.sleep(1.5)
-                ui.shell("input", "keycombination", "113", "29")
-                ui.shell("input", "keyevent", "67")
-                ui.shell("input", "text", value)
-                time.sleep(1.3)
-                ui.hide_keyboard()
-                time.sleep(1.2)
-                return
-        ui.shell("input", "swipe", 382, 917, 382, 550, 420)
-        time.sleep(1)
-    raise ValueError("Missing editable control")
+    # Six simultaneous EditTexts on the tall portrait device, in Compose traversal order.
+    index = ["显示名称", "服务器地址", "端口", "路径", "用户名", "密码"].index(label)
+    for _ in range(3):
+        r = ui.adb("shell", "am", "instrument", "-w", "-e", "mode", "studioField", "-e", "slot", index,
+                   "-e", "payload", value, "qa.yfuse.gesture/.Driver", t=30)
+        if "outcome=filled" in r:
+            time.sleep(.9)
+            return
+        time.sleep(2)
+    raise RuntimeError("Fixture field not ready")
 
 
 def login():
     ui.tap(ui.grab("添加服务器"))
-    ui.wait(["登录服务器", "服务器地址", "连接到服务器"], 28)
-    # These are generated inside the isolated network. No real accounts or external endpoints.
+    ui.wait(["登录服务器", "服务器地址"], 30)
+    time.sleep(2)
     stats["phase"] = "address"
-    edit("服务器地址", "127.0.0.1")
-    stats["phase"] = "port"
-    edit("端口", "18196")
+    edit("服务器地址", "http://127.0.0.1:18196/emby")
     stats["phase"] = "user"
     edit("用户名", "seekqa")
     stats["phase"] = "password"
     edit("密码", Path("qa-emby-local/local.secret").read_text().strip())
+    ui.hide_keyboard()
+    time.sleep(1)
+    labels = [w for n in ui.nodes(ui.snapshot()) for w in ui.labels(n)]
+    stats["fields_confirmed"] = {"host": any("127.0.0.1" in w for w in labels),
+                                 "port": "18196" in labels, "user": "seekqa" in labels,
+                                 "proxy": "/emby" in labels}
     stats["phase"] = "submit"
     tree = ui.snapshot()
     stats["submit_visible"] = ui.find(tree, ["登录", "连接到服务器"]) is not None
@@ -77,7 +64,7 @@ def login():
     stats["phase"] = "verify"
     for _ in range(10):
         tree = ui.snapshot()
-        if ui.dock(tree, "媒体库") is not None and ui.find(tree, ["登录服务器", "服务器地址", "连接到服务器"]) is None:
+        if ui.find(tree, ["媒体库", "我的服务器"]) is not None and ui.find(tree, ["登录服务器", "服务器地址"]) is None:
             return
         time.sleep(1)
     raise RuntimeError("Fixture login could not be confirmed")
@@ -108,14 +95,15 @@ def details():
 
 
 def main():
-    ui.shell("wm", "size", "720x1568")
-    ui.shell("wm", "density", "300")
+    ui.shell("wm", "size", "720x1660")
+    ui.shell("wm", "density", "260")
     ui.shell("wm", "dismiss-keyguard")
     ui.shell("svc", "wifi", "disable")
     ui.shell("svc", "data", "disable")
     ui.adb("reverse", "tcp:18196", "tcp:18196")
     assert "Success" in ui.adb("install", "-r", "studio.apk", t=150)
     assert "Success" in ui.shell("pm", "clear", PKG)
+    time.sleep(12)
     ui.launch()
     # Never start a recorder on a credential page, even for the local fixture.
     login()
@@ -160,4 +148,3 @@ if __name__ == "__main__":
         finally:
             report()
             ui.shell("pm", "clear", PKG)
-

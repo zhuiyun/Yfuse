@@ -8,9 +8,15 @@ def probe():
     ui.shell("wm", "size", "720x1568")
     ui.shell("wm", "density", "300")
     ui.shell("wm", "dismiss-keyguard")
+    ui.shell("svc", "wifi", "disable")
+    ui.shell("svc", "data", "disable")
+    time.sleep(18)
     assert "Success" in ui.adb("install", "studio.apk", t=150)
     assert "Success" in ui.shell("pm", "clear", PKG)
-    ui.launch()
+    try:
+        ui.launch()
+    except LookupError:
+        ui.launch()
     ui.root("我的")
     record("theme", preferences)
     ui.root("服务器")

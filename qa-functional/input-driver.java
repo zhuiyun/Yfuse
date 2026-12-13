@@ -19,10 +19,32 @@ public final class Driver extends Instrumentation {
         for(int j=0;j<n.getChildCount();j++)node(n.getChild(j),xml,depth+1);
         xml.endTag(null,"node");
     }
+    // Only for the disconnected Studio fixture. Keep the payload out of instrumentation output.
+    private void fields(android.view.accessibility.AccessibilityNodeInfo n,
+                        java.util.List<android.view.accessibility.AccessibilityNodeInfo> out) {
+        if(n == null || !"com.yfuse".contentEquals(String.valueOf(n.getPackageName()))) return;
+        if(n.isEditable() && n.isVisibleToUser()) out.add(n);
+        for(int i=0;i<n.getChildCount();i++) fields(n.getChild(i),out);
+    }
     public void onStart() {
         Bundle result=new Bundle();
         try {
             final UiAutomation ui=getUiAutomation();
+            if("studioField".equals(args.getString("mode"))) {
+                java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo> out = new java.util.ArrayList<>();
+                fields(ui.getRootInActiveWindow(),out);
+                int slot = Integer.parseInt(args.getString("slot"));
+                result.putInt("count",out.size());
+                if(out.size()==6 && slot>=0 && slot<6) {
+                    Bundle input = new Bundle();
+                    input.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                                          args.getString("payload"));
+                    boolean set = out.get(slot).performAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,input);
+                    result.putString("outcome",set ? "filled" : "refused");
+                }
+                finish(0,result);return;
+            }
             if("tree".equals(args.getString("mode"))) {
                 android.view.accessibility.AccessibilityNodeInfo root=null;
                 for(int attempt=0;attempt<10 && root==null;attempt++){root=ui.getRootInActiveWindow(); if(root==null)SystemClock.sleep(100);}
