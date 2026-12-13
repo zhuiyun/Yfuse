@@ -26,13 +26,29 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
           "$sdkmanager" "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1"
-      - uses: ./.github/actions/prepare-source-playback
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-id: 16661364607
+          artifact-ids: 16661364607
           run-id: 49080628611
-          aar-sha256: 24597989f15ae81d38db3eaf97f95097ee31b2c02eaae59bd7e852fb071aac77
-          provenance-sha256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
-          source-commit: de448cb34b310c4dcb88d2518aaa35dc34747a21
+          github-token: ${{ github.token }}
+          path: build/native-reference
+          merge-multiple: true
+      - name: Verify receipt in the producer checkout before using unchanged libraries
+        env:
+          YCORE_SOURCE_AAR_SHA256: 24597989f15ae81d38db3eaf97f95097ee31b2c02eaae59bd7e852fb071aac77
+          YCORE_SOURCE_PROVENANCE_SHA256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
+          YCORE_SOURCE_COMMIT: de448cb34b310c4dcb88d2518aaa35dc34747a21
+        run: |
+          set -euo pipefail
+          producer="$RUNNER_TEMP/verified-native-source"
+          git worktree add --detach "$producer" "$YCORE_SOURCE_COMMIT"
+          export YCORE_NATIVE_AAR_PATH="$PWD/build/native-reference/ycore-native.aar"
+          export YCORE_SOURCE_RECEIPT="$PWD/build/native-reference/source-build.json"
+          (cd "$producer" && SOURCE_COMMIT="$YCORE_SOURCE_COMMIT" python3 scripts/prepare-playback-inputs.py)
+          mkdir -p composeApp/libs
+          cp "$producer"/composeApp/libs/ycore-native.{aar,aar.sha256,sources.txt} composeApp/libs/
+          bash scripts/verify-ycore-native.sh composeApp/libs/ycore-native.aar composeApp/libs/ycore-native.aar.sha256 composeApp/libs/ycore-native.sources.txt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Server and player regression tests
         run: >-
           ./gradlew :composeApp:verifyDesignSystemUsage :composeApp:verifySourceSize
