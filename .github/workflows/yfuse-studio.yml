@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           apk=$(find input -type f -name '*.apk' -print -quit)
           test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$EXPECTED"
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84'
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -Ex '(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest: 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84'
           mv "$apk" studio.apk
           python3 -m pip install pillow
           test -c /dev/kvm
