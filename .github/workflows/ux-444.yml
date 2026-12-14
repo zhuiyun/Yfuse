@@ -221,18 +221,19 @@ jobs:
             library) shots="library detail";;
             portrait) shots="add fields player speeds appearance light compact compact-end landscape";;
             media) shots="";;
-            wide) shots="watch media-tab servers empty-form input editing incomplete ready feedback back wide-watch wide-media wide-servers wide-profile wide-settings";;
+            wide) shots="first-home watch media-tab servers empty-form input editing incomplete ready feedback back wide-watch wide-media wide-servers wide-profile wide-settings land-before land-edit land-after";;
           esac
           for shot in $shots; do
             if [[ -s "studio/$shot.png" ]]; then cp "studio/$shot.png" export/; fi
           done
           # Keep only recordings whose named scene completed and finalized on this device.
-          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection portrait theme validation tablet; do
+          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection portrait theme validation tablet first-home keyboard; do
             file="studio/$scene.mp4"
             if [[ -s "$file" ]] && jq -e --arg key "$scene" '.sessions[$key] | .completed == true and (.recording_error != true)' studio/audit.json >/dev/null; then
               size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$file")
               case "$size" in
                 1600,1000) crop=1600:1000:0:0 ;;
+                1400,720) crop=1400:620:0:50 ;;
                 720,1280) crop=720:1192:0:44 ;;
                 720,1568) crop=720:1468:0:50 ;;
                 720,1660) crop=720:1560:0:50 ;;

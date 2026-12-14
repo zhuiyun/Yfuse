@@ -25,7 +25,7 @@ def form():
     still("editing")
     ui.hide_keyboard()
     tree = ui.snapshot()
-    stats["incomplete"] = {"login_enabled":ui.find(tree, "登录") is not None}
+    stats["incomplete"] = {"login_label_present":any("登录" in ui.labels(n) for n in ui.nodes(tree))}
     for node in ui.nodes(tree):
         if "登录" in ui.labels(node):
             ui.tap(node)
@@ -51,6 +51,25 @@ def wide():
     ui.wait("主题", 20)
     still("wide-settings")
 
+def first_home():
+    ui.root("首页")
+    still("first-home")
+
+def keyboard():
+    ui.tap(ui.grab(["添加服务器", "添加"]))
+    ui.wait("登录服务器", 25)
+    still("land-before")
+    edits = [n for n in ui.nodes(ui.snapshot()) if n.get("class", "").endswith("EditText")]
+    ui.tap(edits[0])
+    time.sleep(2)
+    ui.shell("input", "text", "Cinema")
+    still("land-edit")
+    tree = ui.snapshot()
+    stats["screens"]["land-edit"]["visible_edits"] = sum(
+        n.get("class", "").endswith("EditText") for n in ui.nodes(tree))
+    ui.hide_keyboard()
+    still("land-after")
+
 ui.shell("wm", "size", "720x1568")
 ui.shell("wm", "density", "300")
 ui.shell("wm", "dismiss-keyguard")
@@ -64,6 +83,7 @@ assert "Success" in ui.adb("install", "studio.apk", t=150)
 assert "Success" in ui.shell("pm", "clear", PKG)
 try:
     ui.launch()
+    record("first-home", first_home)
     for tab, name in [("观看","watch"), ("媒体库","media-tab"), ("服务器","servers")]:
         ui.root(tab)
         still(name)
@@ -73,6 +93,12 @@ try:
     time.sleep(5)
     ui.launch()
     record("tablet", wide)
+    ui.shell("wm", "size", "1400x720")
+    ui.shell("wm", "density", "300")
+    time.sleep(5)
+    ui.launch()
+    ui.root("服务器")
+    record("keyboard", keyboard)
 finally:
     report()
     ui.shell("pm", "clear", PKG)
