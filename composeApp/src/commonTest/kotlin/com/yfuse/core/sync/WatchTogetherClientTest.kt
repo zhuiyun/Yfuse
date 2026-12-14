@@ -31,6 +31,8 @@ class WatchTogetherClientTest {
         val client = client()
 
         assertEquals(WatchTogetherState(), client.state.value)
+        client.setAlignment(WatchAlignment.Aligned)
+        assertEquals(WatchAlignment.Idle, client.state.value.alignment)
         assertNull(client.timeline.value)
         assertNull(client.resumableRoom.value)
         assertNull(client.estimatedServerNowOrNull())

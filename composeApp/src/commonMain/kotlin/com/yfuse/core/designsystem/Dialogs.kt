@@ -58,6 +58,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -256,6 +258,8 @@ fun GlassDialog(
      */
     anchorOrigin: TransformOrigin? = null,
     growFromControl: Boolean = false,
+    adaptFormToIme: Boolean = false,
+    dimBackground: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val parentSystemBarStyle = rememberDialogSystemBarStyle(fallbackDarkIcons = !LocalPalette.current.isDark)
@@ -324,17 +328,14 @@ fun GlassDialog(
         val palette = LocalPalette.current
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
         val material = glassMaterialsFor(materialDark)
-        // With no scrim behind it, the panel is the only thing separating its text from the page,
-        // so it thins out — less glass over the artwork, which is the point. Both modes thin by
-        // the same factor and clamp into their own band: the dark recipe is already far more
-        // opaque, and a dark panel that thinned to the light band would lose its ink.
+        // Keep labels legible even above high-contrast artwork or a second dialog.
         val popoverMaterial =
             material.copy(
                 opacity =
                     if (materialDark) {
-                        (material.opacity * 0.88f).coerceIn(0.62f, 0.86f)
+                        material.opacity.coerceIn(0.82f, 0.95f)
                     } else {
-                        (material.opacity * 0.80f).coerceIn(0.46f, 0.76f)
+                        material.opacity.coerceIn(0.78f, 0.94f)
                     },
                 scrim = 0f,
             )
@@ -404,19 +405,37 @@ fun GlassDialog(
                 BoxWithConstraints(
                     Modifier
                         .fillMaxSize()
-                        .trackDialogOrigin(LocalDialogMotionHost.current)
+                        .then(
+                            if (dimBackground) {
+                                Modifier.drawBehind {
+                                    drawRect(Color.Black.copy(alpha = 0.45f * progress().coerceIn(0f, 1f)))
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ).trackDialogOrigin(LocalDialogMotionHost.current)
                         .pointerInput(requestDismiss) { detectTapGestures { requestDismiss() } },
                     contentAlignment = alignment,
                 ) {
                     val shortViewport = maxHeight < 480.dp
+                    val compactForm =
+                        adaptFormToIme &&
+                            run {
+                                val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
+                                val height = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+                                height < 320.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+                            }
                     val effectiveContentPadding =
-                        if (shortViewport && contentPadding > Dimens.space.lg) {
+                        if (compactForm) {
+                            4.dp
+                        } else if (shortViewport && contentPadding > Dimens.space.lg) {
                             Dimens.space.lg
                         } else {
                             contentPadding
                         }
                     val effectiveWindowPadding =
                         when {
+                            compactForm -> PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                             windowPadding != null && resolvedAnchor != null -> {
                                 val insets = WindowInsets.safeDrawing.union(WindowInsets.ime).asPaddingValues()
                                 val usable = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
@@ -468,20 +487,22 @@ fun GlassDialog(
                             ).pointerInput(Unit) { detectTapGestures { } }
                             .padding(effectiveContentPadding)
                             .then(
-                                if (scrollable) {
+                                if (scrollable || compactForm) {
                                     Modifier.verticalScroll(panelScrollState)
                                 } else {
                                     Modifier
                                 },
                             ),
                     ) {
-                        content()
+                        CompositionLocalProvider(LocalCompactForm provides compactForm) { content() }
                     }
                 }
             }
         }
     }
 }
+
+internal val LocalCompactForm = staticCompositionLocalOf { false }
 
 internal val LocalOverlayDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -746,13 +767,14 @@ fun OverlayButtonRow(
     onConfirm: () -> Unit,
     confirmTone: OverlayButtonTone = OverlayButtonTone.Primary,
     confirmEnabled: Boolean = true,
+    dismissTone: OverlayButtonTone = OverlayButtonTone.Plain,
     confirming: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(top = Dimens.space.lg),
         horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
     ) {
-        OverlayButton(dismissLabel, overlayDismiss(onDismiss), Modifier.weight(1f))
+        OverlayButton(dismissLabel, overlayDismiss(onDismiss), Modifier.weight(1f), tone = dismissTone)
         OverlayButton(
             label = confirmLabel,
             onClick = onConfirm,
@@ -773,8 +795,9 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     dismissLabel: String = "取消",
     destructive: Boolean = false,
+    emphasizeDismiss: Boolean = false,
 ) {
-    GlassDialog(onDismiss = onDismiss) {
+    GlassDialog(onDismiss = onDismiss, dimBackground = true) {
         val palette = LocalPalette.current
         // Named for TalkBack the way [OverlayHeader] names its dialog; confirmations opened untitled.
         val paneTitle = LocalDialogPaneTitle.current
@@ -791,6 +814,7 @@ fun ConfirmDialog(
             confirmLabel = confirmLabel,
             onDismiss = onDismiss,
             onConfirm = overlayAction(onConfirm),
+            dismissTone = if (emphasizeDismiss) OverlayButtonTone.Primary else OverlayButtonTone.Plain,
             confirmTone =
                 if (destructive) {
                     OverlayButtonTone.Destructive

@@ -3,6 +3,7 @@ package com.yfuse.feature.player
 import com.yfuse.core.data.SkipMode
 import com.yfuse.core.model.PlaybackSegment
 import com.yfuse.core.playback.AudioEnhancementMode
+import com.yfuse.core.sync.WatchAlignment
 import com.yfuse.core.sync.WatchChatMessage
 import com.yfuse.core.sync.WatchControlMode
 import com.yfuse.core.sync.WatchParticipant
@@ -48,6 +49,7 @@ data class WatchRoomState(
     val controlRequested: Boolean = false,
     /** Host side: who is asking for control right now, by name. Null when nobody is. */
     val controlRequesterName: String? = null,
+    val alignment: WatchAlignment = WatchAlignment.Idle,
 ) {
     /**
      * True when the timeline is somebody else's to move.
@@ -297,7 +299,12 @@ data class RemoteSubtitlePanelState(
     val searchUnavailableReason: String? = null,
     val importUnavailableReason: String? = null,
     val importedCount: Int = 0,
-    val translationAvailable: Boolean = false,
+    val importLabels: List<String> = emptyList(),
+    val usageBytes: Long = 0,
+    val recentLine: String? = null,
+    val replaying: Boolean = false,
+    val translation: TranslationPanelState? = null,
+    val online: OnlineSubtitleState? = null,
 )
 
 data class RemoteSubtitleActions(
@@ -305,7 +312,9 @@ data class RemoteSubtitleActions(
     val onDownload: (String) -> Unit = {},
     val onLanguage: (SubtitleSearchLanguage) -> Unit = {},
     val onImport: () -> Unit = {},
+    val onRemoveCopy: (Int) -> Unit = {},
+    val onReplayLine: (Int) -> Unit = {},
     val onClearImports: () -> Unit = {},
-    val onTranslate: () -> Unit = {},
-    val onCancelTranslation: () -> Unit = {},
+    val translation: TranslationPanelActions = TranslationPanelActions(),
+    val online: OnlineSubtitleActions = OnlineSubtitleActions(),
 )

@@ -197,6 +197,7 @@ internal sealed interface DetailMsg {
         val serverId: String,
         val itemId: String,
         val value: Boolean,
+        val added: Boolean = false,
     ) : DetailMsg
 
     data class ActionMessage(

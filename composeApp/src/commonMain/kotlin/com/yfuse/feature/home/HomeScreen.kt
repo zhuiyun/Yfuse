@@ -1656,7 +1656,7 @@ internal fun HomeShelfHeader(
                                 },
                             )
                         }.semantics {
-                            onLongClick(label = "编辑首页") {
+                            onLongClick(label = "调整推荐栏目") {
                                 editShelves()
                                 true
                             }
@@ -1709,7 +1709,7 @@ internal const val HOME_SHELF_FAVORITES = "favorites"
 internal const val HOME_SHELF_CALENDAR = "calendar"
 private const val HOME_SHELF_TMDB_PREFIX = "tmdb:"
 
-internal fun homeShelfId(row: TmdbRow): String = HOME_SHELF_TMDB_PREFIX + row.title
+internal fun homeShelfId(row: TmdbRow): String = HOME_SHELF_TMDB_PREFIX + row.shelfKey
 
 /** Every shelf 首页 can show, in its own order, whether or not it has anything today. */
 internal fun homeShelfLayoutIds(state: HomeState): List<String> =
@@ -1725,7 +1725,7 @@ internal fun homeShelfTitle(id: String): String =
         HOME_SHELF_NEXT_UP -> "下一集"
         HOME_SHELF_FAVORITES -> "我的收藏"
         HOME_SHELF_CALENDAR -> "追剧日历"
-        else -> id.removePrefix(HOME_SHELF_TMDB_PREFIX)
+        else -> com.yfuse.core.model.TmdbRowTitles.label(id.removePrefix(HOME_SHELF_TMDB_PREFIX))
     }
 
 /** The page's last line: the way into 编辑首页 for anyone who has not found the long press. */

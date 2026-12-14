@@ -737,6 +737,9 @@ internal fun summarizeOfflineQueue(items: List<OfflineMedia>): OfflineQueueSumma
 enum class OfflineIndexStatus { Loading, Ready, Failed }
 
 interface OfflineMediaManager {
+    /** Negative when inaccessible, zero when readable with unknown size. Called on IO. */
+    fun probeLocal(path: String): Long = -1L
+
     val indexStatus: StateFlow<OfflineIndexStatus>
 
     /**
@@ -840,3 +843,36 @@ expect fun createOfflineMediaManager(
     /** The User-Agent the app presents to servers; a download sends it as playback does. */
     userAgent: () -> String,
 ): OfflineMediaManager
+
+internal fun OfflineMediaManager.departureIssue(item: OfflineMedia): String? {
+    if (!item.playable) return "尚未下载完成 · 到队列继续"
+    val size = item.localPath?.let(::probeLocal) ?: -1L
+    if (size < 0) return "文件不可读 · 请检查存储授权或重新下载"
+    if (size > 0 && item.totalBytes > 0 && size < item.totalBytes) return "文件不完整 · 请重新下载"
+    if (item.subtitleStreamIndex != null || item.subtitlePath != null) {
+        if ((item.subtitlePath?.let(::probeLocal) ?: -1L) < 0L) return "缺少所选字幕 · 请重新下载或导入"
+    }
+    return null
+}
+
+/** Only infer interior gaps between two indexed episodes from the same account, show and season. */
+internal fun downloadGaps(media: List<OfflineMedia>): Map<String, String> {
+    val prefix = Regex("^S([0-9]{1,4}) E([0-9]{1,6})(?: |$)")
+    val groups = mutableMapOf<List<String?>, MutableMap<Int, String>>()
+    for (item in media) {
+        if (item.seriesId.isNullOrBlank() || !item.playable) continue
+        val coordinate = prefix.find(item.title)?.groupValues ?: continue
+        val key = listOf(item.serverId, item.seriesId, item.seasonId, coordinate[1])
+        groups.getOrPut(key) { mutableMapOf() }[coordinate[2].toInt()] = item.id
+    }
+    return buildMap {
+        for (entries in groups.values) {
+            entries.keys.sorted().zipWithNext().forEach { (previous, next) ->
+                if (next > previous + 1) {
+                    val range = if (next == previous + 2) "${previous + 1}" else "${previous + 1}–${next - 1}"
+                    put(entries.getValue(next), "此前缺第 $range 集的下载 · 请核对剧集列表")
+                }
+            }
+        }
+    }
+}

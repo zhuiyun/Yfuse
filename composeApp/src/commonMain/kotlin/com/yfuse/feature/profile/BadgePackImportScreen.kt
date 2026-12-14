@@ -34,6 +34,7 @@ import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.InputLimitHint
 import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayButton
@@ -95,7 +96,7 @@ internal fun BadgePackImportScreen(
 
     fun save(activate: Boolean) {
         val currentDraft = draft ?: return
-        if (busy || repository == null) return
+        if (busy || repository == null || name.ifBlank { currentDraft.pack.name }.length > 48) return
         busy = true
         repository
             .saveDraft(currentDraft, name.ifBlank { currentDraft.pack.name }, activate)
@@ -125,7 +126,10 @@ internal fun BadgePackImportScreen(
             when {
                 repository == null ->
                     motionItem(key = "badge-import-unavailable") {
-                        Section("暂时无法添加徽章包") {}
+                        Section("暂时无法添加徽章包") {
+                            Text("徽章服务尚未就绪，请返回徽章管理后重试。", color = palette.sub)
+                            OverlayButton("返回徽章管理", onClick = onBack)
+                        }
                     }
                 prepared == null ->
                     motionItem(key = "badge-import-source") {
@@ -203,10 +207,11 @@ internal fun BadgePackImportScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.md)) {
                                 YfFormField(
                                     value = name,
-                                    onValueChange = { name = it.take(48) },
+                                    onValueChange = { name = it },
                                     label = "显示名称",
                                     placeholder = prepared.pack.name,
                                 )
+                                InputLimitHint(name.ifBlank { prepared.pack.name }, 48)
                                 val summary = prepared.pack.summary
                                 Text(
                                     "${summary.filterCount} 条规则 · ${summary.groupCount} 个分组",
@@ -259,7 +264,7 @@ internal fun BadgePackImportScreen(
                                 result
                                     .onSuccess {
                                         draft = it
-                                        name = it.pack.name.take(48)
+                                        name = it.pack.name
                                     }.onFailure {
                                         error = it.message ?: "无法读取徽章包，请重试"
                                     }
@@ -276,14 +281,14 @@ internal fun BadgePackImportScreen(
                     OverlayButton(
                         label = if (prepared.updatesExisting) "仅更新" else "仅添加",
                         onClick = { save(activate = false) },
-                        enabled = !busy,
+                        enabled = !busy && name.ifBlank { prepared.pack.name }.length <= 48,
                         modifier = Modifier.weight(1f),
                         tone = OverlayButtonTone.Plain,
                     )
                     OverlayButton(
                         label = if (prepared.updatesExisting) "更新并启用" else "添加并启用",
                         onClick = { save(activate = true) },
-                        enabled = !busy,
+                        enabled = !busy && name.ifBlank { prepared.pack.name }.length <= 48,
                         modifier = Modifier.weight(1.45f),
                         tone = OverlayButtonTone.Primary,
                     )

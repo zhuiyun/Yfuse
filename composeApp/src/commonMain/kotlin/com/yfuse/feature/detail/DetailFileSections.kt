@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -445,18 +446,35 @@ internal fun VersionSection(
     selectedId: String?,
     accent: Color,
     onSelect: (String) -> Unit,
+    onTrial: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Nothing to choose between, nothing to show: 媒体信息 now spells the file out in full,
     // so a 规格 summary here would state the same facts twice, less completely.
     if (versions.size <= 1) return
     val selected = versions.firstOrNull { it.id == selectedId } ?: versions.first()
+    var previous by androidx.compose.runtime.remember(versions) { androidx.compose.runtime.mutableStateOf<String?>(null) }
     Column(modifier) {
         SectionHeader(
             title = "版本",
             modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
             actionLabel = "${versions.size} 个版本",
         )
+        val evidence = listOfNotNull(
+            selected.resolutionLabel, selected.videoCodec, selected.bitrateLabel,
+            if (selected.supportsDirectPlay == true) "服务端支持直放" else "直放未验证",
+            if (selected.subtitleTracks.isEmpty()) "未发现字幕" else "${selected.subtitleTracks.size} 条字幕",
+        ).joinToString(" · ")
+        Text("当前版本 · $evidence", style = AppTypography.caption.medium,
+            color = LocalPalette.current.sub, modifier = Modifier.padding(horizontal = Dimens.pageHorizontal))
+        Row(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
+            androidx.compose.material3.TextButton(onClick = onTrial) { Text("按当前进度试播", color = accent) }
+            previous?.takeIf { it != selected.id }?.let { old ->
+                androidx.compose.material3.TextButton(onClick = { previous = selected.id; onSelect(old) }) {
+                    Text("换回上一版", color = accent)
+                }
+            }
+        }
         CinemaSelectionGroup(color = detailSelectionHighlight(accent), outline = AppShapes.card) {
             LazyRow(
                 modifier = Modifier.selectableGroup(),
@@ -468,7 +486,7 @@ internal fun VersionSection(
                         version = version,
                         selected = version.id == selected.id,
                         accent = accent,
-                        onSelect = { onSelect(version.id) },
+                        onSelect = { if (version.id != selected.id) previous = selected.id; onSelect(version.id) },
                     )
                 }
             }
@@ -682,10 +700,38 @@ internal fun SourceSection(
             sources.filter { it.reachable && it.source != null && it.itemId != null }
         }
     Column(modifier) {
+        val only = availableSources.singleOrNull()
+        if (only != null && only.serverId == selectedServerId && only.itemId == selectedItemId) {
+            val summary =
+                listOfNotNull(only.serverName, only.source?.quality)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.pageHorizontal)
+                    .pressable(onClickLabel = "查看播放来源及规格", onClick = onSeeAll)
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = Dimens.space.sm),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    summary,
+                    style = AppTypography.body.medium,
+                    color = palette.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("查看规格", style = AppTypography.caption.strong, color = accent)
+            }
+            return@Column
+        }
         SectionHeader(
-            title = "资源比较",
+            title = if (availableSources.size > 1) "资源比较" else "播放来源",
             modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
-            actionLabel = "全部 · ${availableSources.size}",
+            actionLabel = if (availableSources.size > 1) "全部 · ${availableSources.size}" else null,
             onAction = onSeeAll,
         )
         if (loading && availableSources.isEmpty()) {

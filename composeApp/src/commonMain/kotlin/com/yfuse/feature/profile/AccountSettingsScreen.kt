@@ -106,6 +106,7 @@ internal fun AccountSettingsScreen(
     onBack: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenSyncStatus: (() -> Unit)? = null,
+    forWatchTogether: Boolean = false,
 ) {
     val state by account.state.collectAsState()
     val palette = LocalPalette.current
@@ -175,7 +176,7 @@ internal fun AccountSettingsScreen(
 
                 AccountState.SignedOut ->
                     motionItem {
-                        SignedOutAccountCard(account)
+                        SignedOutAccountCard(account, forWatchTogether)
                     }
 
                 is AccountState.SignedIn ->
@@ -200,7 +201,10 @@ internal fun AccountSettingsScreen(
 }
 
 @Composable
-private fun SignedOutAccountCard(account: AccountRepository) {
+private fun SignedOutAccountCard(
+    account: AccountRepository,
+    forWatchTogether: Boolean,
+) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     var registerMode by rememberSaveable { mutableStateOf(false) }
@@ -221,7 +225,11 @@ private fun SignedOutAccountCard(account: AccountRepository) {
             color = palette.text,
         )
         Spacer(Modifier.height(5.dp))
-        Text("登录后同步个人内容与播放进度", style = AppTypography.caption.regular, color = palette.sub2)
+        Text(
+            if (forWatchTogether) "登录后将返回一起看，可创建或加入房间" else "登录后同步个人内容与播放进度",
+            style = AppTypography.caption.regular,
+            color = palette.sub2,
+        )
         Spacer(Modifier.height(Dimens.space.lg))
         YfFormField(
             value = username,
@@ -246,6 +254,9 @@ private fun SignedOutAccountCard(account: AccountRepository) {
             onTrailingIconClick = { passwordVisible = !passwordVisible },
             enabled = !busy,
         )
+        if (password.isNotEmpty() && password.length < MIN_PASSWORD_LENGTH) {
+            Text("密码至少需要 $MIN_PASSWORD_LENGTH 位", color = palette.error, style = AppTypography.caption.regular)
+        }
         if (registerMode) {
             Spacer(Modifier.height(9.dp))
             YfFormField(
@@ -346,6 +357,7 @@ private fun SignedInAccountCard(
     var confirmPassword by remember { mutableStateOf("") }
     var confirmClearRemote by remember { mutableStateOf(false) }
     var confirmUpload by remember { mutableStateOf(false) }
+    var partial by remember(state.session.user.id) { mutableStateOf<AccountRepository.PartialRestore?>(null) }
     var confirmDownload by remember { mutableStateOf(false) }
     // Which of the two is running, so the button that was pressed carries the spinner and
     // the other merely dims. `busy` alone disabled the whole form at once, which recoloured
@@ -795,9 +807,10 @@ private fun SignedInAccountCard(
 
     if (confirmDownload) {
         ConfirmDialog(
-            title = "用云端数据覆盖本机？",
+            title = if (partial == null) "用云端数据覆盖本机？" else "只恢复其余分类？",
             message =
-                "这台设备上的服务器、弹幕绑定和同步设置会被云端版本 " +
+                partial?.let { "以下分类超限，保留本机内容：${it.parts.joinToString("、")}。其余分类将按云端版本恢复，不能撤销。" }
+                    ?: "这台设备上的服务器、弹幕绑定和同步设置会被云端版本 " +
                     "${state.syncVersion} 替换，不能撤销。",
             confirmLabel = "恢复",
             onConfirm = {
@@ -806,12 +819,18 @@ private fun SignedInAccountCard(
                 downloading = true
                 localError = null
                 scope.launch {
-                    account.downloadNow()
+                    val consent = partial
+                    partial = null
+                    val problem = account.downloadNow(consent).exceptionOrNull()
+                    if (problem is AccountRepository.PartialRestore) {
+                        partial = problem
+                        confirmDownload = true
+                    }
                     downloading = false
                     busy = false
                 }
             },
-            onDismiss = { confirmDownload = false },
+            onDismiss = { partial = null; confirmDownload = false },
         )
     }
 

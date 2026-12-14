@@ -14,9 +14,17 @@ class PlayerScreen {
     var resumePositionMs: Int64 = 0
     var onCheckpoint: (Int64, Bool, Bool) -> Unit = { _, _, _ => }
     @State var restored: Bool = false
+    @State var restoring: Bool = false
+    @State var positionReady: Bool = false
+
+    private func savePosition(paused: Bool, force: Bool): Unit {
+        if (positionReady && prepared && !restoring && positionSeconds > 0.0) {
+            onCheckpoint(Int64(positionSeconds * 1000.0), paused, force)
+        }
+    }
 
     func aboutToDisappear(): Unit {
-        onCheckpoint(Int64(positionSeconds * 1000.0), true, true)
+        savePosition(true, true)
         controller.pause()
     }
     var onBack: () -> Unit = { => }
@@ -40,7 +48,7 @@ class PlayerScreen {
                 Column {
                     Text("播放器").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
                     Text("等待媒体源").fontColor(Color(DesignTokens.darkText))
-                    Button("返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
+                    Button("返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => savePosition(true, true); onBack() })
                 }
             } else {
                 Video(src: source, currentProgressRate: playbackRate, controller: controller)
@@ -49,10 +57,10 @@ class PlayerScreen {
                     .autoPlay(true)
                     .controls(false)
                     .objectFit(imageFit)
-                    .onStart({ => playing = true; phase = "播放中"; onCheckpoint(Int64(positionSeconds * 1000.0), false, true) })
-                    .onPause({ => playing = false; phase = "已暂停"; onCheckpoint(Int64(positionSeconds * 1000.0), true, true) })
-                    .onSeeking({ _ => phase = "正在定位" })
-                    .onSeeked({ _ => phase = if (playing) { "播放中" } else { "已暂停" } })
+                    .onStart({ => playing = true; phase = "播放中"; savePosition(false, true) })
+                    .onPause({ => playing = false; phase = "已暂停"; savePosition(true, true) })
+                    .onSeeking({ _ => positionReady = false; restoring = true; phase = "正在定位" })
+                    .onSeeked({ _ => restoring = false; phase = if (playing) { "播放中" } else { "已暂停" } })
                     .onPrepared({ event =>
                         durationSeconds = Float64(event.duration ?? 0)
                         prepared = true
@@ -60,18 +68,18 @@ class PlayerScreen {
                         if (!restored) {
                             restored = true
                             let target = min(Float64(resumePositionMs) / 1000.0, durationSeconds)
-                            if (target > 0.0) { controller.setCurrentTime(Int32(target), None) }
+                            if (target > 0.0) { restoring = true; controller.setCurrentTime(Int32(target), None) }
                         }
                     })
-                    .onUpdate({ event => positionSeconds = Float64(event.time ?? 0); onCheckpoint(Int64(positionSeconds * 1000.0), !playing, false) })
-                    .onFinish({ => playing = false; phase = "已结束"; onCheckpoint(Int64(durationSeconds * 1000.0), true, true) })
+                    .onUpdate({ event => positionSeconds = Float64(event.time ?? 0); if (prepared && !restoring && positionSeconds > 0.0) { positionReady = true; savePosition(!playing, false) } })
+                    .onFinish({ => positionReady = false; playing = false; phase = "已结束"; onCheckpoint(Int64(durationSeconds * 1000.0), true, true) })
                     .onError({ => playing = false; phase = "系统播放器错误（平台未提供错误码）"; panel = 8 })
             }
 
             if (controlsVisible) {
                 Column {
                     Row {
-                        Button("‹").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => onCheckpoint(Int64(positionSeconds * 1000.0), true, true); onBack() })
+                        Button("‹").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => savePosition(true, true); onBack() })
                         Text(phase).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
                         Blank()
                         Button(if (locked) { "解锁" } else { "锁定" }).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => locked = !locked })

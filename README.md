@@ -2,9 +2,9 @@
 
 Yfuse is a Kotlin Multiplatform Android client with a Ktor watch-together relay.
 
-The phone app navigates through a bottom bar of four tabs — 首页 (Home), 库 (Library),
-服务器 (Servers) and 我的 (Profile) — plus a separate search key that opens the full-screen
-search surface from any tab.
+The phone app has 媒体库 (Library), an optional 首页 (custom Home), 观看 (Watching),
+服务器 (Servers and sources) and 我的 (Profile). Search is available from every tab.
+Discovery and the calendar are available from Watching.
 
 ## Supported Android devices
 

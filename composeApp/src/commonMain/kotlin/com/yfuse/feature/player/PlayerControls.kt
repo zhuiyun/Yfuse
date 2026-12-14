@@ -52,6 +52,7 @@ import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.Tips
 import com.yfuse.core.designsystem.rememberScreenReaderActive
 import com.yfuse.core.model.ShortDramaMode
+import com.yfuse.core.sync.WatchAlignment
 import com.yfuse.tv.player.TvPlayerChromeCommandType
 import com.yfuse.tv.player.TvPlayerChromeLayer
 import com.yfuse.tv.player.TvPlayerChromePanel
@@ -177,6 +178,7 @@ internal fun PlayerControls(
     val latestDuration by rememberUpdatedState(state.durationMs)
     val latestVolume by rememberUpdatedState(picture.volume)
     val latestBrightness by rememberUpdatedState(picture.brightness)
+    val seekFeedback by rememberUpdatedState(LocalSeekFeedback.current)
     val latestSeekActions by rememberUpdatedState(transportActions)
     val latestOnPlayPause by rememberUpdatedState(transportActions.onPlayPause)
     val latestOnVolume by rememberUpdatedState(pictureActions.onVolume)
@@ -1217,6 +1219,7 @@ internal fun PlayerControls(
                             // 长按画面 ends in its own release, with the chrome left hidden.
                             if (!gestureState.boosting) {
                                 landing?.takeIf { state.error == null }?.let { target ->
+                                    seekFeedback?.commit(latestPosition, target)
                                     latestSeekActions.onCommitSeek(target)
                                     tips?.markUsed(Tips.PLAYER_SWIPE_SEEK)
                                 }
@@ -1391,25 +1394,46 @@ internal fun PlayerControls(
                     compact = uprightWindow,
                 )
 
-                PlayerBottomChrome(
-                    chrome = chrome,
-                    gestureState = gestureState,
-                    playback = playback,
-                    controlState = controlState,
-                    remoteChromeState = remoteChromeState,
-                    watchLocked = watchLocked,
-                    overlayOpen = remotePanel != null,
-                    transport = transport,
-                    transportActions = transportActions,
-                    picture = picture,
-                    source = source,
-                    danmaku = danmaku,
-                    danmakuActions = danmakuActions,
-                    onMissedLine = { rewindMissedLine() },
-                    playKeyModifier = if (remoteChrome != null) Modifier.focusRequester(playKeyFocus) else Modifier,
-                    onAmbientPresence = ambientPresenceChanged,
-                    compact = uprightWindow,
-                )
+                val abLoop = rememberPlayerAbLoop(state.currentIndex, playback, transportActions.onSeek)
+                androidx.compose.runtime.CompositionLocalProvider(LocalPlayerAbLoop provides abLoop) {
+                    PlayerBottomChrome(
+                        chrome = chrome,
+                        gestureState = gestureState,
+                        playback = playback,
+                        controlState = controlState,
+                        remoteChromeState = remoteChromeState,
+                        watchLocked = watchLocked,
+                        overlayOpen = remotePanel != null,
+                        transport = transport,
+                        transportActions = transportActions,
+                        picture = picture,
+                        source = source,
+                        danmaku = danmaku,
+                        danmakuActions = danmakuActions,
+                        onMissedLine = { rewindMissedLine() },
+                        playKeyModifier = if (remoteChrome != null) Modifier.focusRequester(playKeyFocus) else Modifier,
+                        onAmbientPresence = ambientPresenceChanged,
+                        compact = uprightWindow,
+                    )
+                }
+                val dragging = gestureState.scrubbing || pictureSeeking
+                LaunchedEffect(pictureSeeking, seekFeedback) {
+                    if (pictureSeeking) seekFeedback?.begin()
+                }
+                val canUndo =
+                    !dragging &&
+                        acceptsInput &&
+                        !watchLocked &&
+                        !chrome.locked &&
+                        remotePanel == null &&
+                        watch.roomCode == null &&
+                        cast.deviceId == null &&
+                        state.error == null &&
+                        !abLoop.active
+                SeekUndoButton(seekFeedback, canUndo) { origin ->
+                    latestSeekActions.onCommitSeek(origin)
+                    chrome.poke()
+                }
 
                 // 锁定 without the trip into 更多: the left edge's key, up with the rest of the chrome.
                 // Touch screens only — a remote sends no stray touches for a lock to keep out.
@@ -1436,7 +1460,6 @@ internal fun PlayerControls(
                     )
                 }
 
-                val abLoop = rememberPlayerAbLoop(state.currentIndex, playback, transportActions.onSeek)
                 androidx.compose.runtime.CompositionLocalProvider(LocalPlayerAbLoop provides abLoop) {
                     PlayerSettingsLayers(
                         chrome = chrome,
@@ -1484,13 +1507,16 @@ internal fun PlayerControls(
                     takeFocus = remoteChrome != null,
                 )
 
+                val showAlignment = watch.alignment != WatchAlignment.Idle && watch.error == null && remotePanel == null
                 ChromeVisibility(
-                    visible = watch.connected && chrome.visible,
+                    visible = watch.connected && !dragging && !chrome.locked && (chrome.visible || showAlignment),
                     edge = ChromeEdge.Top,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 74.dp),
                 ) {
                     WatchRoomNote(
                         reconnecting = watch.reconnecting,
+                        alignment = if (watch.error == null) watch.alignment else WatchAlignment.Idle,
+                        canControl = watch.canControl,
                         isHost = watch.isHost,
                         participantCount = watch.participantCount,
                         onOpenChat = { chrome.openWatchChat(watch.chatMessages) },

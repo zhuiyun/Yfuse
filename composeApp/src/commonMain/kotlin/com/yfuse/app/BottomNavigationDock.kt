@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -855,6 +856,8 @@ private fun RowScope.TabButton(
         label = "tabTint",
     )
 
+    val largeLabel = isDockLargeText() && selected
+    val tabShape = if (largeLabel) RoundedCornerShape(10.dp) else CircleShape
     Column(
         modifier =
             Modifier
@@ -862,12 +865,12 @@ private fun RowScope.TabButton(
                 .then(modifier)
                 .fillMaxHeight()
                 .heightIn(min = MinTouchTarget)
-                .clip(CircleShape)
+                .clip(tabShape)
                 .dockReselectRipple(reselectTick = reselectTick, accent = accent.accent, reduceMotion = reduceMotion)
                 // This was `clickable(indication = null)` with nothing put back, so the one
                 // control every session touches most had no press feedback at all.
                 .pressable(
-                    focusShape = CircleShape,
+                    focusShape = tabShape,
                     pressedScale = 0.96f,
                     haptic = HapticSignal.Select,
                     // Without this every tab was announced as an unlabelled clickable region.
@@ -888,15 +891,33 @@ private fun RowScope.TabButton(
             selected = selected,
             reselectTick = reselectTick,
             hoverScale = hoverScale,
+            captioned = largeLabel,
         )
-        if (isDockLargeText() && selected) {
-            Text(
-                item.label,
-                style = AppTypography.caption.strong,
-                color = tint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (largeLabel) {
+            BoxWithConstraints {
+                val style = AppTypography.caption.strong
+                val available =
+                    with(LocalDensity.current) {
+                        ((maxWidth - 4.dp).coerceAtLeast(1.dp) / item.label.length.coerceAtLeast(1)).toSp()
+                    }
+                Text(
+                    item.label,
+                    style =
+                        style.copy(
+                            fontSize =
+                                if (style.fontSize.value <=
+                                    available.value
+                                ) {
+                                    style.fontSize
+                                } else {
+                                    available
+                                },
+                        ),
+                    color = tint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -918,6 +939,7 @@ private fun LiquidGlassTabIcon(
     description: String? = null,
     reselectTick: Int = 0,
     hoverScale: () -> Float = { 1f },
+    captioned: Boolean = false,
 ) {
     // No lift-and-settle on the selected glyph under 静息 either.
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
@@ -985,7 +1007,7 @@ private fun LiquidGlassTabIcon(
         }
     }
     Box(
-        Modifier.size(DockIconBox).graphicsLayer {
+        Modifier.size(if (captioned) 24.dp else DockIconBox).graphicsLayer {
             val emphasis = emphasisState.value
             val bounceScale = if (item.tab == Tab.Servers) 0.06f * microBounce.value else 0.05f * microBounce.value
             val totalScale = (1f + 0.07f * emphasis + bounceScale) * hoverScale()
@@ -1002,7 +1024,7 @@ private fun LiquidGlassTabIcon(
             // The parent tab supplies its accessible name.
             contentDescription = description,
             tint = tint,
-            modifier = Modifier.size(DockIconGlyph),
+            modifier = Modifier.size(if (captioned) 20.dp else DockIconGlyph),
         )
     }
 }

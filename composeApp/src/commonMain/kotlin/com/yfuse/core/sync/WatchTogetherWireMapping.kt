@@ -33,6 +33,10 @@ internal fun WatchWireParticipant.toDomain(selfClientId: String): WatchParticipa
         durationMs = durationMs?.takeIf { it > 0L },
         canControl = canControl,
         isModerator = isModerator,
+        lobbyVoted = lobbyVoted,
+        sharedPicks = sharedPicks.take(3),
+        confirmedSequence = confirmedSequence,
+        wantsNewRound = wantsNewRound,
     )
 }
 

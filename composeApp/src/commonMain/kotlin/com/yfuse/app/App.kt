@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -239,7 +240,7 @@ fun App(root: RootComponent) {
         // watching has to be followed too, and a lookup that came back empty must be free
         // to succeed on the next title rather than writing the room off for good.
         var followed by remember { mutableStateOf<Pair<String, String>?>(null) }
-        LaunchedEffect(watchState.roomCode, watchState.mediaKey, watchState.isHost) {
+        LaunchedEffect(watchState.roomCode, watchState.mediaKey, watchState.isHost, watchState.controlMode) {
             val roomCode = watchState.roomCode
             if (roomCode == null) {
                 // Left the room; a later re-join of the same code has to be followed again.
@@ -248,7 +249,7 @@ fun App(root: RootComponent) {
             }
             // A host already knows what it is playing, and a player that is already up
             // reconciles from the timeline on its own.
-            if (watchState.isHost || miniPlaybackActive) return@LaunchedEffect
+            if ((watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly) || miniPlaybackActive) return@LaunchedEffect
             val mediaKey = watchState.mediaKey?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
             if (followed == roomCode to mediaKey) return@LaunchedEffect
             // Resolving and opening is the same work as entering a room by hand, and lives
@@ -353,6 +354,17 @@ fun App(root: RootComponent) {
                         // On a root page, unless the tab has opened a page over its root — 我的's
                         // settings pages, 首页's 查看全部 — which the dock steps aside for.
                         val dockShown = (showBottomBar || (wide && active != Tab.Home)) && overlays?.coversShell != true
+                        // Let the selected tab paint before the destination's first composition. Rapid taps
+                        // replace the pending destination, and a route change cancels it.
+                        var requestedTab by remember(active, dockShown) { mutableStateOf<Tab?>(null) }
+                        LaunchedEffect(requestedTab, active, dockShown) {
+                            val destination = requestedTab ?: return@LaunchedEffect
+                            withFrameNanos { }
+                            if (dockShown && requestedTab == destination) {
+                                requestedTab = null
+                                onSelectTab(destination)
+                            }
+                        }
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -393,7 +405,14 @@ fun App(root: RootComponent) {
                                         // ready. Re-read the model before returning between tabs.
                                         onBack = { root.navigateBackFromModel() },
                                         contentKey = { "tab:${it.name}" },
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier =
+                                            Modifier.fillMaxSize().then(
+                                                if (wide && dockShown) {
+                                                    Modifier.padding(bottom = floatingNavigationContentInset())
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
                                         // Artwork feeds paint their dynamic backdrop edge-to-edge behind
                                         // horizontal cutouts on both phones and wide screens.
                                         insetEntryHorizontally = { it != Tab.Home && it != Tab.Browse },
@@ -401,7 +420,10 @@ fun App(root: RootComponent) {
                                         tabDirection = rootTabDirection,
                                         popMotion = rootPopMotion(active, root.startTab, rootMotion),
                                     ) { tab ->
-                                        CompositionLocalProvider(LocalTabIdentity provides tab.name) {
+                                        CompositionLocalProvider(
+                                            LocalTabIdentity provides tab.name,
+                                            LocalDockSpaceReserved provides (wide && dockShown),
+                                        ) {
                                             tabStates.SaveableStateProvider(tab.name) {
                                                 when (tab) {
                                                     Tab.Home ->
@@ -419,7 +441,20 @@ fun App(root: RootComponent) {
                                                     Tab.Browse -> LibraryScreen(root.browse)
                                                     Tab.Watching -> LibraryScreen(root.watching)
                                                     Tab.Servers -> ServersTabScreen(root.servers)
-                                                    Tab.Search -> SearchScreen(root.search)
+                                                    Tab.Search -> androidx.compose.foundation.layout.Column {
+                                                        val backToInvite by root.searchInvite.collectAsState()
+                                                        if (backToInvite != null) {
+                                                            androidx.compose.foundation.layout.Row {
+                                                                androidx.compose.material3.TextButton(onClick = { root.finishInviteSearch(true) }) {
+                                                                    androidx.compose.material3.Text("返回共看邀请")
+                                                                }
+                                                                androidx.compose.material3.TextButton(onClick = { root.finishInviteSearch(false) }) {
+                                                                    androidx.compose.material3.Text("取消邀请")
+                                                                }
+                                                            }
+                                                        }
+                                                        SearchScreen(root.search)
+                                                    }
                                                     Tab.Profile -> ProfileTabScreen(root.profile)
                                                 }
                                             }
@@ -554,11 +589,11 @@ fun App(root: RootComponent) {
                                     LocalNavigationTabs provides navigationTabs(customHomeVisible),
                                 ) {
                                     BottomNavigationDock(
-                                        active = active,
+                                        active = requestedTab ?: active,
                                         collapsed = navCollapsed.value,
                                         onSelect = {
                                             quickDockAction = null
-                                            if (dockWanted) onSelectTab(it)
+                                            if (dockWanted) requestedTab = it
                                         },
                                         onExpand = {
                                             if (dockWanted) {
@@ -571,7 +606,7 @@ fun App(root: RootComponent) {
                                         },
                                         onSearch = {
                                             quickDockAction = null
-                                            if (dockWanted) onSelectTab(Tab.Search)
+                                            if (dockWanted) requestedTab = Tab.Search
                                         },
                                         backdrop = backdrop,
                                         cueKey = pendingInvite?.roomCode,
@@ -713,7 +748,7 @@ fun App(root: RootComponent) {
                                         )
                                         root.dismissInvite()
                                     },
-                                    onSearchByName = root::openSearchForInvite,
+                                    onSearchByName = { root.openSearchForInvite((inviteResolution as? InviteResolution.Missing)?.title.orEmpty()) },
                                     onDismiss = root::dismissInvite,
                                 )
                             } else if (!awaitingInviteLogin && accountState !is AccountState.Restoring) {

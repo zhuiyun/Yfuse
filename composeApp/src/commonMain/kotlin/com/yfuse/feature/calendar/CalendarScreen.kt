@@ -80,7 +80,25 @@ private val CalendarToolbarControlHeight = 30.dp
  */
 @Composable
 fun CalendarScreen(component: CalendarComponent) {
-    val state by component.store.states.collectAsState(component.store.state)
+    val original by component.store.states.collectAsState(component.store.state)
+    val graph = org.koin.core.context.GlobalContext.get()
+    val namespace by graph.get<com.yfuse.core.personal.PersonalLibraryRepository>().namespace.collectAsState()
+    val visible = com.yfuse.core.designsystem.LocalRouteVisible.current
+    val restrict = remember(namespace, visible, original) {
+        val scoped = com.yfuse.core.personal.PersonalScopedSettings(graph.get()) { namespace }
+        val cache = mutableMapOf<String, Boolean>()
+        fun hidden(key: String) = cache.getOrPut(key) { scoped.getBoolean(key, false) }
+        val mask: (CalendarEntry) -> Boolean = { entry ->
+            hidden("spoiler.tmdb.${entry.episode.showTmdbId}") ||
+                hidden(com.yfuse.feature.detail.spoilerKey(entry.serverId, entry.seriesItemId)) ||
+                entry.sources.any { hidden(com.yfuse.feature.detail.spoilerKey(it.serverId, it.seriesItemId)) }
+        }
+        mask
+    }
+    val state = remember(original, restrict) {
+        original.copy(days = protectCalendarDays(original.days, restrict),
+            confirmedDays = protectCalendarDays(original.confirmedDays, restrict))
+    }
     val followedSeries by component.followStore.followed.collectAsState()
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -540,7 +558,7 @@ fun CalendarScreen(component: CalendarComponent) {
                 }
             AiringShowCalendarDialog(
                 initialEntry = entry,
-                days = dialogSeriesDays ?: state.days,
+                days = dialogSeriesDays?.let { protectCalendarDays(it, restrict) } ?: state.days,
                 today = state.today,
                 followedSeries = followed,
                 refreshing = dialogRefreshing,
@@ -785,3 +803,11 @@ private fun CalendarAuxiliaryPane(
             )
     }
 }
+
+internal fun protectCalendarDays(days: List<CalendarDay>, hide: (CalendarEntry) -> Boolean): List<CalendarDay> =
+    days.map { day ->
+        day.copy(entries = day.entries.map { entry ->
+            if (entry.status == com.yfuse.core.model.LibraryStatus.Watched || !hide(entry)) entry
+            else entry.copy(episode = entry.episode.copy(episodeTitle = null))
+        })
+    }

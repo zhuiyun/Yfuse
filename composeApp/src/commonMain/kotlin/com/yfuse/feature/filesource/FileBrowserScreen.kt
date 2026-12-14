@@ -218,7 +218,7 @@ private fun FolderPage(
             motionItem(key = "breadcrumbs") { FolderBreadcrumbs(source.name, path, onNavigateDepth) }
         }
         if (listing is FolderListing.Loaded && listing.rows.isNotEmpty()) {
-            if (listing.truncated) motionItem(key = "truncated") { PageHint("目录超过读取预算，仅显示前 10000 项。可进入子文件夹或缩小来源根路径。") }
+            if (listing.truncated) motionItem(key = "truncated") { PageHint("仅搜索已加载的前 10000 项。可进入子文件夹缩小范围。") }
             motionItem(key = "browse-tools") {
                 FolderBrowseTools(
                     query,
@@ -251,7 +251,13 @@ private fun FolderPage(
                         PageHint("这个文件夹里没有视频，也没有子文件夹", modifier = Modifier.fillMaxWidth())
                     }
                 } else if (rows.isEmpty()) {
-                    motionItem(key = "no-matches") { PageHint("当前文件夹没有匹配项，可修改或清除搜索。") }
+                    motionItem(key = "no-matches") {
+                        PageHint(
+                            if (listing.truncated) "已加载的项目中没有匹配项" else "当前文件夹没有匹配项",
+                            actionLabel = "清空搜索",
+                            onAction = { query = "" },
+                        )
+                    }
                 } else {
                     motionItem(key = "summary") {
                         Text(

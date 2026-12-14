@@ -21,6 +21,7 @@ class LibraryGridComponent(
     val onOpenItem: (itemId: String) -> Unit,
     val onOpenContainer: (MediaContainer) -> Unit,
     val onBack: () -> Unit,
+    val onPlayItem: (String) -> Unit = onOpenItem,
 ) : ComponentContext by componentContext {
     private val containerRoute = LibraryContainerRoute.decode(libraryId)
     private val directoryRoute = LibraryContainerDirectoryRoute.decode(libraryId)

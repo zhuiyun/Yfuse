@@ -616,7 +616,7 @@ private fun EpisodeRow(
         Box(Modifier.width(148.dp).height(84.dp)) {
             Poster(
                 url =
-                    EmbyImages.primary(
+                    if (episode.name == HIDDEN_EPISODE) null else EmbyImages.primary(
                         baseUrl,
                         episode.id,
                         episode.primaryTag,

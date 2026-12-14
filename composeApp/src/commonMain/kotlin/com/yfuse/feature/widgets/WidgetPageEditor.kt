@@ -529,6 +529,7 @@ private fun WidgetSectionEditor(
     var preview by remember { mutableStateOf<List<WidgetMedia>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var emptyResult by remember { mutableStateOf(false) }
     var previewRequest by remember { mutableStateOf(0) }
     var editingParameter by remember { mutableStateOf<WidgetParameter?>(null) }
     val database by repository.database.collectAsState()
@@ -549,7 +550,8 @@ private fun WidgetSectionEditor(
         }
     }
     LaunchedEffect(section.widgetId, section.moduleId, section.params, previewRequest) {
-        preview = emptyList()
+        emptyResult = false
+        if (previewRequest == 0 || module == null || parameterIssue != null) preview = emptyList()
         error = null
         refreshing = false
         if (previewRequest > 0 && module != null && parameterIssue == null) {
@@ -557,11 +559,11 @@ private fun WidgetSectionEditor(
             try {
                 kotlinx.coroutines.delay(300)
                 preview = repository.load(section, refresh = true).take(12)
-                if (preview.isEmpty()) error = "当前条件暂无内容，正在展示样式示例。"
+                emptyResult = preview.isEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = "预览加载失败"
+                error = if (preview.isEmpty()) "预览加载失败，以下为示例" else "刷新失败，保留上次的预览"
             } finally {
                 refreshing = false
             }
@@ -591,6 +593,8 @@ private fun WidgetSectionEditor(
                             Text(
                                 if (refreshing) {
                                     "正在加载组件内容…"
+                                } else if (emptyResult) {
+                                    "当前条件暂无结果 · 示例内容"
                                 } else if (preview.isEmpty()) {
                                     "横向预览 · 示例内容"
                                 } else {
@@ -605,6 +609,12 @@ private fun WidgetSectionEditor(
                         } else if (module != null && parameterIssue == null) {
                             if (error != null) {
                                 WidgetRetryButton({ previewRequest++ })
+                            } else if (emptyResult) {
+                                Text(
+                                    "试试调整下方参数",
+                                    color = LocalPalette.current.sub,
+                                    style = AppTypography.caption.regular,
+                                )
                             } else {
                                 TextButton(onClick = { previewRequest++ }) {
                                     Text(if (preview.isEmpty()) "预览真实内容" else "刷新预览")

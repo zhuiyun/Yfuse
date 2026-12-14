@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.yfuse.core.trakt.TraktOperation
 import com.yfuse.core.trakt.TraktRepository
 import com.yfuse.feature.profile.SettingsPage
 import com.yfuse.feature.profile.rememberComposedPageStore
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,6 +60,12 @@ fun TraktSettingsScreen(
     val clipboard = LocalClipboardManager.current
     var showMergePreview by remember(state.connected, state.signedIn, state.lastLibrarySyncAt) { mutableStateOf(false) }
     var copiedCode by remember(state.challenge) { mutableStateOf(false) }
+    LaunchedEffect(copiedCode, state.challenge) {
+        if (copiedCode) {
+            delay(1500)
+            copiedCode = false
+        }
+    }
     DisposableEffect(store) {
         store.accept(TraktSettingsIntent.PageShown)
         onDispose { store.accept(TraktSettingsIntent.PageHidden) }

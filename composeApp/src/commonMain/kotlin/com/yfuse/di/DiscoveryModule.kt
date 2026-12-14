@@ -17,6 +17,6 @@ internal fun discoveryModule(feedCacheSettings: () -> Settings): Module =
     module {
         single { TmdbRepository(get(named("tmdb-http"))) }
         single { TmdbHomeCache(lazy(feedCacheSettings)) }
-        single { SearchHistory(get()) }
+        single { SearchHistory(get(), get()) }
         single { SearchRequests() }
     }

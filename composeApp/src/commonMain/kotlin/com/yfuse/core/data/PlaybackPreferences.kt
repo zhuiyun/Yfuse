@@ -186,6 +186,10 @@ class PlaybackPreferences(
     }
 
     val bookmarks by lazy { PlaybackBookmarks(settings) }
+
+    fun bookmarksFor(namespace: String) =
+        PlaybackBookmarks(com.yfuse.core.personal.PersonalScopedSettings(settings) { namespace })
+
     private val seriesLock = Any()
     private val json = Json { ignoreUnknownKeys = true }
     private val _videoCacheSize =

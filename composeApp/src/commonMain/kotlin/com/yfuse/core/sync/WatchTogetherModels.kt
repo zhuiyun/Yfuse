@@ -78,6 +78,10 @@ data class WatchParticipant(
     val durationMs: Long? = null,
     val canControl: Boolean = false,
     val isModerator: Boolean = false,
+    val lobbyVoted: Boolean? = null,
+    val sharedPicks: List<String> = emptyList(),
+    val confirmedSequence: Long? = null,
+    val wantsNewRound: Boolean = false,
 ) {
     val playbackStatusLabel: String
         get() =
@@ -140,6 +144,9 @@ internal fun mergeIncomingWatchChat(
     return (withoutOptimistic + incoming).takeLast(maxHistory)
 }
 
+/** Local timeline correction. No alignment is reported for a socket reconnect alone. */
+enum class WatchAlignment { Idle, Correcting, Aligned }
+
 data class WatchTogetherState(
     val connecting: Boolean = false,
     val connected: Boolean = false,
@@ -160,6 +167,7 @@ data class WatchTogetherState(
     val localMediaAvailable: Boolean = true,
     val controlRequest: ControlRequest? = null,
     val controlRequested: Boolean = false,
+    val alignment: WatchAlignment = WatchAlignment.Idle,
 )
 
 internal const val WATCH_CAPABILITY_REACTIONS = WatchProtocol.CAPABILITY_REACTIONS
@@ -225,3 +233,8 @@ data class WatchTimeline(
 
 internal const val MAX_WATCH_CHAT_GRAPHEMES = WatchProtocol.MAX_CHAT_GRAPHEMES
 internal const val MAX_WATCH_CHAT_BYTES = WatchProtocol.MAX_CHAT_BYTES
+
+fun WatchTogetherState.allConfirmed(timeline: WatchTimeline?): Boolean =
+    connected && !reconnecting && timeline?.paused == true && participants.size >= 2 &&
+        participants.size == participantCount && participants.any { it.isHost } &&
+        participants.all { it.ready && !it.buffering && it.mediaAvailable && it.confirmedSequence == timeline.seq }

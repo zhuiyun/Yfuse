@@ -59,8 +59,8 @@ internal fun PlaybackEndsAt(
         // A plain text node, so a screen reader reads it where it sits, after the duration.
         Text(
             it,
-            style = AppTypography.caption.regular,
-            color = Color.White.copy(alpha = 0.56f),
+            style = AppTypography.caption.medium.copy(shadow = PlayerVideoTextShadow),
+            color = Color.White.copy(alpha = 0.95f),
             maxLines = 1,
             modifier = modifier,
         )

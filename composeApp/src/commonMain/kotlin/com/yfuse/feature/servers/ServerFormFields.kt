@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -43,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -130,11 +136,12 @@ internal fun ServerFormRow(
     divider: Boolean,
     labelBottomPadding: Dp = 3.dp,
     capsule: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
     val inset = if (capsule) 0.dp else 12.dp
-    Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (capsule) 3.dp else 6.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (capsule) 3.dp else 6.dp)) {
         Text(
             label,
             style = AppTypography.caption.regular,
@@ -196,7 +203,16 @@ internal fun ServerFormInput(
             runCatching { focusRequester.requestFocus() }
         }
     }
+    val row = remember { BringIntoViewRequester() }
+    val keyboardHeight = if (focused) WindowInsets.ime.getBottom(LocalDensity.current) else 0
+    LaunchedEffect(focused, keyboardHeight) {
+        if (focused) {
+            withFrameNanos { }
+            row.bringIntoView()
+        }
+    }
     ServerFormRow(
+        modifier = Modifier.bringIntoViewRequester(row),
         label = label,
         divider = divider,
         labelBottomPadding = if (outlined || capsule) 6.dp else 3.dp,

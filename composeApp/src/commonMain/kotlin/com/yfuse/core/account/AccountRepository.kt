@@ -29,6 +29,9 @@ import com.yfuse.core.sync.encodeCloudSyncDocument
 import com.yfuse.core.sync.largestPartName
 import com.yfuse.core.sync.playback.EncryptedPlaybackEntity
 import com.yfuse.core.sync.playback.PlaybackSyncDocument
+import com.yfuse.core.sync.oversizedParts
+import com.yfuse.core.sync.omitOversizedParts
+import com.yfuse.core.sync.personalWithLegacyFollows
 import com.yfuse.core.sync.requireWritableByThisBuild
 import com.yfuse.deviceModel
 import io.ktor.http.HttpStatusCode
@@ -498,7 +501,7 @@ class AccountRepository(
                     }
                     val cloud = remote.payload?.let { decryptSnapshotLocked(remote, vaultKey) }
                     val cloudSnapshot = cloud?.snapshot
-                    cloudSnapshot?.personal?.let(library::mergeRemote)
+                    cloudSnapshot?.personalWithLegacyFollows()?.let(library::mergeRemote)
                     val sent = library.snapshot()
                     if (automatic && sent == cloudSnapshot?.personal) {
                         noteCloudVersion(remote.version)
@@ -576,7 +579,7 @@ class AccountRepository(
                 val cloud =
                     if (personal != null && remote.payload != null) decryptSnapshotLocked(remote, vaultKey) else null
                 cloud?.snapshot?.requireWritableByThisBuild()
-                cloud?.snapshot?.personal?.let { personal?.mergeRemote(it) }
+                cloud?.snapshot?.personalWithLegacyFollows()?.let { personal?.mergeRemote(it) }
                 val sentPersonal = personal?.snapshot()
                 uploadLocked(
                     baseVersion = remote.version,
@@ -595,7 +598,15 @@ class AccountRepository(
             }
         }
 
-    suspend fun downloadNow(): Result<Unit> =
+    class PartialRestore internal constructor(
+        internal val owner: String,
+        internal val version: Long,
+        val parts: List<String>,
+    ) : IllegalArgumentException("部分数据超过本机限制：" + parts.joinToString("、"))
+
+    suspend fun downloadNow(): Result<Unit> = downloadNow(null)
+
+    internal suspend fun downloadNow(consent: PartialRestore?): Result<Unit> =
         guarded {
             personal?.requireServerManagement()
             val expectedLocal = capturePlaintext()
@@ -611,7 +622,7 @@ class AccountRepository(
             }
             val vaultKey = requireVaultKey()
             try {
-                decryptAndApplyLocked(remote, vaultKey, expectedLocal)
+                decryptAndApplyLocked(remote, vaultKey, expectedLocal, consent)
             } finally {
                 vaultKey.fill(0)
             }
@@ -1442,6 +1453,7 @@ class AccountRepository(
         remote: SyncResponse,
         vaultKey: ByteArray,
         expectedLocalPlaintext: String? = null,
+        consent: PartialRestore? = null,
     ) {
         val signedIn = requireSignedIn()
         val payload = requireNotNull(remote.payload) { "云端同步数据为空" }
@@ -1460,7 +1472,15 @@ class AccountRepository(
                 )
             }
         try {
-            val snapshot = json.decodeFromString<CloudSyncSnapshotV1>(decodeSyncDocument(plaintextBytes))
+            val decoded = json.decodeFromString<CloudSyncSnapshotV1>(decodeSyncDocument(plaintextBytes))
+            val problems = decoded.oversizedParts()
+            if (consent != null) {
+                require(consent.owner == signedIn.session.user.id && consent.version == remote.version &&
+                    consent.parts == problems) { "云端版本已变化，请重新核对" }
+            } else if (problems.isNotEmpty()) {
+                throw PartialRestore(signedIn.session.user.id, remote.version, problems)
+            }
+            val snapshot = if (problems.isEmpty()) decoded else decoded.omitOversizedParts()
             withContext(mutationDispatcher) {
                 val localChanged =
                     expectedLocalPlaintext != null &&
@@ -1490,7 +1510,7 @@ class AccountRepository(
                     cloudHasData = true,
                     syncing = false,
                     lastSyncedAtEpochMs = remote.updatedAtEpochMs ?: nowEpochMs(),
-                    message = "已从云端恢复",
+                    message = if (problems.isEmpty()) "已从云端恢复" else "已恢复可用分类，保留本机超限分类",
                 )
         } finally {
             plaintextBytes.fill(0)

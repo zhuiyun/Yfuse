@@ -65,6 +65,8 @@ data class HandoffUiState(
      * Always empty on a device that hosts, as [remotes] is.
      */
     val signInAsks: List<HandoffDevice> = emptyList(),
+    /** Final source position, published only once the receiver acknowledges playback. */
+    val confirmedPositionMs: Long? = null,
 ) {
     val connectionLabel: String
         get() =
@@ -195,7 +197,15 @@ class HandoffController(
                                                 it.status == HandoffStatus.Requested
                                         }
                                     // 在此继续 asked for exactly this transfer: it is taken without asking again.
-                                    val answer = requested?.takeIf { it.sourceSessionId == asking?.target?.sessionId }
+                                    val answer = requested?.takeIf { reply ->
+                                        asking != null && pull === asking && reply.id == asking.id &&
+                                            reply.sourceSessionId == asking.target.sessionId &&
+                                            now() - asking.startedAt < HANDOFF_PULL_TIMEOUT_MS &&
+                                            runCatching {
+                                                val candidate = cipher.decrypt(reply.id, reply.payload)
+                                                candidate.mediaKey == asking.target.mediaKey && candidate.profileId == asking.target.profileId
+                                            }.getOrDefault(false)
+                                    }
                                     val remotes =
                                         if (hostsRemote != null) {
                                             emptyList()
@@ -214,10 +224,10 @@ class HandoffController(
                                             signInAsks = remotes.filter { it.asksRemoteSignIn },
                                         )
                                     }
-                                    if (answer != null) {
+                                    if (answer != null && pull === asking) {
                                         pull = null
                                         accept(answer)
-                                    } else if (asking != null) {
+                                    } else if (asking != null && pull === asking) {
                                         abandonUnansweredPull(asking, elsewhere)
                                     }
                                     answerPull(inbox)
@@ -227,6 +237,7 @@ class HandoffController(
                                     _state.update {
                                         it.copy(
                                             online = false,
+                                            playingElsewhere = emptyList(),
                                             devices = emptyList(),
                                             remotes = emptyList(),
                                             signInAsks = emptyList(),
@@ -263,19 +274,35 @@ class HandoffController(
         lifetime = null
     }
 
-    fun send(targetSessionId: String) {
+    fun send(targetSessionId: String) = offerMedia(targetSessionId, UUID.randomUUID().toString())
+
+    private fun offerMedia(targetSessionId: String, id: String) {
         val currentOwner = owner.value ?: return
         if (_state.value.busy) return
         val media =
             playback.snapshot() ?: run {
-                _state.update { it.copy(targetSessionId = targetSessionId, error = "请先打开要接力的影片", message = null) }
+                _state.update {
+                    it.copy(
+                        targetSessionId = targetSessionId,
+                        confirmedPositionMs = null,
+                        error = "请先打开要接力的影片",
+                        message = null,
+                    )
+                }
                 return
             }
         val transferScope = activeScope ?: return
-        _state.update { it.copy(busy = true, targetSessionId = targetSessionId, error = null, message = "等待另一台设备确认") }
+        _state.update {
+            it.copy(
+                busy = true,
+                targetSessionId = targetSessionId,
+                confirmedPositionMs = null,
+                error = null,
+                message = "等待另一台设备确认",
+            )
+        }
         transfer =
             transferScope.launch {
-                val id = UUID.randomUUID().toString()
                 val startedAt = now()
                 var paused = false
                 var completed = false
@@ -312,7 +339,13 @@ class HandoffController(
                         awaitStatus(id, HandoffStatus.Completed)
                         completed = true
                         log("completed", id, startedAt)
-                        _state.update { it.copy(message = "另一台设备已接续播放", error = null) }
+                        _state.update {
+                            it.copy(
+                                    message = "${it.devices.firstOrNull { device -> device.sessionId == targetSessionId }?.name ?: "另一台设备"}已接续《${finalMedia.title}》 · ${finalMedia.positionMs / 60000}分${finalMedia.positionMs / 1000 % 60}秒",
+                                    error = null,
+                                    confirmedPositionMs = finalMedia.positionMs,
+                                )
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     log("failed", id, startedAt, "paused" to paused.toString(), failure = cancelled)
@@ -359,6 +392,7 @@ class HandoffController(
             it.copy(
                 busy = true,
                 targetSessionId = null,
+                confirmedPositionMs = null,
                 incoming = null,
                 error = null,
                 message = "正在准备接收影片",
@@ -448,8 +482,26 @@ class HandoffController(
      */
     fun continueHere(target: HandoffElsewhere) {
         if (target.roomOnly || _state.value.busy || pull != null || activeScope == null) return
-        pull = PendingPull(target, UUID.randomUUID().toString(), now())
-        _state.update { it.copy(continuing = target, error = null, message = "正在请求${target.deviceName}接力") }
+        val pending = PendingPull(target, UUID.randomUUID().toString(), now())
+        pull = pending
+        activeScope?.launch {
+            kotlinx.coroutines.delay(HANDOFF_PULL_TIMEOUT_MS)
+            if (pull === pending) {
+                pull = null
+                val reason = "${pending.target.deviceName}没有回应，请检查连接后重试"
+                _state.update { it.copy(continuing = null, message = null, error = reason, receiveFailure = reason) }
+                wake.trySend(Unit)
+            }
+        }
+        _state.update {
+            it.copy(
+                continuing = target,
+                targetSessionId = null,
+                confirmedPositionMs = null,
+                error = null,
+                message = "正在请求${target.deviceName}接力",
+            )
+        }
         wake.trySend(Unit)
     }
 
@@ -650,7 +702,7 @@ class HandoffController(
         answeredPulls.addLast(id)
         while (answeredPulls.size > 16) answeredPulls.removeFirst()
         log("pull_answered", id, now())
-        send(asking.sessionId)
+        offerMedia(asking.sessionId, id)
     }
 
     /** Every step of a transfer, on both devices: a failed one used to leave no trace at all. */

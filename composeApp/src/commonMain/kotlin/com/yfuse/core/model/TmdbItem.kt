@@ -64,13 +64,14 @@ data class TmdbPersonDetail(
 data class TmdbRow(
     val title: String,
     val items: List<TmdbItem>,
+    val shelfKey: String = TmdbRowTitles.key(title),
 )
 
-/**
- * The home tab's TMDB shelves. A shelf's title is also its identity when a partial refresh is
- * merged with the previous one, so code compares against these names, never against literals.
- */
+/** Persist the first-generation keys even when a display name changes. */
 object TmdbRowTitles {
+    private val labels get() = mapOf("热门" to POPULAR, "最新上线" to LATEST, "正在上映" to NOW_PLAYING, "即将上映" to UPCOMING)
+    fun key(label: String): String = labels.entries.firstOrNull { it.value == label }?.key ?: label
+    fun label(key: String): String = labels[key] ?: key
     const val POPULAR = "热门"
     const val LATEST = "最新上线"
     const val NOW_PLAYING = "正在上映"
@@ -79,7 +80,7 @@ object TmdbRowTitles {
 
 /** Shelves whose cards lead with a date: what is about to open, or has only just opened. */
 val TmdbRow.showsReleaseDate: Boolean
-    get() = title == TmdbRowTitles.LATEST || title == TmdbRowTitles.UPCOMING
+    get() = shelfKey == TmdbRowTitles.key(TmdbRowTitles.LATEST) || shelfKey == TmdbRowTitles.key(TmdbRowTitles.UPCOMING)
 
 /** Aggregated TMDB content for the home tab. */
 @Serializable

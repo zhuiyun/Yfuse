@@ -19,10 +19,12 @@ enum class StartupTab(
     Home("首页（已合并到库）", "原首页启动偏好现在进入媒体库"),
     Library("库", "直接进入媒体库"),
     Servers("服务器", "先挑一台服务器"),
+    Watching("观看", "直接打开观看记录和续播"),
+    CustomHome("首页", "打开自定义首页，隐藏时按连接状态自动进入"),
     LastHome("上次首页", "回到上次使用的自定义首页或按连接状态自动进入"),
     ;
 
     companion object {
-        val selectable: List<StartupTab> = listOf(Automatic, Library, Servers, LastHome)
+        val selectable: List<StartupTab> = listOf(Automatic, Library, Watching, CustomHome, Servers, LastHome)
     }
 }

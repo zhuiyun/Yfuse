@@ -133,6 +133,23 @@ internal fun GlassSearchField(
     )
 }
 
+/** Match the persisted Kotlin string limit without cutting a pasted grapheme in half. */
+@Composable
+internal fun InputLimitHint(
+    value: String,
+    limit: Int,
+) {
+    if (value.length < limit * 4 / 5) return
+    val over = value.length - limit
+    val palette = LocalPalette.current
+    Text(
+        if (over > 0) "超出 $over，请缩短内容后再提交" else "已用 ${value.length} / $limit",
+        style = AppTypography.caption.medium,
+        color = if (over > 0) palette.error else palette.sub,
+        modifier = Modifier.padding(top = 4.dp).liveStatus(),
+    )
+}
+
 /** A compact labelled field on the same glass, type and emphasis system as the rest of Yfuse. */
 @Composable
 fun YfFormField(
@@ -155,7 +172,14 @@ fun YfFormField(
     val focused by interactionSource.collectIsFocusedAsState()
     val still = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
     val focusColor by animateColorAsState(
-        if (focused) glassControlHighlight(accent, palette.isDark) else accent.border.copy(alpha = 0f),
+        if (focused) {
+            glassControlHighlight(
+                accent,
+                palette.isDark,
+            )
+        } else {
+            palette.text.copy(alpha = if (palette.isDark) 0.38f else 0.48f)
+        },
         animationSpec = Motion.tween(if (still) 0 else Motion.QUICK),
         label = "field-focus",
     )

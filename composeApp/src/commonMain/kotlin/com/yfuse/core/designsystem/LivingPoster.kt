@@ -66,9 +66,9 @@ fun heroDurationLabel(minutes: Int?): String? =
             val hours = it / 60
             val remainder = it % 60
             when {
-                hours == 0 -> "${remainder}分钟"
-                remainder == 0 -> "${hours}小时"
-                else -> "${hours}小时${remainder}分钟"
+                hours == 0 -> "$remainder 分钟"
+                remainder == 0 -> "$hours 小时"
+                else -> "$hours 小时 $remainder 分钟"
             }
         }
 
@@ -77,7 +77,9 @@ fun heroMediaTypeLabel(type: String): String =
         "movie" -> "电影"
         "tv", "series" -> "剧集"
         "episode" -> "单集"
-        else -> type.ifBlank { "视频" }
+        "video" -> "视频"
+        "musicvideo" -> "音乐视频"
+        else -> "视频"
     }
 
 /**

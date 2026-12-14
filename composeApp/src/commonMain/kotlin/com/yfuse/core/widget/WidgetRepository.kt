@@ -247,6 +247,8 @@ class WidgetRepository(
         }
     }
 
+    internal val isReady: Boolean get() = ready.isCompleted
+
     suspend fun awaitReady() = ready.await()
 
     private data class InspectedBundles(

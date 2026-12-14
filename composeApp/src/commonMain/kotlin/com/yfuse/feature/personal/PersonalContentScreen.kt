@@ -166,6 +166,15 @@ internal fun PersonalContentScreen(
                     text = personalContentEmptyText(tab, query),
                     modifier = Modifier.fillMaxWidth(),
                     icon = if (tab == PersonalCenterTab.History) AppIcons.Play else AppIcons.Bookmark,
+                    actionLabel =
+                        when {
+                            query.isNotBlank() -> "清空搜索"
+                            tab != PersonalCenterTab.History &&
+                                state.canImport &&
+                                servers.any { it.kind != MediaServerKind.Plex } -> "从服务器导入"
+                            else -> null
+                        },
+                    onAction = { if (query.isNotBlank()) query = "" else tools = true },
                 )
             }
         }
@@ -482,7 +491,7 @@ private fun personalContentEmptyText(
         query.isNotBlank() -> "没有找到「${query.trim()}」，试试其他片名。"
         tab == PersonalCenterTab.History -> "还没有观看记录。播放后，可以在这里查看已看的作品。"
         tab == PersonalCenterTab.Favorites -> "还没有收藏。在作品详情中加入收藏，喜欢的作品会留在这里。"
-        else -> "还没有想看的作品。在作品详情中加入想看，留待下次观看。"
+        else -> "个人想看清单还是空的。可从服务器导入稍后看内容。"
     }
 
 @Composable

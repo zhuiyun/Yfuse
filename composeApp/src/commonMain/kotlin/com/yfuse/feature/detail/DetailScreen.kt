@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +50,8 @@ import com.yfuse.core.designsystem.ArtworkPageTheme
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.DialogPresence
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.ThemeText as Text
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -59,6 +62,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OverlayPage
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.ZoomBackAnchor
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.cinemaDetailArrival
@@ -191,7 +195,21 @@ internal fun detailWatchKeys(
 /** The selected visual target puts the glass summary over the lower third of the hero. */
 @Composable
 fun DetailScreen(component: DetailComponent) {
-    val state by component.store.states.collectAsState(component.store.state)
+    val rawState by component.store.states.collectAsState(component.store.state)
+    val series = rawState.detail?.let { if (it.type.equals("Series", true)) it.id else it.seriesId }
+    val spoiler = rememberSpoilerChoice(rawState.server?.id ?: component.serverId, series, rawState.detail?.airingCalendarTmdbId())
+    var revealed by remember(spoiler) { mutableStateOf<String?>(null) }
+    val state = remember(rawState, spoiler.enabled, revealed) {
+        if (!spoiler.enabled) rawState else rawState.copy(
+            detail = rawState.detail?.let { detail ->
+                if (detail.type.equals("Episode", true) && !detail.played && revealed != detail.id)
+                    detail.copy(title = detail.seriesName ?: HIDDEN_EPISODE, overview = null, backdropTags = emptyList(),
+                        backdropTag = null, posterTag = null, trickplay = null)
+                else detail
+            },
+            episodes = rawState.episodes.map { if (it.id == revealed) it else it.withoutSpoilers() },
+        )
+    }
     val playbackSelection by PlaybackSelection.state.collectAsState()
     val palette = LocalPalette.current
     val detail = rememberRatedDetail(state.detail, state.server?.id)
@@ -344,7 +362,7 @@ fun DetailScreen(component: DetailComponent) {
                 }
             listOfNotNull(
                 coordinate,
-                target?.runtimeMinutes?.let(::runtimeLabel),
+                target?.runtimeMinutes?.takeIf { coordinate != null }?.let(::runtimeLabel),
             ).joinToString(" · ").takeIf { it.isNotBlank() }
         }
 
@@ -516,7 +534,7 @@ fun DetailScreen(component: DetailComponent) {
     ArtworkAccent(detailAccent) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
-            val preferredHeroHeight = maxHeight * 0.75f
+            val preferredHeroHeight = maxHeight * if (maxWidth > maxHeight) 0.72f else 0.64f
             // Lift the measured caption and the primary action over the artwork. The backdrop
             // continues 20dp below 播放, while the blend into the page still begins at the
             // artwork's physical lower edge.
@@ -565,8 +583,9 @@ fun DetailScreen(component: DetailComponent) {
                 }
             val detailSurfaceState = rememberAnimatedColorState(detailSurface, Motion.ACCENT)
             val detailPlayColor =
-                remember(detailAccent, detailSurface) {
-                    harmonizeDetailPlayButtonColor(detailAccent, detailSurface, darkTheme = true)
+                remember(detailAccent, detailSurface, sampledDetailPageColor) {
+                    val tint = if (sampledDetailPageColor == null) Color(0xFF9AA9BB) else detailAccent
+                    harmonizeDetailPlayButtonColor(tint, detailSurface, darkTheme = true)
                 }
 
             val detailPlayColorState = rememberAnimatedColorState(detailPlayColor)
@@ -773,11 +792,19 @@ fun DetailScreen(component: DetailComponent) {
                                         }
                                     }
 
+                                    if (state.server != null) motionItem(key = "server-list-owner") {
+                                        Text("收藏和稍后看保存至服务器 · 我的片单跟随当前资料",
+                                            style = AppTypography.caption.regular, color = LocalPalette.current.sub,
+                                            modifier = Modifier.padding(horizontal = Dimens.pageHorizontal))
+                                    }
                                     // A season with no episodes still has a section so other seasons can be picked.
                                     if (detail.type.equals("Series", ignoreCase = true) ||
                                         state.episodes.isNotEmpty() ||
                                         state.seasons.size > 1
                                     ) {
+                                        if (series != null) motionItem(key = "spoilers") {
+                                            SpoilerOptions(spoiler, rawState.episodes, revealed) { revealed = it }
+                                        }
                                         motionItem(key = "episodes") {
                                             Box(Modifier.zoomBackAnchor(allEpisodesSource)) {
                                                 EpisodeSection(
@@ -867,6 +894,7 @@ fun DetailScreen(component: DetailComponent) {
                                         motionItem(key = "versions") {
                                             VersionSection(
                                                 versions = playableVersions,
+                                                onTrial = { component.store.accept(DetailIntent.Play) },
                                                 selectedId = state.selectedVersionId,
                                                 accent = detailAccent,
                                                 onSelect = {
@@ -1237,7 +1265,7 @@ fun DetailScreen(component: DetailComponent) {
                 if (airingCalendarOpen && detail != null) {
                     SeriesAiringCalendarDialog(
                         title = detail.title,
-                        days = airingCalendarDays,
+                        days = if (spoiler.enabled) com.yfuse.feature.calendar.protectCalendarDays(airingCalendarDays) { true } else airingCalendarDays,
                         loading = airingCalendarLoading,
                         error = airingCalendarError,
                         // The card frames a poster; the backdrop only stands in for a missing one.
@@ -1453,8 +1481,24 @@ fun DetailScreen(component: DetailComponent) {
                 // and it stayed there until some other action happened to replace it.
                 // A flag written from a 相关推荐 poster's 浮起菜单 reports in the same place.
                 val relatedMessage by component.relatedFlags.message.collectAsState()
+                val notice = relatedMessage ?: state.actionMessage ?: state.sourceFailure?.toDetailMessage()
+                val receipt = state.watchLaterReceipt?.takeIf { notice == null }
                 ActionToast(
-                    message = relatedMessage ?: state.actionMessage ?: state.sourceFailure?.toDetailMessage(),
+                    message = notice ?: receipt?.let { "已加入服务器稍后看" },
+                    action =
+                        receipt?.let { added ->
+                            ToastAction("撤销") {
+                                val current = component.store.state
+                                if (current.watchLaterReceipt === added &&
+                                    current.watchLater &&
+                                    !current.watchLaterBusy &&
+                                    current.server?.id == added.first &&
+                                    current.detail?.id == added.second
+                                ) {
+                                    component.store.accept(DetailIntent.ToggleWatchLater)
+                                }
+                            }
+                        },
                     onDismiss = {
                         if (relatedMessage != null) {
                             component.relatedFlags.dismissMessage()

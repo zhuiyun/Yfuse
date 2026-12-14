@@ -65,6 +65,7 @@ internal class AndroidNativeDirectYPlayer(
     private val videoHandoff: AndroidVideoDecoderHandoff? = null,
     private val audioDisabled: Boolean = false,
 ) : YPlayer,
+    ExternalSubtitleAppender,
     AndroidSerializedPlayerRelease,
     AndroidVideoOutputDetach,
     YPlaybackFailureReporter {
@@ -228,6 +229,10 @@ internal class AndroidNativeDirectYPlayer(
         if (sessionControl.released) return false
         submit(Command.SetAudioEffect(effect))
         return true
+    }
+
+    override fun appendSubtitles(addition: ExternalSubtitleAddition) {
+        submit(Command.AppendSubtitles(addition))
     }
 
     override fun selectTrack(
@@ -557,6 +562,10 @@ internal class AndroidNativeDirectYPlayer(
 
         data class SetAudioEffect(
             val effect: YAudioEffect,
+        ) : Command
+
+        data class AppendSubtitles(
+            val addition: ExternalSubtitleAddition,
         ) : Command
 
         data class ExternalSubtitleReady(

@@ -58,6 +58,9 @@ data class WatchWireMessage(
     val playlistEntry: WatchWirePlaylistEntry? = null,
     val playlistEntryId: String? = null,
     val playlistIndex: Int? = null,
+    val lobbyChoices: List<String>? = null,
+    val lobbyRevision: Long? = null,
+    val confirmSequence: Long? = null,
     val message: String? = null,
     val errorCode: String? = null,
     /** 手机遥控: the account session of the television a phone asks to control. */
@@ -177,6 +180,10 @@ data class WatchWireParticipant(
     val durationMs: Long? = null,
     val canControl: Boolean = false,
     val isModerator: Boolean = false,
+    val lobbyVoted: Boolean? = null,
+    val sharedPicks: List<String> = emptyList(),
+    val confirmedSequence: Long? = null,
+    val wantsNewRound: Boolean = false,
 )
 
 @Serializable

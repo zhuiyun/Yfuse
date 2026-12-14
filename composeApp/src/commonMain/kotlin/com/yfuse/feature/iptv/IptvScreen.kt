@@ -355,7 +355,21 @@ private fun IptvDialog(onDismiss: () -> Unit) {
                 }
                 if (channels.isEmpty()) {
                     item(key = "iptv-empty") {
-                        PageHint("当前分组或筛选没有频道")
+                        val filtered = group != null || favoritesOnly || query.isNotBlank()
+                        PageHint(
+                            when {
+                                query.isNotBlank() -> "没有符合关键词的频道"
+                                favoritesOnly -> "当前范围没有收藏的频道"
+                                group != null -> "这个分组没有频道"
+                                else -> "订阅中还没有频道，请刷新订阅"
+                            },
+                            actionLabel = if (filtered) "查看全部频道" else null,
+                            onAction = {
+                                query = ""
+                                group = null
+                                favoritesOnly = false
+                            },
+                        )
                     }
                 }
             }

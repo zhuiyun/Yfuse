@@ -143,6 +143,10 @@ class WatchGatedPlayback(
      * queue internally when auto-next is on, so an episode ending is the one timeline change no
      * control surface can report. It runs on every observed player-state tick.
      */
+    fun followRemoteIndex(index: Int) {
+        observedIndex = index
+    }
+
     fun onPlaybackIndexChanged(index: Int) {
         val previous = observedIndex
         observedIndex = index

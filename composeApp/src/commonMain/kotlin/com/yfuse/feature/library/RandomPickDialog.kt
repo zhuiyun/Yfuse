@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +69,18 @@ internal enum class RandomPickFilter(
     Unplayed("未看"),
 }
 
+internal fun remainingWatchMinutes(item: MediaItem, speed: Float): Int? {
+    if (!item.type.equals("Movie", true) && !item.type.equals("Episode", true)) return null
+    val total = item.runtimeMinutes?.takeIf { it > 0 } ?: return null
+    val elapsed = when {
+        item.played -> 0.0
+        (item.resumePositionTicks ?: 0L) > 0 -> item.resumePositionTicks!! / 600_000_000.0
+        else -> total * (item.playedPercentage ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+    }
+    if (elapsed >= total || !speed.isFinite() || speed <= 0f) return null
+    return kotlin.math.ceil((total - elapsed) / speed).toInt().coerceAtLeast(1)
+}
+
 internal fun filterRandomPickCandidates(
     items: List<MediaItem>,
     filter: RandomPickFilter,
@@ -85,6 +101,7 @@ internal fun RandomPickDialog(
     baseUrl: String,
     accessToken: String,
     onOpen: (MediaItem) -> Unit,
+    onPlay: (MediaItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -94,7 +111,22 @@ internal fun RandomPickDialog(
     val scope = rememberCoroutineScope()
 
     var filter by remember { mutableStateOf(RandomPickFilter.All) }
-    val candidates = remember(items, filter) { filterRandomPickCandidates(items, filter) }
+    val speed by remember { org.koin.core.context.GlobalContext.get().get<com.yfuse.core.data.PlaybackPreferences>() }
+        .defaultSpeed.collectAsState()
+    var budget by remember { mutableIntStateOf(0) }
+    var now by remember { mutableStateOf(java.time.LocalTime.now()) }
+    LaunchedEffect(budget) {
+        while (budget == -1) {
+            now = java.time.LocalTime.now()
+            kotlinx.coroutines.delay(30_000L)
+        }
+    }
+    val limit = if (budget == -1) ((22 * 3600 + 1800 - now.toSecondOfDay()) / 60).coerceAtLeast(0) else budget
+    val candidates = remember(items, filter, limit, budget, speed) {
+        val all = filterRandomPickCandidates(items, filter)
+        if (budget == 0) all else all.filter { (remainingWatchMinutes(it, speed) ?: Int.MAX_VALUE) <= limit }
+            .distinctBy { if (it.type.equals("Episode", true)) it.posterItemId.ifBlank { it.id } else it.id }
+    }
     var rollCount by remember { mutableIntStateOf(0) }
     var picked by remember(candidates) {
         mutableStateOf(candidates.randomOrNull(Random(System.currentTimeMillis())))
@@ -143,13 +175,13 @@ internal fun RandomPickDialog(
 
     GlassDialog(onDismiss = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             OverlayHeader(
                 title = "片荒抽卡",
-                subtitle = "${filter.label} · ${candidates.size} 部候选 · 本轮不重复",
+                subtitle = "${filter.label} · ${candidates.size} 部候选 · 仅已加载内容",
                 onClose = onDismiss,
             )
             Row(
@@ -186,6 +218,17 @@ internal fun RandomPickDialog(
                 }
             }
 
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()) {
+                listOf(0 to "不限时", 30 to "30 分钟", 45 to "45 分钟", 90 to "90 分钟", -1 to "看到 22:30").forEach { (value, label) ->
+                    Text(label, color = if (budget == value) accent else palette.sub,
+                        style = AppTypography.caption.strong,
+                        modifier = Modifier.pressable(role = Role.RadioButton, focusShape = AppShapes.pill,
+                        onClick = { budget = value }).semantics { selected = budget == value }.padding(10.dp))
+                }
+            }
+            if (budget != 0) {
+                Text("剩余 $limit 分钟 · 按 ${speed}× 估算 · 仅限已知时长", style = AppTypography.caption.medium, color = palette.sub)
+            }
             val current = picked
             if (current == null) {
                 Text(
@@ -330,9 +373,9 @@ internal fun RandomPickDialog(
                         val meta =
                             listOfNotNull(
                                 current.year?.toString(),
-                                current.runtimeMinutes?.takeIf { it > 0 }?.let { "$it 分钟" },
+                                remainingWatchMinutes(current, speed)?.let { "约 $it 分钟看完" },
                                 current.communityRating?.let { "★ ${"%.1f".format(it)}" },
-                                if (current.type.equals("Series", ignoreCase = true)) "剧集" else "电影",
+                                if (current.type.equals("Episode", true)) "单集" else if (current.type.equals("Series", true)) "剧集" else "电影",
                             ).joinToString(" · ")
                         if (meta.isNotBlank()) {
                             Text(meta, style = AppTypography.caption.medium, color = palette.sub)
@@ -342,14 +385,14 @@ internal fun RandomPickDialog(
             }
             Spacer(Modifier.height(2.dp))
             OverlayButtonRow(
-                dismissLabel = "换一部",
-                confirmLabel = "查看详情",
+                dismissLabel = if (picked == null && budget != 0) "再多 15 分钟" else "换一部",
+                confirmLabel = if (picked?.type?.lowercase() in setOf("movie", "episode")) "直接播放" else "查看详情",
                 confirmEnabled = picked != null,
-                onDismiss = ::reroll,
+                onDismiss = { if (picked == null && budget != 0) budget = limit + 15 else reroll() },
                 onConfirm = {
                     val chosen = picked ?: return@OverlayButtonRow
                     onDismiss()
-                    onOpen(chosen)
+                    if (chosen.type.lowercase() in setOf("movie", "episode")) onPlay(chosen) else onOpen(chosen)
                 },
             )
         }

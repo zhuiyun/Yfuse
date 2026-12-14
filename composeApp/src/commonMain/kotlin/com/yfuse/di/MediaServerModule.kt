@@ -58,6 +58,6 @@ internal fun mediaServerModule(feedCacheSettings: () -> Settings): Module =
         single { ServerHealthMonitor(get(), get()) }
         single<QuickConnectGateway> { EmbyQuickConnectGateway(get()) }
         single { LibraryCache(get(), storage = feedCacheSettings) }
-        single { SmartPlaylistStore(get()) }
+        single { SmartPlaylistStore(get(), get()) }
         single { MetadataEditorService(get()) }
     }

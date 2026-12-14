@@ -42,6 +42,7 @@ fun YfChip(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: Role = Role.Tab,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
     val palette = LocalPalette.current
     val selection = rememberGlassSelectionStyle()
@@ -73,7 +74,7 @@ fun YfChip(
                     },
                 ).alpha(if (enabled) 1f else DisabledAlpha.CONTENT)
                 .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs, horizontalAlignment),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {

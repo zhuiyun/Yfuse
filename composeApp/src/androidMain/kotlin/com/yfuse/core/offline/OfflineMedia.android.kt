@@ -73,6 +73,23 @@ internal class AndroidOfflineMediaManager(
     private val _autoDownloadRuleCount = MutableStateFlow(autoRulesState.value.size)
     override val autoDownloadRuleCount: StateFlow<Int> = _autoDownloadRuleCount.asStateFlow()
     private val _items = MutableStateFlow<List<OfflineMedia>>(emptyList())
+    override fun probeLocal(path: String): Long = try {
+        val uri = android.net.Uri.parse(path)
+        when (uri.scheme) {
+            "content" -> context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                val bytes = descriptor.length
+                descriptor.createInputStream().use { if (it.read() == -1) -1L else bytes.coerceAtLeast(0) }
+            } ?: -1L
+            "file", null -> {
+                val file = java.io.File(if (uri.scheme == null) path else requireNotNull(uri.path))
+                if (file.isFile && file.inputStream().use { it.read() != -1 }) file.length() else -1L
+            }
+            else -> -1L
+        }
+    } catch (_: Exception) {
+        -1L
+    }
+
     override val items: StateFlow<List<OfflineMedia>> = _items.asStateFlow()
     private val _operationError = MutableStateFlow<String?>(null)
     override val operationError: StateFlow<String?> = _operationError.asStateFlow()

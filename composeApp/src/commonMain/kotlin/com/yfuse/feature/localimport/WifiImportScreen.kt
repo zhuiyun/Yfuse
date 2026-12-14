@@ -41,6 +41,7 @@ import com.yfuse.feature.player.PlayerLauncher
 import com.yfuse.feature.player.PlayerMediaItem
 import com.yfuse.feature.player.externalPlaybackItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -64,7 +65,13 @@ private fun WifiImportDialog(onDismiss: () -> Unit) {
     val share =
         com.yfuse.core.util
             .rememberShareHandler()
-    var copiedMessage by remember { mutableStateOf<String?>(null) }
+    var copiedMessage by remember(state.running, state.address, state.pairingCode) { mutableStateOf<String?>(null) }
+    LaunchedEffect(copiedMessage, state.running, state.address, state.pairingCode) {
+        if (copiedMessage != null) {
+            delay(1500)
+            copiedMessage = null
+        }
+    }
 
     fun start() {
         scope.launch {

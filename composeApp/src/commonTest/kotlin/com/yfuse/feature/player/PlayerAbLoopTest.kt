@@ -8,6 +8,26 @@ import kotlin.test.assertTrue
 
 class PlayerAbLoopTest {
     @Test
+    fun a_short_range_keeps_a_and_cannot_report_success() {
+        val loop = PlayerAbLoopController()
+        loop.setA(1_000L)
+        for (end in listOf(501L, 1_000L, 1_499L)) {
+            assertFalse(loop.setB(end))
+            assertTrue(loop.tooClose)
+            assertFalse(loop.active)
+            assertNull(loop.pointBMs)
+            assertEquals(1_000L, loop.pointAMs)
+        }
+        assertTrue(loop.setB(1_500L))
+        assertFalse(loop.tooClose)
+        assertTrue(loop.active)
+        loop.clear()
+        assertFalse(loop.setB(300L))
+        loop.clear()
+        assertFalse(loop.tooClose)
+    }
+
+    @Test
     fun setting_a_and_b_activates_loop_and_wraps_at_b() {
         val controller = PlayerAbLoopController()
         assertFalse(controller.active)

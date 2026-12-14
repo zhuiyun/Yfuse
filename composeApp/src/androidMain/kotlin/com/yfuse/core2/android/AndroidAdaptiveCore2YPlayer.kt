@@ -112,6 +112,7 @@ internal class AndroidAdaptiveCore2YPlayer(
     private val verifiedRouteMemory: AndroidYCoreVerifiedRouteMemory = AndroidYCoreVerifiedRouteMemory(context),
     private val onRelease: () -> Unit = {},
 ) : YPlayer,
+    SubtitleCatalogUpdater,
     YNativeSubtitleStyleTarget,
     AndroidVideoOutputDetach,
     AndroidVideoOutputRenewal,
@@ -424,6 +425,33 @@ internal class AndroidAdaptiveCore2YPlayer(
                 queueItems = previous
                 false
             }
+        }
+
+    /** Keep the queue used for future route changes in sync with the current decoder. */
+    override fun appendExternalSubtitles(
+        provider: String?,
+        addition: ExternalSubtitleAddition,
+    ): Boolean =
+        synchronized(queueLock) {
+            val state = mutableState.value
+            if (released ||
+                pendingSelection.latest() != null ||
+                state.phase != YPlaybackPhase.Ready
+            ) {
+                return@synchronized false
+            }
+            val current = queueItems.getOrNull(state.currentIndex) ?: return@synchronized false
+            val child = activeChild as? ExternalSubtitleAppender ?: return@synchronized false
+            if (current.id != addition.itemId ||
+                current.providerKey != provider ||
+                !addition.extends(current.allExternalSubtitles)
+            ) {
+                return@synchronized false
+            }
+            val next = current.copy(externalSubtitle = null, externalSubtitles = addition.sources)
+            queueItems = queueItems.toMutableList().apply { set(state.currentIndex, next) }
+            child.appendSubtitles(addition)
+            true
         }
 
     override fun updateQueue(

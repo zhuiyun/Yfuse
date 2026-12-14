@@ -123,6 +123,7 @@ import com.yfuse.core.designsystem.selectingAll
 import com.yfuse.core.designsystem.toggling
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.offline.DownloadStatus
+import com.yfuse.core.offline.departureIssue
 import com.yfuse.core.offline.OfflineIndexStatus
 import com.yfuse.core.offline.OfflineMedia
 import com.yfuse.core.offline.OfflineMediaManager
@@ -361,7 +362,8 @@ internal fun DownloadsScreen(
                                     when (indexStatus) {
                                         OfflineIndexStatus.Loading -> "正在读取下载记录…"
                                         OfflineIndexStatus.Failed -> "下载记录暂不可用"
-                                        OfflineIndexStatus.Ready -> downloadSummaryLine(summary)
+                                        OfflineIndexStatus.Ready ->
+                                            if (summary.total == 0) "管理本机离线内容" else downloadSummaryLine(summary)
                                     }
                                 },
                                 style = AppTypography.caption.medium,
@@ -656,8 +658,9 @@ internal fun DownloadsScreen(
                                 Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SettingSegmentControl(
-                                    options = DownloadFilter.entries.map { it.label },
+                                DepartureCheck(items, manager, onPlay, token)
+                        SettingSegmentControl(
+                            options = DownloadFilter.entries.map { it.label },
                                     selectedIndex = DownloadFilter.entries.indexOf(filter),
                                     expanded = true,
                                     onSelect = { filter = DownloadFilter.entries[it] },
@@ -757,7 +760,7 @@ internal fun DownloadsScreen(
                             Text(
                                 when {
                                     indexStatus == OfflineIndexStatus.Loading -> "正在读取下载记录…"
-                                    items.isEmpty() -> "还没有下载任务\n在详情页选择下载后会出现在这里"
+                                    items.isEmpty() -> "暂无下载任务\n打开影片详情，点“下载”保存到本机"
                                     else -> "当前筛选没有任务"
                                 },
                                 style = AppTypography.body.regular,
@@ -1357,3 +1360,38 @@ internal fun formatDownloadBytes(value: Long): String =
         value >= 1024L -> "${value / 1024L} KB"
         else -> "$value B"
     }
+
+@Composable
+private fun DepartureCheck(items: List<OfflineMedia>, manager: OfflineMediaManager, play: (OfflineMedia) -> Unit, token: Any?) {
+    var open by remember(token) { mutableStateOf(false) }
+    val signature = items.map { listOf(it.id, it.downloadRevision, it.status, it.localPath, it.subtitlePath) }
+    var checked by remember(token, open, signature) { mutableStateOf<Map<String, String?>?>(null) }
+    androidx.compose.material3.TextButton(onClick = { open = !open }) {
+        Text(if (open) "收起检查" else "出门前检查", color = LocalAccentColors.current.accent)
+    }
+    if (!open) return
+    androidx.compose.runtime.LaunchedEffect(token, signature) {
+        checked = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            items.associate { it.id to manager.departureIssue(it) }
+        }
+    }
+    val gaps = remember(signature) { com.yfuse.core.offline.downloadGaps(items) }
+    val results = checked
+    val palette = LocalPalette.current
+    Text(if (results == null) "正在检查本机文件…" else
+        "${results.values.count { it == null }} / ${items.size} 项文件可读 · 仅检查已加入队列的内容。授权有效期及解码需断网试播确认。",
+        style = AppTypography.caption.reading, color = palette.sub)
+    if (results != null) {
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(192.dp)) {
+            items(items.size) { index ->
+                val item = items[index]
+                val issue = results[item.id]
+                androidx.compose.material3.TextButton(enabled = issue == null, onClick = { play(item) }) {
+                    Text("${item.title} · ${issue ?: "文件可读，点此试播"}" + gaps[item.id]?.let { " · $it" }.orEmpty(),
+                        color = if (issue == null) LocalAccentColors.current.accent else LocalPalette.current.sub,
+                        style = AppTypography.caption.medium)
+                }
+            }
+        }
+    }
+}

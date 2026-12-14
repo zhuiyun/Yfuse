@@ -43,6 +43,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,6 +118,7 @@ import com.yfuse.core.designsystem.SplashPreview
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.WindowWidthTier
+import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.currentAppIconVariant
 import com.yfuse.core.designsystem.glassControlSurface
@@ -346,9 +348,18 @@ fun ProfileScreen(component: ProfileComponent) {
     var videoCacheUsageBytes by remember { mutableStateOf<Long?>(null) }
     val pages by component.pages.subscribeAsState()
     var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var watchSignIn by rememberSaveable { mutableStateOf(false) }
     var settingsLocator by remember { mutableStateOf<SettingsLocatorRequest?>(null) }
     var settingsLocatorPage by remember { mutableStateOf<ProfilePage?>(null) }
     var offlineToPlay by remember { mutableStateOf<OfflineMedia?>(null) }
+    val requestedDownload by component.requestedDownload.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(requestedDownload, offlineItems, offlineIndexStatus) {
+        val id = requestedDownload ?: return@LaunchedEffect
+        if (offlineIndexStatus == OfflineIndexStatus.Loading) return@LaunchedEffect
+        component.requestedDownload.value = null
+        val personal = org.koin.core.context.GlobalContext.get().get<com.yfuse.core.personal.PersonalLibraryRepository>()
+        offlineToPlay = offlineItems.firstOrNull { it.id == id && it.playable && personal.canAccessServer(it.serverId) }
+    }
     var openLinkDialog by remember { mutableStateOf(false) }
     var linkLaunchError by remember { mutableStateOf<String?>(null) }
     var linkToPlay by remember { mutableStateOf<PlayerMediaItem?>(null) }
@@ -380,6 +391,14 @@ fun ProfileScreen(component: ProfileComponent) {
     val selectCategory: (ProfilePage) -> Unit = { page ->
         if (wide) component.selectCategory(page) else component.openPage(page)
     }
+    LaunchedEffect(frontPage, watchAvailable, watchSignIn) {
+        if (watchSignIn && frontPage == ProfilePage.Account && watchAvailable) {
+            watchSignIn = false
+            component.selectCategory(ProfilePage.WatchTogether)
+        } else if (frontPage != ProfilePage.Account) {
+            watchSignIn = false
+        }
+    }
     val settingsIndex: @Composable () -> Unit = {
         val indexPalette = LocalPalette.current
         val indexStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -390,11 +409,16 @@ fun ProfileScreen(component: ProfileComponent) {
                 skeleton = { PageLoadingSkeleton() },
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().imePadding(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .padding(top = indexStatusTop)
+                            .clipToBounds(),
                     state = mainListState,
                     contentPadding =
                         PaddingValues(
-                            top = indexStatusTop + Dimens.contentTop,
+                            top = Dimens.contentTop,
                             bottom = rootBottomContentInset,
                         ),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -526,6 +550,7 @@ fun ProfileScreen(component: ProfileComponent) {
                                             },
                                             embedded = true,
                                             onClick = {
+                                                watchSignIn = !watchAvailable
                                                 selectCategory(
                                                     if (watchAvailable) {
                                                         ProfilePage.WatchTogether
@@ -641,6 +666,7 @@ fun ProfileScreen(component: ProfileComponent) {
                         ProfilePage.Account ->
                             AccountSettingsScreen(
                                 account = component.account,
+                                forWatchTogether = watchSignIn,
                                 onBack = component::closePage,
                                 onOpenSessions = { component.openPage(ProfilePage.AccountSessions) },
                             )
@@ -1094,7 +1120,8 @@ fun ProfileScreen(component: ProfileComponent) {
             Sheet.DefaultSpeed ->
                 OptionSheet(
                     title = "默认倍速",
-                    subtitle = "影片，以及还没有记住倍速的剧集从这个速度开始；播放器里为一部剧改过的倍速仍按剧记住",
+                    subtitle = "已单独设置倍速的剧集仍使用原设置",
+                    speedGrid = true,
                     options = DEFAULT_SPEED_CHOICES.map { speedLabel(it) to (it == defaultSpeed) },
                     onSelect = { index ->
                         component.playbackPreferences.setDefaultSpeed(DEFAULT_SPEED_CHOICES[index])
@@ -1308,11 +1335,16 @@ internal fun SettingsPage(
     ) {
         Box(Modifier.fillMaxSize().backdropSource(settingsBackdrop)) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                // Keep list rows out of the fixed title even when the device disables backdrop blur.
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = statusTop + headerReserve - 10.dp)
+                        .clipToBounds(),
                 state = state,
                 contentPadding =
                     PaddingValues(
-                        top = statusTop + headerReserve,
+                        top = 10.dp,
                         bottom = effectiveBottomInset,
                     ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -1803,19 +1835,40 @@ private fun OptionSheet(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     descriptions: List<String> = emptyList(),
+    speedGrid: Boolean = false,
 ) {
-    GlassDialog(onDismiss = onDismiss) {
+    GlassDialog(onDismiss = onDismiss, dimBackground = speedGrid) {
         OverlayHeader(title = title, subtitle = subtitle, onClose = onDismiss)
-        Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
-            options.forEachIndexed { index, (label, selected) ->
-                OverlayOptionRow(
-                    label = label,
-                    selected = selected,
-                    description = descriptions.getOrNull(index),
-                    // Every caller closes the sheet on a choice: let it leave the way it came
-                    // rather than vanish with the state that held it.
-                    onClick = overlayAction { onSelect(index) },
-                )
+        BoxWithConstraints {
+            val grid = speedGrid && maxWidth >= 292.dp && LocalDensity.current.fontScale < 1.3f
+            Column(verticalArrangement = Arrangement.spacedBy(OverlayOptionSpacing)) {
+                if (grid) {
+                    options.indices.chunked(3).forEach { indices ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            indices.forEach { index ->
+                                val (label, selected) = options[index]
+                                YfChip(
+                                    label = label,
+                                    selected = selected,
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    role = Role.RadioButton,
+                                    leadingIcon = AppIcons.Check.takeIf { selected },
+                                    onClick = overlayAction { onSelect(index) },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    options.forEachIndexed { index, (label, selected) ->
+                        OverlayOptionRow(
+                            label = label,
+                            selected = selected,
+                            description = descriptions.getOrNull(index),
+                            onClick = overlayAction { onSelect(index) },
+                        )
+                    }
+                }
             }
         }
     }

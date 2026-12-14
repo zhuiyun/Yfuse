@@ -8,6 +8,16 @@ import kotlin.test.assertTrue
 
 class ServerConnectionPermissionTest {
     @Test
+    fun lan_prompt_skips_numeric_internet_addresses_and_this_device() {
+        for (url in listOf("http://127.0.0.1", "http://[::1]", "http://localhost", "https://8.8.8.8")) {
+            assertFalse(serverMayNeedLanPermission(url), url)
+        }
+        for (url in listOf("http://192.168.1.2:8096", "http://nas.local", "https://media.example.com")) {
+            assertTrue(serverMayNeedLanPermission(url), url)
+        }
+    }
+
+    @Test
     fun denied_lan_connections_do_not_attempt_login_or_quick_connect() {
         for (endpoint in listOf(
             "http://192.168.1.4:8096",

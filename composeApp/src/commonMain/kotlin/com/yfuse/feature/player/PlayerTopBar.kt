@@ -136,6 +136,7 @@ internal fun RefinedTopBar(
                         .padding(top = 2.dp)
                         .videoLabelPlate(AppShapes.thumb)
                         .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerNetworkSpeed()
@@ -151,7 +152,6 @@ internal fun RefinedTopBar(
                             color = Color.White.copy(alpha = 0.90f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 }
@@ -163,8 +163,14 @@ internal fun RefinedTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!compact) {
-                PlayerClock()
-                PlayerBatteryStatus()
+                Row(
+                    Modifier.videoLabelPlate(AppShapes.thumb).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayerClock()
+                    PlayerBatteryStatus()
+                }
                 Spacer(Modifier.width(6.dp))
             }
             AnimatedVisibility(

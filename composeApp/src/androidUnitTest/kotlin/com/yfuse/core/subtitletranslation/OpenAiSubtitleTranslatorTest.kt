@@ -21,9 +21,19 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAiSubtitleTranslatorTest {
+    private fun MockWebServer.tlsClient(): OkHttpClient {
+        val cert = okhttp3.tls.HeldCertificate.Builder().addSubjectAlternativeName("localhost")
+            .addSubjectAlternativeName("127.0.0.1").build()
+        val serving = okhttp3.tls.HandshakeCertificates.Builder().heldCertificate(cert).build()
+        val trusting = okhttp3.tls.HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+        useHttps(serving.sslSocketFactory(), false)
+        return OkHttpClient.Builder().sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
+    }
+
     @Test fun cumulativeOutputBudgetAppliesAcrossBatches() =
         runBlocking {
             MockWebServer().use { server ->
+                val client = server.tlsClient()
                 for (ids in listOf(0..39, 40..40)) {
                     val content =
                         buildJsonArray {
@@ -49,7 +59,7 @@ class OpenAiSubtitleTranslatorTest {
                         YSubtitleCue("$it", it * 1_000_000L, (it + 1) * 1_000_000L, YSubtitlePayload.Text("caption"))
                     }
                 assertFailsWith<IllegalArgumentException> {
-                    OpenAiSubtitleTranslator(OkHttpClient(), maximumTranslatedCharacters = 40).translate(
+                    OpenAiSubtitleTranslator(client, maximumTranslatedCharacters = 40).translate(
                         YSubtitleTimeline(cues),
                         SubtitleTranslationSettings(server.url("/v1").toString(), "test-model"),
                     )
@@ -77,12 +87,15 @@ class OpenAiSubtitleTranslatorTest {
             "http://localhost/chat/completions",
             translationEndpoint("http://localhost/chat/completions").toString(),
         )
+        assertFailsWith<IllegalArgumentException> { translationEndpoint("http://example.invalid") }
+        assertFailsWith<IllegalArgumentException> { translationEndpoint("http://localhost", "key") }
         assertFailsWith<IllegalArgumentException> { translationEndpoint("http://user:password@localhost/v1") }
     }
 
     @Test fun translationKeepsAuthoredTimingAndSendsOnlyCaptionText() =
         runBlocking {
             MockWebServer().use { server ->
+                val client = server.tlsClient()
                 val response =
                     buildJsonObject {
                         putJsonArray("choices") {
@@ -103,7 +116,7 @@ class OpenAiSubtitleTranslatorTest {
                     )
                 val result =
                     OpenAiSubtitleTranslator(
-                        OkHttpClient(),
+                        client,
                     ).translate(
                         timeline,
                         SubtitleTranslationSettings(server.url("/v1").toString(), "configured-model", "private"),

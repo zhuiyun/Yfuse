@@ -1,6 +1,8 @@
 package com.yfuse.feature.personal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,9 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -256,7 +261,10 @@ fun ViewingStatisticsScreen(
                 )
             }
             item(key = "viewing-trend") {
-                ViewingMonthReview(month, sessions)
+                ViewingMonthReview(month, sessions, selectedDay, ::poster) { day ->
+                    selectedDay = day
+                    historyLimit = 30
+                }
             }
             if (selectedDay != null || history.isNotEmpty()) {
                 item(key = "viewing-history-heading") {
@@ -600,6 +608,9 @@ private fun ViewingCalendar(
 private fun ViewingMonthReview(
     month: YearMonth,
     sessions: List<LocalViewingSession>,
+    selectedDay: String?,
+    poster: (LocalViewingSession) -> String?,
+    onDay: (String) -> Unit,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -638,36 +649,69 @@ private fun ViewingMonthReview(
                 style = AppTypography.caption.reading,
                 color = palette.sub,
             )
+            val chooseDay by rememberUpdatedState(onDay)
+            val selectedIndex = (1..totals.size).indexOfFirst { month.atDay(it).toString() == selectedDay }
+
+            fun selectAt(
+                x: Float,
+                width: Int,
+            ) {
+                val index = (x / width.coerceAtLeast(1) * totals.size).toInt().coerceIn(totals.indices)
+                chooseDay(month.atDay(index + 1).toString())
+            }
             Row(
-                Modifier.fillMaxWidth().height(64.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .pointerInput(month) {
+                        detectTapGestures { selectAt(it.x, size.width) }
+                    }.pointerInput(month) {
+                        detectHorizontalDragGestures { change, _ ->
+                            selectAt(change.position.x, size.width)
+                        }
+                    },
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 totals.forEachIndexed { index, duration ->
+                    val day = month.atDay(index + 1).toString()
+                    val highlighted = selectedIndex == index
                     Box(
                         Modifier
                             .weight(1f)
                             .height((if (duration > 0L) maxOf(3f, 60f * duration / maximum) else 2f).dp)
                             .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
                             .background(
-                                if (duration >
-                                    0L
-                                ) {
-                                    accent.accent.copy(alpha = 0.75f)
-                                } else {
-                                    palette.sub2.copy(alpha = 0.12f)
+                                when {
+                                    highlighted -> accent.accent
+                                    duration == 0L -> palette.sub2.copy(alpha = 0.12f)
+                                    selectedIndex >= 0 -> accent.accent.copy(alpha = 0.35f)
+                                    else -> accent.accent.copy(alpha = 0.75f)
                                 },
                             ).semantics {
-                                contentDescription = "${month.atDay(
-                                    index + 1,
-                                )}，${viewingDuration(duration)}"
+                                selected = highlighted
+                                contentDescription = "$day，${viewingDuration(duration)}"
+                                onClick(label = "查看当日记录") {
+                                    onDay(day)
+                                    true
+                                }
                             },
                     )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("1日", style = AppTypography.caption.regular, color = palette.sub2)
-                Text("每日观看时长", style = AppTypography.caption.regular, color = palette.sub2)
+                Text(
+                    if (selectedIndex >= 0) {
+                        "${selectedIndex + 1} 日 · ${viewingDuration(totals[selectedIndex])}"
+                    } else {
+                        "点按或滑动查看每日时长"
+                    },
+                    style = AppTypography.caption.regular,
+                    color = if (selectedIndex >= 0) accent.accent else palette.sub2,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
                 Text("${month.lengthOfMonth()}日", style = AppTypography.caption.regular, color = palette.sub2)
             }
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(palette.sub2.copy(alpha = 0.12f)))
@@ -676,7 +720,8 @@ private fun ViewingMonthReview(
                 style = AppTypography.caption.regular,
                 color = palette.sub,
             )
-            val busiest = totals.indices.maxByOrNull { totals[it] } ?: 0
+            MonthlyTicket(month, sessions.filter { it.watchedInRange(from, through) > 0L }, summary.watchedMs, summary.days, poster)
+        val busiest = totals.indices.maxByOrNull { totals[it] } ?: 0
             Text(
                 "最投入的一天：${month.monthValue}月${busiest + 1}日，${viewingDuration(totals[busiest])}",
                 style = AppTypography.caption.reading,
@@ -699,5 +744,57 @@ internal fun viewingDuration(ms: Long): String {
         minutes == 0L -> "$seconds 秒"
         minutes < 60L -> "$minutes 分钟"
         else -> "${minutes / 60L} 小时 ${minutes % 60L} 分钟"
+    }
+}
+
+@Composable
+private fun MonthlyTicket(
+    month: YearMonth,
+    sessions: List<LocalViewingSession>,
+    watched: Long,
+    days: Int,
+    poster: (LocalViewingSession) -> String?,
+) {
+    val graph = GlobalContext.get()
+    val personal = graph.get<com.yfuse.core.personal.PersonalLibraryRepository>()
+    val policy by personal.policy.collectAsState()
+    val owner by personal.namespace.collectAsState()
+    var open by remember(month, owner) { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) { Text(if (open) "收起票根" else "生成本月观影票根") }
+    if (!open) return
+    val choices = sessions.distinctBy { it.seriesKey ?: it.media.identity }
+    var selection by remember(month, owner, choices) { mutableStateOf(-1) }
+    var image by remember(selection) { mutableStateOf(false) }
+    val selected = choices.getOrNull(selection)
+    val share = com.yfuse.core.util.rememberShareHandler()
+    val cards = com.yfuse.core.util.rememberPosterCardSharer()
+    val keys = remember(sessions) { sessions.map { it.media.serverId to it.media.serverItemId }.toSet() }
+    val marks by androidx.compose.runtime.produceState(0, owner, keys) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            graph.get<com.yfuse.core.data.PlaybackPreferences>().bookmarksFor(owner).items.value.count {
+                (it.media.serverId to it.media.itemId) in keys
+            }
+        }
+    }
+    val peak = sessions.map { java.time.Instant.ofEpochMilli(it.startedAtEpochMs).atZone(java.time.ZoneId.systemDefault()) }
+        .filter { YearMonth.from(it) == month }.groupingBy { it.hour / 4 * 4 }.eachCount().maxByOrNull { it.value }?.key
+    val text = listOfNotNull("Yfuse · $month 观影票根", "观看 $days 天 · ${viewingDuration(watched)}",
+        peak?.let { "常开场时段 ${it}–${it + 4} 时" }, selected?.displayTitle).joinToString("\n")
+    Column(Modifier.fillMaxWidth().glass(AppShapes.card, LocalPalette.current.card2, LocalPalette.current.border).padding(16.dp)) {
+        Text(text, style = AppTypography.body.strong, color = LocalPalette.current.text)
+        Text("这些作品有 $marks 个时间书签 · 仅本机显示", style = AppTypography.caption.regular, color = LocalPalette.current.sub)
+        if (!policy.child) {
+            TextButton(onClick = { selection = if (selection + 1 >= choices.size) -1 else selection + 1 }) {
+                Text(if (selected == null) "选择附带片名" else "下一部 · 最后返回匿名")
+            }
+            val url = selected?.let(poster)
+            if (url != null) TextButton(onClick = { image = !image }) { Text(if (image) "取消附带海报" else "附带这部的海报") }
+            TextButton(onClick = {
+                if (personal.storageNamespace == owner && !personal.policy.value.child) {
+                    if (image && url != null) cards.sharePosterCard(com.yfuse.core.util.PosterShareCard(title = text, posterUrl = url))
+                    else share.shareText(text)
+                }
+            }) { Text(if (image && url != null) "分享图文票根" else "分享文字票根") }
+        }
     }
 }

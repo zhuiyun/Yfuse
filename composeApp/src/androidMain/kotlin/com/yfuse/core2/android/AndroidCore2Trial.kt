@@ -29,7 +29,6 @@ import com.yfuse.feature.filesource.isFileSourcePlayback
 import com.yfuse.feature.player.PlayerMediaItem
 import com.yfuse.feature.player.VideoEngine
 import com.yfuse.feature.player.allowsServerTranscodeFallback
-import com.yfuse.feature.player.externalSubtitleFormatHint
 import com.yfuse.feature.player.persistentPlaybackCacheUrl
 import com.yfuse.feature.player.playbackExternalSubtitles
 import com.yfuse.feature.player.startsWithServerTranscode

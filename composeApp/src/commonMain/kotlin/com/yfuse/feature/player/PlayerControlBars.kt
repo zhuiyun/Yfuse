@@ -107,6 +107,7 @@ internal fun BoxScope.PlayerBottomChrome(
     compact: Boolean = false,
 ) {
     val state by controlState
+    val seekFeedback = LocalSeekFeedback.current
     val skip = transport.skip
     val showPreview by remember(gestureState, remoteChromeState) {
         derivedStateOf {
@@ -162,6 +163,7 @@ internal fun BoxScope.PlayerBottomChrome(
                     },
                     onSeek = {
                         chrome.poke()
+                        seekFeedback?.commit(playback.value.positionMs, it)
                         transportActions.onCommitSeek(it)
                     },
                     onStepSeek = {
@@ -175,6 +177,7 @@ internal fun BoxScope.PlayerBottomChrome(
                         // rebuilt ~2,300 lines of chrome each frame of a drag. The hide timer
                         // already waits on `scrubbing`, and the release pokes it afresh.
                         if (gestureState.scrub()) {
+                            seekFeedback?.begin()
                             transportActions.onCancelPendingSeek()
                             chrome.interactions++
                         }

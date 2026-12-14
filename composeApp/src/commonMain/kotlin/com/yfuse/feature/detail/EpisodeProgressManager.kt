@@ -390,7 +390,7 @@ private fun ProgressEpisodeRow(
         Box(Modifier.width(104.dp).height(59.dp)) {
             Poster(
                 url =
-                    EmbyImages.primary(
+                    if (episode.name == HIDDEN_EPISODE) null else EmbyImages.primary(
                         baseUrl,
                         episode.id,
                         episode.primaryTag,

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaSelectionGroup
+import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareScrollTo
@@ -57,6 +58,7 @@ internal enum class SubtitlePage(
 ) {
     Tracks("选轨"),
     Search("搜索"),
+    Translate("翻译"),
     Import("导入"),
     Style("样式"),
 }
@@ -78,10 +80,23 @@ internal fun TracksPanel(
     onSelectAudio: (String) -> Unit,
     audioControls: AudioControlState,
     audioActions: AudioControlActions,
+    onOnlineApplied: () -> Unit = {},
+    onOpenTranslation: () -> Unit = {},
 ) {
+    val translation = remoteSubtitles.translation
+    val aiVisible = translation?.visible == true
+    if (trackPanelMode == TrackPanelMode.Subtitle && subtitlePage == SubtitlePage.Tracks && aiVisible) {
+        OptionRow(
+            "正在显示 AI 字幕",
+            selected = true,
+            onClick = onOpenTranslation,
+            detailLabel = "切换双语显示或查看翻译进度",
+        )
+        OptionRow("恢复播放器字幕", false, onClick = remoteSubtitleActions.translation.onHide)
+    }
     if (
         trackPanelMode == TrackPanelMode.Subtitle &&
-        state.subtitleTracks.isNotEmpty()
+        (state.subtitleTracks.isNotEmpty() || aiVisible)
     ) {
         if (subtitlePage == SubtitlePage.Tracks) {
             // Where the selected track sits, taken once per opening: in a long list
@@ -98,16 +113,22 @@ internal fun TracksPanel(
             GroupLabel("主字幕")
             OptionRow(
                 "关闭",
-                state.subtitleTracks.none { it.selected },
-                onClick = { onSelectSubtitle(EngineTrack.OFF) },
+                !aiVisible && state.subtitleTracks.none { it.selected },
+                onClick = {
+                    remoteSubtitleActions.translation.onHide()
+                    onSelectSubtitle(EngineTrack.OFF)
+                },
             )
             state.subtitleTracks.forEach { track ->
                 OptionRow(
                     track.label,
-                    track.selected,
-                    onClick = { onSelectSubtitle(track.id) },
+                    !aiVisible && track.selected,
+                    onClick = {
+                        remoteSubtitleActions.translation.onHide()
+                        onSelectSubtitle(track.id)
+                    },
                     modifier =
-                        if (track.selected && selectedSubtitleSpan == null) {
+                        if (!aiVisible && track.selected && selectedSubtitleSpan == null) {
                             Modifier.onGloballyPositioned { coordinates ->
                                 val top = coordinates.positionInParent().y.roundToInt()
                                 selectedSubtitleSpan = top..(top + coordinates.size.height)
@@ -131,48 +152,51 @@ internal fun TracksPanel(
                     onChange = subtitleActions.onOffset,
                 )
             }
-            GroupLabel("副字幕")
-            subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
-            if (subtitleControls.secondarySupported) {
-                OptionRow(
-                    "关闭",
-                    subtitleControls.secondaryTrackId == null,
-                    onClick = { subtitleActions.onSecondaryTrack(EngineTrack.OFF) },
-                )
-                state.subtitleTracks.forEach { track ->
+            if (!aiVisible) {
+                GroupLabel("副字幕")
+                subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
+                if (subtitleControls.secondarySupported) {
                     OptionRow(
-                        track.label,
-                        subtitleControls.secondaryTrackId == track.id,
-                        onClick = { subtitleActions.onSecondaryTrack(track.id) },
+                        "关闭",
+                        subtitleControls.secondaryTrackId == null,
+                        onClick = { subtitleActions.onSecondaryTrack(EngineTrack.OFF) },
+                    )
+                    state.subtitleTracks.forEach { track ->
+                        OptionRow(
+                            track.label,
+                            subtitleControls.secondaryTrackId == track.id,
+                            onClick = { subtitleActions.onSecondaryTrack(track.id) },
+                        )
+                    }
+                    GroupLabel("双字幕方案 · 主上副下")
+                    DualSubtitleLanguagePair.entries.forEach { pair ->
+                        OptionRow(
+                            pair.label,
+                            selected = false,
+                            onClick = { subtitleActions.onLanguagePair(pair) },
+                        )
+                    }
+                    if (
+                        subtitleControls.secondaryTrackId != null &&
+                        state.subtitleTracks.any { it.selected }
+                    ) {
+                        OptionRow("互换主副字幕", selected = false, onClick = subtitleActions.onSwap)
+                    }
+                } else {
+                    Text(
+                        subtitleControls.secondaryUnavailableReason
+                            ?: "当前播放器内核不支持双字幕。",
+                        style = AppTypography.caption.medium,
+                        color = Color.White.copy(alpha = 0.68f),
                     )
                 }
-                GroupLabel("双字幕方案 · 主上副下")
-                DualSubtitleLanguagePair.entries.forEach { pair ->
-                    OptionRow(
-                        pair.label,
-                        selected = false,
-                        onClick = { subtitleActions.onLanguagePair(pair) },
-                    )
-                }
-                if (
-                    subtitleControls.secondaryTrackId != null &&
-                    state.subtitleTracks.any { it.selected }
-                ) {
-                    OptionRow("互换主副字幕", selected = false, onClick = subtitleActions.onSwap)
-                }
-            } else {
-                Text(
-                    subtitleControls.secondaryUnavailableReason
-                        ?: "当前播放器内核不支持双字幕。",
-                    style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.68f),
-                )
             }
             if (!subtitleControls.offsetAvailable) {
                 GroupLabel("字幕同步")
                 UnsupportedSubtitleControl(subtitleControls.unavailableReason)
             }
             if (
+                !aiVisible &&
                 subtitleControls.secondaryOffsetAvailable &&
                 subtitleControls.secondaryTrackId != null
             ) {
@@ -266,7 +290,7 @@ internal fun TracksPanel(
             } else {
                 UnsupportedSubtitleControl(subtitleControls.unavailableReason)
             }
-            if (subtitleControls.secondarySupported) {
+            if (subtitleControls.secondarySupported || aiVisible) {
                 if (subtitleControls.independentScaleAvailable) {
                     GroupLabel("副字幕字号")
                     listOf(0.8f, 1f, 1.2f, 1.5f).forEach { scale ->
@@ -361,47 +385,75 @@ internal fun TracksPanel(
     }
     if (trackPanelMode == TrackPanelMode.Subtitle) {
         if (subtitlePage == SubtitlePage.Search) {
-            if (remoteSubtitles.searchUnavailableReason == null) {
-                OptionRow(
-                    "搜索语言 · ${remoteSubtitles.language.label}",
-                    false,
-                    onClick = {
-                        val languages = SubtitleSearchLanguage.entries
-                        remoteSubtitleActions.onLanguage(
-                            languages[
-                                (remoteSubtitles.language.ordinal + 1) %
-                                    languages.size,
-                            ],
-                        )
+            val online = remoteSubtitles.online
+            var serverSearch by remember { mutableStateOf(false) }
+            if (online != null && remoteSubtitles.searchUnavailableReason == null) {
+                CompactChoiceGrid(
+                    options = listOf("迅雷字幕", "服务器"),
+                    selectedIndex = if (serverSearch) 1 else 0,
+                    columns = 2,
+                    onSelect = { index ->
+                        if (index == 1) remoteSubtitleActions.online.onCancel()
+                        serverSearch = index == 1
                     },
-                    detailLabel = "点击切换语言",
                 )
-                OptionRow(
-                    if (remoteSubtitles.loading) {
-                        "正在搜索${remoteSubtitles.language.label}字幕…"
-                    } else {
-                        "搜索${remoteSubtitles.language.label}字幕"
-                    },
-                    false,
-                    onClick = remoteSubtitleActions.onSearch,
-                    busy = remoteSubtitles.loading,
-                    enabled = remoteSubtitles.downloadingId == null,
-                )
-            } else {
-                UnsupportedSubtitleControl(remoteSubtitles.searchUnavailableReason)
             }
-            remoteSubtitles.results.forEach { result ->
-                OptionRow(
-                    label =
-                        listOf(result.label, result.detail)
-                            .filter(String::isNotBlank)
-                            .joinToString(" · "),
-                    selected = false,
-                    busy = remoteSubtitles.downloadingId == result.id,
-                    enabled = remoteSubtitles.downloadingId == null && !remoteSubtitles.loading,
-                    onClick = { remoteSubtitleActions.onDownload(result.id) },
-                    detailLabel = "添加到服务器",
-                )
+            if (online != null && (!serverSearch || remoteSubtitles.searchUnavailableReason != null)) {
+                OnlineSubtitlePanel(online, remoteSubtitleActions.online, reduceMotion, onOnlineApplied) { id ->
+                    onOpenTranslation()
+                    remoteSubtitleActions.translation.onOnline(id)
+                }
+            } else {
+                if (remoteSubtitles.searchUnavailableReason == null) {
+                    OptionRow(
+                        "搜索语言 · ${remoteSubtitles.language.label}",
+                        false,
+                        onClick = {
+                            val languages = SubtitleSearchLanguage.entries
+                            remoteSubtitleActions.onLanguage(
+                                languages[
+                                    (remoteSubtitles.language.ordinal + 1) %
+                                        languages.size,
+                                ],
+                            )
+                        },
+                        detailLabel = "点击切换语言",
+                    )
+                    OptionRow(
+                        if (remoteSubtitles.loading) {
+                            "正在搜索${remoteSubtitles.language.label}字幕…"
+                        } else {
+                            "搜索${remoteSubtitles.language.label}字幕"
+                        },
+                        false,
+                        onClick = remoteSubtitleActions.onSearch,
+                        busy = remoteSubtitles.loading,
+                        enabled = remoteSubtitles.downloadingId == null,
+                    )
+                } else {
+                    UnsupportedSubtitleControl(remoteSubtitles.searchUnavailableReason)
+                }
+                remoteSubtitles.results.forEach { result ->
+                    OptionRow(
+                        label =
+                            listOf(result.label, result.detail)
+                                .filter(String::isNotBlank)
+                                .joinToString(" · "),
+                        selected = false,
+                        busy = remoteSubtitles.downloadingId == result.id,
+                        enabled = remoteSubtitles.downloadingId == null && !remoteSubtitles.loading,
+                        onClick = { remoteSubtitleActions.onDownload(result.id) },
+                        detailLabel = "添加到服务器",
+                    )
+                }
+                remoteSubtitles.message?.let { UnsupportedSubtitleControl(it) }
+            }
+        } else if (subtitlePage == SubtitlePage.Translate) {
+            if (translation == null) {
+                UnsupportedSubtitleControl("请先返回本机播放，再使用 AI 字幕翻译。")
+            } else {
+                RehearsalActions(remoteSubtitles, remoteSubtitleActions)
+                AiSubtitlePanel(translation, remoteSubtitleActions.translation)
             }
         } else if (subtitlePage == SubtitlePage.Import) {
             if (remoteSubtitles.importUnavailableReason == null) {
@@ -411,33 +463,50 @@ internal fun TracksPanel(
                     onClick = remoteSubtitleActions.onImport,
                     detailLabel = "SRT / ASS / SSA / VTT · 保存到本机并关联当前版本",
                 )
-                if (remoteSubtitles.translationAvailable) {
+                if (translation != null) {
                     OptionRow(
                         "翻译字幕文件",
                         false,
-                        onClick = remoteSubtitleActions.onTranslate,
-                        detailLabel = "使用高级播放设置中的 OpenAI 兼容接口",
+                        onClick = {
+                            onOpenTranslation()
+                            remoteSubtitleActions.translation.onFile()
+                        },
+                        detailLabel = "选择文本字幕，在播放中查看译文",
                     )
-                    OptionRow("取消字幕翻译", false, onClick = remoteSubtitleActions.onCancelTranslation)
                 }
+                SubtitleCopyActions(remoteSubtitles, remoteSubtitleActions)
                 if (remoteSubtitles.importedCount > 0) {
+                    var confirming by remember(
+                        state.currentIndex,
+                        remoteSubtitles.importedCount,
+                    ) { mutableStateOf(false) }
                     OptionRow(
                         "清除本片已导入字幕（${remoteSubtitles.importedCount} 条）",
                         false,
-                        onClick = remoteSubtitleActions.onClearImports,
-                        detailLabel = "移除本机副本，保留原文件和服务器字幕",
+                        onClick = { confirming = true },
+                        detailLabel = "仅移除当前版本的本机副本",
                     )
+                    if (confirming) {
+                        ConfirmDialog(
+                            title = "清除导入字幕？",
+                            message = "将移除 ${remoteSubtitles.importedCount} 条本机副本和翻译进度，并停止当前导入和翻译。原文件与服务器字幕会保留。",
+                            confirmLabel = "清除副本",
+                            destructive = true,
+                            emphasizeDismiss = true,
+                            onDismiss = { confirming = false },
+                            onConfirm = {
+                                confirming = false
+                                remoteSubtitleActions.onClearImports()
+                            },
+                        )
+                    }
                 }
             } else {
                 UnsupportedSubtitleControl(remoteSubtitles.importUnavailableReason)
             }
         }
-        remoteSubtitles.message?.let { message ->
-            Text(
-                message,
-                style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.68f),
-            )
+        if (subtitlePage == SubtitlePage.Import) {
+            remoteSubtitles.message?.let { UnsupportedSubtitleControl(it) }
         }
     } else if (state.audioTracks.isNotEmpty()) {
         CinemaSelectionGroup(rememberAccentColorsForSurface(dark = true).accent) {
@@ -651,3 +720,27 @@ private const val AUDIO_DELAY_COARSE_STEP_MS = 200L
 
 /** The range 自动校准 works within — see [calibratedAudioDelayMs]. */
 private const val AUDIO_DELAY_LIMIT_MS = 2_000L
+
+@Composable
+private fun RehearsalActions(state: RemoteSubtitlePanelState, actions: RemoteSubtitleActions) {
+    if (state.recentLine == null) return
+    OptionRow("回听刚才那句", false, onClick = { actions.onReplayLine(0) }, detailLabel = state.recentLine)
+    OptionRow(if (state.replaying) "停止循环" else "循环这一句", state.replaying, onClick = { actions.onReplayLine(1) })
+    OptionRow("将这句存为时间书签", false, onClick = { actions.onReplayLine(2) })
+}
+
+@Composable
+private fun SubtitleCopyActions(state: RemoteSubtitlePanelState, actions: RemoteSubtitleActions) {
+    var pending by remember(state.importLabels) { mutableStateOf<Int?>(null) }
+    state.importLabels.forEachIndexed { index, label ->
+        OptionRow(label, false, onClick = { pending = index }, detailLabel = "移除此副本 · 保留翻译进度")
+    }
+    OptionRow("清理其他影片的在线字幕", false, onClick = { pending = -1 },
+        detailLabel = "设备共用 ${state.usageBytes / 1024} KiB / 128 MiB · 保留手动导入和翻译")
+    pending?.let { index ->
+        ConfirmDialog(title = "移除字幕副本？",
+            message = state.importLabels.getOrNull(index) ?: "清理设备中其他影片可重新下载的在线字幕，所有资料共用。保留翻译及手动导入。",
+            confirmLabel = "移除", destructive = true, emphasizeDismiss = true,
+            onDismiss = { pending = null }, onConfirm = { pending = null; actions.onRemoveCopy(index) })
+    }
+}

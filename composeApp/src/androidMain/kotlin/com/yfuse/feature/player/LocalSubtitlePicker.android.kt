@@ -25,6 +25,7 @@ import kotlin.coroutines.coroutineContext
 internal data class LocalSubtitlePickerActions(
     val open: () -> Unit,
     val cancel: () -> Unit,
+    val running: Boolean = false,
 )
 
 @Composable

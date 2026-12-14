@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,16 +15,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +67,7 @@ internal fun PlayerRootSurface(
     trickplay: TrickplayStoryboard?,
     choices: PlayerViewerChoices,
     presentationSubtitleControls: SubtitleControlState,
+    translation: TranslationLayer?,
     playbackPreferences: PlaybackPreferences,
     ambientPowerLimited: Boolean,
     inPictureInPicture: Boolean,
@@ -179,6 +186,7 @@ internal fun PlayerRootSurface(
                             ?: currentItem?.activeVersion?.sourceHeight
                             ?: 0,
                     subtitleOffsetMs = presentationSubtitleControls.offsetMs,
+                    translation = translation,
                     subtitleScale = presentationSubtitleControls.scale,
                     secondarySubtitleScale = presentationSubtitleControls.secondaryScale,
                     subtitleBrightness = presentationSubtitleControls.brightness,
@@ -196,6 +204,24 @@ internal fun PlayerRootSurface(
             remember(state.currentIndex, currentItem?.serverId, currentItem?.id) {
                 currentItem?.let { PlaybackTimelineIdentity(state.currentIndex, it.serverId, it.id) }
             }
+        val secureOutput =
+            currentItem?.let {
+                it.drmConfiguration != null || it.activeVersion?.drmConfiguration != null
+            } == true
+        val feedback =
+            remember(entry, engine, currentItem?.activeVersion, secureOutput, inPictureInPicture) { SeekFeedback() }
+        var heldFrame by remember(feedback) { mutableStateOf<ImageBitmap?>(null) }
+        var rendered by remember(feedback) { mutableStateOf(false) }
+        // Never copy protected output. A seek may temporarily revoke rendering evidence without
+        // removing the picture from the SurfaceView. Do not cover that picture with startup black.
+        LaunchedEffect(feedback, feedback.capture) {
+            heldFrame = null
+            if (feedback.capture > 0 && rendered && !secureOutput && !inPictureInPicture) {
+                heldFrame = ambient.sampler.snapshot(width = 640)
+                delay(5_000L)
+                heldFrame = null
+            }
+        }
         PlaybackTimelineContent(livePlayback) { state ->
             val pictureReady = state.diagnostics.effectiveVideoReadiness == PlaybackOutputReadiness.Rendering
             if (pictureReady &&
@@ -232,7 +258,33 @@ internal fun PlayerRootSurface(
                     currentItem?.activeVersion?.sourceVideoCodec.isNullOrBlank()
             val waitingForPicture =
                 currentItem != null && !pictureReady && !audioOnly && state.error == null && !state.ended
-            val showContinuityArtwork = waitingForPicture && transition?.coversPicture() != true
+            if (pictureReady && !rendered) SideEffect { rendered = true }
+            val showContinuityArtwork = waitingForPicture && !rendered && transition?.coversPicture() != true
+            if (rendered &&
+                waitingForPicture &&
+                transition?.coversPicture() != true &&
+                !secureOutput &&
+                !inPictureInPicture
+            ) {
+                heldFrame?.let { frame ->
+                    Image(
+                        bitmap = frame,
+                        contentDescription = null,
+                        modifier = pictureArea,
+                        contentScale =
+                            if (choices.scaleMode ==
+                                VideoScaleMode.Fit
+                            ) {
+                                ContentScale.Fit
+                            } else {
+                                ContentScale.Crop
+                            },
+                    )
+                }
+            }
+            LaunchedEffect(pictureReady, feedback) {
+                if (pictureReady) heldFrame = null
+            }
             PlaybackContinuityOverlay(
                 artworkUrls = continuityArtwork,
                 title = currentItem?.title.orEmpty(),
@@ -301,7 +353,7 @@ internal fun PlayerRootSurface(
             enter = fadeIn(Motion.tween(pictureInPictureFadeMs)),
             exit = ExitTransition.None,
         ) {
-            controls(ambient)
+            CompositionLocalProvider(LocalSeekFeedback provides feedback) { controls(ambient) }
         }
 
         // Over the chrome: 点弹幕's menu, and whatever a held 聊天 or 投屏 key has open.

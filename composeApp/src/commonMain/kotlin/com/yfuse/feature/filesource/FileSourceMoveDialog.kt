@@ -7,11 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.OverlayHeader
+import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.feature.servers.ServerFormInput
 import kotlinx.coroutines.CancellationException
 
@@ -64,7 +66,7 @@ internal fun FileSourceMoveDialog(
         Text("原位置  /$original", color = palette.sub)
         Text("目标  /$destination", color = palette.text)
         if (busy) {
-            Text("正在移动，请稍候", color = palette.sub)
+            Text("正在移动到 /$destination", color = palette.sub, modifier = Modifier.liveStatus())
             return@GlassDialog
         }
         if (manual) {
@@ -80,6 +82,10 @@ internal fun FileSourceMoveDialog(
                 if (matches == null) Text("正在读取目录…", color = palette.sub)
                 if ((choices?.size ?: 0) > 6) {
                     ServerFormInput(label = "查找目录", value = query, divider = false, onValueChange = { query = it })
+                }
+                if (matches != null && matches.isEmpty() && query.isNotBlank()) {
+                    Text("没有匹配的文件夹", color = palette.sub)
+                    OverlayButton("清除目录筛选", onClick = { query = "" })
                 }
                 matches?.drop(page * 6)?.take(6)?.forEach { child ->
                     OverlayButton("进入  $child", onClick = { folder = folder + child })

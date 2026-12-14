@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.ThemeIcon
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.TmdbItem
@@ -64,7 +67,26 @@ fun CustomHomeScreen(
     onOpenTmdb: (TmdbItem, WidgetSourceContext?) -> Unit,
 ) {
     val repository = remember { widgetRepository() }
+    // Do not advertise setup while the saved pages and bundled widgets are being restored.
+    var ready by remember(repository) { mutableStateOf(repository.isReady) }
+    LaunchedEffect(repository) {
+        repository.awaitReady()
+        ready = true
+    }
     val database by repository.database.collectAsState()
+    if (!ready) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            SkeletonBlock(Modifier.fillMaxWidth(0.42f).height(26.dp))
+            repeat(2) {
+                SkeletonBlock(Modifier.fillMaxWidth(0.28f).height(17.dp))
+                SkeletonBlock(Modifier.fillMaxWidth().height(160.dp))
+            }
+        }
+        return
+    }
     var selected by rememberSaveable { mutableStateOf(preferences.customHomePageId) }
     var manager by rememberSaveable { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }

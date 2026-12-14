@@ -1349,6 +1349,7 @@ internal fun Application.watchTogetherModule(
                                     val nextSyncDriftMs = message.syncDriftMs
                                     val nextDurationMs = message.durationMs?.takeIf { it > 0L }
                                     val readinessDiffers =
+                                            room.lobbyUpdate(participant, message, nextReady) ||
                                         !participant.statusKnown ||
                                             participant.ready != nextReady ||
                                             participant.buffering != nextBuffering ||

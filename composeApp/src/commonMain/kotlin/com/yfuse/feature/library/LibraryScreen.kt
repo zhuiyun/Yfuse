@@ -43,6 +43,7 @@ fun LibraryScreen(component: LibraryComponent) {
                 PlaybackHistoryScreen(
                     instance.component,
                     rootTab = component.historyIsRoot,
+                    onExplore = if (component.historyIsRoot) component::openDiscovery else null,
                     contentEntries =
                         if (component.historyIsRoot) {
                             {

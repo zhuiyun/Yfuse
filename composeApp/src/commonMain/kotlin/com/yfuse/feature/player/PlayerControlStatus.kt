@@ -175,7 +175,14 @@ internal fun BoxScope.PlayerPictureStatus(
 
     // Taught once each, while their gesture is in reach; see [PlayerGestureTips].
     PlayerGestureTips(
-        chromeUp = chrome.visible && remoteChrome == null && !chrome.locked && !overlayOpen,
+        chromeUp =
+            chrome.visible &&
+                remoteChrome == null &&
+                !chrome.locked &&
+                !overlayOpen &&
+                !gestureState.scrubbing &&
+                gestureState.previewMs == null &&
+                gestureState.stepSeekPreview == null,
         seekable = state.durationMs > 0L && !watchLocked,
         speedBoostable = speedBoostable,
         subtitlesAvailable = state.subtitleTracks.isNotEmpty(),

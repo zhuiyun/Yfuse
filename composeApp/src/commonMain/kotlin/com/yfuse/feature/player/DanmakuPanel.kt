@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -49,6 +50,7 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.InputLimitHint
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.Motion
@@ -393,7 +395,7 @@ internal fun DanmakuSearchPanel(
             }
         }
 
-        SearchField(
+        PlayerSearchField(
             value = search.query,
             onValueChange = actions.onQueryChange,
             onSubmit = actions.onSubmitSearch,
@@ -593,21 +595,24 @@ internal fun DanmakuSendDialog(
     onDismiss: () -> Unit,
 ) {
     var draft by remember(matchLabel) { mutableStateOf("") }
-    val submit: () -> Unit = { if (!sending && draft.isNotBlank()) onSend(draft.trim()) }
+    val canSend = !sending && draft.isNotBlank() && draft.length <= 120
+    val submit: () -> Unit = { if (canSend) onSend(draft.trim()) }
     GlassDialog(onDismiss = onDismiss) {
         OverlayHeader(
             title = "发送弹幕",
             subtitle = matchLabel?.takeIf { it.isNotBlank() }?.let { "发送至 $it · 当前播放位置" } ?: "发送至当前匹配的剧集 · 当前播放位置",
             onClose = onDismiss,
         )
-        SearchField(
+        PlayerSearchField(
             value = draft,
-            onValueChange = { draft = it.take(120) },
+            onValueChange = { draft = it },
             onSubmit = submit,
             autoFocus = true,
             placeholder = "说点什么",
             action = null,
+            sendingMessage = true,
         )
+        InputLimitHint(draft, 120)
         if (error != null) {
             Spacer(Modifier.height(8.dp))
             Text(error, style = AppTypography.caption.medium, color = DarkPalette.error)
@@ -622,14 +627,14 @@ internal fun DanmakuSendDialog(
                 onClick = submit,
                 modifier = Modifier.weight(1f),
                 tone = OverlayButtonTone.Primary,
-                enabled = draft.isNotBlank() && !sending,
+                enabled = canSend,
             )
         }
     }
 }
 
 @Composable
-private fun SearchField(
+internal fun PlayerSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -637,6 +642,7 @@ private fun SearchField(
     placeholder: String = "片名",
     /** The trailing icon. Null leaves the field bare, for a form with its own buttons. */
     action: ImageVector? = AppIcons.Search,
+    sendingMessage: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val entrance = LocalOverlayEntrance.current
@@ -674,9 +680,12 @@ private fun SearchField(
                 singleLine = true,
                 textStyle = AppTypography.body.medium.copy(color = Color.White),
                 cursorBrush = SolidColor(Color.White),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                keyboardOptions = KeyboardOptions(imeAction = if (sendingMessage) ImeAction.Send else ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onSend = { onSubmit() }),
+                modifier =
+                    Modifier.fillMaxWidth().focusRequester(focusRequester).semantics {
+                        contentDescription = if (sendingMessage) "弹幕内容" else placeholder
+                    },
             )
         }
         action?.let { icon ->

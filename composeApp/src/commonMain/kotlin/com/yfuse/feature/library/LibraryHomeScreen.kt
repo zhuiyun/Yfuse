@@ -150,6 +150,7 @@ import com.yfuse.core.model.validRatings
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
+import com.yfuse.feature.servers.AddServerAction
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -165,7 +166,7 @@ internal val libraryHeroPresentation =
         playActionLabel = "播放影片",
     )
 
-internal fun libraryHeroHeight(viewportHeight: Dp) = viewportHeight * 0.75f
+internal fun libraryHeroHeight(viewportHeight: Dp) = viewportHeight * (0.60f + 0.08f * ((500f - viewportHeight.value) / 140f).coerceIn(0f, 1f))
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth
@@ -316,8 +317,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                     PageHint(
                         "还没有可用的服务器，添加一台就能在这里浏览媒体库",
                         Modifier.align(Alignment.Center),
-                        actionLabel = "添加服务器",
-                        onAction = component.onAddServer,
+                        actionContent = { AddServerAction(component.onAddServer) },
                     )
 
                 state.currentServer == null ->
@@ -484,7 +484,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                                         store.accept(LibraryIntent.Retry)
                                                     },
                                                 onClick = { openCopy(heroPlace, animatedItem) },
-                                                onPlay = { component.onPlayItem(animatedItem.id) },
+                                                onPlay = { component.onResumeItem(animatedItem, false) },
                                                 onToggleFavorite = {
                                                     store.accept(
                                                         LibraryIntent.ToggleFavorite(
@@ -1000,20 +1000,24 @@ private fun HeroCarousel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            item.overview
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-                ?.let { overview ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = overview,
-                        style = AppTypography.caption.regular.copy(shadow = HeroTextShadow),
-                        color = Color.White.copy(alpha = 0.88f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            val series = item.type == "Series" || item.type == "Season"
+            val seconds = (item.resumePositionTicks ?: 0L) / 10_000_000L
+            val playLabel = when {
+                series -> "选集"
+                seconds > 0 -> "继续播放 · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                else -> libraryHeroPresentation.playActionLabel
+            }
+            Row(
+                modifier = Modifier.padding(top = 6.dp)
+                    .pressableTarget(AppShapes.pill, onClickLabel = playLabel, onClick = if (series) openDetail else onPlay)
+                    .glassControlSurface(GlassSurfaceRole.Clear, AppShapes.pill, artworkBackdrop, darkSurface = true)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Text(playLabel, color = Color.White, style = AppTypography.body.strong, maxLines = 1)
+            }
             if (reserveRatingSlot) {
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -1077,7 +1081,7 @@ internal fun LibraryCategoryCards(
             val coverUrl = coverBackdrop ?: cover?.let { EmbyImages.poster(baseUrl, it, accessToken = accessToken) }
             LibraryCategoryCard(
                 title = row.title,
-                countLabel = if (row.loadFailed) "加载失败，点击重试" else "${row.totalCount}部",
+                countLabel = if (row.loadFailed) "加载失败，点击重试" else "${row.totalCount} 部",
                 coverUrl = coverUrl,
                 coverBlurHash = if (coverBackdrop != null) cover?.backdropBlurHash else cover?.posterBlurHash,
                 fallbackIcon = personalIcon,

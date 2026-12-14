@@ -205,7 +205,11 @@ class ProfileComponent(
     fun closePage() = pageStack.close()
 
     /** 下载与离线库 from outside 我的 — a download's notification, the activity capsule. */
-    fun openDownloads() = pageStack.openDownloads()
+    internal val requestedDownload = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    fun openDownloads(playId: String? = null) {
+        requestedDownload.value = playId
+        pageStack.openDownloads()
+    }
 
     /**
      * 一起看 has become unavailable — signed out, or the session lapsed: its page closes if it is in

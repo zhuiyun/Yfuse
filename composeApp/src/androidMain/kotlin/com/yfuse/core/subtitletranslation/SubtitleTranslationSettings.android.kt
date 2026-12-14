@@ -25,7 +25,7 @@ private class AndroidTranslationSettingsStore : SubtitleTranslationSettingsStore
 
     override fun save(settings: SubtitleTranslationSettings) {
         require(settings.model.isNotBlank() && settings.targetLanguage.isNotBlank())
-        translationEndpoint(settings.endpoint)
+        translationEndpoint(settings.endpoint, settings.apiKey)
         require(
             settings.endpoint.length <= 2048 &&
                 settings.model.length <= 256 &&

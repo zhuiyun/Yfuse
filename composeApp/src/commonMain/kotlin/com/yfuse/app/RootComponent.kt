@@ -148,13 +148,14 @@ class RootComponent(
         )
 
     /** 库: the server's own content. */
-    val browse =
+    val browse: LibraryComponent =
         LibraryComponent(
             componentContext = childContext(key = "browse"),
             storeFactory = storeFactory,
             repo = repo,
             registry = registry,
             dependencies = dependencies,
+            showDownloads = ::playDownloaded,
             onAddServer = ::openAddServer,
             onReauthenticate = ::signInAgain,
             tmdb = tmdb,
@@ -203,7 +204,7 @@ class RootComponent(
             onPersonPageLeft = ::returnFromPersonPage,
         )
 
-    val profile =
+    val profile: ProfileTabComponent =
         ProfileTabComponent(
             componentContext = childContext(key = "profile"),
             storeFactory = storeFactory,
@@ -249,6 +250,7 @@ class RootComponent(
             tmdb = tmdb,
             initialConfiguration = LibraryComponent.Config.History,
             onExit = { selectTab(startTab) },
+            showDownloads = ::playDownloaded,
             onAddServer = ::openAddServer,
             onReauthenticate = ::signInAgain,
             onOpenDiscovery = ::openDiscovery,
@@ -445,6 +447,11 @@ class RootComponent(
         return true
     }
 
+    private fun playDownloaded(id: String) {
+        selectTab(Tab.Profile)
+        profile.openDownloads(id)
+    }
+
     fun openDownloads() {
         selectTab(Tab.Profile)
         profile.openDownloads()
@@ -593,14 +600,18 @@ class RootComponent(
         return true
     }
 
-    /**
-     * Fallback when no server has the invited title: drop the user into search with the
-     * field focused. The query isn't prefilled — that would mean threading a term into the
-     * search store, and the title is on screen in the sheet they're coming from.
-     */
-    fun openSearchForInvite() {
+    private val _searchInvite = MutableStateFlow<WatchInvite?>(null)
+    val searchInvite = _searchInvite.asStateFlow()
+
+    fun openSearchForInvite(query: String = "") {
+        _searchInvite.value = _pendingInvite.value
         _pendingInvite.value = null
-        openSearch()
+        if (query.isBlank()) openSearch() else openSearch(query)
+    }
+
+    fun finishInviteSearch(restore: Boolean) {
+        if (restore && _pendingInvite.value == null) _pendingInvite.value = _searchInvite.value
+        _searchInvite.value = null
     }
 }
 
@@ -632,6 +643,10 @@ internal fun startupTab(
     } else {
         when (preference) {
             StartupTab.Home -> RootComponent.Tab.Browse
+            StartupTab.Watching -> RootComponent.Tab.Watching
+            StartupTab.CustomHome ->
+                if (customHomeVisible) RootComponent.Tab.CustomHome
+                else if (hasServers) RootComponent.Tab.Browse else RootComponent.Tab.Servers
             StartupTab.Library -> RootComponent.Tab.Browse
             StartupTab.Servers -> RootComponent.Tab.Servers
             StartupTab.LastHome, StartupTab.Automatic ->

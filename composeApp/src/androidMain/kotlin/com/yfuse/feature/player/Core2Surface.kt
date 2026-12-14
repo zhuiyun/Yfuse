@@ -87,6 +87,7 @@ internal fun Core2Surface(
     subtitlePosition: Float,
     subtitleRegion: SubtitleRegion = SubtitleRegion.PreferBlackBars,
     subtitleAppearance: SubtitleAppearance,
+    translation: TranslationLayer? = null,
     modifier: Modifier = Modifier,
     /**
      * False while the player is in 画中画 or otherwise off screen. The ASS renderer's per-frame
@@ -161,6 +162,7 @@ internal fun Core2Surface(
             textWidth = with(density) { uprightSubtitleTextWidth(layoutSize, surfaceSize)?.toDp() },
             engine = engine,
             canvasSize = IntSize(videoWidth, videoHeight),
+            translation = translation,
             offsetMs = subtitleOffsetMs,
             scale = subtitleScale,
             secondaryScale = secondarySubtitleScale,
@@ -189,6 +191,7 @@ private fun Core2SubtitleOverlay(
     textWidth: Dp?,
     engine: YPlayerVideoEngineAdapter,
     canvasSize: IntSize,
+    translation: TranslationLayer?,
     offsetMs: Long,
     scale: Float,
     secondaryScale: Float,
@@ -214,14 +217,19 @@ private fun Core2SubtitleOverlay(
             )
         }
     }
-    val primaryCues by remember(livePlayerState) { derivedStateOf { livePlayerState.value.subtitleCues } }
-    val secondaryCues by remember(livePlayerState) { derivedStateOf { livePlayerState.value.secondarySubtitleCues } }
-    val secondaryOffsetMs by remember(livePlayerState) {
+    val playerPrimary by remember(livePlayerState) { derivedStateOf { livePlayerState.value.subtitleCues } }
+    val playerSecondary by remember(livePlayerState) { derivedStateOf { livePlayerState.value.secondarySubtitleCues } }
+    val playerSecondaryOffset by remember(livePlayerState) {
         derivedStateOf { livePlayerState.value.secondarySubtitleOffsetMs }
     }
-    val dual by remember(livePlayerState) {
+    val playerDual by remember(livePlayerState) {
         derivedStateOf { livePlayerState.value.secondarySubtitleTrackId != null }
     }
+    // Both AI lanes use the same authored timeline and sync adjustment. No decoder restart per batch.
+    val primaryCues = translation?.primary ?: playerPrimary
+    val secondaryCues = translation?.secondary ?: playerSecondary
+    val secondaryOffsetMs = if (translation != null) offsetMs else playerSecondaryOffset
+    val dual = translation?.let { it.secondary.isNotEmpty() } ?: playerDual
     val timelineGeneration by remember(livePlayerState) {
         derivedStateOf { livePlayerState.value.diagnostics.outputEvidenceGeneration }
     }

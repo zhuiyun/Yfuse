@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
@@ -38,7 +39,8 @@ internal actual fun DialogTouchPassThrough(enabled: Boolean) {
 @Composable
 internal actual fun rememberDialogSystemBarStyle(fallbackDarkIcons: Boolean): DialogSystemBarStyle {
     val view = LocalView.current
-    return remember(view, fallbackDarkIcons) {
+    val configuration = LocalConfiguration.current
+    return remember(view, fallbackDarkIcons, configuration) {
         val window = view.findDialogWindow() ?: view.context.findDialogActivity()?.window
         if (window == null) {
             DialogSystemBarStyle(fallbackDarkIcons, fallbackDarkIcons)
@@ -55,13 +57,14 @@ internal actual fun rememberDialogSystemBarStyle(fallbackDarkIcons: Boolean): Di
 @Composable
 internal actual fun DialogSystemBars(style: DialogSystemBarStyle) {
     val view = LocalView.current
-    DisposableEffect(view, style) {
+    DisposableEffect(view, style, LocalConfiguration.current) {
         val apply = Runnable { view.findDialogWindow()?.applyModalSystemBars(style) }
         val listener =
             object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(attached: View) {
                     apply.run()
                     attached.post(apply)
+                    attached.postOnAnimation(apply)
                 }
 
                 override fun onViewDetachedFromWindow(detached: View) = Unit

@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.Dimens
+
+/** The wide shell already separates the entire content viewport from the dock. */
+internal val LocalDockSpaceReserved = staticCompositionLocalOf { false }
 
 /**
  * Bottom space required while the compact floating navigation dock is visible.
@@ -19,10 +23,14 @@ import com.yfuse.core.designsystem.Dimens
  */
 @Composable
 fun floatingNavigationContentInset(): Dp =
-    floatingNavigationContentInset(
-        systemNavigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-        dock = dockHeight(),
-    )
+    if (LocalDockSpaceReserved.current) {
+        0.dp
+    } else {
+        floatingNavigationContentInset(
+            systemNavigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            dock = dockHeight(),
+        )
+    }
 
 internal fun floatingNavigationContentInset(
     systemNavigationInset: Dp,

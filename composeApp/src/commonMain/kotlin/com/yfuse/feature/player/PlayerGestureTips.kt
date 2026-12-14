@@ -42,19 +42,19 @@ internal fun BoxScope.PlayerGestureTips(
     )
     ContextualTip(
         id = Tips.SHORT_DRAMA_SWIPE,
-        text = "上滑看下一集，下滑回上一集；两侧边缘上下滑仍调亮度和音量",
+        text = "中间上下滑切集，两侧调亮度和音量",
         active = chromeUp && episodeSwipe,
         modifier = place,
     )
     ContextualTip(
         id = Tips.PLAYER_DOUBLE_TAP,
-        text = "双击画面左右两侧快退、快进，接着在同一侧点按会继续累加",
+        text = "双击左侧快退、右侧快进，连点累加",
         active = chromeUp && seekable && !gestures.doubleTapPausesAnywhere,
         modifier = place,
     )
     ContextualTip(
         id = Tips.PLAYER_SWIPE_SEEK,
-        text = "左右短滑微调，滑得越远跳得越多，拖回起点松手取消",
+        text = "左右滑动快进快退，拖回起点可取消",
         active = chromeUp && seekable,
         modifier = place,
     )
@@ -62,9 +62,9 @@ internal fun BoxScope.PlayerGestureTips(
         id = Tips.PLAYER_SIDE_DRAG,
         text =
             if (gestures.swapBrightnessVolume) {
-                "在画面左半边上下滑动调音量，右半边调亮度"
+                "上下滑动，左侧调音量，右侧调亮度"
             } else {
-                "在画面左半边上下滑动调亮度，右半边调音量"
+                "上下滑动，左侧调亮度，右侧调音量"
             },
         active = chromeUp,
         modifier = place,

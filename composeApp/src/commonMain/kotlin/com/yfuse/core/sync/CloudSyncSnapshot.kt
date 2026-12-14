@@ -64,6 +64,44 @@ data class CloudSyncSnapshotV1(
 }
 
 /** Whether this build may upload over [this] document; see [CloudSyncSnapshotV1.formatLevel]. */
+internal fun CloudSyncSnapshotV1.personalWithLegacyFollows(): PersonalSnapshot? {
+    if (personal != null || calendarFollows.isEmpty()) return personal
+    validateCollectionSizes()
+    val records = calendarFollows.distinctBy { it.tmdbId }.map { series ->
+        require(series.tmdbId > 0 && series.title.isNotBlank() && series.title.length <= 120 &&
+            series.remindBeforeMinutes in 0..1440) { "追剧同步数据无效" }
+        com.yfuse.core.personal.PersonalFollow(
+            com.yfuse.core.personal.DEFAULT_PERSONAL_PROFILE,
+            series,
+            com.yfuse.core.personal.PersonalStamp(0, "legacy-calendar"),
+        )
+    }
+    return PersonalSnapshot(follows = records)
+}
+
+internal fun CloudSyncSnapshotV1.oversizedParts(): List<String> = buildList {
+    if (skipTimesBySeries.orEmpty().size > 10_000) add("片头片尾 ${skipTimesBySeries.orEmpty().size} 部")
+    if ((personal?.follows?.size ?: calendarFollows.size) > com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS) {
+        add("追剧 ${personal?.follows?.size ?: calendarFollows.size} 条")
+    }
+}
+
+internal fun CloudSyncSnapshotV1.omitOversizedParts(): CloudSyncSnapshotV1 {
+    val skipFollows = (personal?.follows?.size ?: calendarFollows.size) > com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS
+    return copy(
+        skipTimesBySeries = skipTimesBySeries?.takeIf { it.size <= 10_000 },
+        calendarFollows = if (skipFollows) emptyList() else calendarFollows,
+        personal = if (skipFollows) personal?.copy(follows = emptyList()) else personal,
+    )
+}
+
+private fun CloudSyncSnapshotV1.validateCollectionSizes() {
+    require(skipTimesBySeries.orEmpty().size <= 10_000) { "片头片尾数据超过 10000 部，请先整理" }
+    require((personal?.follows?.size ?: calendarFollows.size) <= com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS) {
+        "追剧数据超过 1000 部，请先整理"
+    }
+}
+
 fun CloudSyncSnapshotV1.requireWritableByThisBuild() {
     require(formatLevel <= CloudSyncSnapshotV1.CURRENT_FORMAT_LEVEL) {
         "云端数据由更新版本的应用写入，请先更新本机应用再同步"
@@ -80,7 +118,9 @@ fun encodeCloudSyncDocument(
     snapshot: CloudSyncSnapshotV1,
     previous: JsonObject?,
 ): String {
-    val ours = json.encodeToJsonElement(CloudSyncSnapshotV1.serializer(), snapshot).jsonObject
+    snapshot.validateCollectionSizes()
+    val compatible = if (snapshot.personal == null) snapshot else snapshot.copy(calendarFollows = snapshot.calendarFollows.take(500))
+    val ours = json.encodeToJsonElement(CloudSyncSnapshotV1.serializer(), compatible).jsonObject
     val known =
         CloudSyncSnapshotV1
             .serializer()
@@ -209,8 +249,8 @@ fun applyCloudSyncSnapshot(
         require(snapshot.schemaVersion == CloudSyncSnapshotV1.CURRENT_SCHEMA_VERSION) {
             "暂不支持这个同步数据版本"
         }
-        require(snapshot.skipTimesBySeries.orEmpty().size <= 500) { "片头片尾同步数据过多" }
-        require(snapshot.calendarFollows.size <= 500) { "追剧同步数据过多" }
+        snapshot.validateCollectionSizes()
+        val restoredPersonal = snapshot.personalWithLegacyFollows()
         require(
             snapshot.skipTimesBySeries
                 .orEmpty()
@@ -237,7 +277,7 @@ fun applyCloudSyncSnapshot(
         val normalizedDanmaku = danmaku.validateSnapshot(snapshot.danmaku).getOrThrow()
         // Worked out before anything is applied: a 个人内容 document that cannot merge must not
         // leave the servers and settings below already replaced.
-        snapshot.personal?.let { remote ->
+        restoredPersonal?.let { remote ->
             if (personal !=
                 null
             ) {
@@ -271,8 +311,8 @@ fun applyCloudSyncSnapshot(
             remoteTimes.forEach(skip::set)
         }
         skip.setSkipMode(skipMode)
-        if (snapshot.personal != null && personal != null) {
-            personal.mergeRemote(snapshot.personal)
+        if (restoredPersonal != null && personal != null) {
+            personal.mergeRemote(restoredPersonal)
         } else {
             calendarFollows?.replaceFromSync(snapshot.calendarFollows)?.getOrThrow()
         }
