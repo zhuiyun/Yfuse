@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -65,16 +67,16 @@ import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.Palette
 import com.yfuse.core.designsystem.awaitOverlayEntered
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.controlBorder
 import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.formDivider
-import com.yfuse.core.designsystem.glassControlHighlight
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.mutedGlassControl
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberGlassSelectionStyle
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
 import com.yfuse.core.designsystem.touchTarget
@@ -91,6 +93,35 @@ import com.yfuse.core.designsystem.ThemeText as Text
  * `KeyboardActions`) while the modal's stayed on the default IME action with no way to reveal
  * a password. Both now get all three.
  */
+
+// A white specular rim disappears on light glass. Use the resolved dialog surface, including custom tints.
+internal fun serverFormOutlineColor(
+    palette: Palette,
+    accent: Color,
+    emphasized: Boolean,
+    highContrast: Boolean,
+): Color =
+    readableSurfaceInk(
+        ink = if (emphasized) accent else palette.sub2.copy(alpha = 0.72f),
+        surface = palette.background,
+        minimum = if (emphasized || highContrast) 4.5f else 3.2f,
+    )
+
+@Composable
+internal fun Modifier.serverFormOutline(
+    shape: Shape,
+    emphasized: Boolean = false,
+): Modifier {
+    val palette = LocalPalette.current
+    val accent = LocalAccentColors.current.accent
+    val highContrast = LocalAccessibilityOptions.current.increaseContrast
+    val color =
+        remember(palette, accent, emphasized, highContrast) {
+            serverFormOutlineColor(palette, accent, emphasized, highContrast)
+        }
+    val width = if (emphasized) 2.dp else 1.dp
+    return border(if (highContrast) width + 0.5.dp else width, color, shape)
+}
 
 /** Form row — label above content, optional hairline divider below. */
 @Composable
@@ -206,10 +237,11 @@ internal fun ServerFormInput(
                     .fillMaxWidth()
                     .then(
                         if (outlined || capsule) {
+                            val shape = if (capsule) AppShapes.pill else AppShapes.control
                             Modifier
                                 .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
                                 .mutedGlassControl(
-                                    shape = if (capsule) AppShapes.pill else AppShapes.control,
+                                    shape = shape,
                                     fill =
                                         if (focused) {
                                             lerp(
@@ -220,16 +252,9 @@ internal fun ServerFormInput(
                                         } else {
                                             palette.controlSurface
                                         },
-                                    border =
-                                        if (focused) {
-                                            glassControlHighlight(
-                                                accent,
-                                                palette.isDark,
-                                            )
-                                        } else {
-                                            palette.controlBorder
-                                        },
-                                ).defaultMinSize(minHeight = MinTouchTarget)
+                                    border = null,
+                                ).serverFormOutline(shape, focused)
+                                .defaultMinSize(minHeight = MinTouchTarget)
                                 .padding(
                                     horizontal = if (capsule) 15.dp else 12.dp,
                                     vertical = if (capsule && (password || leading != null)) 0.dp else 8.dp,
@@ -324,17 +349,15 @@ internal fun ServerProtocolSegment(
             .pressable(enabled = enabled, role = Role.RadioButton, focusShape = segmentFocus, onClick = onClick)
             .semantics { this.selected = selected }
             .touchTarget(focus = segmentFocus)
+            .then(if (outlined) Modifier.serverFormOutline(AppShapes.thumb, selected) else Modifier)
             .then(
                 if (selected) {
                     Modifier.glassSelection(AppShapes.thumb, selection)
                 } else {
-                    // The unselected half of a segment is a control like any other in a dialog:
-                    // the same fill and edge the fields and the buttons use, so the form reads
-                    // as one surface instead of four.
                     Modifier.mutedGlassControl(
                         shape = AppShapes.thumb,
                         fill = if (outlined) palette.card3 else palette.card2,
-                        border = palette.border,
+                        border = if (outlined) null else palette.border,
                     )
                 },
             ).padding(horizontal = 8.dp, vertical = 8.dp),
@@ -383,9 +406,10 @@ internal fun ServerProviderSegment(
                 .semantics { selected = active }
                 .mutedGlassControl(
                     shape = AppShapes.card,
-                    fill = if (active) lerp(palette.controlSurface, palette.text, 0.14f) else palette.controlSurface,
-                    border = if (active) palette.text.copy(alpha = 0.33f) else palette.controlBorder,
-                ).padding(horizontal = 2.dp, vertical = 9.dp),
+                    fill = if (active) LocalAccentColors.current.accent.copy(alpha = 0.10f) else palette.controlSurface,
+                    border = null,
+                ).serverFormOutline(AppShapes.card, active)
+                .padding(horizontal = 2.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
