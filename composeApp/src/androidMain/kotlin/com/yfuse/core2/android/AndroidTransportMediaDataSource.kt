@@ -321,41 +321,18 @@ internal class AndroidTransportMediaDataSource(
         bytes: ByteArray,
         offset: Int,
         size: Int,
-    ): Int {
-        val currentSize = knownSize
-        if (closed || !cacheValidated || currentSize <= 0) throw java.io.EOFException("Inactive cache")
-        if (position >= currentSize) return -1
-        val retained = scrubIndex.read(position, bytes, offset, size)
-        if (retained > 0) return retained
-        val wanted = minOf(size.toLong(), currentSize - position).toInt()
-        var done = 0
-        while (done < wanted) {
-            val p = position + done
-            val index = p / blockSize
-            val at = (p % blockSize).toInt()
-            val slice =
-                startupSlice
-                    ?.takeIf {
-                        it.first == index &&
-                            at in it.second.offsetInBlock until (it.second.offsetInBlock + it.second.bytes.size)
-                    }?.second
-            val partial =
-                slice
-                    ?: completedPrefetchBlock(index)?.takeIf {
-                        at in
-                            it.offsetInBlock until (it.offsetInBlock + it.bytes.size)
-                    }
-            val data =
-                partial?.bytes ?: cachedBlockMirror[index] ?: diskCache?.readBlock(index)
-                    ?: if (done > 0) return done else throw java.io.EOFException("Unbuffered")
-            val within = at - (partial?.offsetInBlock ?: 0)
-            val count = minOf(wanted - done, data.size - within)
-            if (within < 0 || count <= 0) throw java.io.EOFException("Sparse cache hole")
-            data.copyInto(bytes, offset + done, within, within + count)
-            done += count
-        }
-        return done
-    }
+    ): Int =
+        scrubIndex.readPlaybackCache(
+            position,
+            bytes,
+            offset,
+            size,
+            cachedSize(),
+            blockSize,
+            startupSlice,
+            completed = ::completedPrefetchBlock,
+            block = { cachedBlockMirror[it] ?: diskCache?.readBlock(it) },
+        )
 
     /** MediaExtractor may turn a MediaDataSource IOException into EOF. Preserve the real cause. */
     fun throwIfReadFailed() {
