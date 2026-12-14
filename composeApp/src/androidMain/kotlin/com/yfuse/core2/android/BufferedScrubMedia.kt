@@ -58,7 +58,8 @@ internal object BufferedScrubMedia {
         uri: String,
         headers: Map<String, String>,
         credentials: YTransportCredentials?,
-    ): Writer? = active.get()?.writer(uri, headers, credentials)
+        owner: CachedSource? = null,
+    ): Writer? = active.get()?.writer(uri, headers, credentials, owner)
 
     fun hlsManifest(
         root: String?,
@@ -94,6 +95,8 @@ internal object BufferedScrubMedia {
         private val initUrls = mutableSetOf<String>()
         private val initWindows = LinkedHashMap<String, ScrubByteWindow>(4, .75f, true)
         private val file = ScrubByteWindow()
+        private var playbackReader: java.lang.ref.WeakReference<CachedSource>? = null
+        private val gaps = ScrubReadGaps()
 
         private data class Segment(
             val start: Long,
@@ -129,6 +132,7 @@ internal object BufferedScrubMedia {
             uri: String,
             supplied: Map<String, String>,
             suppliedCredentials: YTransportCredentials?,
+            owner: CachedSource?,
         ): Writer? {
             if (closed.get() ||
                 credentials != suppliedCredentials ||
@@ -136,7 +140,12 @@ internal object BufferedScrubMedia {
             ) {
                 return null
             }
-            if (uri == root) return Writer(this, file)
+            if (uri == root) {
+                if (owner != null && owner.matches(uri, headers, credentials)) {
+                    playbackReader = java.lang.ref.WeakReference(owner)
+                }
+                return Writer(this, file)
+            }
             if (!permitsSegments) return null
             if (uri in initUrls) {
                 val init = initWindows.getOrPut(uri) { ScrubByteWindow(maxPages = 8) }
@@ -159,9 +168,38 @@ internal object BufferedScrubMedia {
             val segment = entry?.let(segments::get)
             val prefix = segment?.initUri?.let { initWindows[it]?.takeIf { w -> w.size() > 0L } ?: return null }
             val window = if (entry == null) file else stores[entry] ?: return null
-            val cached = reader(entry ?: root, headers, credentials)
+            // A newer metadata probe for the same URI must not displace the actual playback reader.
+            val bound = playbackReader?.get()?.takeIf { entry == null && it.matches(root, headers, credentials) }
+            val cached =
+                (bound ?: reader(entry ?: root, headers, credentials))?.takeIf {
+                    val length = it.cachedSize()
+                    length > 0 && (window.size() <= 0 || window.size() == length)
+                }
             if (window.size() <= 0 && cached == null) return null
             return Input(this, window, cached, prefix) to (timeUs - (segment?.start ?: 0L))
+        }
+
+        // Only called on the preview IO worker. Recheck one missing byte before reopening a decoder.
+        fun blockingGap(timeUs: Long): Long? =
+            gaps.blockedAt(timeUs) { offset ->
+                val probe = input(timeUs)?.first ?: return@blockedAt false
+                probe.use {
+                    try {
+                        it.readAt(offset, ByteArray(1), 0, 1) == 1
+                    } catch (_: java.io.IOException) {
+                        false
+                    }
+                }
+            }
+
+        fun recordGap(
+            timeUs: Long,
+            input: Input,
+            metadata: Boolean,
+        ) {
+            if (input.firstMissPosition >= 0 && current()) {
+                gaps.record(timeUs, input.firstMissPosition, input.sourceLength, metadata)
+            }
         }
 
         fun current() = !closed.get() && active.get() === this
@@ -169,6 +207,7 @@ internal object BufferedScrubMedia {
         @Synchronized override fun close() {
             if (!closed.compareAndSet(false, true)) return
             active.compareAndSet(this, null)
+            playbackReader = null
             file.reset()
             stores.values.forEach { it.reset() }
             stores.clear()
@@ -217,10 +256,14 @@ internal object BufferedScrubMedia {
         fun valid() = !readerClosed && frameUsable()
 
         private val prefixSize = prefix?.size() ?: 0L
+        internal val sourceLength = maxOf(window.size(), fallback?.cachedSize() ?: -1L)
+
+        @Volatile var lastStore = "none"
+            private set
 
         override fun getSize(): Long {
             if (!valid()) return -1L
-            val length = maxOf(window.size(), fallback?.cachedSize() ?: -1L)
+            val length = sourceLength
             return if (length <= 0L || length > Long.MAX_VALUE - prefixSize) -1L else length + prefixSize
         }
 
@@ -240,12 +283,18 @@ internal object BufferedScrubMedia {
                     prefix!!.read(position, buffer, offset, minOf(size.toLong(), prefixSize - position).toInt())
                 } else {
                     val mediaOffset = position - prefixSize
-                    try {
-                        window.read(mediaOffset, buffer, offset, size)
-                    } catch (missing: EOFException) {
-                        val cache = fallback ?: throw missing
-                        cache.cachedRead(mediaOffset, buffer, offset, size)
+                    if (mediaOffset >= sourceLength) return -1
+                    val local = window.readAvailable(mediaOffset, buffer, offset, size)
+                    if (local > 0) {
+                        lastStore = "preview_window"
+                        return local
                     }
+                    lastStore = if (fallback == null) "no_playback_reader" else "playback_cache"
+                    val cache = fallback ?: throw EOFException("Unbuffered")
+                    if (cache.cachedSize() != sourceLength) throw EOFException("Playback representation changed")
+                    val n = cache.cachedRead(mediaOffset, buffer, offset, size)
+                    if (n <= 0) throw EOFException("Missing playback bytes")
+                    n
                 }
             } catch (miss: java.io.IOException) {
                 firstMissPosition = position

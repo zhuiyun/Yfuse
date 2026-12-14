@@ -134,6 +134,13 @@ class SoftFeedbackInstrumentedTest {
                 held = 7_000L
             }
             awaitPicture(7_000L)
+            // A cold timestamp, with no queue history and no origin at the fixture URL.
+            // It must be visible before we release, without the step-preview code path.
+            scenario.onActivity {
+                held = 3_000L
+                playback.value = playback.value.copy(bufferSnapshot = YBufferSnapshot(sessionId = "empty-queue"))
+            }
+            awaitPicture(3_000L)
             val export = File.createTempFile("preview-test-", ".zip", instrumentation.targetContext.cacheDir)
             try {
                 export.outputStream().use(DiagnosticLogStore::export)

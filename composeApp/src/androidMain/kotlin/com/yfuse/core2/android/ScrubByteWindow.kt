@@ -97,18 +97,32 @@ internal class ScrubByteWindow(
         offset: Int,
         count: Int,
     ): Int {
-        require(position >= 0 && count >= 0 && offset >= 0 && offset <= out.size - count)
+        val available = readAvailable(position, out, offset, count)
         if (count == 0) return 0
         if (length <= 0) throw java.io.EOFException("No playback data")
         if (position >= length) return -1
+        if (available < minOf(count.toLong(), length - position)) throw java.io.EOFException("Unbuffered")
+        return available
+    }
+
+    /** Longest valid prefix. A zero here means try the next local store, never synthesize bytes. */
+    @Synchronized
+    fun readAvailable(
+        position: Long,
+        out: ByteArray,
+        offset: Int,
+        count: Int,
+    ): Int {
+        require(position >= 0 && count >= 0 && offset >= 0 && offset <= out.size - count)
+        if (count == 0 || position >= length) return 0
         val wanted = minOf(count.toLong(), length - position).toInt()
         var copied = 0
         while (copied < wanted) {
             val p = position + copied
-            val page = pages[p / pageSize] ?: throw java.io.EOFException("Unbuffered")
+            val page = pages[p / pageSize] ?: break
             val within = (p % pageSize).toInt()
-            val n = minOf(wanted - copied, pageSize - within)
-            if (page.valid.nextClearBit(within) < within + n) throw java.io.EOFException("Unbuffered")
+            val n = minOf(wanted - copied, page.valid.nextClearBit(within) - within, pageSize - within)
+            if (n == 0) break
             page.bytes.copyInto(out, offset + copied, within, within + n)
             copied += n
         }

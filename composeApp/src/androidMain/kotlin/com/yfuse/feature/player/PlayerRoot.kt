@@ -1454,7 +1454,6 @@ internal fun PlayerRoot(
         val videoSurface: @Composable (@Composable (PlayerAmbientBinding) -> Unit) -> Unit =
             { controls ->
                 PlayerRootSurface(
-                    trickplay = currentTrickplay,
                     engine = engine,
                     state = state,
                     livePlayback = livePlayback,

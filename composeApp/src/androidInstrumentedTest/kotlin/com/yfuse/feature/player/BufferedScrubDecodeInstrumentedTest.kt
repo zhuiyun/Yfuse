@@ -9,6 +9,7 @@ import com.yfuse.core2.android.BufferedScrubMedia
 import com.yfuse.core2.api.YBufferRangeCoverage
 import com.yfuse.core2.api.YBufferSnapshot
 import com.yfuse.core2.api.YBufferedRange
+import com.yfuse.core2.network.YTransportCredentials
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
@@ -167,6 +168,59 @@ class BufferedScrubDecodeInstrumentedTest {
                 } finally {
                     cache.removeResource(key)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun playbackReaderWinsOverLaterMetadataProbeAndRechecksMissingTail() {
+        val url = "http://127.0.0.1:1/${UUID.randomUUID()}/tail.mkv"
+        val length = 4_844_883_051L
+        val offset = length - 10_717L
+        var ready = false
+
+        fun reader(playback: Boolean) =
+            object : BufferedScrubMedia.CachedSource {
+                override fun matches(
+                    uri: String,
+                    headers: Map<String, String>,
+                    credentials: YTransportCredentials?,
+                ) = uri == url && headers.isEmpty() && credentials == null
+
+                override fun cachedSize() = length
+
+                override fun cachedRead(
+                    position: Long,
+                    bytes: ByteArray,
+                    offset: Int,
+                    size: Int,
+                ): Int {
+                    check(playback) { "Wrong cache owner" }
+                    if (!ready || position != length - 10_717L) throw java.io.EOFException("Missing tail")
+                    bytes[offset] = 42
+                    return 1
+                }
+            }
+
+        val source = reader(true)
+        BufferedScrubMedia.register(source)
+        BufferedScrubMedia.attach(url, emptyMap(), null).use { session ->
+            val writer = requireNotNull(BufferedScrubMedia.lookup(url, emptyMap(), null, source))
+            writer.put(offset - 1, byteArrayOf(7), 0, 1, length)
+            BufferedScrubMedia.register(reader(false))
+            val bytes = ByteArray(2)
+            requireNotNull(session.input(0)).first.use {
+                assertEquals(1, it.readAt(offset - 1, bytes, 0, 2))
+                assertThrows(java.io.EOFException::class.java) { it.readAt(offset, bytes, 1, 1) }
+                session.recordGap(0, it, metadata = true)
+            }
+            assertEquals(offset, session.blockingGap(0))
+            ready = true
+            assertNull(session.blockingGap(0))
+            requireNotNull(session.input(0)).first.use {
+                assertEquals(1, it.readAt(offset, bytes, 1, 1))
+                assertArrayEquals(byteArrayOf(7, 42), bytes)
+                assertTrue(it.frameUsable())
             }
         }
     }

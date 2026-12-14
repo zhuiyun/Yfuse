@@ -52,6 +52,7 @@ internal class AndroidTransportMediaDataSource(
     private val originBoundHeaderNames: Set<String> = emptySet(),
 ) : MediaDataSource(),
     BufferedScrubMedia.CachedSource {
+    private val scrubIndex = ScrubIndexWindow()
     private var scrubWriter: BufferedScrubMedia.Writer? = null
     private val sourceInstance = transportSourceSequence.incrementAndGet().toString()
     private val sourceTrace by lazy {
@@ -321,6 +322,8 @@ internal class AndroidTransportMediaDataSource(
         val currentSize = knownSize
         if (closed || !cacheValidated || currentSize <= 0) throw java.io.EOFException("Inactive cache")
         if (position >= currentSize) return -1
+        val retained = scrubIndex.read(position, bytes, offset, size)
+        if (retained > 0) return retained
         val wanted = minOf(size.toLong(), currentSize - position).toInt()
         var done = 0
         while (done < wanted) {
@@ -341,7 +344,7 @@ internal class AndroidTransportMediaDataSource(
                     }
             val data =
                 partial?.bytes ?: cachedBlockMirror[index] ?: diskCache?.readBlock(index)
-                    ?: throw java.io.EOFException("Unbuffered")
+                    ?: if (done > 0) return done else throw java.io.EOFException("Unbuffered")
             val within = at - (partial?.offsetInBlock ?: 0)
             val count = minOf(wanted - done, data.size - within)
             if (within < 0 || count <= 0) throw java.io.EOFException("Sparse cache hole")
@@ -402,7 +405,7 @@ internal class AndroidTransportMediaDataSource(
             val block = loaded.bytes
             val writer =
                 scrubWriter?.takeIf { it.current() }
-                    ?: BufferedScrubMedia.lookup(uri, headers, credentials)?.also { scrubWriter = it }
+                    ?: BufferedScrubMedia.lookup(uri, headers, credentials, this)?.also { scrubWriter = it }
             val blockOffset = offsetInBlock - loaded.offsetInBlock
             if (blockOffset >= block.size) break
             val count = minOf(remaining, block.size - blockOffset)
@@ -597,6 +600,12 @@ internal class AndroidTransportMediaDataSource(
             } else if (loaded.bytes.isNotEmpty()) {
                 // A startup slice is addressed by its real offset and is never a persistent block.
                 // Keep the stable 2 MiB stride and fill the complete block in the background.
+                scrubIndex.retain(
+                    blockIndex * blockSize + loaded.offsetInBlock,
+                    loaded.bytes,
+                    knownSize,
+                    !playbackWindow.playing,
+                )
                 startupSlice = blockIndex to loaded
                 if (!prefetchSuppressed) schedulePrefetchBlock(blockIndex)
             }
@@ -689,6 +698,8 @@ internal class AndroidTransportMediaDataSource(
     }
 
     private fun representationChanged(): Nothing {
+        cacheValidated = false
+        scrubIndex.reset()
         if (representationSession != null) {
             representationSession.invalidate(representationSnapshot) { diskCache?.invalidate() }
         } else {
@@ -1531,6 +1542,7 @@ internal class AndroidTransportMediaDataSource(
         cancelPrefetchOutside(emptySet())
         blocks.clear()
         cachedBlockMirror.clear()
+        scrubIndex.reset()
         startupSlice = null
         cachedBytes = 0L
     }
@@ -1542,6 +1554,7 @@ internal class AndroidTransportMediaDataSource(
         if (startupSlice?.first == index) startupSlice = null
         blocks.put(index, block)?.let { cachedBytes -= it.size }
         cachedBlockMirror[index] = block
+        scrubIndex.retain(index * blockSize, block, knownSize, !playbackWindow.playing)
         cachedBytes += block.size
         trimMemoryCache()
     }
