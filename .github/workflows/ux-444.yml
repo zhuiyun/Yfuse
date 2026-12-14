@@ -1,0 +1,253 @@
+name: Yfuse 444 interaction audit
+on:
+  push:
+    branches: [codex/yfuse-444-design-check-1214]
+permissions: {contents: read, actions: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Verify this branch still uses the approved 443 native inputs
+        run: |
+          set -euo pipefail
+          python3 scripts/release_metadata.py
+          git diff --exit-code 5e04bf83717ebd4e31f3fc33b971fed362dab70d HEAD -- ycore-native scripts/native scripts/native-build-download.py scripts/ycore-source-receipt.py
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.1" "ndk;29.0.14206865" "cmake;3.22.1"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: 16684886564
+          run-id: 49134163952
+          github-token: ${{ github.token }}
+          path: build/native-reference
+          merge-multiple: true
+      - name: Verify receipt in the producer checkout before using unchanged libraries
+        env:
+          YCORE_SOURCE_AAR_SHA256: 6c3064b6b761b0082671bc1b01af0873d27791018e4efcf9c193484b1d12921b
+          YCORE_SOURCE_PROVENANCE_SHA256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
+          YCORE_SOURCE_COMMIT: 5e04bf83717ebd4e31f3fc33b971fed362dab70d
+        run: |
+          set -euo pipefail
+          producer="$RUNNER_TEMP/verified-native-source"
+          git worktree add --detach "$producer" "$YCORE_SOURCE_COMMIT"
+          export YCORE_NATIVE_AAR_PATH="$PWD/build/native-reference/ycore-native.aar"
+          export YCORE_SOURCE_RECEIPT="$PWD/build/native-reference/source-build.json"
+          (cd "$producer" && SOURCE_COMMIT="$YCORE_SOURCE_COMMIT" python3 scripts/prepare-playback-inputs.py)
+          mkdir -p composeApp/libs
+          cp "$producer"/composeApp/libs/ycore-native.{aar,aar.sha256,sources.txt} composeApp/libs/
+          bash scripts/verify-ycore-native.sh composeApp/libs/ycore-native.aar composeApp/libs/ycore-native.aar.sha256 composeApp/libs/ycore-native.sources.txt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify mobile and TV artifacts, playback, server forms and design contracts
+        run: >-
+          ./gradlew :composeApp:verifyDesignSystemUsage :composeApp:verifySourceSize
+          :composeApp:checkDebugAarMetadata :tvApp:checkDebugAarMetadata
+          :phoneShared:testAndroidHostTest --tests 'com.yfuse.feature.servers.*'
+          --tests '*AndroidTransportMediaDataSourcePrefetchTest' --tests '*ResumeNoticeTest'
+          --tests '*LivingPosterHeroHeightTest' --tests '*PlaybackNetworkRecoveryControllerTest'
+          :tvShared:testAndroidHostTest
+          -PyfuseIncludeMdk=false -PyfusePlaybackProfile=ycore -PyfuseNativeOnlyRuntime=true
+          -Pkotlin.compiler.execution.strategy=in-process
+          "-Dorg.gradle.jvmargs=-Xmx8g -Dfile.encoding=UTF-8" --no-daemon
+      - name: Verify style
+        if: always()
+        run: |
+          ./gradlew :phoneShared:ktlintCheck --continue --no-daemon || {
+            find phoneShared/build/reports/ktlint -name '*.txt' -exec cat {} +
+            exit 1
+          }
+  device:
+    outputs:
+      hash: ${{ steps.build.outputs.hash }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Verify this branch still uses the approved 443 native inputs
+        run: |
+          set -euo pipefail
+          python3 scripts/release_metadata.py
+          git diff --exit-code 5e04bf83717ebd4e31f3fc33b971fed362dab70d HEAD -- ycore-native scripts/native scripts/native-build-download.py scripts/ycore-source-receipt.py
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.1" "ndk;29.0.14206865" "cmake;3.22.1"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: 16684886564
+          run-id: 49134163952
+          github-token: ${{ github.token }}
+          path: build/native-reference
+          merge-multiple: true
+      - name: Verify receipt in the producer checkout before using unchanged libraries
+        env:
+          YCORE_SOURCE_AAR_SHA256: 6c3064b6b761b0082671bc1b01af0873d27791018e4efcf9c193484b1d12921b
+          YCORE_SOURCE_PROVENANCE_SHA256: 2461747045a9ea97105fda84e9886f46d530fca37f945289a18798ac8539b60e
+          YCORE_SOURCE_COMMIT: 5e04bf83717ebd4e31f3fc33b971fed362dab70d
+        run: |
+          set -euo pipefail
+          producer="$RUNNER_TEMP/verified-native-source"
+          git worktree add --detach "$producer" "$YCORE_SOURCE_COMMIT"
+          export YCORE_NATIVE_AAR_PATH="$PWD/build/native-reference/ycore-native.aar"
+          export YCORE_SOURCE_RECEIPT="$PWD/build/native-reference/source-build.json"
+          (cd "$producer" && SOURCE_COMMIT="$YCORE_SOURCE_COMMIT" python3 scripts/prepare-playback-inputs.py)
+          mkdir -p composeApp/libs
+          cp "$producer"/composeApp/libs/ycore-native.{aar,aar.sha256,sources.txt} composeApp/libs/
+          bash scripts/verify-ycore-native.sh composeApp/libs/ycore-native.aar composeApp/libs/ycore-native.aar.sha256 composeApp/libs/ycore-native.sources.txt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Assemble isolated test build
+        id: build
+        run: |
+          ./gradlew :composeApp:assembleRelease -PyfuseBuildRevision="$GITHUB_SHA" \
+            -PyfuseNativeOnlyRuntime=true -PyfuseIncludeMdk=false -PyfusePlaybackProfile=ycore \
+            -PyfusePackageOnly=true -PallowDebugSigning=true -Pkotlin.incremental=false --no-daemon
+          git diff --exit-code -- '**/gradle.lockfile' settings-gradle.lockfile
+          mkdir candidate
+          cp composeApp/build/outputs/apk/release/*.apk candidate/device-test.apk
+          stat -c 'Installed candidate size %s bytes' candidate/device-test.apk
+          sha256sum candidate/device-test.apk
+          echo "hash=$(sha256sum candidate/device-test.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: candidate/device-test.apk
+          name: device-test-only
+          retention-days: 1
+      - name: Verify release DEX and native scope
+        run: |
+          set -euo pipefail
+          scripts/verify-release-dex.sh --mapping composeApp/build/outputs/mapping/release/mapping.txt candidate/device-test.apk
+          python3 scripts/verify-playback-package.py candidate/device-test.apk --mapping composeApp/build/outputs/mapping/release/mapping.txt
+          for so in libycore_gpu libycore_demux; do
+            unzip -p candidate/device-test.apk "lib/arm64-v8a/$so.so" | sha256sum
+          done
+  capture:
+    needs: device
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [overview, portrait, library, media, wide]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            qa-functional
+            qa-scrub
+            composeApp/src/androidMain/assets/widget-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: device-test-only
+          path: input
+      - name: Verify the isolated test APK
+        env:
+          EXPECTED: ${{ needs.device.outputs.hash }}
+        run: |
+          set -euo pipefail
+          apk=input/device-test.apk
+          test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$EXPECTED"
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/apksigner" verify "$apk"
+          "$bt/aapt" dump badging "$apk" | sed -n '1p' | grep -F "package: name='com.yfuse' versionCode='444' versionName='2.9.2'"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          mv "$apk" studio.apk
+      - name: Prepare emulator and local fixtures
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          if [[ "$SUITE" == library ]]; then
+            curl -fsSL --retry 2 https://github.com/MediaBrowser/Emby.Releases/releases/download/4.10.2.0/emby-server-deb_4.10.2.0_amd64.deb -o "$RUNNER_TEMP/server.deb"
+            echo "80c8666fc6f6143558c235c57932189a3f0b3f899b44519fc4621dd7dea16e32  $RUNNER_TEMP/server.deb" | sha256sum -c -
+            dpkg-deb -x "$RUNNER_TEMP/server.deb" qa-emby-bin
+            python3 qa-functional/studio_library.py --generate
+          elif [[ "$SUITE" == media ]]; then
+            python3 qa-functional/studio_media.py --generate
+          fi
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo rm -rf "${ANDROID_HOME:?}/cmdline-tools"
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 600
+          disable-animations: false
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -camera-back none -accel on
+          script: >-
+            if [ "${{ matrix.suite }}" = library ]; then bash qa-functional/studio_library.sh;
+            elif [ "${{ matrix.suite }}" = wide ]; then python3 qa-functional/ux_wide.py;
+            elif [ "${{ matrix.suite }}" = portrait ]; then python3 qa-functional/studio_portrait.py;
+            elif [ "${{ matrix.suite }}" = media ]; then
+            bash qa-functional/driver-build.sh && touch /tmp/yfuse-tree-active && python3 qa-functional/studio_media.py;
+            else python3 qa-functional/studio.py; fi
+      - name: Check and export only the clean clips and numeric results
+        if: always()
+        run: |
+          set -euo pipefail
+          test -s studio/audit.json
+          mkdir -p export
+          cp studio/audit.json export/
+          case "${{ matrix.suite }}" in
+            overview) shots="start add fields profile calendar list appearance light player speeds downloads danmaku together";;
+            library) shots="library detail";;
+            portrait) shots="add fields player speeds appearance light compact compact-end landscape";;
+            media) shots="";;
+            wide) shots="watch media-tab servers empty-form input editing feedback back wide-watch wide-media wide-servers wide-profile wide-settings";;
+          esac
+          for shot in $shots; do
+            if [[ -s "studio/$shot.png" ]]; then cp "studio/$shot.png" export/; fi
+          done
+          # Keep only recordings whose named scene completed and finalized on this device.
+          for scene in nav server light-server calendar list appearance player downloads danmaku together continuum collection portrait theme validation tablet; do
+            file="studio/$scene.mp4"
+            if [[ -s "$file" ]] && jq -e --arg key "$scene" '.sessions[$key] | .completed == true and (.recording_error != true)' studio/audit.json >/dev/null; then
+              size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$file")
+              case "$size" in
+                1600,1000) crop=1600:1000:0:0 ;;
+                720,1280) crop=720:1192:0:44 ;;
+                720,1568) crop=720:1468:0:50 ;;
+                720,1660) crop=720:1560:0:50 ;;
+                1280,720) crop=1280:620:0:100 ;;
+                *) echo "::error::Unexpected screen geometry"; exit 1 ;;
+              esac
+              ffmpeg -nostdin -v error -xerror -i "$file" -map 0:v:0 -map_metadata -1 -an -vf "crop=$crop" -fps_mode vfr \
+                -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -movflags +faststart "export/$scene.mp4"
+              ffmpeg -nostdin -v error -xerror -i "export/$scene.mp4" -f null -
+            fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: studio-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: export/
+          if-no-files-found: error
+          retention-days: 2
