@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,10 +27,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.floatingNavigationContentInset
@@ -43,9 +39,9 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSearchField
-import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -56,7 +52,6 @@ import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.model.MediaServerKind
@@ -195,13 +190,17 @@ fun PlaybackHistoryScreen(
                 maxWidth >= 600.dp -> 3
                 else -> 2
             }
-        var searchExpanded by remember { mutableStateOf(false) }
+        var searchExpanded by rememberSaveable(scopeToken) { mutableStateOf(false) }
+        var focusSearch by remember(scopeToken) { mutableStateOf(false) }
+        val focusManager = LocalFocusManager.current
         val showSearchField = searchExpanded || searchQuery.isNotBlank()
+        val count = if (editMode) filteredRows.size else rows.size
         val subtitle =
-            if (personal.profiles.size > 1) {
-                "${personal.activeProfile.name} · ${rows.size} 部作品"
-            } else {
-                "${rows.size} 部作品 · 最近观看优先"
+            when {
+                personal.profiles.size > 1 -> "${personal.activeProfile.name} · $count 部作品"
+                editMode -> "管理中 · $count 部作品"
+                maxWidth < 360.dp || !rootTab -> "$count 部作品"
+                else -> "$count 部作品 · 最近观看优先"
             }
         SettingsPage(
             title = if (rootTab) "观看" else "播放记录",
@@ -214,39 +213,25 @@ fun PlaybackHistoryScreen(
             headerActions =
                 if (rows.isNotEmpty()) {
                     {
-                        val headerPalette = LocalPalette.current
-                        val headerAccent = LocalAccentColors.current.accent
-                        com.yfuse.core.designsystem.GlassToolbarIconButton(
-                            icon = AppIcons.Search,
-                            contentDescription = if (showSearchField) "收起搜索" else "搜索观看记录",
-                            onClick = {
+                        HistoryToolbarActions(
+                            searching = showSearchField,
+                            grid = gridView,
+                            managing = editMode,
+                            onSearch = {
                                 if (showSearchField) {
+                                    focusManager.clearFocus()
                                     searchQuery = ""
                                     searchExpanded = false
+                                    focusSearch = false
                                 } else {
                                     searchExpanded = true
+                                    focusSearch = true
+                                    component.listState.requestScrollToItem(0)
                                 }
                             },
-                            tint = if (showSearchField) headerAccent else headerPalette.text,
-                        )
-                        com.yfuse.core.designsystem.GlassToolbarIconButton(
-                            icon = if (gridView) AppIcons.EpisodeList else AppIcons.Grid,
-                            contentDescription = if (gridView) "切换为沉浸列表" else "切换为宫格视图",
-                            onClick = { gridView = !gridView },
-                            tint = headerPalette.text,
-                        )
-                    }
-                } else {
-                    null
-                },
-            headerPrimaryAction =
-                if (rows.isNotEmpty()) {
-                    {
-                        com.yfuse.core.designsystem.PrimaryToolbarPill(
-                            icon = if (editMode) AppIcons.Check else AppIcons.Edit,
-                            label = if (editMode) "完成" else "管理",
-                            contentDescription = if (editMode) "完成管理" else "管理或删除播放记录",
-                            onClick = {
+                            onSwitchView = { gridView = !gridView },
+                            onManage = {
+                                focusManager.clearFocus()
                                 editMode = !editMode
                             },
                         )
@@ -255,8 +240,25 @@ fun PlaybackHistoryScreen(
                     null
                 },
         ) {
+            if (showSearchField && rows.isNotEmpty()) {
+                item(key = "history-search") {
+                    val requester = remember { FocusRequester() }
+                    GlassSearchField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = "搜索观看记录或服务器",
+                        modifier = Modifier.padding(horizontal = Dimens.pageHorizontal).focusRequester(requester),
+                    )
+                    LaunchedEffect(focusSearch) {
+                        if (focusSearch) {
+                            requester.requestFocus()
+                            focusSearch = false
+                        }
+                    }
+                }
+            }
             if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
-            if (rootTab && !editMode && searchQuery.isBlank() && activeFilter == HistoryFilter.All) {
+            if (rootTab && !editMode && !showSearchField && activeFilter == HistoryFilter.All) {
                 rows.firstOrNull { !it.entry.completed && it.progress > 0f }?.let { next ->
                     item(key = "watching-resume") {
                         Row(
@@ -266,7 +268,8 @@ fun PlaybackHistoryScreen(
                                 .clip(
                                     AppShapes.card,
                                 ).background(LocalPalette.current.card3)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -285,22 +288,37 @@ fun PlaybackHistoryScreen(
                                             .takeIf { it > 0 }
                                             ?.let { "剩余 ${(it + 59_999) / 60_000} 分钟" },
                                         next.server?.serverName ?: "来源需重新连接",
-                                        "本机有观看记录".takeIf { next.session != null },
                                     ).joinToString(" · "),
                                     style = AppTypography.caption.medium,
                                     color = LocalPalette.current.sub,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Column {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
+                                horizontalAlignment = Alignment.End,
+                            ) {
                                 if (component.canContinue(next)) {
-                                    TextButton(onClick = {
-                                        if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
-                                    }) { Text("继续播放") }
+                                    GlassActionPill(
+                                        label = "继续播放",
+                                        icon = AppIcons.Play,
+                                        prominent = true,
+                                        onClick = {
+                                            if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
+                                        },
+                                    )
                                 } else {
-                                    TextButton(onClick = { component.reconnect(next.server) }) { Text("重新连接") }
-                                    TextButton(
+                                    GlassActionPill(
+                                        label = "重新连接",
+                                        icon = AppIcons.Refresh,
+                                        onClick = { component.reconnect(next.server) },
+                                    )
+                                    GlassActionPill(
+                                        label = "查找片源",
+                                        icon = AppIcons.Search,
                                         onClick = { if (!component.open(next)) notice = "暂无可确认的同一版本" },
-                                    ) { Text("查找片源") }
+                                    )
                                 }
                                 val media = next.entry.media
                                 val manager = component.downloads
@@ -327,7 +345,11 @@ fun PlaybackHistoryScreen(
                                 if (local != null &&
                                     usable
                                 ) {
-                                    TextButton(onClick = { component.showDownloads(local.id) }) { Text("已下载版") }
+                                    GlassActionPill(
+                                        label = "已下载版",
+                                        icon = AppIcons.Download,
+                                        onClick = { component.showDownloads(local.id) },
+                                    )
                                 }
                             }
                         }
@@ -337,36 +359,25 @@ fun PlaybackHistoryScreen(
             if (editMode && rows.isNotEmpty()) {
                 item(key = "history-manage-bar") {
                     val filtered = searchQuery.isNotBlank() || activeFilter != HistoryFilter.All
-                    Row(
+                    Box(
                         Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
-                        verticalAlignment = Alignment.CenterVertically,
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
-                        Text(
-                            "${filteredRows.size} 部作品",
-                            modifier = Modifier.weight(1f),
-                            style = AppTypography.caption.medium,
-                            color = LocalPalette.current.sub,
-                        )
-                        TextButton(
+                        GlassActionPill(
+                            label = if (filtered) "清空筛选结果" else "清空全部",
+                            icon = AppIcons.Remove,
                             enabled = filteredRows.isNotEmpty(),
                             onClick = {
                                 clearingFiltered = filtered
                                 clearing = filteredRows.flatMap { it.mergedEntries }
                             },
-                        ) { Text(if (filtered) "清空筛选结果" else "清空全部") }
-                        TextButton(onClick = { editMode = false }) { Text("完成") }
+                        )
                     }
                 }
             }
             if (rows.isNotEmpty()) {
                 item(key = "history-view-toggle") {
-                    HistorySearchAndFilterBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        searchVisible = showSearchField,
-                        filter = activeFilter,
-                        onFilterChange = { activeFilter = it },
-                    )
+                    HistoryFilterBar(filter = activeFilter, onFilterChange = { activeFilter = it })
                 }
             }
             if (rows.isEmpty()) {
@@ -729,71 +740,4 @@ internal fun playbackHistoryLoadWindow(
     if (visible.isEmpty()) return emptyList()
     val neighbours = listOf(visible.min() - 1, visible.max() + 1).filter { it in rows.indices && it !in visible }
     return (visible + neighbours).map(rows::get)
-}
-
-private enum class HistoryFilter(
-    val label: String,
-) {
-    All("全部"),
-    InProgress("未看完"),
-    Movie("电影"),
-    Series("剧集"),
-}
-
-@Composable
-private fun HistorySearchAndFilterBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    searchVisible: Boolean,
-    filter: HistoryFilter,
-    onFilterChange: (HistoryFilter) -> Unit,
-) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current.accent
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-        if (searchVisible) {
-            GlassSearchField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = "搜索观看记录或服务器",
-                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
-            )
-        }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            contentPadding =
-                androidx.compose.foundation.layout
-                    .PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-        ) {
-            items(HistoryFilter.entries, key = { it.name }) { item ->
-                val selected = item == filter
-                Text(
-                    item.label,
-                    style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
-                    color = if (selected) accent else palette.sub,
-                    modifier =
-                        Modifier
-                            .pressableTarget(
-                                shape = AppShapes.pill,
-                                role = Role.RadioButton,
-                                haptic = HapticSignal.Select,
-                                onClick = { onFilterChange(item) },
-                            ).clip(AppShapes.pill)
-                            .background(
-                                if (selected) {
-                                    accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
-                                } else {
-                                    palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.045f)
-                                },
-                            ).border(
-                                1.dp,
-                                if (selected) accent.copy(alpha = 0.55f) else palette.border.copy(alpha = 0.45f),
-                                AppShapes.pill,
-                            ).semantics { this.selected = selected }
-                            .padding(horizontal = Dimens.space.md, vertical = 6.dp),
-                )
-            }
-        }
-    }
 }
