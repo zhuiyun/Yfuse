@@ -221,7 +221,7 @@ jobs:
             library) shots="library detail";;
             portrait) shots="add fields player speeds appearance light compact compact-end landscape";;
             media) shots="";;
-            wide) shots="watch media-tab servers empty-form input editing feedback back wide-watch wide-media wide-servers wide-profile wide-settings";;
+            wide) shots="watch media-tab servers empty-form input editing incomplete ready feedback back wide-watch wide-media wide-servers wide-profile wide-settings";;
           esac
           for shot in $shots; do
             if [[ -s "studio/$shot.png" ]]; then cp "studio/$shot.png" export/; fi

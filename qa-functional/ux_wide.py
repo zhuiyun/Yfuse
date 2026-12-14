@@ -21,10 +21,24 @@ def form():
         raise LookupError("address field")
     ui.tap(fields[1])
     still("input")
-    ui.shell("input", "text", "example.invalid")
+    ui.shell("input", "text", "127.0.0.1")
     still("editing")
     ui.hide_keyboard()
-    ui.tap(ui.grab("登录"))
+    tree = ui.snapshot()
+    stats["incomplete"] = {"login_enabled":ui.find(tree, "登录") is not None}
+    for node in ui.nodes(tree):
+        if "登录" in ui.labels(node):
+            ui.tap(node)
+            break
+    still("incomplete")
+    ui.field("用户名", "Demo")
+    ui.hide_keyboard()
+    still("ready")
+    submit = ui.find(ui.snapshot(), "登录")
+    stats["submitted"] = submit is not None
+    if submit is not None:
+        ui.tap(submit)
+        time.sleep(4)
     still("feedback")
     ui.pressback()
     still("back")
