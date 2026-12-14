@@ -120,8 +120,17 @@ def main():
         stats["field_retry"] = True
         ui.launch()
         login()
+    stats["phase"] = "library"
+    library()
     stats["fixture_login"] = True
-    time.sleep(3)
+    time.sleep(5)
+    if not any("Cinema" in word for node in ui.nodes(ui.snapshot()) for word in ui.labels(node)):
+        raise RuntimeError("Missing demo server label")
+    ui.snap("library")
+    record("collection", details)
+    shot = stats["sessions"]["collection"]
+    if not shot.get("completed") or shot.get("recording_error"):
+        raise RuntimeError("Incomplete library scene")
     stats["phase"] = "edit"
     ui.root("服务器")
     more = next(n for n in ui.nodes(ui.snapshot()) if any("更多操作" in v for v in ui.labels(n)))
@@ -130,8 +139,6 @@ def main():
     ui.tap(ui.wait("编辑服务器"))
     ui.wait("服务器地址")
     stats["edit_opened"] = True
-    time.sleep(2)
-    (OUT / "outline-edit.png").write_bytes(ui.adb("exec-out", "screencap", "-p", output=True))
     edit("显示名称", "Studio")
     ui.tap(ui.grab("保存修改"))
     ui.wait(["Studio", "Studio更多操作"], 25)
