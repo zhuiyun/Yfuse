@@ -105,6 +105,7 @@ internal fun PersonalContentScreen(
     var tools by remember(contentScope) { mutableStateOf(false) }
     var selectedEntry by remember(contentScope) { mutableStateOf<PersonalEntry?>(null) }
     val collections = listOf(library.watchLater, library.favorites, library.history)
+    val canImport = state.canImport && servers.any { it.kind != MediaServerKind.Plex }
     val activeEntries = collections[PersonalContentTabs.indexOf(tab).coerceAtLeast(0)]
     val visible =
         activeEntries.filter {
@@ -136,7 +137,7 @@ internal fun PersonalContentScreen(
                     searching = !searching
                     if (!searching) query = ""
                 },
-                canImport = state.canImport && servers.any { it.kind != MediaServerKind.Plex },
+                canImport = canImport,
                 onTools = { tools = true },
             )
         }
@@ -163,15 +164,13 @@ internal fun PersonalContentScreen(
         if (visible.isEmpty()) {
             item(key = "personal-empty") {
                 PageHint(
-                    text = personalContentEmptyText(tab, query),
+                    text = personalContentEmptyText(tab, query, canImport),
                     modifier = Modifier.fillMaxWidth(),
                     icon = if (tab == PersonalCenterTab.History) AppIcons.Play else AppIcons.Bookmark,
                     actionLabel =
                         when {
                             query.isNotBlank() -> "清空搜索"
-                            tab != PersonalCenterTab.History &&
-                                state.canImport &&
-                                servers.any { it.kind != MediaServerKind.Plex } -> "从服务器导入"
+                            tab != PersonalCenterTab.History && canImport -> "从服务器导入"
                             else -> null
                         },
                     onAction = { if (query.isNotBlank()) query = "" else tools = true },
@@ -486,12 +485,14 @@ private fun PersonalContentNotice(
 private fun personalContentEmptyText(
     tab: PersonalCenterTab,
     query: String,
+    canImport: Boolean,
 ): String =
     when {
         query.isNotBlank() -> "没有找到「${query.trim()}」，试试其他片名。"
         tab == PersonalCenterTab.History -> "还没有观看记录。播放后，可以在这里查看已看的作品。"
         tab == PersonalCenterTab.Favorites -> "还没有收藏。在作品详情中加入收藏，喜欢的作品会留在这里。"
-        else -> "个人想看清单还是空的。可从服务器导入稍后看内容。"
+        canImport -> "个人想看清单还是空的。可从服务器导入稍后看内容。"
+        else -> "还没有想看的作品。在作品详情中加入想看，留待下次观看。"
     }
 
 @Composable

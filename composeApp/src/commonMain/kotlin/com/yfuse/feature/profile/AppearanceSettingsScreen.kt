@@ -144,7 +144,7 @@ private fun AppearanceOverview(
             Section("布局与交互") {
                 SettingsCard {
                     SwitchRow(
-                        "海报下显示片名",
+                        POSTER_NAMES_SETTING_LABEL,
                         posterNames,
                         true,
                         icon = AppIcons.Subtitle,

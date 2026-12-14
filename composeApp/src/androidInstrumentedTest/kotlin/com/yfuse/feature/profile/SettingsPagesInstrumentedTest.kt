@@ -136,10 +136,10 @@ class SettingsPagesInstrumentedTest {
         withSettings { scenario, prefs, page, locator ->
             scenario.onActivity {
                 page.value = ProfilePage.Appearance
-                locator.value = SettingsLocatorRequest("外观与交互", 3, "显示海报名")
+                locator.value = SettingsLocatorRequest("外观与交互", 3, "海报下显示片名")
             }
-            await("Global captions default to hidden") { clickableNode("显示海报名")?.isChecked == false }
-            click("显示海报名")
+            await("Global captions default to hidden") { clickableNode("海报下显示片名")?.isChecked == false }
+            click("海报下显示片名")
             await("Global caption preference saved") { ThemePreferences(storage()).posterNames.value }
 
             val tileHeight = AtomicInteger()

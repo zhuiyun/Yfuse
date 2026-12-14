@@ -73,7 +73,7 @@ class LibraryHomeLifecycleInstrumentedTest {
             await("User can scroll the category shelf") { rect("测试剧集")?.left?.let { it < initialLeft } == true }
             val userLeft = settledLeft("测试剧集")
             scenario.onActivity { rows.value = rows.value.map { it.copy(totalCount = 25) } }
-            await("Refreshed counts") { find("25部") != null }
+            await("Refreshed counts") { find("25 部") != null }
             assertEquals("Content refresh must retain the user's position", userLeft, settledLeft("测试剧集"))
             capture("categories-refreshed-user-position")
         }
