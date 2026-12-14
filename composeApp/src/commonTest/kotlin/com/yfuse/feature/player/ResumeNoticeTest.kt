@@ -3,9 +3,11 @@ package com.yfuse.feature.player
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -40,7 +42,10 @@ class ResumeNoticeTest {
             }
             try {
                 composition.setContent {
-                    notice = rememberResumeNotice(60_000L, 0, ready.value, controls.value, interrupted.value)
+                    // This headless composition has no Android owner. Use the standard three-second timeout.
+                    CompositionLocalProvider(LocalAccessibilityManager provides null) {
+                        notice = rememberResumeNotice(60_000L, 0, ready.value, controls.value, interrupted.value)
+                    }
                 }
                 settle()
                 advanceTimeBy(10_000L)
