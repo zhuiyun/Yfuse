@@ -63,6 +63,7 @@ import com.yfuse.feature.servers.ServersIntent
 import com.yfuse.feature.servers.ServersState
 import com.yfuse.feature.servers.hasInputSince
 import com.yfuse.feature.servers.rememberServerConnectionIntent
+import com.yfuse.feature.servers.serverFormOutline
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -524,7 +525,8 @@ private fun PlexChoiceRow(
             .fillMaxWidth()
             .pressableTarget(AppShapes.control, role = Role.Button, onClick = onClick)
             .shadow(glassButtonLift(palette), AppShapes.control)
-            .mutedGlassControl(AppShapes.control, palette.card2, palette.border)
+            .mutedGlassControl(AppShapes.control, palette.card2, border = null)
+            .serverFormOutline(AppShapes.control)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -596,7 +598,7 @@ private fun ServerFormButton(
     YfButton(
         label = label,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.serverFormOutline(AppShapes.control),
         // The spinner retains the action's identity while pressable blocks repeat submissions.
         enabled = enabled || loading,
         loading = loading,
