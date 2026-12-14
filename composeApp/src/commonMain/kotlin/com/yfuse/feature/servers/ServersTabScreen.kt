@@ -285,7 +285,8 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
 
                         if (canManage) {
                             motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {
-                                com.yfuse.feature.filesource.FileSourcesSection(component.fileSources)
+                                com.yfuse.feature.filesource
+                                    .FileSourcesSection(component.fileSources)
                             }
                         }
                         // A child profile's empty page is the note above: it has no way to add one.

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.yfuse.core.subtitletranslation.SubtitleTranslationSettings
 import com.yfuse.core2.android.AndroidSubtitleDocument
 import com.yfuse.core2.subtitle.YSubtitleFormat
+import com.yfuse.core2.subtitle.YSubtitlePayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,11 +147,16 @@ internal class PlaybackTranslation(
                                 panel =
                                     panel.copy(
                                         total = snapshot.originals.size,
-                                sent = current.sent,
-                                remaining = snapshot.originals.indices.sumOf { index ->
-                                    if (snapshot.translations[index] != null) 0 else
-                                        (snapshot.originals[index].payload as com.yfuse.core2.subtitle.YSubtitlePayload.Text).plainText.length
-                                },
+                                        sent = current.sent,
+                                        remaining =
+                                            snapshot.originals.indices.sumOf { index ->
+                                                if (snapshot.translations[index] != null) {
+                                                    0
+                                                } else {
+                                                    (snapshot.originals[index].payload as YSubtitlePayload.Text)
+                                                        .plainText.length
+                                                }
+                                            },
                                         completed = snapshot.completed,
                                         visible = true,
                                         message = null,
@@ -185,7 +191,8 @@ internal class PlaybackTranslation(
                             work == null -> "无法读取文本字幕，请检查来源或选择其他 SRT、ASS、VTT 文件。"
                             else -> "翻译中断，已译内容已保留。请检查接口、模型或余额后继续。"
                         }
-                    panel = panel.copy(running = false, ready = false, sent = work?.sent ?: panel.sent, message = message)
+                    panel =
+                        panel.copy(running = false, ready = false, sent = work?.sent ?: panel.sent, message = message)
                 }
             }
     }

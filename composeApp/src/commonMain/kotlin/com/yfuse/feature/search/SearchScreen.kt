@@ -217,7 +217,9 @@ private fun SearchHomeScreen(
     val fileSources by component.fileSources.sources.collectAsState()
     val fileLaunch by component.fileSources.launch.collectAsState()
     val fileNotice by component.fileSources.notice.collectAsState()
-    var sourceFilter by rememberSaveable(playlistOwner, state.playlistName, state.playlistSource) { mutableStateOf(state.playlistSource) }
+    var sourceFilter by rememberSaveable(playlistOwner, state.playlistName, state.playlistSource) {
+        mutableStateOf(state.playlistSource)
+    }
     val includeServers = sourceFilter == "all" || sourceFilter == "servers"
     LaunchedEffect(includeServers) { component.store.accept(SearchIntent.SetRemoteSearchEnabled(includeServers)) }
     val fileResults = rememberFileSourceSearch(component, state, sourceFilter, access.canManageServers)
@@ -1762,23 +1764,65 @@ private val SearchResultCardWidth = 300.dp
 
 @Composable
 private fun spoilerSafeResults(state: SearchState): SearchState {
-    val graph = org.koin.core.context.GlobalContext.get()
+    val graph =
+        org.koin.core.context.GlobalContext
+            .get()
     val owner by graph.get<com.yfuse.core.personal.PersonalLibraryRepository>().namespace.collectAsState()
     val visible = LocalRouteVisible.current
     return remember(state, owner, visible) {
-        val prefs = com.yfuse.core.personal.PersonalScopedSettings(graph.get()) { owner }
+        val prefs =
+            com.yfuse.core.personal
+                .PersonalScopedSettings(graph.get()) { owner }
         val hidden = mutableSetOf<String>()
-        val groups = state.groups.map { group ->
-            group.copy(items = group.items.map { item ->
-                if (!item.played && item.type.equals("Episode", true) &&
-                    prefs.getBoolean(com.yfuse.feature.detail.spoilerKey(group.serverId, item.posterItemId), false)) {
-                    hidden += item.id
-                    item.copy(title = "未看剧集", subtitle = null, overview = null, stillTag = null, backdropTag = null)
-                } else item
-            })
+        val groups =
+            state.groups.map { group ->
+                group.copy(
+                    items =
+                        group.items.map { item ->
+                            if (!item.played &&
+                                item.type.equals("Episode", true) &&
+                                prefs.getBoolean(
+                                    com.yfuse.feature.detail
+                                        .spoilerKey(group.serverId, item.posterItemId),
+                                    false,
+                                )
+                            ) {
+                                hidden += item.id
+                                item.copy(
+                                    title = "未看剧集",
+                                    subtitle = null,
+                                    overview = null,
+                                    stillTag = null,
+                                    backdropTag = null,
+                                )
+                            } else {
+                                item
+                            }
+                        },
+                )
+            }
+        if (hidden.isEmpty()) {
+            state
+        } else {
+            state.copy(
+                groups = groups,
+                items =
+                    state.items.map { item ->
+                        if (item.id in
+                            hidden
+                        ) {
+                            item.copy(
+                                title = "未看剧集",
+                                subtitle = null,
+                                overview = null,
+                                stillTag = null,
+                                backdropTag = null,
+                            )
+                        } else {
+                            item
+                        }
+                    },
+            )
         }
-        if (hidden.isEmpty()) state else state.copy(groups = groups, items = state.items.map { item ->
-            if (item.id in hidden) item.copy(title = "未看剧集", subtitle = null, overview = null, stillTag = null, backdropTag = null) else item
-        })
     }
 }

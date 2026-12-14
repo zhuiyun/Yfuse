@@ -296,7 +296,7 @@ internal fun TvSearchHomeScreen(
                                     focusMemory = focusMemory,
                                     onClick = {
                                         if (managingRecent) {
-                                pendingForget = term
+                                            pendingForget = term
                                         } else {
                                             store.accept(SearchIntent.QueryChanged(term))
                                             store.accept(SearchIntent.Submit)

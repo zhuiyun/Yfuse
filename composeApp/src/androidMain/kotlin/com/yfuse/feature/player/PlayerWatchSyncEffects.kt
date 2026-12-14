@@ -4,15 +4,15 @@ import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import com.yfuse.core.sync.allConfirmed
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.yfuse.core.sync.WatchAlignment
 import com.yfuse.core.sync.WatchTogetherClient
 import com.yfuse.core.sync.WatchTogetherState
+import com.yfuse.core.sync.allConfirmed
 import com.yfuse.core2.api.YPlayer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,7 +80,9 @@ internal fun PlayerWatchSyncEffects(
             mediaMatcher.reset()
             return@LaunchedEffect
         }
-        if (!watchState.connected || (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)) {
+        if (!watchState.connected ||
+            (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)
+        ) {
             mediaMatcher.reset()
             if (watchState.connected) watchTogether.updateSyncDrift(0L)
             return@LaunchedEffect
@@ -184,7 +186,10 @@ internal fun PlayerWatchSyncEffects(
                         watchTogether.updateSyncDrift(diff)
                         // A shorter local cut: the room is past this file's end. Stay at the end
                         // instead of re-seeking there every tick, and say why once.
-                        val atShorterEnd = duration > 0 && expected > duration + HARD_SEEK_THRESHOLD_MS && abs(reachable - position) < HARD_SEEK_THRESHOLD_MS
+                        val atShorterEnd =
+                            duration > 0 &&
+                                expected > duration + HARD_SEEK_THRESHOLD_MS &&
+                                abs(reachable - position) < HARD_SEEK_THRESHOLD_MS
                         if (correcting && (atShorterEnd || abs(diff) < NUDGE_THRESHOLD_MS)) {
                             correcting = false
                             if (atShorterEnd) {
@@ -205,7 +210,9 @@ internal fun PlayerWatchSyncEffects(
                             when {
                                 atShorterEnd -> timeline.rate
                                 timeline.paused -> {
-                                    if (pausedSeekSeq != timeline.seq && abs(reachable - position) >= NUDGE_THRESHOLD_MS) {
+                                    if (pausedSeekSeq != timeline.seq &&
+                                        abs(reachable - position) >= NUDGE_THRESHOLD_MS
+                                    ) {
                                         pausedSeekSeq = timeline.seq
                                         latestPlayer.seekTo(reachable)
                                         awaitCorrection(positionMs = reachable, index = null)
@@ -237,7 +244,11 @@ internal fun PlayerWatchSyncEffects(
                             lastAppliedRate = desiredRate
                         }
                         if (timeline.paused && latestPlaybackState.playing) latestPlayer.pause()
-                        if (!timeline.paused && !latestPlaybackState.playing && !atShorterEnd && (duration <= 0 || expected < duration)) {
+                        if (!timeline.paused &&
+                            !latestPlaybackState.playing &&
+                            !atShorterEnd &&
+                            (duration <= 0 || expected < duration)
+                        ) {
                             if (latestRemotePlayRequested()) latestPlayer.play()
                         }
                     }
@@ -281,8 +292,13 @@ internal fun PlayerWatchSyncEffects(
     LaunchedEffect(watchState.roomCode, watchState.isHost, anchor, agreed, readiness.buffering, castAuthoritative) {
         if (watchState.isHost && agreed && !readiness.buffering && !castAuthoritative) {
             delay(3_000)
-            if (watchTogether.state.value.allConfirmed(anchor) && watchTogether.timeline.value == anchor &&
-                !latestPlaybackState.playing && !latestPlaybackState.buffering) playbackGate.play()
+            if (watchTogether.state.value.allConfirmed(anchor) &&
+                watchTogether.timeline.value == anchor &&
+                !latestPlaybackState.playing &&
+                !latestPlaybackState.buffering
+            ) {
+                playbackGate.play()
+            }
         }
     }
 
@@ -290,7 +306,11 @@ internal fun PlayerWatchSyncEffects(
     // call sites through WatchGatedPlayback.
     LaunchedEffect(watchState.connected, watchState.reconnecting, watchState.isHost) {
         if (watchState.connected && !watchState.reconnecting && watchState.isHost) {
-            if (watchTogether.timeline.value == null || (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)) playbackGate.publishCurrent()
+            if (watchTogether.timeline.value == null ||
+                (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)
+            ) {
+                playbackGate.publishCurrent()
+            }
         }
     }
 

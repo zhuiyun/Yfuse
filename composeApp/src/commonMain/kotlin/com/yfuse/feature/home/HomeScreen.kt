@@ -1725,7 +1725,9 @@ internal fun homeShelfTitle(id: String): String =
         HOME_SHELF_NEXT_UP -> "下一集"
         HOME_SHELF_FAVORITES -> "我的收藏"
         HOME_SHELF_CALENDAR -> "追剧日历"
-        else -> com.yfuse.core.model.TmdbRowTitles.label(id.removePrefix(HOME_SHELF_TMDB_PREFIX))
+        else ->
+            com.yfuse.core.model.TmdbRowTitles
+                .label(id.removePrefix(HOME_SHELF_TMDB_PREFIX))
     }
 
 /** The page's last line: the way into 编辑首页 for anyone who has not found the long press. */

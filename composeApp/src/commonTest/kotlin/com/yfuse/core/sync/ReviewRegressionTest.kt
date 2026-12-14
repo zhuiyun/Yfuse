@@ -1,10 +1,25 @@
 package com.yfuse.core.sync
 
 import com.russhwolf.settings.MapSettings
-import com.yfuse.core.data.*
-import com.yfuse.core.personal.*
+import com.yfuse.core.data.CalendarReminderMode
+import com.yfuse.core.data.FollowedSeries
+import com.yfuse.core.data.PlaybackBookmarkKey
+import com.yfuse.core.data.PlaybackBookmarks
+import com.yfuse.core.data.SearchHistory
+import com.yfuse.core.data.SmartPlaylist
+import com.yfuse.core.data.SmartPlaylistStore
+import com.yfuse.core.personal.DEFAULT_PERSONAL_PROFILE
+import com.yfuse.core.personal.PersonalLibraryRepository
+import com.yfuse.core.personal.PersonalScopedSettings
+import com.yfuse.core.personal.PersonalSnapshot
+import com.yfuse.core.personal.PersonalStamp
+import com.yfuse.core.personal.mergePersonalSnapshots
 import kotlinx.coroutines.test.runTest
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ReviewRegressionTest {
     @Test
@@ -13,9 +28,18 @@ class ReviewRegressionTest {
         val old = CloudSyncSnapshotV1(calendarFollows = listOf(series, series))
         val migrated = requireNotNull(old.personalWithLegacyFollows())
         assertEquals(series, mergePersonalSnapshots(migrated, migrated).follows.single().series)
-        val deleted = migrated.copy(follows = listOf(migrated.follows.single().copy(deleted = true, stamp = PersonalStamp(2, "A"))))
+        val deleted =
+            migrated.copy(
+                follows = listOf(migrated.follows.single().copy(deleted = true, stamp = PersonalStamp(2, "A"))),
+            )
         assertTrue(mergePersonalSnapshots(deleted, migrated).follows.single().deleted)
-        assertTrue(old.copy(personal = PersonalSnapshot()).personalWithLegacyFollows()!!.follows.isEmpty())
+        assertTrue(
+            old
+                .copy(personal = PersonalSnapshot())
+                .personalWithLegacyFollows()!!
+                .follows
+                .isEmpty(),
+        )
     }
 
     @Test
@@ -31,44 +55,78 @@ class ReviewRegressionTest {
     }
 
     @Test
-    fun profileSwitchClearsPrivateDataAndSwitchBackRestoresIt() = runTest {
-        val settings = MapSettings()
-        settings.putString("search.recent", "旧搜索")
-        val library = PersonalLibraryRepository(settings)
-        val history = SearchHistory(settings, library)
-        val lists = SmartPlaylistStore(settings, library)
-        val favorite = SmartPlaylist("晚上", sourceFilter = "source:abc", ruleId = "rule")
-        val media = PlaybackBookmarkKey("a", "movie", "v")
-        fun bookmarks(): PlaybackBookmarks {
-            val scope = library.storageNamespace
-            return PlaybackBookmarks(PersonalScopedSettings(settings) { scope })
+    fun profileSwitchClearsPrivateDataAndSwitchBackRestoresIt() =
+        runTest {
+            val settings = MapSettings()
+            settings.putString("search.recent", "旧搜索")
+            val library = PersonalLibraryRepository(settings)
+            val history = SearchHistory(settings, library)
+            val lists = SmartPlaylistStore(settings, library)
+            val favorite = SmartPlaylist("晚上", sourceFilter = "source:abc", ruleId = "rule")
+            val media = PlaybackBookmarkKey("a", "movie", "v")
+
+            fun bookmarks(): PlaybackBookmarks {
+                val scope = library.storageNamespace
+                return PlaybackBookmarks(PersonalScopedSettings(settings) { scope })
+            }
+            assertEquals(listOf("旧搜索"), history.load())
+            assertTrue(lists.scoped(library.storageNamespace).save(favorite))
+            bookmarks().save(media, 5_000L, "我的一句", "A")
+            library.bindAccount("account")
+            assertEquals(listOf("旧搜索"), history.load())
+            library.saveProfile(name = "第二位", child = false, serverIds = emptySet()).getOrThrow()
+            val second =
+                library
+                    .snapshot()
+                    .profiles
+                    .single { it.name == "第二位" }
+                    .id
+            library.switchProfile(second).getOrThrow()
+            assertTrue(history.load().isEmpty())
+            assertTrue(
+                lists
+                    .scoped(library.storageNamespace)
+                    .items.value
+                    .isEmpty(),
+            )
+            assertTrue(bookmarks().items.value.isEmpty())
+            history.remember("B")
+            bookmarks().save(media, 5_000L, "另一句", "B")
+            library.switchProfile(DEFAULT_PERSONAL_PROFILE).getOrThrow()
+            assertEquals(
+                "A",
+                bookmarks()
+                    .items.value
+                    .single()
+                    .note,
+            )
+            assertEquals(listOf("旧搜索"), history.load())
+            assertEquals(
+                favorite,
+                lists
+                    .scoped(library.storageNamespace)
+                    .items.value
+                    .single(),
+            )
         }
-        assertEquals(listOf("旧搜索"), history.load())
-        assertTrue(lists.scoped(library.storageNamespace).save(favorite))
-        bookmarks().save(media, 5_000L, "我的一句", "A")
-        library.bindAccount("account")
-        assertEquals(listOf("旧搜索"), history.load())
-        library.saveProfile(name = "第二位", child = false, serverIds = emptySet()).getOrThrow()
-        val second = library.snapshot().profiles.single { it.name == "第二位" }.id
-        library.switchProfile(second).getOrThrow()
-        assertTrue(history.load().isEmpty())
-        assertTrue(lists.scoped(library.storageNamespace).items.value.isEmpty())
-        assertTrue(bookmarks().items.value.isEmpty())
-        history.remember("B")
-        bookmarks().save(media, 5_000L, "另一句", "B")
-        library.switchProfile(DEFAULT_PERSONAL_PROFILE).getOrThrow()
-        assertEquals("A", bookmarks().items.value.single().note)
-        assertEquals(listOf("旧搜索"), history.load())
-        assertEquals(favorite, lists.scoped(library.storageNamespace).items.value.single())
-    }
 
     @Test
     fun departureGapsNeverCrossSeriesOrServer() {
-        fun episode(index: Int, server: String = "s") = com.yfuse.core.offline.OfflineMedia(
-            id = "$server-$index", itemId = "id$index", serverId = server, seriesId = "show",
-            title = "S2 E$index 标题", localPath = "local", status = com.yfuse.core.offline.DownloadStatus.Completed,
+        fun episode(
+            index: Int,
+            server: String = "s",
+        ) = com.yfuse.core.offline.OfflineMedia(
+            id = "$server-$index",
+            itemId = "id$index",
+            serverId = server,
+            seriesId = "show",
+            title = "S2 E$index 标题",
+            localPath = "local",
+            status = com.yfuse.core.offline.DownloadStatus.Completed,
         )
-        val gaps = com.yfuse.core.offline.downloadGaps(listOf(episode(1), episode(2, "second"), episode(3)))
+        val gaps =
+            com.yfuse.core.offline
+                .downloadGaps(listOf(episode(1), episode(2, "second"), episode(3)))
         assertEquals(setOf("s-3"), gaps.keys)
     }
 

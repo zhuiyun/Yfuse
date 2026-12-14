@@ -67,24 +67,31 @@ data class CloudSyncSnapshotV1(
 internal fun CloudSyncSnapshotV1.personalWithLegacyFollows(): PersonalSnapshot? {
     if (personal != null || calendarFollows.isEmpty()) return personal
     validateCollectionSizes()
-    val records = calendarFollows.distinctBy { it.tmdbId }.map { series ->
-        require(series.tmdbId > 0 && series.title.isNotBlank() && series.title.length <= 120 &&
-            series.remindBeforeMinutes in 0..1440) { "追剧同步数据无效" }
-        com.yfuse.core.personal.PersonalFollow(
-            com.yfuse.core.personal.DEFAULT_PERSONAL_PROFILE,
-            series,
-            com.yfuse.core.personal.PersonalStamp(0, "legacy-calendar"),
-        )
-    }
+    val records =
+        calendarFollows.distinctBy { it.tmdbId }.map { series ->
+            require(
+                series.tmdbId > 0 &&
+                    series.title.isNotBlank() &&
+                    series.title.length <= 120 &&
+                    series.remindBeforeMinutes in 0..1440,
+            ) { "追剧同步数据无效" }
+            com.yfuse.core.personal.PersonalFollow(
+                com.yfuse.core.personal.DEFAULT_PERSONAL_PROFILE,
+                series,
+                com.yfuse.core.personal
+                    .PersonalStamp(0, "legacy-calendar"),
+            )
+        }
     return PersonalSnapshot(follows = records)
 }
 
-internal fun CloudSyncSnapshotV1.oversizedParts(): List<String> = buildList {
-    if (skipTimesBySeries.orEmpty().size > 10_000) add("片头片尾 ${skipTimesBySeries.orEmpty().size} 部")
-    if ((personal?.follows?.size ?: calendarFollows.size) > com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS) {
-        add("追剧 ${personal?.follows?.size ?: calendarFollows.size} 条")
+internal fun CloudSyncSnapshotV1.oversizedParts(): List<String> =
+    buildList {
+        if (skipTimesBySeries.orEmpty().size > 10_000) add("片头片尾 ${skipTimesBySeries.orEmpty().size} 部")
+        if ((personal?.follows?.size ?: calendarFollows.size) > com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS) {
+            add("追剧 ${personal?.follows?.size ?: calendarFollows.size} 条")
+        }
     }
-}
 
 internal fun CloudSyncSnapshotV1.omitOversizedParts(): CloudSyncSnapshotV1 {
     val skipFollows = (personal?.follows?.size ?: calendarFollows.size) > com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS
@@ -119,7 +126,14 @@ fun encodeCloudSyncDocument(
     previous: JsonObject?,
 ): String {
     snapshot.validateCollectionSizes()
-    val compatible = if (snapshot.personal == null) snapshot else snapshot.copy(calendarFollows = snapshot.calendarFollows.take(500))
+    val compatible =
+        if (snapshot.personal ==
+            null
+        ) {
+            snapshot
+        } else {
+            snapshot.copy(calendarFollows = snapshot.calendarFollows.take(500))
+        }
     val ours = json.encodeToJsonElement(CloudSyncSnapshotV1.serializer(), compatible).jsonObject
     val known =
         CloudSyncSnapshotV1

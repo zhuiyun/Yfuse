@@ -830,7 +830,10 @@ private fun SignedInAccountCard(
                     busy = false
                 }
             },
-            onDismiss = { partial = null; confirmDownload = false },
+            onDismiss = {
+                partial = null
+                confirmDownload = false
+            },
         )
     }
 

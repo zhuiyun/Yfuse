@@ -70,8 +70,11 @@ data class TmdbRow(
 /** Persist the first-generation keys even when a display name changes. */
 object TmdbRowTitles {
     private val labels get() = mapOf("热门" to POPULAR, "最新上线" to LATEST, "正在上映" to NOW_PLAYING, "即将上映" to UPCOMING)
+
     fun key(label: String): String = labels.entries.firstOrNull { it.value == label }?.key ?: label
+
     fun label(key: String): String = labels[key] ?: key
+
     const val POPULAR = "热门"
     const val LATEST = "最新上线"
     const val NOW_PLAYING = "正在上映"

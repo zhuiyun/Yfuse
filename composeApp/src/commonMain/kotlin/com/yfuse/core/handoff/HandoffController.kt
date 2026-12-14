@@ -197,15 +197,19 @@ class HandoffController(
                                                 it.status == HandoffStatus.Requested
                                         }
                                     // 在此继续 asked for exactly this transfer: it is taken without asking again.
-                                    val answer = requested?.takeIf { reply ->
-                                        asking != null && pull === asking && reply.id == asking.id &&
-                                            reply.sourceSessionId == asking.target.sessionId &&
-                                            now() - asking.startedAt < HANDOFF_PULL_TIMEOUT_MS &&
-                                            runCatching {
-                                                val candidate = cipher.decrypt(reply.id, reply.payload)
-                                                candidate.mediaKey == asking.target.mediaKey && candidate.profileId == asking.target.profileId
-                                            }.getOrDefault(false)
-                                    }
+                                    val answer =
+                                        requested?.takeIf { reply ->
+                                            asking != null &&
+                                                pull === asking &&
+                                                reply.id == asking.id &&
+                                                reply.sourceSessionId == asking.target.sessionId &&
+                                                now() - asking.startedAt < HANDOFF_PULL_TIMEOUT_MS &&
+                                                runCatching {
+                                                    val candidate = cipher.decrypt(reply.id, reply.payload)
+                                                    candidate.mediaKey == asking.target.mediaKey &&
+                                                        candidate.profileId == asking.target.profileId
+                                                }.getOrDefault(false)
+                                        }
                                     val remotes =
                                         if (hostsRemote != null) {
                                             emptyList()
@@ -276,7 +280,10 @@ class HandoffController(
 
     fun send(targetSessionId: String) = offerMedia(targetSessionId, UUID.randomUUID().toString())
 
-    private fun offerMedia(targetSessionId: String, id: String) {
+    private fun offerMedia(
+        targetSessionId: String,
+        id: String,
+    ) {
         val currentOwner = owner.value ?: return
         if (_state.value.busy) return
         val media =
@@ -340,11 +347,16 @@ class HandoffController(
                         completed = true
                         log("completed", id, startedAt)
                         _state.update {
+                            val receiver =
+                                it.devices.firstOrNull { device -> device.sessionId == targetSessionId }?.name
+                                    ?: "另一台设备"
+                            val minutes = finalMedia.positionMs / 60000
+                            val seconds = finalMedia.positionMs / 1000 % 60
                             it.copy(
-                                    message = "${it.devices.firstOrNull { device -> device.sessionId == targetSessionId }?.name ?: "另一台设备"}已接续《${finalMedia.title}》 · ${finalMedia.positionMs / 60000}分${finalMedia.positionMs / 1000 % 60}秒",
-                                    error = null,
-                                    confirmedPositionMs = finalMedia.positionMs,
-                                )
+                                message = "${receiver}已接续《${finalMedia.title}》 · ${minutes}分${seconds}秒",
+                                error = null,
+                                confirmedPositionMs = finalMedia.positionMs,
+                            )
                         }
                     }
                 } catch (cancelled: CancellationException) {

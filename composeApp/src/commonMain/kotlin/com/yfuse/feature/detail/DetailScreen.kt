@@ -45,13 +45,12 @@ import com.yfuse.core.data.TmdbSeriesIdentityCandidate
 import com.yfuse.core.data.rankServerSources
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AnimatedColorContent
+import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ArtworkAccent
 import com.yfuse.core.designsystem.ArtworkPageTheme
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.DialogPresence
 import com.yfuse.core.designsystem.Dimens
-import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.ThemeText as Text
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -101,6 +100,7 @@ import com.yfuse.feature.player.PlaybackSelection
 import com.yfuse.feature.player.PlaybackSelectionState
 import com.yfuse.feature.watch.WatchInviteShareSheet
 import kotlinx.coroutines.launch
+import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Height of the collapsing top bar's content row, above the status bar inset. */
 internal val TopBarHeight = 52.dp
@@ -197,19 +197,38 @@ internal fun detailWatchKeys(
 fun DetailScreen(component: DetailComponent) {
     val rawState by component.store.states.collectAsState(component.store.state)
     val series = rawState.detail?.let { if (it.type.equals("Series", true)) it.id else it.seriesId }
-    val spoiler = rememberSpoilerChoice(rawState.server?.id ?: component.serverId, series, rawState.detail?.airingCalendarTmdbId())
-    var revealed by remember(spoiler) { mutableStateOf<String?>(null) }
-    val state = remember(rawState, spoiler.enabled, revealed) {
-        if (!spoiler.enabled) rawState else rawState.copy(
-            detail = rawState.detail?.let { detail ->
-                if (detail.type.equals("Episode", true) && !detail.played && revealed != detail.id)
-                    detail.copy(title = detail.seriesName ?: HIDDEN_EPISODE, overview = null, backdropTags = emptyList(),
-                        backdropTag = null, posterTag = null, trickplay = null)
-                else detail
-            },
-            episodes = rawState.episodes.map { if (it.id == revealed) it else it.withoutSpoilers() },
+    val spoiler =
+        rememberSpoilerChoice(
+            rawState.server?.id ?: component.serverId,
+            series,
+            rawState.detail?.airingCalendarTmdbId(),
         )
-    }
+    var revealed by remember(spoiler) { mutableStateOf<String?>(null) }
+    val state =
+        remember(rawState, spoiler.enabled, revealed) {
+            if (!spoiler.enabled) {
+                rawState
+            } else {
+                rawState.copy(
+                    detail =
+                        rawState.detail?.let { detail ->
+                            if (detail.type.equals("Episode", true) && !detail.played && revealed != detail.id) {
+                                detail.copy(
+                                    title = detail.seriesName ?: HIDDEN_EPISODE,
+                                    overview = null,
+                                    backdropTags = emptyList(),
+                                    backdropTag = null,
+                                    posterTag = null,
+                                    trickplay = null,
+                                )
+                            } else {
+                                detail
+                            }
+                        },
+                    episodes = rawState.episodes.map { if (it.id == revealed) it else it.withoutSpoilers() },
+                )
+            }
+        }
     val playbackSelection by PlaybackSelection.state.collectAsState()
     val palette = LocalPalette.current
     val detail = rememberRatedDetail(state.detail, state.server?.id)
@@ -792,18 +811,25 @@ fun DetailScreen(component: DetailComponent) {
                                         }
                                     }
 
-                                    if (state.server != null) motionItem(key = "server-list-owner") {
-                                        Text("收藏和稍后看保存至服务器 · 我的片单跟随当前资料",
-                                            style = AppTypography.caption.regular, color = LocalPalette.current.sub,
-                                            modifier = Modifier.padding(horizontal = Dimens.pageHorizontal))
+                                    if (state.server != null) {
+                                        motionItem(key = "server-list-owner") {
+                                            Text(
+                                                "收藏和稍后看保存至服务器 · 我的片单跟随当前资料",
+                                                style = AppTypography.caption.regular,
+                                                color = LocalPalette.current.sub,
+                                                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
+                                            )
+                                        }
                                     }
                                     // A season with no episodes still has a section so other seasons can be picked.
                                     if (detail.type.equals("Series", ignoreCase = true) ||
                                         state.episodes.isNotEmpty() ||
                                         state.seasons.size > 1
                                     ) {
-                                        if (series != null) motionItem(key = "spoilers") {
-                                            SpoilerOptions(spoiler, rawState.episodes, revealed) { revealed = it }
+                                        if (series != null) {
+                                            motionItem(key = "spoilers") {
+                                                SpoilerOptions(spoiler, rawState.episodes, revealed) { revealed = it }
+                                            }
                                         }
                                         motionItem(key = "episodes") {
                                             Box(Modifier.zoomBackAnchor(allEpisodesSource)) {
@@ -1265,7 +1291,14 @@ fun DetailScreen(component: DetailComponent) {
                 if (airingCalendarOpen && detail != null) {
                     SeriesAiringCalendarDialog(
                         title = detail.title,
-                        days = if (spoiler.enabled) com.yfuse.feature.calendar.protectCalendarDays(airingCalendarDays) { true } else airingCalendarDays,
+                        days =
+                            if (spoiler.enabled) {
+                                com.yfuse.feature.calendar.protectCalendarDays(airingCalendarDays) {
+                                    true
+                                }
+                            } else {
+                                airingCalendarDays
+                            },
                         loading = airingCalendarLoading,
                         error = airingCalendarError,
                         // The card frames a poster; the backdrop only stands in for a missing one.

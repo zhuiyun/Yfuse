@@ -191,26 +191,29 @@ internal fun rememberPlayerSubtitleLibrary(
                     online?.cancel()
                     picker.cancel()
                     operation?.cancel()
-                    operation = scope.launch {
-                        try {
-                            val (saved, message) = withContext(Dispatchers.IO) {
-                                val result = if (index == -1) {
-                                    "已清理 ${store.clearOnlineCopies(key)} 条其他影片的在线字幕副本。"
-                                } else {
-                                    store.removeCopy(key, requireNotNull(uri))
-                                    "已移除本机副本。"
+                    operation =
+                        scope.launch {
+                            try {
+                                val (saved, message) =
+                                    withContext(Dispatchers.IO) {
+                                        val result =
+                                            if (index == -1) {
+                                                "已清理 ${store.clearOnlineCopies(key)} 条其他影片的在线字幕副本。"
+                                            } else {
+                                                store.removeCopy(key, requireNotNull(uri))
+                                                "已移除本机副本。"
+                                            }
+                                        store.load(key) to result
+                                    }
+                                if (key == latestKey && revision == importRevision && imported(key, saved, null)) {
+                                    panel = panel.copy(importedCount = saved.size, message = message)
                                 }
-                                store.load(key) to result
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                if (key == latestKey) panel = panel.copy(message = "未能清理字幕，请重试。")
                             }
-                            if (key == latestKey && revision == importRevision && imported(key, saved, null)) {
-                                panel = panel.copy(importedCount = saved.size, message = message)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            if (key == latestKey) panel = panel.copy(message = "未能清理字幕，请重试。")
                         }
-                    }
                 }
             },
             onClearImports = {

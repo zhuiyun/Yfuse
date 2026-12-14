@@ -85,6 +85,7 @@ internal class SubtitleTranslationWork(
     private val original = YSubtitleTimeline(cues).cues
     private val texts = translationTexts(original)
     private val key = translationCacheKey(original, settings)
+
     @Volatile private var pending: List<String?>? = null
     private var maxLines = 40
     var sent = 0
@@ -139,7 +140,11 @@ internal class SubtitleTranslationWork(
         onFrame: (TranslationFrame) -> Unit,
         onWaiting: (Boolean) -> Unit,
     ): TranslationFrame {
-        val lines = withContext(Dispatchers.IO) { flush(); cache.load(key, original.size).toMutableList() }
+        val lines =
+            withContext(Dispatchers.IO) {
+                flush()
+                cache.load(key, original.size).toMutableList()
+            }
         var frame = withContext(Dispatchers.Default) { TranslationFrame(original, lines.toList()) }
         onFrame(frame)
         var waiting = false
@@ -170,32 +175,33 @@ internal class SubtitleTranslationWork(
                 throw TranslationLimitReached()
             }
             sent += chars
-            val answer = try {
-                coroutineScope {
-                    val request =
-                        async(Dispatchers.IO) {
-                            translate(texts.subList(batch.first, batch.last + 1), batch.first, settings)
+            val answer =
+                try {
+                    coroutineScope {
+                        val request =
+                            async(Dispatchers.IO) {
+                                translate(texts.subList(batch.first, batch.last + 1), batch.first, settings)
+                            }
+                        var previousPosition = position
+                        while (!request.isCompleted) {
+                            delay(200L)
+                            val now = positionMs().coerceAtLeast(0) * 1_000L
+                            if (!request.isCompleted &&
+                                abs(now - previousPosition) > 8_000_000L &&
+                                (nextBatch(now, mode, lines)?.first ?: -1) !in batch
+                            ) {
+                                request.cancelAndJoin()
+                                return@coroutineScope null
+                            }
+                            previousPosition = now
                         }
-                    var previousPosition = position
-                    while (!request.isCompleted) {
-                        delay(200L)
-                        val now = positionMs().coerceAtLeast(0) * 1_000L
-                        if (!request.isCompleted &&
-                            abs(now - previousPosition) > 8_000_000L &&
-                            (nextBatch(now, mode, lines)?.first ?: -1) !in batch
-                        ) {
-                            request.cancelAndJoin()
-                            return@coroutineScope null
-                        }
-                        previousPosition = now
-                    }
-                    request.await()
-                } ?: continue
-            } catch (failed: com.yfuse.core.subtitletranslation.IncompleteTranslation) {
-                maxLines = maxOf(1, batch.count() / 2)
-                if (batch.count() == 1) throw failed
-                throw TranslationReduceBatch()
-            }
+                        request.await()
+                    } ?: continue
+                } catch (failed: com.yfuse.core.subtitletranslation.IncompleteTranslation) {
+                    maxLines = maxOf(1, batch.count() / 2)
+                    if (batch.count() == 1) throw failed
+                    throw TranslationReduceBatch()
+                }
             require(answer.size == batch.count() && answer.all { it.isNotBlank() && it.length <= 24_000 })
             answer.forEachIndexed { index, text -> lines[batch.first + index] = text }
             frame =
@@ -213,5 +219,7 @@ internal class SubtitleTranslationWork(
 }
 
 internal class TranslationStorageFailure : IllegalStateException()
+
 internal class TranslationLimitReached : IllegalStateException()
+
 internal class TranslationReduceBatch : IllegalStateException()

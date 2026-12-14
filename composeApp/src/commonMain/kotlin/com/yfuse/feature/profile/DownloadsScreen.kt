@@ -123,11 +123,11 @@ import com.yfuse.core.designsystem.selectingAll
 import com.yfuse.core.designsystem.toggling
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.offline.DownloadStatus
-import com.yfuse.core.offline.departureIssue
 import com.yfuse.core.offline.OfflineIndexStatus
 import com.yfuse.core.offline.OfflineMedia
 import com.yfuse.core.offline.OfflineMediaManager
 import com.yfuse.core.offline.OfflineQueueSummary
+import com.yfuse.core.offline.departureIssue
 import com.yfuse.core.offline.rememberDownloadNotificationAccess
 import com.yfuse.core.offline.rememberOfflineStorageDirectoryPicker
 import com.yfuse.core.offline.summarizeOfflineQueue
@@ -659,8 +659,8 @@ internal fun DownloadsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 DepartureCheck(items, manager, onPlay, token)
-                        SettingSegmentControl(
-                            options = DownloadFilter.entries.map { it.label },
+                                SettingSegmentControl(
+                                    options = DownloadFilter.entries.map { it.label },
                                     selectedIndex = DownloadFilter.entries.indexOf(filter),
                                     expanded = true,
                                     onSelect = { filter = DownloadFilter.entries[it] },
@@ -1362,7 +1362,12 @@ internal fun formatDownloadBytes(value: Long): String =
     }
 
 @Composable
-private fun DepartureCheck(items: List<OfflineMedia>, manager: OfflineMediaManager, play: (OfflineMedia) -> Unit, token: Any?) {
+private fun DepartureCheck(
+    items: List<OfflineMedia>,
+    manager: OfflineMediaManager,
+    play: (OfflineMedia) -> Unit,
+    token: Any?,
+) {
     var open by remember(token) { mutableStateOf(false) }
     val signature = items.map { listOf(it.id, it.downloadRevision, it.status, it.localPath, it.subtitlePath) }
     var checked by remember(token, open, signature) { mutableStateOf<Map<String, String?>?>(null) }
@@ -1371,25 +1376,38 @@ private fun DepartureCheck(items: List<OfflineMedia>, manager: OfflineMediaManag
     }
     if (!open) return
     androidx.compose.runtime.LaunchedEffect(token, signature) {
-        checked = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            items.associate { it.id to manager.departureIssue(it) }
-        }
+        checked =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                items.associate { it.id to manager.departureIssue(it) }
+            }
     }
-    val gaps = remember(signature) { com.yfuse.core.offline.downloadGaps(items) }
+    val gaps =
+        remember(signature) {
+            com.yfuse.core.offline
+                .downloadGaps(items)
+        }
     val results = checked
     val palette = LocalPalette.current
-    Text(if (results == null) "正在检查本机文件…" else
-        "${results.values.count { it == null }} / ${items.size} 项文件可读 · 仅检查已加入队列的内容。授权有效期及解码需断网试播确认。",
-        style = AppTypography.caption.reading, color = palette.sub)
+    Text(
+        if (results == null) {
+            "正在检查本机文件…"
+        } else {
+            "${results.values.count { it == null }} / ${items.size} 项文件可读 · 仅检查已加入队列的内容。授权有效期及解码需断网试播确认。"
+        },
+        style = AppTypography.caption.reading,
+        color = palette.sub,
+    )
     if (results != null) {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(192.dp)) {
             items(items.size) { index ->
                 val item = items[index]
                 val issue = results[item.id]
                 androidx.compose.material3.TextButton(enabled = issue == null, onClick = { play(item) }) {
-                    Text("${item.title} · ${issue ?: "文件可读，点此试播"}" + gaps[item.id]?.let { " · $it" }.orEmpty(),
+                    Text(
+                        "${item.title} · ${issue ?: "文件可读，点此试播"}" + gaps[item.id]?.let { " · $it" }.orEmpty(),
                         color = if (issue == null) LocalAccentColors.current.accent else LocalPalette.current.sub,
-                        style = AppTypography.caption.medium)
+                        style = AppTypography.caption.medium,
+                    )
                 }
             }
         }

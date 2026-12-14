@@ -64,7 +64,8 @@ class PersonalLibraryRepository(
 
     init {
         // Claim each legacy device store once, only for the original owner's adult profile.
-        val destination = PersonalScopedSettings(settings) { "${accountId.ifEmpty { "anonymous" }}.$DEFAULT_PERSONAL_PROFILE" }
+        val destination =
+            PersonalScopedSettings(settings) { "${accountId.ifEmpty { "anonymous" }}.$DEFAULT_PERSONAL_PROFILE" }
         for (key in listOf("search.recent", "media.smartPlaylists.v1", "playback.bookmarks.v1")) {
             val prior = settings.getStringOrNull(key) ?: continue
             if (destination.getStringOrNull(key) == null) destination.putString(key, prior)

@@ -101,7 +101,12 @@ internal class OpenAiSubtitleTranslator(
                                     "Return ONLY a JSON array of objects with the unchanged integer id " +
                                     "and translated text. Include each input id exactly once, in the same order. " +
                                     "Preserve line breaks. No commentary or extra fields." +
-                            settings.glossary.takeIf { it.isNotBlank() }?.let { " Use this name glossary: " + it.take(500) }.orEmpty(),
+                                    settings.glossary
+                                        .takeIf { it.isNotBlank() }
+                                        ?.let {
+                                            " Use this name glossary: " +
+                                                it.take(500)
+                                        }.orEmpty(),
                             )
                         },
                     )
@@ -177,7 +182,10 @@ internal fun renderSubtitleSrt(
     return output
 }
 
-internal fun translationEndpoint(value: String, apiKey: String = ""): HttpUrl {
+internal fun translationEndpoint(
+    value: String,
+    apiKey: String = "",
+): HttpUrl {
     val url = value.trim().toHttpUrl()
     require(url.isHttps || (url.host in setOf("localhost", "127.0.0.1", "::1") && apiKey.isBlank())) {
         "远程翻译或使用密钥时必须使用 HTTPS，本机明文接口不可使用密钥"

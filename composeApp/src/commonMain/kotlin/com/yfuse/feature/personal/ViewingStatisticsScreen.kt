@@ -720,8 +720,14 @@ private fun ViewingMonthReview(
                 style = AppTypography.caption.regular,
                 color = palette.sub,
             )
-            MonthlyTicket(month, sessions.filter { it.watchedInRange(from, through) > 0L }, summary.watchedMs, summary.days, poster)
-        val busiest = totals.indices.maxByOrNull { totals[it] } ?: 0
+            MonthlyTicket(
+                month,
+                sessions.filter { it.watchedInRange(from, through) > 0L },
+                summary.watchedMs,
+                summary.days,
+                poster,
+            )
+            val busiest = totals.indices.maxByOrNull { totals[it] } ?: 0
             Text(
                 "最投入的一天：${month.monthValue}月${busiest + 1}日，${viewingDuration(totals[busiest])}",
                 style = AppTypography.caption.reading,
@@ -766,21 +772,48 @@ private fun MonthlyTicket(
     var selection by remember(month, owner, choices) { mutableStateOf(-1) }
     var image by remember(selection) { mutableStateOf(false) }
     val selected = choices.getOrNull(selection)
-    val share = com.yfuse.core.util.rememberShareHandler()
-    val cards = com.yfuse.core.util.rememberPosterCardSharer()
+    val share =
+        com.yfuse.core.util
+            .rememberShareHandler()
+    val cards =
+        com.yfuse.core.util
+            .rememberPosterCardSharer()
     val keys = remember(sessions) { sessions.map { it.media.serverId to it.media.serverItemId }.toSet() }
     val marks by androidx.compose.runtime.produceState(0, owner, keys) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            graph.get<com.yfuse.core.data.PlaybackPreferences>().bookmarksFor(owner).items.value.count {
-                (it.media.serverId to it.media.itemId) in keys
+        value =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                graph.get<com.yfuse.core.data.PlaybackPreferences>().bookmarksFor(owner).items.value.count {
+                    (it.media.serverId to it.media.itemId) in keys
+                }
             }
-        }
     }
-    val peak = sessions.map { java.time.Instant.ofEpochMilli(it.startedAtEpochMs).atZone(java.time.ZoneId.systemDefault()) }
-        .filter { YearMonth.from(it) == month }.groupingBy { it.hour / 4 * 4 }.eachCount().maxByOrNull { it.value }?.key
-    val text = listOfNotNull("Yfuse · $month 观影票根", "观看 $days 天 · ${viewingDuration(watched)}",
-        peak?.let { "常开场时段 ${it}–${it + 4} 时" }, selected?.displayTitle).joinToString("\n")
-    Column(Modifier.fillMaxWidth().glass(AppShapes.card, LocalPalette.current.card2, LocalPalette.current.border).padding(16.dp)) {
+    val peak =
+        sessions
+            .map {
+                java.time.Instant
+                    .ofEpochMilli(it.startedAtEpochMs)
+                    .atZone(java.time.ZoneId.systemDefault())
+            }.filter { YearMonth.from(it) == month }
+            .groupingBy { it.hour / 4 * 4 }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+    val text =
+        listOfNotNull(
+            "Yfuse · $month 观影票根",
+            "观看 $days 天 · ${viewingDuration(watched)}",
+            peak?.let { "常开场时段 $it–${it + 4} 时" },
+            selected?.displayTitle,
+        ).joinToString("\n")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(
+                AppShapes.card,
+                LocalPalette.current.card2,
+                LocalPalette.current.border,
+            ).padding(16.dp),
+    ) {
         Text(text, style = AppTypography.body.strong, color = LocalPalette.current.text)
         Text("这些作品有 $marks 个时间书签 · 仅本机显示", style = AppTypography.caption.regular, color = LocalPalette.current.sub)
         if (!policy.child) {
@@ -791,8 +824,16 @@ private fun MonthlyTicket(
             if (url != null) TextButton(onClick = { image = !image }) { Text(if (image) "取消附带海报" else "附带这部的海报") }
             TextButton(onClick = {
                 if (personal.storageNamespace == owner && !personal.policy.value.child) {
-                    if (image && url != null) cards.sharePosterCard(com.yfuse.core.util.PosterShareCard(title = text, posterUrl = url))
-                    else share.shareText(text)
+                    if (image &&
+                        url != null
+                    ) {
+                        cards.sharePosterCard(
+                            com.yfuse.core.util
+                                .PosterShareCard(title = text, posterUrl = url),
+                        )
+                    } else {
+                        share.shareText(text)
+                    }
                 }
             }) { Text(if (image && url != null) "分享图文票根" else "分享文字票根") }
         }

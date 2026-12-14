@@ -1324,7 +1324,10 @@ class WatchTogetherClient internal constructor(
         if (_state.value.participants.any { it.lobbyVoted != null }) sendPlaybackStatus(null, sequence)
     }
 
-    private fun sendPlaybackStatus(ballot: List<String>? = null, confirmed: Long? = null) {
+    private fun sendPlaybackStatus(
+        ballot: List<String>? = null,
+        confirmed: Long? = null,
+    ) {
         val state = _state.value
         if (!state.connected || state.reconnecting) return
         val message =

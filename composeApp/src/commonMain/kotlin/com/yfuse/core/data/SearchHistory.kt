@@ -10,7 +10,8 @@ class SearchHistory(
     internal val namespace get() = owner?.namespace
     private val settings: Settings get() {
         val scope = owner?.storageNamespace ?: return raw
-        return com.yfuse.core.personal.PersonalScopedSettings(raw) { scope }
+        return com.yfuse.core.personal
+            .PersonalScopedSettings(raw) { scope }
     }
 
     private companion object {

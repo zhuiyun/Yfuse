@@ -107,8 +107,16 @@ internal fun AiSubtitlePanel(
     }
     OptionRow("翻译本地字幕文件", false, onClick = actions.onFile, detailLabel = "SRT / ASS / SSA / VTT")
     TranslationNote("也可在「搜索」中点选迅雷结果旁的「翻译」。暂不支持内嵌轨道和图片字幕。")
-    com.yfuse.core.designsystem.YfFormField(value = state.glossary, onValueChange = actions.onGlossary, label = "本剧固定译名 · 如 Luna=露娜")
-    com.yfuse.core.designsystem.YfFormField(value = state.limit, onValueChange = actions.onLimit, label = "单次翻译输入上限（字，留空或 0 不限）")
+    com.yfuse.core.designsystem.YfFormField(
+        value = state.glossary,
+        onValueChange = actions.onGlossary,
+        label = "本剧固定译名 · 如 Luna=露娜",
+    )
+    com.yfuse.core.designsystem.YfFormField(
+        value = state.limit,
+        onValueChange = actions.onLimit,
+        label = "单次翻译输入上限（字，留空或 0 不限）",
+    )
     TranslationNote("译名随字幕发给服务方。修改后暂停，重新确认将开启新的额度。")
     SubtitleTranslationSettingsCard { if (state.running) actions.onPause() }
     OptionRow("清除本片翻译缓存", false, onClick = { clearing = true })

@@ -269,10 +269,17 @@ internal fun newMembership(
 
 /** Private, in-memory ballots. Only the intersection of a complete round can leave the relay. */
 internal fun commonPicks(ballots: List<Set<String>>): List<String> =
-    if (ballots.size < 2 || ballots.any { it.isEmpty() }) emptyList()
-    else ballots.reduce { a, b -> a.intersect(b) }.sorted()
+    if (ballots.size < 2 || ballots.any { it.isEmpty() }) {
+        emptyList()
+    } else {
+        ballots.reduce { a, b -> a.intersect(b) }.sorted()
+    }
 
-internal fun Room.lobbyUpdate(member: Participant, message: com.yfuse.watch.protocol.WatchWireMessage, ready: Boolean): Boolean {
+internal fun Room.lobbyUpdate(
+    member: Participant,
+    message: com.yfuse.watch.protocol.WatchWireMessage,
+    ready: Boolean,
+): Boolean {
     var changed = false
     val before = member.confirmedSequence
     if (!ready || !timeline.paused || member.confirmedSequence != timeline.seq) member.confirmedSequence = null
@@ -286,11 +293,19 @@ internal fun Room.lobbyUpdate(member: Participant, message: com.yfuse.watch.prot
                 member.wantsNewRound = true
                 changed = true
                 if (participants.values.all { it.wantsNewRound && it.ballotRevision == playlistRevision }) {
-                    participants.values.forEach { it.ballot = emptySet(); it.ballotRevision = null; it.wantsNewRound = false }
+                    participants.values.forEach {
+                        it.ballot = emptySet()
+                        it.ballotRevision = null
+                        it.wantsNewRound =
+                            false
+                    }
                 }
             }
-        } else if (member.ballotRevision != playlistRevision && ids.size in 1..3 &&
-            ids.distinct().size == ids.size && ids.all { id -> playlist.any { it.id == id } }) {
+        } else if (member.ballotRevision != playlistRevision &&
+            ids.size in 1..3 &&
+            ids.distinct().size == ids.size &&
+            ids.all { id -> playlist.any { it.id == id } }
+        ) {
             member.ballotRevision = playlistRevision
             member.ballot = ids.toSet()
             member.wantsNewRound = false

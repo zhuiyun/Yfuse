@@ -22,10 +22,22 @@ import kotlin.test.assertTrue
 
 class OpenAiSubtitleTranslatorTest {
     private fun MockWebServer.tlsClient(): OkHttpClient {
-        val cert = okhttp3.tls.HeldCertificate.Builder().addSubjectAlternativeName("localhost")
-            .addSubjectAlternativeName("127.0.0.1").build()
-        val serving = okhttp3.tls.HandshakeCertificates.Builder().heldCertificate(cert).build()
-        val trusting = okhttp3.tls.HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+        val cert =
+            okhttp3.tls.HeldCertificate
+                .Builder()
+                .addSubjectAlternativeName("localhost")
+                .addSubjectAlternativeName("127.0.0.1")
+                .build()
+        val serving =
+            okhttp3.tls.HandshakeCertificates
+                .Builder()
+                .heldCertificate(cert)
+                .build()
+        val trusting =
+            okhttp3.tls.HandshakeCertificates
+                .Builder()
+                .addTrustedCertificate(cert.certificate)
+                .build()
         useHttps(serving.sslSocketFactory(), false)
         return OkHttpClient.Builder().sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
     }

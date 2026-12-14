@@ -390,13 +390,17 @@ private fun ProgressEpisodeRow(
         Box(Modifier.width(104.dp).height(59.dp)) {
             Poster(
                 url =
-                    if (episode.name == HIDDEN_EPISODE) null else EmbyImages.primary(
-                        baseUrl,
-                        episode.id,
-                        episode.primaryTag,
-                        maxHeight = 180,
-                        accessToken = accessToken,
-                    ),
+                    if (episode.name == HIDDEN_EPISODE) {
+                        null
+                    } else {
+                        EmbyImages.primary(
+                            baseUrl,
+                            episode.id,
+                            episode.primaryTag,
+                            maxHeight = 180,
+                            accessToken = accessToken,
+                        )
+                    },
                 fallbackUrls = listOfNotNull(seriesPosterUrl),
                 shape = AppShapes.thumb,
                 progress = episode.playedPercentage?.let { (it / 100.0).toFloat() },

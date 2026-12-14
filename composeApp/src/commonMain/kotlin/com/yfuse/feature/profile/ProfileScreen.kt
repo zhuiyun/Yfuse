@@ -357,7 +357,10 @@ fun ProfileScreen(component: ProfileComponent) {
         val id = requestedDownload ?: return@LaunchedEffect
         if (offlineIndexStatus == OfflineIndexStatus.Loading) return@LaunchedEffect
         component.requestedDownload.value = null
-        val personal = org.koin.core.context.GlobalContext.get().get<com.yfuse.core.personal.PersonalLibraryRepository>()
+        val personal =
+            org.koin.core.context.GlobalContext
+                .get()
+                .get<com.yfuse.core.personal.PersonalLibraryRepository>()
         offlineToPlay = offlineItems.firstOrNull { it.id == id && it.playable && personal.canAccessServer(it.serverId) }
     }
     var openLinkDialog by remember { mutableStateOf(false) }

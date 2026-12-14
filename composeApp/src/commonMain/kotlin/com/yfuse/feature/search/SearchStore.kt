@@ -270,7 +270,10 @@ sealed interface SearchIntent {
 }
 
 private sealed interface SearchMsg {
-    data class ProfileChanged(val terms: List<String>) : SearchMsg
+    data class ProfileChanged(
+        val terms: List<String>,
+    ) : SearchMsg
+
     data class ServerRetrying(
         val serverId: String,
     ) : SearchMsg
@@ -398,6 +401,7 @@ private sealed interface SearchMsg {
 
 private sealed interface SearchAction {
     data object ProfileChanged : SearchAction
+
     /** The saved servers as they are now, after one was added, removed or renamed. */
     data class Servers(
         val options: List<SearchOption>,
@@ -425,10 +429,12 @@ class SearchStoreFactory(
                     // followed as it changes rather than read once per search.
                     val initialOwner = history?.namespace?.value
                     var previousOwner = initialOwner
-                    history?.namespace?.onEach { owner ->
-                        if (previousOwner != owner) dispatch(SearchAction.ProfileChanged)
-                        previousOwner = owner
-                    }?.launchIn(this)
+                    history
+                        ?.namespace
+                        ?.onEach { owner ->
+                            if (previousOwner != owner) dispatch(SearchAction.ProfileChanged)
+                            previousOwner = owner
+                        }?.launchIn(this)
                     registry.data
                         .map { serverOptions(it.servers) }
                         .distinctUntilChanged()

@@ -1020,192 +1020,192 @@ internal class AndroidNativeEnhancedYPlayer(
 
         private suspend fun handleQueuedCommands(): Boolean {
             val pendingCommands = mutableListOf<Command>()
-                while (true) {
-                    val command = commands.tryReceive().getOrNull() ?: break
-                    pendingCommands += command
-                }
-                val handled = pendingCommands.isNotEmpty()
-                for (command in coalesceNativeEnhancedCommands(pendingCommands)) {
-                    try {
-                        when (command) {
-                            is Command.Prepare -> {
-                                preparationRequested = true
-                                val startMs = command.positionMs ?: mutableState.value.positionMs
-                                prepareCurrent(startMs * MICROS_PER_MILLISECOND)
-                            }
-                            Command.Play -> {
-                                if (mutableState.value.phase == YPlaybackPhase.Failed) continue
-                                preparationRequested = true
-                                requestedPlay = true
-                                if (!prepared) {
-                                    prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
-                                } else {
-                                    session.play()
-                                }
-                            }
-                            Command.Pause -> {
-                                requestedPlay = false
-                                if (prepared) session.pause()
-                            }
-                            is Command.Seek -> seek(command.positionUs)
-                            is Command.SetSpeed -> {
-                                speed = command.speed
-                                if (prepared) session.setSpeed(speed)
-                            }
-                            is Command.SetAudioDelay -> {
-                                audioDelayMs = command.delayMs
-                                session.setAudioDelayMs(audioDelayMs)
-                            }
-                            is Command.SetAudioEffect -> session.setAudioEffect(command.effect)
-                            is Command.AppendSubtitles -> {
-                                if (externalSubtitleSession.append(
-                                        request.items[currentIndex].id,
-                                        command.addition,
-                                    )
-                                ) {
-                                    val extra = externalSubtitleSession.tracks.drop(externalSubtitles.size)
-                                    externalSubtitles = externalSubtitleSession.tracks
-                                    mutableState.updateState { state ->
-                                        state.copy(subtitleTracks = state.subtitleTracks + extra.map { it.track })
-                                    }
-                                }
-                            }
-                            is Command.ExternalSubtitleReady -> {
-                                if (externalSubtitleSession.accept(command.result)) {
-                                    externalSubtitles = externalSubtitleSession.tracks
-                                }
-                            }
-                            is Command.SetVideoOutput -> {
-                                val previous = surfaceOutput
-                                surfaceOutput = command.output
-                                val next = command.output?.surface?.takeIf { it.isValid }
-                                if (next == null) {
-                                    val position =
-                                        if (prepared) {
-                                            session.snapshot().positionUs
-                                        } else {
-                                            mutableState.value.positionMs * MICROS_PER_MILLISECOND
-                                        }
-                                    session.closeForSurfaceChange(position)
-                                    prepared = false
-                                    mutableState.updateState {
-                                        it.copy(
-                                            playing = false,
-                                            buffering = requestedPlay,
-                                            positionMs = position / MICROS_PER_MILLISECOND,
-                                            diagnostics =
-                                                it.diagnostics
-                                                    .invalidateOutputEvidence(
-                                                        YOutputEvidenceResetReason.SurfaceChanged,
-                                                    ).copy(videoOutput = "等待 Surface"),
-                                        )
-                                    }
-                                } else if (prepared && previous?.surface?.isValid == true) {
-                                    runCatching { session.setOutputSurface(next) }
-                                        .onFailure {
-                                            val position = session.snapshot().positionUs
-                                            session.closeForSurfaceChange(position)
-                                            prepared = false
-                                            prepareCurrent(position)
-                                        }
-                                } else if (prepared) {
-                                    val position = session.snapshot().positionUs
-                                    session.closeForSurfaceChange(position)
-                                    prepared = false
-                                    prepareCurrent(position)
-                                } else if (!prepared && preparationRequested) {
-                                    prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
-                                }
-                                command.detached?.complete(Unit)
-                            }
-                            is Command.SelectAudioTrack -> {
-                                if (prepared) {
-                                    val changed =
-                                        session.selectAudioTrack(
-                                            YTrackId(command.trackId),
-                                            capabilityProvider.current(),
-                                        )
-                                    if (!changed) continue
-                                    val selectedTrackId = "$AUDIO_TRACK_PREFIX${command.trackId}"
-                                    mutableState.updateState { state ->
-                                        state.copy(
-                                            audioTracks =
-                                                state.audioTracks.map { track ->
-                                                    track.copy(selected = track.id == selectedTrackId)
-                                                },
-                                            error = null,
-                                            errorCategory = null,
-                                        )
-                                    }
-                                }
-                            }
-                            is Command.SelectSubtitleTrack -> {
-                                externalSubtitleSession.retry(command.externalTrackId)
-                                if (prepared) {
-                                    val selectedId =
-                                        command.externalTrackId
-                                            ?: command.trackId?.let { "$SUBTITLE_TRACK_PREFIX$it" }
-                                    val candidate =
-                                        mutableState.value.subtitleTracks.firstOrNull {
-                                            it.id == selectedId
-                                        }
-                                    if (selectedId != null && candidate == null) continue
-                                    if (command.secondary && candidate?.selected == true) continue
-                                    // Repeated UI restore events must not clear the active channel.
-                                    if (command.secondary && selectedId == secondaryTrackId) continue
-                                    if (!command.secondary && candidate?.selected == true) continue
-                                    externalSubtitleSession.request(command.externalTrackId)
-                                    session.selectSubtitleTrack(command.trackId?.let(::YTrackId), command.secondary)
-                                    if (command.secondary) {
-                                        secondaryExternalSubtitleId = command.externalTrackId
-                                        secondaryTrackId = selectedId
-                                    } else {
-                                        selectedExternalSubtitleId = command.externalTrackId
-                                        if (selectedId != null && selectedId == secondaryTrackId) {
-                                            session.selectSubtitleTrack(null, secondary = true)
-                                            secondaryExternalSubtitleId = null
-                                            secondaryTrackId = null
-                                        }
-                                    }
-                                    mutableState.updateState { state ->
-                                        state.copy(
-                                            subtitleTracks =
-                                                if (command.secondary) {
-                                                    state.subtitleTracks
-                                                } else {
-                                                    state.subtitleTracks.map { track ->
-                                                        track.copy(selected = track.id == selectedId)
-                                                    }
-                                                },
-                                            secondarySubtitleTrackId = secondaryTrackId,
-                                            error = null,
-                                            errorCategory = null,
-                                        )
-                                    }
-                                }
-                            }
-                            is Command.SelectItem -> {
-                                currentIndex = command.index
-                                session.close()
-                                prepared = false
-                                preparationRequested = true
-                                prepareCurrent(0L)
+            while (true) {
+                val command = commands.tryReceive().getOrNull() ?: break
+                pendingCommands += command
+            }
+            val handled = pendingCommands.isNotEmpty()
+            for (command in coalesceNativeEnhancedCommands(pendingCommands)) {
+                try {
+                    when (command) {
+                        is Command.Prepare -> {
+                            preparationRequested = true
+                            val startMs = command.positionMs ?: mutableState.value.positionMs
+                            prepareCurrent(startMs * MICROS_PER_MILLISECOND)
+                        }
+                        Command.Play -> {
+                            if (mutableState.value.phase == YPlaybackPhase.Failed) continue
+                            preparationRequested = true
+                            requestedPlay = true
+                            if (!prepared) {
+                                prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
+                            } else {
+                                session.play()
                             }
                         }
-                        publishSnapshot(force = true)
-                    } catch (failure: Throwable) {
-                        publishFailure(failure)
-                        break
+                        Command.Pause -> {
+                            requestedPlay = false
+                            if (prepared) session.pause()
+                        }
+                        is Command.Seek -> seek(command.positionUs)
+                        is Command.SetSpeed -> {
+                            speed = command.speed
+                            if (prepared) session.setSpeed(speed)
+                        }
+                        is Command.SetAudioDelay -> {
+                            audioDelayMs = command.delayMs
+                            session.setAudioDelayMs(audioDelayMs)
+                        }
+                        is Command.SetAudioEffect -> session.setAudioEffect(command.effect)
+                        is Command.AppendSubtitles -> {
+                            if (externalSubtitleSession.append(
+                                    request.items[currentIndex].id,
+                                    command.addition,
+                                )
+                            ) {
+                                val extra = externalSubtitleSession.tracks.drop(externalSubtitles.size)
+                                externalSubtitles = externalSubtitleSession.tracks
+                                mutableState.updateState { state ->
+                                    state.copy(subtitleTracks = state.subtitleTracks + extra.map { it.track })
+                                }
+                            }
+                        }
+                        is Command.ExternalSubtitleReady -> {
+                            if (externalSubtitleSession.accept(command.result)) {
+                                externalSubtitles = externalSubtitleSession.tracks
+                            }
+                        }
+                        is Command.SetVideoOutput -> {
+                            val previous = surfaceOutput
+                            surfaceOutput = command.output
+                            val next = command.output?.surface?.takeIf { it.isValid }
+                            if (next == null) {
+                                val position =
+                                    if (prepared) {
+                                        session.snapshot().positionUs
+                                    } else {
+                                        mutableState.value.positionMs * MICROS_PER_MILLISECOND
+                                    }
+                                session.closeForSurfaceChange(position)
+                                prepared = false
+                                mutableState.updateState {
+                                    it.copy(
+                                        playing = false,
+                                        buffering = requestedPlay,
+                                        positionMs = position / MICROS_PER_MILLISECOND,
+                                        diagnostics =
+                                            it.diagnostics
+                                                .invalidateOutputEvidence(
+                                                    YOutputEvidenceResetReason.SurfaceChanged,
+                                                ).copy(videoOutput = "等待 Surface"),
+                                    )
+                                }
+                            } else if (prepared && previous?.surface?.isValid == true) {
+                                runCatching { session.setOutputSurface(next) }
+                                    .onFailure {
+                                        val position = session.snapshot().positionUs
+                                        session.closeForSurfaceChange(position)
+                                        prepared = false
+                                        prepareCurrent(position)
+                                    }
+                            } else if (prepared) {
+                                val position = session.snapshot().positionUs
+                                session.closeForSurfaceChange(position)
+                                prepared = false
+                                prepareCurrent(position)
+                            } else if (!prepared && preparationRequested) {
+                                prepareCurrent(mutableState.value.positionMs * MICROS_PER_MILLISECOND)
+                            }
+                            command.detached?.complete(Unit)
+                        }
+                        is Command.SelectAudioTrack -> {
+                            if (prepared) {
+                                val changed =
+                                    session.selectAudioTrack(
+                                        YTrackId(command.trackId),
+                                        capabilityProvider.current(),
+                                    )
+                                if (!changed) continue
+                                val selectedTrackId = "$AUDIO_TRACK_PREFIX${command.trackId}"
+                                mutableState.updateState { state ->
+                                    state.copy(
+                                        audioTracks =
+                                            state.audioTracks.map { track ->
+                                                track.copy(selected = track.id == selectedTrackId)
+                                            },
+                                        error = null,
+                                        errorCategory = null,
+                                    )
+                                }
+                            }
+                        }
+                        is Command.SelectSubtitleTrack -> {
+                            externalSubtitleSession.retry(command.externalTrackId)
+                            if (prepared) {
+                                val selectedId =
+                                    command.externalTrackId
+                                        ?: command.trackId?.let { "$SUBTITLE_TRACK_PREFIX$it" }
+                                val candidate =
+                                    mutableState.value.subtitleTracks.firstOrNull {
+                                        it.id == selectedId
+                                    }
+                                if (selectedId != null && candidate == null) continue
+                                if (command.secondary && candidate?.selected == true) continue
+                                // Repeated UI restore events must not clear the active channel.
+                                if (command.secondary && selectedId == secondaryTrackId) continue
+                                if (!command.secondary && candidate?.selected == true) continue
+                                externalSubtitleSession.request(command.externalTrackId)
+                                session.selectSubtitleTrack(command.trackId?.let(::YTrackId), command.secondary)
+                                if (command.secondary) {
+                                    secondaryExternalSubtitleId = command.externalTrackId
+                                    secondaryTrackId = selectedId
+                                } else {
+                                    selectedExternalSubtitleId = command.externalTrackId
+                                    if (selectedId != null && selectedId == secondaryTrackId) {
+                                        session.selectSubtitleTrack(null, secondary = true)
+                                        secondaryExternalSubtitleId = null
+                                        secondaryTrackId = null
+                                    }
+                                }
+                                mutableState.updateState { state ->
+                                    state.copy(
+                                        subtitleTracks =
+                                            if (command.secondary) {
+                                                state.subtitleTracks
+                                            } else {
+                                                state.subtitleTracks.map { track ->
+                                                    track.copy(selected = track.id == selectedId)
+                                                }
+                                            },
+                                        secondarySubtitleTrackId = secondaryTrackId,
+                                        error = null,
+                                        errorCategory = null,
+                                    )
+                                }
+                            }
+                        }
+                        is Command.SelectItem -> {
+                            currentIndex = command.index
+                            session.close()
+                            prepared = false
+                            preparationRequested = true
+                            prepareCurrent(0L)
+                        }
                     }
+                    publishSnapshot(force = true)
+                } catch (failure: Throwable) {
+                    publishFailure(failure)
+                    break
                 }
+            }
             return handled
         }
 
         suspend fun run() {
-                try {
-                    while (scope.isActive) {
+            try {
+                while (scope.isActive) {
                     val handled = handleQueuedCommands()
-                val didWork =
+                    val didWork =
                         playbackWorkerStep(::publishFailure) {
                             val worked = if (prepared) session.pump() else false
                             publishSnapshot()

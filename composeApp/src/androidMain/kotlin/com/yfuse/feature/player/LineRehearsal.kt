@@ -11,10 +11,24 @@ import com.yfuse.core2.api.YPlayer
 import com.yfuse.core2.subtitle.YSubtitlePayload
 import kotlinx.coroutines.delay
 
-internal class LineRehearsal(val text: String?, val looping: Boolean, val perform: (Int) -> Unit)
+internal class LineRehearsal(
+    val text: String?,
+    val looping: Boolean,
+    val perform: (Int) -> Unit,
+)
 
-private data class SpokenLine(val start: Long, val end: Long, val text: String)
-private data class Replaying(val line: SpokenLine, val resume: Long, val wasPlaying: Boolean, val loop: Boolean)
+private data class SpokenLine(
+    val start: Long,
+    val end: Long,
+    val text: String,
+)
+
+private data class Replaying(
+    val line: SpokenLine,
+    val resume: Long,
+    val wasPlaying: Boolean,
+    val loop: Boolean,
+)
 
 @Composable
 internal fun rememberLineRehearsal(
@@ -41,6 +55,7 @@ internal fun rememberLineRehearsal(
             }
         }
     }
+
     fun finish(request: Replaying) {
         active = null
         gate.seekTo(request.resume)
@@ -59,10 +74,15 @@ internal fun rememberLineRehearsal(
                 if (pos in line.start - 300..line.end) entered = true
                 if (entered && (pos < line.start - 500 || pos > line.end + 1500)) break
                 if (entered && pos >= line.end - 40) {
-                    if (!request.loop) { finish(request); return@LaunchedEffect }
+                    if (!request.loop) {
+                        finish(request)
+                        return@LaunchedEffect
+                    }
                     break
                 }
-                if ((!entered && ++wait > 80) || (entered && !player.state.value.playing && !player.state.value.buffering)) {
+                if ((!entered && ++wait > 80) ||
+                    (entered && !player.state.value.playing && !player.state.value.buffering)
+                ) {
                     active = null
                     return@LaunchedEffect
                 }

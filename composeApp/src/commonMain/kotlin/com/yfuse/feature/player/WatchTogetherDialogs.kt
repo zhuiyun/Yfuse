@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import com.yfuse.core.sync.allConfirmed
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +51,7 @@ import com.yfuse.core.sync.WatchInvite
 import com.yfuse.core.sync.WatchNetworkQuality
 import com.yfuse.core.sync.WatchParticipant
 import com.yfuse.core.sync.WatchTogetherClient
+import com.yfuse.core.sync.allConfirmed
 import com.yfuse.core.sync.cinemaReady
 import com.yfuse.feature.watch.CopyableRoomCode
 import org.koin.core.context.GlobalContext
@@ -562,7 +562,10 @@ private fun WatchInput(
 }
 
 @Composable
-internal fun WatchLobby(client: WatchTogetherClient, target: WatchPlaylistTarget?) {
+internal fun WatchLobby(
+    client: WatchTogetherClient,
+    target: WatchPlaylistTarget?,
+) {
     val state by client.state.collectAsState()
     val playlist by client.roomPlaylist.state.collectAsState()
     val anchor by client.timeline.collectAsState()
@@ -573,46 +576,71 @@ internal fun WatchLobby(client: WatchTogetherClient, target: WatchPlaylistTarget
     val all = state.allConfirmed(anchor)
     var seconds by remember(all, anchor) { mutableStateOf(3) }
     androidx.compose.runtime.LaunchedEffect(all, anchor) {
-        if (all) repeat(3) { kotlinx.coroutines.delay(1000); seconds-- }
+        if (all) {
+            repeat(3) {
+                kotlinx.coroutines.delay(1000)
+                seconds--
+            }
+        }
     }
     val ready = anchor != null && self.confirmedSequence == anchor?.seq
-    val tip = when {
-        all -> "准备开播 · $seconds 秒"
-        anchor?.paused != true -> "先暂停影片，再核对版本和字幕"
-        !self.ready -> "等待本机就绪"
-        ready -> "已确认 · 等待其他成员"
-        else -> "核对片长与所选字幕后确认"
-    }
+    val tip =
+        when {
+            all -> "准备开播 · $seconds 秒"
+            anchor?.paused != true -> "先暂停影片，再核对版本和字幕"
+            !self.ready -> "等待本机就绪"
+            ready -> "已确认 · 等待其他成员"
+            else -> "核对片长与所选字幕后确认"
+        }
     Text("共看准备室 · $tip", style = AppTypography.body.strong, color = palette.text)
     val lengths = state.participants.mapNotNull { it.durationMs }
     if (lengths.isNotEmpty()) {
-        Text("本机 ${self.durationMs?.let { formatTime(it) } ?: "未知"} · 片长最大相差 ${(lengths.max() - lengths.min()) / 1000} 秒",
-            style = AppTypography.caption.medium, color = palette.sub)
+        Text(
+            "本机 ${self.durationMs?.let {
+                formatTime(
+                    it,
+                )
+            } ?: "未知"} · 片长最大相差 ${(lengths.max() - lengths.min()) / 1000} 秒",
+            style = AppTypography.caption.medium,
+            color = palette.sub,
+        )
     }
-    if (anchor?.paused == true) androidx.compose.material3.TextButton(
-        enabled = ready || self.ready && self.mediaAvailable,
-        onClick = { client.confirmVersion(if (ready) -1L else anchor?.seq ?: -1L) },
-    ) { Text(if (ready) "取消准备" else "版本与字幕已确认") }
+    if (anchor?.paused == true) {
+        androidx.compose.material3.TextButton(
+            enabled = ready || self.ready && self.mediaAvailable,
+            onClick = { client.confirmVersion(if (ready) -1L else anchor?.seq ?: -1L) },
+        ) { Text(if (ready) "取消准备" else "版本与字幕已确认") }
+    }
     if (playlist.entries.isEmpty()) return
     val voted = state.participants.count { it.lobbyVoted == true }
-    Text("一起挑片 · $voted / ${state.participants.size} 人已选 · 只公布共同选择", style = AppTypography.caption.medium, color = palette.sub)
+    Text(
+        "一起挑片 · $voted / ${state.participants.size} 人已选 · 只公布共同选择",
+        style = AppTypography.caption.medium,
+        color = palette.sub,
+    )
     if (self.lobbyVoted != true) {
         val available = playlist.entries.filter { target?.indexOf(it.mediaKey) != null }
         available.forEach { entry ->
-            androidx.compose.material3.TextButton(enabled = entry.id in picks || picks.size < 3,
-                onClick = { picks = if (entry.id in picks) picks - entry.id else picks + entry.id }) {
+            androidx.compose.material3.TextButton(
+                enabled = entry.id in picks || picks.size < 3,
+                onClick = { picks = if (entry.id in picks) picks - entry.id else picks + entry.id },
+            ) {
                 Text((if (entry.id in picks) "✓ " else "") + entry.title)
             }
         }
-        androidx.compose.material3.TextButton(enabled = picks.isNotEmpty() && state.participants.size >= 2,
-            onClick = { client.vote(picks.toList()) }) { Text("提交选择（最多 3 项）") }
+        androidx.compose.material3.TextButton(
+            enabled = picks.isNotEmpty() && state.participants.size >= 2,
+            onClick = { client.vote(picks.toList()) },
+        ) { Text("提交选择（最多 3 项）") }
     } else {
         if (voted == state.participants.size && voted >= 2) {
             val common = state.participants.flatMap { it.sharedPicks }.toSet()
             val titles = playlist.entries.filter { it.id in common }.joinToString("、") { it.title }
             Text(if (titles.isBlank()) "暂无共同选择" else "都想看 · $titles", color = palette.text)
         }
-        androidx.compose.material3.TextButton(enabled = !self.wantsNewRound,
-            onClick = { client.vote(emptyList()) }) { Text(if (self.wantsNewRound) "等待全员同意下一轮" else "再来一轮") }
+        androidx.compose.material3.TextButton(
+            enabled = !self.wantsNewRound,
+            onClick = { client.vote(emptyList()) },
+        ) { Text(if (self.wantsNewRound) "等待全员同意下一轮" else "再来一轮") }
     }
 }

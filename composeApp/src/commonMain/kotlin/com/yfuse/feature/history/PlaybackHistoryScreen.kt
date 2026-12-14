@@ -281,10 +281,11 @@ fun PlaybackHistoryScreen(
                                     listOfNotNull(
                                         next.episodeLabel,
                                         historyPositionLabel(next.entry.positionMs),
-                                    (next.entry.durationMs - next.entry.positionMs).takeIf { it > 0 }
-                                        ?.let { "剩余 ${(it + 59_999) / 60_000} 分钟" },
-                                    next.server?.serverName ?: "来源需重新连接",
-                                    "本机有观看记录".takeIf { next.session != null },
+                                        (next.entry.durationMs - next.entry.positionMs)
+                                            .takeIf { it > 0 }
+                                            ?.let { "剩余 ${(it + 59_999) / 60_000} 分钟" },
+                                        next.server?.serverName ?: "来源需重新连接",
+                                        "本机有观看记录".takeIf { next.session != null },
                                     ).joinToString(" · "),
                                     style = AppTypography.caption.medium,
                                     color = LocalPalette.current.sub,
@@ -297,20 +298,37 @@ fun PlaybackHistoryScreen(
                                     }) { Text("继续播放") }
                                 } else {
                                     TextButton(onClick = { component.reconnect(next.server) }) { Text("重新连接") }
-                                    TextButton(onClick = { if (!component.open(next)) notice = "暂无可确认的同一版本" }) { Text("查找片源") }
+                                    TextButton(
+                                        onClick = { if (!component.open(next)) notice = "暂无可确认的同一版本" },
+                                    ) { Text("查找片源") }
                                 }
                                 val media = next.entry.media
                                 val manager = component.downloads
-                                val copies = manager?.items?.collectAsState()?.value.orEmpty()
-                                val local = copies.firstOrNull { it.playable && it.itemId == media.serverItemId && it.serverId == media.serverId }
+                                val copies =
+                                    manager
+                                        ?.items
+                                        ?.collectAsState()
+                                        ?.value
+                                        .orEmpty()
+                                val local =
+                                    copies.firstOrNull {
+                                        it.playable &&
+                                            it.itemId == media.serverItemId &&
+                                            it.serverId == media.serverId
+                                    }
                                 var usable by remember(local) { mutableStateOf(false) }
                                 androidx.compose.runtime.LaunchedEffect(local) {
                                     val path = local?.localPath ?: return@LaunchedEffect
-                                    usable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        (manager?.probeLocal(path) ?: -1L) >= 0L
-                                    }
+                                    usable =
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            (manager?.probeLocal(path) ?: -1L) >= 0L
+                                        }
                                 }
-                                if (local != null && usable) TextButton(onClick = { component.showDownloads(local.id) }) { Text("已下载版") }
+                                if (local != null &&
+                                    usable
+                                ) {
+                                    TextButton(onClick = { component.showDownloads(local.id) }) { Text("已下载版") }
+                                }
                             }
                         }
                     }

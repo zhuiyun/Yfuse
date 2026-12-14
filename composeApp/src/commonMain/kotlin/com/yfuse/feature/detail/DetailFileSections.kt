@@ -453,24 +453,36 @@ internal fun VersionSection(
     // so a 规格 summary here would state the same facts twice, less completely.
     if (versions.size <= 1) return
     val selected = versions.firstOrNull { it.id == selectedId } ?: versions.first()
-    var previous by androidx.compose.runtime.remember(versions) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var previous by androidx.compose.runtime.remember(
+        versions,
+    ) { androidx.compose.runtime.mutableStateOf<String?>(null) }
     Column(modifier) {
         SectionHeader(
             title = "版本",
             modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
             actionLabel = "${versions.size} 个版本",
         )
-        val evidence = listOfNotNull(
-            selected.resolutionLabel, selected.videoCodec, selected.bitrateLabel,
-            if (selected.supportsDirectPlay == true) "服务端支持直放" else "直放未验证",
-            if (selected.subtitleTracks.isEmpty()) "未发现字幕" else "${selected.subtitleTracks.size} 条字幕",
-        ).joinToString(" · ")
-        Text("当前版本 · $evidence", style = AppTypography.caption.medium,
-            color = LocalPalette.current.sub, modifier = Modifier.padding(horizontal = Dimens.pageHorizontal))
+        val evidence =
+            listOfNotNull(
+                selected.resolutionLabel,
+                selected.videoCodec,
+                selected.bitrateLabel,
+                if (selected.supportsDirectPlay == true) "服务端支持直放" else "直放未验证",
+                if (selected.subtitleTracks.isEmpty()) "未发现字幕" else "${selected.subtitleTracks.size} 条字幕",
+            ).joinToString(" · ")
+        Text(
+            "当前版本 · $evidence",
+            style = AppTypography.caption.medium,
+            color = LocalPalette.current.sub,
+            modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
+        )
         Row(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
             androidx.compose.material3.TextButton(onClick = onTrial) { Text("按当前进度试播", color = accent) }
             previous?.takeIf { it != selected.id }?.let { old ->
-                androidx.compose.material3.TextButton(onClick = { previous = selected.id; onSelect(old) }) {
+                androidx.compose.material3.TextButton(onClick = {
+                    previous = selected.id
+                    onSelect(old)
+                }) {
                     Text("换回上一版", color = accent)
                 }
             }
@@ -486,7 +498,10 @@ internal fun VersionSection(
                         version = version,
                         selected = version.id == selected.id,
                         accent = accent,
-                        onSelect = { if (version.id != selected.id) previous = selected.id; onSelect(version.id) },
+                        onSelect = {
+                            if (version.id != selected.id) previous = selected.id
+                            onSelect(version.id)
+                        },
                     )
                 }
             }

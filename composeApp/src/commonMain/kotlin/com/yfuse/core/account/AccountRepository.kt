@@ -27,11 +27,11 @@ import com.yfuse.core.sync.applyCloudSyncSnapshot
 import com.yfuse.core.sync.captureCloudSyncSnapshot
 import com.yfuse.core.sync.encodeCloudSyncDocument
 import com.yfuse.core.sync.largestPartName
+import com.yfuse.core.sync.omitOversizedParts
+import com.yfuse.core.sync.oversizedParts
+import com.yfuse.core.sync.personalWithLegacyFollows
 import com.yfuse.core.sync.playback.EncryptedPlaybackEntity
 import com.yfuse.core.sync.playback.PlaybackSyncDocument
-import com.yfuse.core.sync.oversizedParts
-import com.yfuse.core.sync.omitOversizedParts
-import com.yfuse.core.sync.personalWithLegacyFollows
 import com.yfuse.core.sync.requireWritableByThisBuild
 import com.yfuse.deviceModel
 import io.ktor.http.HttpStatusCode
@@ -1475,8 +1475,11 @@ class AccountRepository(
             val decoded = json.decodeFromString<CloudSyncSnapshotV1>(decodeSyncDocument(plaintextBytes))
             val problems = decoded.oversizedParts()
             if (consent != null) {
-                require(consent.owner == signedIn.session.user.id && consent.version == remote.version &&
-                    consent.parts == problems) { "云端版本已变化，请重新核对" }
+                require(
+                    consent.owner == signedIn.session.user.id &&
+                        consent.version == remote.version &&
+                        consent.parts == problems,
+                ) { "云端版本已变化，请重新核对" }
             } else if (problems.isNotEmpty()) {
                 throw PartialRestore(signedIn.session.user.id, remote.version, problems)
             }

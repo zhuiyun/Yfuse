@@ -3,8 +3,8 @@ package com.yfuse.feature.player
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,9 +56,17 @@ internal fun rememberSubtitleTranslationPicker(
     val owner = item?.subtitleItemKey()
     val latestPosition by rememberUpdatedState(positionMs)
     val imported by rememberUpdatedState(onImported)
-    val graph = remember { org.koin.core.context.GlobalContext.get() }
+    val graph =
+        remember {
+            org.koin.core.context.GlobalContext
+                .get()
+        }
     val namespace by graph.get<com.yfuse.core.personal.PersonalLibraryRepository>().namespace.collectAsState()
-    val prefs = remember(namespace) { com.yfuse.core.personal.PersonalScopedSettings(graph.get()) { namespace } }
+    val prefs =
+        remember(namespace) {
+            com.yfuse.core.personal
+                .PersonalScopedSettings(graph.get()) { namespace }
+        }
     val termsKey = "glossary.${item?.serverId}.${item?.seriesId ?: item?.id}"
     var terms by remember(namespace, termsKey) { mutableStateOf(prefs.getString(termsKey, "")) }
     var limit by remember(namespace) { mutableStateOf(prefs.getString("translation.limit", "")) }
@@ -90,8 +98,14 @@ internal fun rememberSubtitleTranslationPicker(
         resume: Boolean = false,
     ) {
         if (task == null || current !== task) return
-        val settings = runCatching { createSubtitleTranslationSettingsStore().load().copy(
-            glossary = terms.trim(), ownerScope = namespace, characterLimit = limit.toIntOrNull() ?: 0) }.getOrNull()
+        val settings =
+            runCatching {
+                createSubtitleTranslationSettingsStore().load().copy(
+                    glossary = terms.trim(),
+                    ownerScope = namespace,
+                    characterLimit = limit.toIntOrNull() ?: 0,
+                )
+            }.getOrNull()
         if (settings == null ||
             settings.model.isBlank() ||
             runCatching { translationEndpoint(settings.endpoint, settings.apiKey) }.isFailure ||

@@ -249,7 +249,11 @@ fun App(root: RootComponent) {
             }
             // A host already knows what it is playing, and a player that is already up
             // reconciles from the timeline on its own.
-            if ((watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly) || miniPlaybackActive) return@LaunchedEffect
+            if ((watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly) ||
+                miniPlaybackActive
+            ) {
+                return@LaunchedEffect
+            }
             val mediaKey = watchState.mediaKey?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
             if (followed == roomCode to mediaKey) return@LaunchedEffect
             // Resolving and opening is the same work as entering a room by hand, and lives
@@ -441,20 +445,25 @@ fun App(root: RootComponent) {
                                                     Tab.Browse -> LibraryScreen(root.browse)
                                                     Tab.Watching -> LibraryScreen(root.watching)
                                                     Tab.Servers -> ServersTabScreen(root.servers)
-                                                    Tab.Search -> androidx.compose.foundation.layout.Column {
-                                                        val backToInvite by root.searchInvite.collectAsState()
-                                                        if (backToInvite != null) {
-                                                            androidx.compose.foundation.layout.Row {
-                                                                androidx.compose.material3.TextButton(onClick = { root.finishInviteSearch(true) }) {
-                                                                    androidx.compose.material3.Text("返回共看邀请")
-                                                                }
-                                                                androidx.compose.material3.TextButton(onClick = { root.finishInviteSearch(false) }) {
-                                                                    androidx.compose.material3.Text("取消邀请")
+                                                    Tab.Search ->
+                                                        androidx.compose.foundation.layout.Column {
+                                                            val backToInvite by root.searchInvite.collectAsState()
+                                                            if (backToInvite != null) {
+                                                                androidx.compose.foundation.layout.Row {
+                                                                    androidx.compose.material3.TextButton(
+                                                                        onClick = { root.finishInviteSearch(true) },
+                                                                    ) {
+                                                                        androidx.compose.material3.Text("返回共看邀请")
+                                                                    }
+                                                                    androidx.compose.material3.TextButton(
+                                                                        onClick = { root.finishInviteSearch(false) },
+                                                                    ) {
+                                                                        androidx.compose.material3.Text("取消邀请")
+                                                                    }
                                                                 }
                                                             }
+                                                            SearchScreen(root.search)
                                                         }
-                                                        SearchScreen(root.search)
-                                                    }
                                                     Tab.Profile -> ProfileTabScreen(root.profile)
                                                 }
                                             }
@@ -748,7 +757,11 @@ fun App(root: RootComponent) {
                                         )
                                         root.dismissInvite()
                                     },
-                                    onSearchByName = { root.openSearchForInvite((inviteResolution as? InviteResolution.Missing)?.title.orEmpty()) },
+                                    onSearchByName = {
+                                        root.openSearchForInvite(
+                                            (inviteResolution as? InviteResolution.Missing)?.title.orEmpty(),
+                                        )
+                                    },
                                     onDismiss = root::dismissInvite,
                                 )
                             } else if (!awaitingInviteLogin && accountState !is AccountState.Restoring) {

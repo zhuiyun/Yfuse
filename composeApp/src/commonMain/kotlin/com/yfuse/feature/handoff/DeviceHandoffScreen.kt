@@ -146,12 +146,12 @@ fun DeviceHandoffScreen(
                                         )
                                     }
                                     if (state.confirmedPositionMs != null) {
-                    state.message?.let { result ->
-                        SettingsDivider()
-                        SettingRow("接力完成", result, embedded = true, onClick = null)
-                    }
-                }
-                state.devices.forEach { device ->
+                                        state.message?.let { result ->
+                                            SettingsDivider()
+                                            SettingRow("接力完成", result, embedded = true, onClick = null)
+                                        }
+                                    }
+                                    state.devices.forEach { device ->
                                         SettingsDivider()
                                         val isTarget = device.sessionId == state.targetSessionId
                                         val confirmed = state.confirmedPositionMs?.takeIf { isTarget }

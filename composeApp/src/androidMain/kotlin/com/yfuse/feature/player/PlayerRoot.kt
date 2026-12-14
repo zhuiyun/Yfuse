@@ -1190,11 +1190,26 @@ internal fun PlayerRoot(
                 durationMs = state.durationMs,
                 positionMs = { livePlayback.value.positionMs - presentationSubtitleControls.offsetMs },
                 selectedId = state.subtitleTracks.firstOrNull { it.selected }?.id,
-                rehearsal = rememberLineRehearsal(player, currentItem, playbackGate, bookmarkBinding.second,
-                    presentationSubtitleControls.offsetMs, watchState.connected || castState.hasActiveSession),
+                rehearsal =
+                    rememberLineRehearsal(
+                        player,
+                        currentItem,
+                        playbackGate,
+                        bookmarkBinding.second,
+                        presentationSubtitleControls.offsetMs,
+                        watchState.connected || castState.hasActiveSession,
+                    ),
                 onImportsChanged = { owner, subtitles, selected ->
-                    updateImportedTracks(player, latestActiveItems, castManager.state.value.hasActiveSession,
-                        sources, choices, owner, subtitles, selected) {
+                    updateImportedTracks(
+                        player,
+                        latestActiveItems,
+                        castManager.state.value.hasActiveSession,
+                        sources,
+                        choices,
+                        owner,
+                        subtitles,
+                        selected,
+                    ) {
                         capturePlaybackHandover()
                         player.pause()
                         build.engineGeneration++

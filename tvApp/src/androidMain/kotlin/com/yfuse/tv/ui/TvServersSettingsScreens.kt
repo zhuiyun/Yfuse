@@ -467,12 +467,12 @@ private fun TvServerDialog(
                     color = TvOnSurfaceMuted,
                     fontSize = TvType.caption,
                 )
-                    LazyRow(
-                        modifier = Modifier.tvFocusBleed(),
-                        contentPadding = TvFocusBleedPadding,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(state.discovered, key = { it.id }) { found ->
+                LazyRow(
+                    modifier = Modifier.tvFocusBleed(),
+                    contentPadding = TvFocusBleedPadding,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.discovered, key = { it.id }) { found ->
                         TvActionButton(
                             label = found.name.ifBlank { found.address },
                             stableId = "server-dialog:discovered:${found.id}",

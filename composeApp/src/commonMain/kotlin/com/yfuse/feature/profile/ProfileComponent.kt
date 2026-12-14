@@ -206,6 +206,7 @@ class ProfileComponent(
 
     /** 下载与离线库 from outside 我的 — a download's notification, the activity capsule. */
     internal val requestedDownload = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     fun openDownloads(playId: String? = null) {
         requestedDownload.value = playId
         pageStack.openDownloads()

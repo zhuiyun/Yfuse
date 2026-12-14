@@ -474,7 +474,10 @@ internal fun mergeRecommendationRefresh(
     val newRows = refresh.content.rows.associateBy { it.shelfKey }
     val oldRows = previous.rows.associateBy { it.shelfKey }
     val titles =
-        (RECOMMENDATION_ROW_ORDER.map(TmdbRowTitles::key) + refresh.content.rows.map { it.shelfKey } + previous.rows.map { it.shelfKey }).distinct()
+        (
+            RECOMMENDATION_ROW_ORDER.map(TmdbRowTitles::key) + refresh.content.rows.map { it.shelfKey } +
+                previous.rows.map { it.shelfKey }
+        ).distinct()
     val rows =
         titles.mapNotNull { title ->
             if (title in refresh.incompleteRows.map(TmdbRowTitles::key)) {

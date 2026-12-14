@@ -23,7 +23,6 @@ data class SmartPlaylist(
     val pinned: Boolean = true,
     val sourceFilter: String = "all",
     val ruleId: String = name,
-
 )
 
 /** The library listing a pinned 智能片单 stands for, shown on 首页 as a poster rail. */
@@ -72,11 +71,16 @@ class SmartPlaylistStore(
     fun scoped(namespace: String): SmartPlaylistStore {
         if (owner == null) return this
         if (namespace != currentNamespace) {
-            current = SmartPlaylistStore(com.yfuse.core.personal.PersonalScopedSettings(settings) { namespace })
+            current =
+                SmartPlaylistStore(
+                    com.yfuse.core.personal
+                        .PersonalScopedSettings(settings) { namespace },
+                )
             currentNamespace = namespace
         }
         return requireNotNull(current)
     }
+
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SmartPlaylist.serializer())
     private val mutableError = MutableStateFlow<String?>(null)

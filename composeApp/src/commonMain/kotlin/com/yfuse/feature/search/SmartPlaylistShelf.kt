@@ -152,7 +152,7 @@ internal fun SmartPlaylistDialogs(
                 }
             })
             if (replace) Text("已有同名片单。可改名另存，或再次点击替换。", color = palette.error)
-                    error?.let { Text(it, style = AppTypography.caption.regular, color = palette.error) }
+            error?.let { Text(it, style = AppTypography.caption.regular, color = palette.error) }
         }
     }
     DialogPresence(editor.editing) { rule ->
@@ -171,7 +171,13 @@ internal fun SmartPlaylistDialogs(
             })
             OverlayActionRow(
                 if (deleting) "确认删除此片单" else "删除片单规则",
-                { if (!deleting) deleting = true else if (store.remove(rule.name)) editor.editing = null },
+                {
+                    if (!deleting) {
+                        deleting = true
+                    } else if (store.remove(rule.name)) {
+                        editor.editing = null
+                    }
+                },
                 destructive = true,
                 description = "仅删除规则，不删除服务器媒体",
             )
@@ -199,7 +205,10 @@ internal fun SearchState.asPlaylist(name: String) =
     SmartPlaylist(
         name = name,
         sourceFilter = playlistSource,
-        ruleId = java.util.UUID.randomUUID().toString(),
+        ruleId =
+            java.util.UUID
+                .randomUUID()
+                .toString(),
         query = query,
         serverId = serverId,
         libraryId = libraryId,

@@ -25,10 +25,18 @@ internal fun rememberPlaybackBookmarkBinding(
     item: PlayerMediaItem?,
     positionMs: () -> Long,
 ): Pair<PlaybackBookmarkPanelState, PlaybackBookmarkActions> {
-    val owner = remember { org.koin.core.context.GlobalContext.get().get<com.yfuse.core.personal.PersonalLibraryRepository>() }
+    val owner =
+        remember {
+            org.koin.core.context.GlobalContext
+                .get()
+                .get<com.yfuse.core.personal.PersonalLibraryRepository>()
+        }
     val namespace by owner.namespace.collectAsState()
     var store by remember(preferences, namespace) { mutableStateOf<PlaybackBookmarks?>(null) }
-    LaunchedEffect(preferences, namespace) { store = withContext(Dispatchers.IO) { preferences.bookmarksFor(namespace) } }
+    LaunchedEffect(
+        preferences,
+        namespace,
+    ) { store = withContext(Dispatchers.IO) { preferences.bookmarksFor(namespace) } }
     val key = item?.takeIf { it.id.isNotBlank() }?.let { PlaybackBookmarkKey(it.serverId, it.id, it.versionId) }
     var error by remember(key, namespace) { mutableStateOf<String?>(null) }
     var notice by remember(key, namespace) { mutableStateOf<String?>(null) }

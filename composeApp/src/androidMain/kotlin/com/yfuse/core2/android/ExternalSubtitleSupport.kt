@@ -23,5 +23,8 @@ internal fun externalSubtitleFormatHint(uri: String): String? {
 }
 
 internal interface SubtitleCatalogUpdater {
-    fun appendExternalSubtitles(provider: String?, addition: ExternalSubtitleAddition): Boolean
+    fun appendExternalSubtitles(
+        provider: String?,
+        addition: ExternalSubtitleAddition,
+    ): Boolean
 }

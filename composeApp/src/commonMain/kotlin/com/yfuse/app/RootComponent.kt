@@ -645,8 +645,13 @@ internal fun startupTab(
             StartupTab.Home -> RootComponent.Tab.Browse
             StartupTab.Watching -> RootComponent.Tab.Watching
             StartupTab.CustomHome ->
-                if (customHomeVisible) RootComponent.Tab.CustomHome
-                else if (hasServers) RootComponent.Tab.Browse else RootComponent.Tab.Servers
+                if (customHomeVisible) {
+                    RootComponent.Tab.CustomHome
+                } else if (hasServers) {
+                    RootComponent.Tab.Browse
+                } else {
+                    RootComponent.Tab.Servers
+                }
             StartupTab.Library -> RootComponent.Tab.Browse
             StartupTab.Servers -> RootComponent.Tab.Servers
             StartupTab.LastHome, StartupTab.Automatic ->

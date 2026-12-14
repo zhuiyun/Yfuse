@@ -235,6 +235,10 @@ internal const val MAX_WATCH_CHAT_GRAPHEMES = WatchProtocol.MAX_CHAT_GRAPHEMES
 internal const val MAX_WATCH_CHAT_BYTES = WatchProtocol.MAX_CHAT_BYTES
 
 fun WatchTogetherState.allConfirmed(timeline: WatchTimeline?): Boolean =
-    connected && !reconnecting && timeline?.paused == true && participants.size >= 2 &&
-        participants.size == participantCount && participants.any { it.isHost } &&
+    connected &&
+        !reconnecting &&
+        timeline?.paused == true &&
+        participants.size >= 2 &&
+        participants.size == participantCount &&
+        participants.any { it.isHost } &&
         participants.all { it.ready && !it.buffering && it.mediaAvailable && it.confirmedSequence == timeline.seq }

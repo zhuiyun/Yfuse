@@ -722,7 +722,10 @@ private const val AUDIO_DELAY_COARSE_STEP_MS = 200L
 private const val AUDIO_DELAY_LIMIT_MS = 2_000L
 
 @Composable
-private fun RehearsalActions(state: RemoteSubtitlePanelState, actions: RemoteSubtitleActions) {
+private fun RehearsalActions(
+    state: RemoteSubtitlePanelState,
+    actions: RemoteSubtitleActions,
+) {
     if (state.recentLine == null) return
     OptionRow("回听刚才那句", false, onClick = { actions.onReplayLine(0) }, detailLabel = state.recentLine)
     OptionRow(if (state.replaying) "停止循环" else "循环这一句", state.replaying, onClick = { actions.onReplayLine(1) })
@@ -730,17 +733,32 @@ private fun RehearsalActions(state: RemoteSubtitlePanelState, actions: RemoteSub
 }
 
 @Composable
-private fun SubtitleCopyActions(state: RemoteSubtitlePanelState, actions: RemoteSubtitleActions) {
+private fun SubtitleCopyActions(
+    state: RemoteSubtitlePanelState,
+    actions: RemoteSubtitleActions,
+) {
     var pending by remember(state.importLabels) { mutableStateOf<Int?>(null) }
     state.importLabels.forEachIndexed { index, label ->
         OptionRow(label, false, onClick = { pending = index }, detailLabel = "移除此副本 · 保留翻译进度")
     }
-    OptionRow("清理其他影片的在线字幕", false, onClick = { pending = -1 },
-        detailLabel = "设备共用 ${state.usageBytes / 1024} KiB / 128 MiB · 保留手动导入和翻译")
+    OptionRow(
+        "清理其他影片的在线字幕",
+        false,
+        onClick = { pending = -1 },
+        detailLabel = "设备共用 ${state.usageBytes / 1024} KiB / 128 MiB · 保留手动导入和翻译",
+    )
     pending?.let { index ->
-        ConfirmDialog(title = "移除字幕副本？",
+        ConfirmDialog(
+            title = "移除字幕副本？",
             message = state.importLabels.getOrNull(index) ?: "清理设备中其他影片可重新下载的在线字幕，所有资料共用。保留翻译及手动导入。",
-            confirmLabel = "移除", destructive = true, emphasizeDismiss = true,
-            onDismiss = { pending = null }, onConfirm = { pending = null; actions.onRemoveCopy(index) })
+            confirmLabel = "移除",
+            destructive = true,
+            emphasizeDismiss = true,
+            onDismiss = { pending = null },
+            onConfirm = {
+                pending = null
+                actions.onRemoveCopy(index)
+            },
+        )
     }
 }

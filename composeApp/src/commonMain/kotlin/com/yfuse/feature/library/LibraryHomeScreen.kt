@@ -166,7 +166,8 @@ internal val libraryHeroPresentation =
         playActionLabel = "播放影片",
     )
 
-internal fun libraryHeroHeight(viewportHeight: Dp) = viewportHeight * (0.60f + 0.08f * ((500f - viewportHeight.value) / 140f).coerceIn(0f, 1f))
+internal fun libraryHeroHeight(viewportHeight: Dp) =
+    viewportHeight * (0.60f + 0.08f * ((500f - viewportHeight.value) / 140f).coerceIn(0f, 1f))
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
 private val PosterWidth = MediaSizing.posterRailWidth
@@ -1002,16 +1003,26 @@ private fun HeroCarousel(
             }
             val series = item.type == "Series" || item.type == "Season"
             val seconds = (item.resumePositionTicks ?: 0L) / 10_000_000L
-            val playLabel = when {
-                series -> "选集"
-                seconds > 0 -> "继续播放 · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-                else -> libraryHeroPresentation.playActionLabel
-            }
+            val playLabel =
+                when {
+                    series -> "选集"
+                    seconds > 0 -> "继续播放 · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                    else -> libraryHeroPresentation.playActionLabel
+                }
             Row(
-                modifier = Modifier.padding(top = 6.dp)
-                    .pressableTarget(AppShapes.pill, onClickLabel = playLabel, onClick = if (series) openDetail else onPlay)
-                    .glassControlSurface(GlassSurfaceRole.Clear, AppShapes.pill, artworkBackdrop, darkSurface = true)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 6.dp)
+                        .pressableTarget(
+                            AppShapes.pill,
+                            onClickLabel = playLabel,
+                            onClick = if (series) openDetail else onPlay,
+                        ).glassControlSurface(
+                            GlassSurfaceRole.Clear,
+                            AppShapes.pill,
+                            artworkBackdrop,
+                            darkSurface = true,
+                        ).padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {

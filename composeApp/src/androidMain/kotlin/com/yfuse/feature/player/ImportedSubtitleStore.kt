@@ -73,22 +73,38 @@ internal class ImportedSubtitleStore(
 
     fun usage(): Long = synchronized(lock) { root.walkTopDown().filter(File::isFile).sumOf(File::length) }
 
-    fun removeCopy(owner: SubtitleItemKey, uri: String) = synchronized(lock) {
+    fun removeCopy(
+        owner: SubtitleItemKey,
+        uri: String,
+    ) = synchronized(lock) {
         val target = files(owner).singleOrNull { it.toURI().toString() == uri } ?: return@synchronized
         check(target.delete())
     }
 
     // Only re-downloadable copies. User imports, finished translations and paid progress stay intact.
-    fun clearOnlineCopies(except: SubtitleItemKey): Int = synchronized(lock) {
-        val active = directory(except)
-        var deleted = 0
-        root.listFiles().orEmpty().filter { it != active && it.name.matches(Regex("[a-f0-9]{64}")) }.forEach { dir ->
-            dir.listFiles().orEmpty().filter { it.name.startsWith("xunlei-") && fileName.matches(it.name) }.forEach {
-                if (it.delete()) deleted++
-            }
+    fun clearOnlineCopies(except: SubtitleItemKey): Int =
+        synchronized(lock) {
+            val active = directory(except)
+            var deleted = 0
+            root
+                .listFiles()
+                .orEmpty()
+                .filter { it != active && it.name.matches(Regex("[a-f0-9]{64}")) }
+                .forEach { dir ->
+                    dir
+                        .listFiles()
+                        .orEmpty()
+                        .filter {
+                            it.name.startsWith(
+                                "xunlei-",
+                            ) &&
+                                fileName.matches(it.name)
+                        }.forEach {
+                            if (it.delete()) deleted++
+                        }
+                }
+            deleted
         }
-        deleted
-    }
 
     fun clear(owner: SubtitleItemKey) =
         synchronized(lock) {
