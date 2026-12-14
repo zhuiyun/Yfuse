@@ -176,7 +176,7 @@ class NavigationContractTest(unittest.TestCase):
         self.assertEqual([
             ("我的", "账号与同步", "02-profile"),
             ("账号与同步", "登录账号", "03-account-signed-out"),
-            ("服务器", "我的服务器", "04-servers"),
+            ("服务器", "服务器与来源", "04-servers"),
             ("媒体库", cloud.LIBRARY_EMPTY, "05-library"),
         ], navigation)
         self.assertLess(session.calls.index("watching"), session.calls.index("discovery"))

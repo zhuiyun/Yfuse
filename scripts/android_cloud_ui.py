@@ -612,7 +612,7 @@ def run_cases(session, args):
     session.case("Account signed-out page reachable", lambda: session.navigate("账号与同步", "登录账号", "03-account-signed-out"))
     session.back()
     session.case("Personal lists, search and one-level back", session.personal_lists)
-    session.case("Servers tab reachable", lambda: session.navigate(TAB_LABELS["Servers"], "我的服务器", "04-servers"))
+    session.case("Servers tab reachable", lambda: session.navigate(TAB_LABELS["Servers"], "服务器与来源", "04-servers"))
     session.case("Browse tab reachable", lambda: session.navigate(TAB_LABELS["Browse"], LIBRARY_EMPTY, "05-library"))
     session.case("Watching tab reachable", session.watching)
     session.case("Discovery page reachable", session.discovery)
