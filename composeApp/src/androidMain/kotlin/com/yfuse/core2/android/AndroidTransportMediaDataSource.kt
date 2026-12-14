@@ -52,7 +52,8 @@ internal class AndroidTransportMediaDataSource(
     private val originBoundHeaderNames: Set<String> = emptySet(),
 ) : MediaDataSource(),
     BufferedScrubMedia.CachedSource {
-    private val scrubIndex = ScrubIndexWindow()
+    private val scrubLease = ScrubIndexLease(uri, headers, credentials, cacheIdentity)
+    private val scrubIndex get() = scrubLease.index
     private var scrubWriter: BufferedScrubMedia.Writer? = null
     private val sourceInstance = transportSourceSequence.incrementAndGet().toString()
     private val sourceTrace by lazy {
@@ -205,6 +206,8 @@ internal class AndroidTransportMediaDataSource(
             representationTag = fresh.entityTag
             representationLength = fresh.contentLength
             knownSize = fresh.contentLength ?: -1L
+            scrubLease.bind(fresh.bytes, knownSize, fresh.entityTag)
+            scrubIndex.retain(0L, fresh.bytes, knownSize, true)
             startupSlice = 0L to YLoadedTransportBlock(fresh.bytes, fresh.contentLength)
             cacheValidated = true
         } catch (failure: Throwable) {
@@ -586,6 +589,9 @@ internal class AndroidTransportMediaDataSource(
                 if (knownSize >= 0L && knownSize != contentLength) representationChanged()
                 knownSize = contentLength
             }
+            if (blockIndex == 0L && loaded.offsetInBlock == 0) {
+                scrubLease.bind(loaded.bytes, knownSize, representationTag)
+            }
             if (isCompleteBlock(blockIndex, loaded)) {
                 cache(blockIndex, loaded.bytes)
                 if (loaded.bytes.isNotEmpty() && !loaded.fromDiskCache) {
@@ -699,7 +705,7 @@ internal class AndroidTransportMediaDataSource(
 
     private fun representationChanged(): Nothing {
         cacheValidated = false
-        scrubIndex.reset()
+        scrubLease.detach(invalidate = true)
         if (representationSession != null) {
             representationSession.invalidate(representationSnapshot) { diskCache?.invalidate() }
         } else {
@@ -1542,7 +1548,7 @@ internal class AndroidTransportMediaDataSource(
         cancelPrefetchOutside(emptySet())
         blocks.clear()
         cachedBlockMirror.clear()
-        scrubIndex.reset()
+        scrubLease.detach()
         startupSlice = null
         cachedBytes = 0L
     }
