@@ -32,7 +32,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                         "视频版本偏好", "显示帧率" -> AppIcons.Movie to SettingTint.playback
                         "Anime4K · YCore SDR 动漫（下次播放生效）" -> AppIcons.Star to SettingTint.playback
                         "刷新率匹配" -> AppIcons.Refresh to SettingTint.advanced
-                        "YCore 2.0", "纯原生模式（实验）" -> AppIcons.Play to SettingTint.playback
+                        "字幕翻译" -> AppIcons.Subtitle to SettingTint.playback
                         "显示海报名" -> AppIcons.Subtitle to SettingTint.appearance
                         "库页轮播图" -> AppIcons.Grid to SettingTint.library
                         "自定义首页" -> AppIcons.Home to SettingTint.components
@@ -68,8 +68,8 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
                                 "熄屏继续播放声音" -> "后台播放 锁屏 熄屏 音频 background audio"
                                 "播放防误退" -> "系统返回 退出 二次确认 侧滑"
                                 "播放模式" -> "YCore 播放策略 自动 省电 兼容 画质"
-                                "YCore 2.0" -> "YCore2 YCore 2.0 自动模式"
-                                "纯原生模式（实验）" -> "YCore2 Native 原生 纯内核 自动模式"
+                                "解码方式" -> "YCore 2.0 自动模式 纯原生模式 硬解 软件解码"
+                                "字幕翻译" -> "AI 翻译 模型 接口 密钥 双语 字幕工具"
                                 "Anime4K · YCore SDR 动漫（下次播放生效）" -> "anime4k 动漫 SDR 超分 画质"
                                 "刷新率匹配" -> "帧率 屏幕刷新率 无缝"
                                 "自定义首页" -> "首页 导航 Tab 组件 widget"
@@ -99,8 +99,6 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
             ProfilePage.AdvancedPlayback,
             "高级播放设置",
             1,
-            "YCore 2.0",
-            "纯原生模式（实验）",
             "解码方式",
             "YCore 前向缓存时长",
         )
@@ -113,6 +111,7 @@ internal fun settingsControlDestinations(): List<SettingsSearchDestination> =
             "刷新率匹配",
             "音频直通",
         )
+        controls(ProfilePage.AdvancedPlayback, "高级播放设置", 3, "字幕翻译")
         controls(ProfilePage.Danmaku, "弹幕", 1, "弹幕来源", "屏蔽词")
         controls(ProfilePage.Appearance, "外观与交互", 1, "主题")
         controls(ProfilePage.Appearance, "外观与交互", 2, "背景图", "Logo 与开屏动画")

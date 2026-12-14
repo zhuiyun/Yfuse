@@ -42,7 +42,7 @@ internal fun ThemeText(
     style: TextStyle = LocalTextStyle.current,
 ) {
     val target = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
-    val shown = rememberThemeConsumerColor(target)
+    val shown = rememberThemeInk(target)
     androidx.compose.material3.Text(
         text = text,
         modifier = modifier,
@@ -86,7 +86,7 @@ internal fun ThemeText(
     style: TextStyle = LocalTextStyle.current,
 ) {
     val target = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
-    val shown = rememberThemeConsumerColor(target)
+    val shown = rememberThemeInk(target)
     androidx.compose.material3.Text(
         text = text,
         modifier = modifier,
@@ -116,7 +116,7 @@ internal fun ThemeIcon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
-    val shown = rememberThemeConsumerColor(tint)
+    val shown = rememberThemeInk(tint)
     androidx.compose.material3.Icon(
         imageVector = imageVector,
         contentDescription = contentDescription,
@@ -132,7 +132,7 @@ internal fun ThemeIcon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
-    val shown = rememberThemeConsumerColor(tint)
+    val shown = rememberThemeInk(tint)
     androidx.compose.material3.Icon(
         painter = painter,
         contentDescription = contentDescription,
@@ -148,7 +148,7 @@ internal fun ThemeIcon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
-    val shown = rememberThemeConsumerColor(tint)
+    val shown = rememberThemeInk(tint)
     androidx.compose.material3.Icon(
         bitmap = bitmap,
         contentDescription = contentDescription,

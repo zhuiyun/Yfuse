@@ -102,6 +102,7 @@ data class PersonHit(
 data class SearchState(
     val query: String = "",
     val playlistName: String? = null,
+    val playlistSource: String = "all",
     val searchedQuery: String = "",
     val loading: Boolean = false,
     val items: List<MediaItem> = emptyList(),
@@ -269,6 +270,7 @@ sealed interface SearchIntent {
 }
 
 private sealed interface SearchMsg {
+    data class ProfileChanged(val terms: List<String>) : SearchMsg
     data class ServerRetrying(
         val serverId: String,
     ) : SearchMsg
@@ -395,6 +397,7 @@ private sealed interface SearchMsg {
 }
 
 private sealed interface SearchAction {
+    data object ProfileChanged : SearchAction
     /** The saved servers as they are now, after one was added, removed or renamed. */
     data class Servers(
         val options: List<SearchOption>,
@@ -420,6 +423,12 @@ class SearchStoreFactory(
                 coroutineBootstrapper<SearchAction> {
                     // Whether there is exactly one server decides what 筛选 offers, so the list is
                     // followed as it changes rather than read once per search.
+                    val initialOwner = history?.namespace?.value
+                    var previousOwner = initialOwner
+                    history?.namespace?.onEach { owner ->
+                        if (previousOwner != owner) dispatch(SearchAction.ProfileChanged)
+                        previousOwner = owner
+                    }?.launchIn(this)
                     registry.data
                         .map { serverOptions(it.servers) }
                         .distinctUntilChanged()
@@ -462,6 +471,11 @@ class SearchStoreFactory(
 
         override fun executeAction(action: SearchAction) {
             when (action) {
+                SearchAction.ProfileChanged -> {
+                    debounceJob?.cancel()
+                    cancelInFlight()
+                    dispatch(SearchMsg.ProfileChanged(history?.load().orEmpty()))
+                }
                 is SearchAction.Servers -> syncServers(action.options)
             }
         }
@@ -479,6 +493,7 @@ class SearchStoreFactory(
                 is SearchIntent.ApplyPlaylist -> {
                     debounceJob?.cancel()
                     cancelInFlight()
+                    remoteSearchEnabled = intent.rule.sourceFilter in setOf("all", "servers")
                     dispatch(SearchMsg.Playlist(intent.rule))
                     followFacets()
                     search(intent.rule.query)
@@ -958,6 +973,7 @@ class SearchStoreFactory(
                     SearchState(
                         query = msg.rule.query,
                         playlistName = msg.rule.name,
+                        playlistSource = msg.rule.sourceFilter,
                         serverOptions = serverOptions,
                         recent = recent,
                         serverId = msg.rule.serverId,
@@ -1066,6 +1082,7 @@ class SearchStoreFactory(
                         )
                     }
                 is SearchMsg.People -> copy(people = msg.values)
+                is SearchMsg.ProfileChanged -> SearchState(recent = msg.terms, serverOptions = serverOptions)
                 is SearchMsg.Recent -> copy(recent = msg.terms)
                 is SearchMsg.Type -> copy(type = msg.value)
                 is SearchMsg.ServerOptions ->
@@ -1194,7 +1211,7 @@ class SearchStoreFactory(
                         )
                     }
                 SearchMsg.FiltersCleared -> withoutFilters()
-                SearchMsg.PlaylistExited -> withoutFilters().copy(playlistName = null)
+                SearchMsg.PlaylistExited -> withoutFilters().copy(playlistName = null, playlistSource = "all")
                 SearchMsg.Cleared -> {
                     // ✕ empties the words and the results, not 筛选, which still shows its
                     // choices; the type chip stays too, for the TV clear button to put focus

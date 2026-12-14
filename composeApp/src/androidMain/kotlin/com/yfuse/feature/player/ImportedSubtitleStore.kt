@@ -26,6 +26,7 @@ internal class ImportedSubtitleStore(
         text: String,
         format: YSubtitleFormat,
         translated: Boolean = false,
+        online: OnlineSubtitleFilter? = null,
         ensureCurrent: () -> Unit = {},
     ): PlayerExternalSubtitle =
         synchronized(lock) {
@@ -40,10 +41,18 @@ internal class ImportedSubtitleStore(
                     else -> format.name.lowercase()
                 }
             val directory = directory(owner)
-            val prefix = if (translated) "translated-" else ""
-            val target = File(directory, "$prefix${digest(bytes)}.$extension")
+            val hash = digest(bytes)
+            val copies = files(owner)
+            val target =
+                if (online != null) {
+                    copies.firstOrNull { it.name.startsWith("xunlei-") && it.name.endsWith("-$hash.$extension") }
+                        ?: File(directory, "xunlei-${online.name}-${copies.size + 1}-$hash.$extension")
+                } else {
+                    val prefix = if (translated) "translated-" else ""
+                    File(directory, "$prefix$hash.$extension")
+                }
             if (!target.isFile) {
-                check(files(owner).size < 8) { "本片已保存 8 条字幕，请先清除本片已导入字幕。" }
+                check(copies.size < 8) { "本片已保存 8 条字幕，请先清除本片已导入字幕。" }
                 val used = root.walkTopDown().filter(File::isFile).sumOf(File::length)
                 check(bytes.size <= maximumBytes - used) { "本地字幕已达到 128 MB，请清除不需要的已导入字幕。" }
                 check(directory.mkdirs() || directory.isDirectory) { "无法创建字幕保存目录" }
@@ -58,6 +67,28 @@ internal class ImportedSubtitleStore(
             }
             PlayerExternalSubtitle(target.toURI().toString(), language = target.subtitleLabel(), codec = extension)
         }
+
+    fun translationCache(owner: SubtitleItemKey): SubtitleTranslationCache =
+        SubtitleTranslationCache(File(directory(owner), "translations"), root, lock, maximumBytes)
+
+    fun usage(): Long = synchronized(lock) { root.walkTopDown().filter(File::isFile).sumOf(File::length) }
+
+    fun removeCopy(owner: SubtitleItemKey, uri: String) = synchronized(lock) {
+        val target = files(owner).singleOrNull { it.toURI().toString() == uri } ?: return@synchronized
+        check(target.delete())
+    }
+
+    // Only re-downloadable copies. User imports, finished translations and paid progress stay intact.
+    fun clearOnlineCopies(except: SubtitleItemKey): Int = synchronized(lock) {
+        val active = directory(except)
+        var deleted = 0
+        root.listFiles().orEmpty().filter { it != active && it.name.matches(Regex("[a-f0-9]{64}")) }.forEach { dir ->
+            dir.listFiles().orEmpty().filter { it.name.startsWith("xunlei-") && fileName.matches(it.name) }.forEach {
+                if (it.delete()) deleted++
+            }
+        }
+        deleted
+    }
 
     fun clear(owner: SubtitleItemKey) =
         synchronized(lock) {
@@ -78,9 +109,16 @@ internal class ImportedSubtitleStore(
 
     private companion object {
         val lock = Any()
-        val fileName = Regex("(?:translated-)?[0-9a-f]{64}\\.(srt|vtt|ass|ssa|smi|sub|ttml)")
+        val fileName = Regex("(?:translated-|xunlei-[A-Za-z]+-[1-8]-)?[0-9a-f]{64}\\.(srt|vtt|ass|ssa|smi|sub|ttml)")
 
-        fun File.subtitleLabel(): String = if (name.startsWith("translated-")) "翻译字幕" else "本地字幕"
+        fun File.subtitleLabel(): String {
+            if (name.startsWith("translated-")) return "翻译字幕"
+            if (!name.startsWith("xunlei-")) return "本地字幕"
+            val parts = name.split('-')
+            val language = OnlineSubtitleFilter.entries.firstOrNull { it.name == parts[1] }
+            val label = language?.takeUnless { it == OnlineSubtitleFilter.All }?.label ?: "字幕"
+            return "迅雷$label · ${parts[2]}"
+        }
 
         fun digest(bytes: ByteArray): String =
             MessageDigest

@@ -58,9 +58,9 @@ class ProfileTabComponent(
         (stack.value.active.instance as? Child.Home)?.component?.selectCategory(ProfilePage.Account)
     }
 
-    fun openDownloads() {
+    fun openDownloads(playId: String? = null) {
         popToRoot()
-        (stack.value.active.instance as? Child.Home)?.component?.openDownloads()
+        (stack.value.active.instance as? Child.Home)?.component?.openDownloads(playId)
     }
 
     fun navigateBack() {

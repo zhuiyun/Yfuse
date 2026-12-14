@@ -255,7 +255,7 @@ class CalendarFollowStore(
     fun replaceFromSync(series: List<FollowedSeries>): Result<Unit> =
         runCatching {
             synchronized(stateLock) {
-                require(series.size <= MAX_FOLLOWED_SERIES) { "追剧同步数据过多" }
+                require(series.size <= com.yfuse.core.personal.MAX_PERSONAL_FOLLOWS) { "追剧同步数据过多" }
                 require(
                     series.all {
                         it.tmdbId > 0 &&

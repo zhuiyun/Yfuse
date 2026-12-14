@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +67,10 @@ import com.yfuse.core2.legacy.asYPlayer
 import com.yfuse.tv.player.TvPlayerChromeBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val RESUME_NOTICE_MIN_MS = 30_000L
 
@@ -481,7 +485,8 @@ internal fun PlayerRoot(
             val prepared =
                 refreshed.mapIndexed { index, item ->
                     val sourced = remappedChoices[index] ?: item
-                    preflightItem(sources.versionChoices[sourced.id]?.let(sourced::withVersion) ?: sourced)
+                    val versioned = sources.versionChoices[sourced.id]?.let(sourced::withVersion) ?: sourced
+                    preflightItem(versioned.withImportedSubtitles(sources.importedSubtitles))
                 }
             val accepted =
                 prepared.canUseCore2Trial(startIndex = currentIndex) &&
@@ -1176,25 +1181,35 @@ internal fun PlayerRoot(
             build.engineGeneration++
             true
         }
-        val (remoteSubtitles, remoteSubtitleActions) =
+        val (remoteSubtitles, remoteSubtitleActions, translationLayer) =
             rememberPlayerSubtitleLibrary(
                 item = currentItem,
                 server = currentItem?.serverId?.let(services.serverRegistry::serverById),
                 casting = castState.hasActiveSession,
                 repository = services.remoteSubtitleRepository,
-                onImportsChanged = { owner, subtitles ->
-                    if (currentItem?.subtitleItemKey() == owner) {
-                        val existing = sources.importedSubtitles[owner].orEmpty()
-                        if (existing != subtitles) {
-                            capturePlaybackHandover()
-                            player.pause()
-                            sources.importedSubtitles = sources.importedSubtitles + (owner to subtitles)
-                            build.engineGeneration++
-                        }
-                        true
-                    } else {
-                        false
+                durationMs = state.durationMs,
+                positionMs = { livePlayback.value.positionMs - presentationSubtitleControls.offsetMs },
+                selectedId = state.subtitleTracks.firstOrNull { it.selected }?.id,
+                rehearsal = rememberLineRehearsal(player, currentItem, playbackGate, bookmarkBinding.second,
+                    presentationSubtitleControls.offsetMs, watchState.connected || castState.hasActiveSession),
+                onImportsChanged = { owner, subtitles, selected ->
+                    updateImportedTracks(player, latestActiveItems, castManager.state.value.hasActiveSession,
+                        sources, choices, owner, subtitles, selected) {
+                        capturePlaybackHandover()
+                        player.pause()
+                        build.engineGeneration++
                     }
+                },
+                awaitActive = { selected ->
+                    // The handover path may replace the player. Wait for real decoded cues, not just the catalog row.
+                    withTimeoutOrNull(15_000L) {
+                        snapshotFlow { latestPlayerForGestures.value }
+                            .flatMapLatest { it.state }
+                            .first { snapshot ->
+                                snapshot.subtitleCues.isNotEmpty() &&
+                                    snapshot.subtitleTracks.any { it.selected && it.language == selected.language }
+                            }
+                    } != null
                 },
             )
         PlayerAccountBindings(
@@ -1446,6 +1461,7 @@ internal fun PlayerRoot(
                     currentItem = currentItem,
                     choices = choices,
                     presentationSubtitleControls = presentationSubtitleControls,
+                    translation = translationLayer,
                     playbackPreferences = playbackPreferences,
                     ambientPowerLimited =
                         runtimeEnvironment.pressure.requiresPowerSaving ||

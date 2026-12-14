@@ -21,6 +21,9 @@ data class SmartPlaylist(
     val watchStatus: String = "All",
     val sort: String = "RecentlyAdded",
     val pinned: Boolean = true,
+    val sourceFilter: String = "all",
+    val ruleId: String = name,
+
 )
 
 /** The library listing a pinned 智能片单 stands for, shown on 首页 as a poster rail. */
@@ -38,6 +41,7 @@ data class SmartShelfQuery(
  * search for, a year, a type or a watch status the listing cannot ask for stays a chip.
  */
 fun SmartPlaylist.libraryShelf(): SmartShelfQuery? {
+    if (sourceFilter != "all" && sourceFilter != "servers") return null
     val server = serverId?.takeIf(String::isNotBlank) ?: return null
     val library = libraryId?.takeIf(String::isNotBlank) ?: return null
     if (query.isNotBlank() || year != null || type != "All") return null
@@ -59,13 +63,26 @@ fun SmartPlaylist.libraryShelf(): SmartShelfQuery? {
 
 class SmartPlaylistStore(
     private val settings: Settings,
+    private val owner: com.yfuse.core.personal.PersonalLibraryRepository? = null,
 ) {
+    private var currentNamespace: String? = null
+    private var current: SmartPlaylistStore? = null
+
+    @Synchronized
+    fun scoped(namespace: String): SmartPlaylistStore {
+        if (owner == null) return this
+        if (namespace != currentNamespace) {
+            current = SmartPlaylistStore(com.yfuse.core.personal.PersonalScopedSettings(settings) { namespace })
+            currentNamespace = namespace
+        }
+        return requireNotNull(current)
+    }
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SmartPlaylist.serializer())
     private val mutableError = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = mutableError
     private var unreadable = false
-    private val mutableItems = MutableStateFlow(load())
+    private val mutableItems = MutableStateFlow(if (owner == null) load() else emptyList())
     val items: StateFlow<List<SmartPlaylist>> = mutableItems
 
     private fun load(): List<SmartPlaylist> =

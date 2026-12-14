@@ -4,10 +4,13 @@ import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import com.yfuse.core.sync.allConfirmed
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.yfuse.core.sync.WatchAlignment
 import com.yfuse.core.sync.WatchTogetherClient
 import com.yfuse.core.sync.WatchTogetherState
 import com.yfuse.core2.api.YPlayer
@@ -68,14 +71,16 @@ internal fun PlayerWatchSyncEffects(
     LaunchedEffect(
         watchState.connected,
         watchState.reconnecting,
+        watchState.roomCode,
         watchState.isHost,
+        watchState.controlMode,
         castAuthoritative,
     ) {
         if (castAuthoritative) {
             mediaMatcher.reset()
             return@LaunchedEffect
         }
-        if (!watchState.connected || watchState.isHost) {
+        if (!watchState.connected || (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)) {
             mediaMatcher.reset()
             if (watchState.connected) watchTogether.updateSyncDrift(0L)
             return@LaunchedEffect
@@ -87,7 +92,10 @@ internal fun PlayerWatchSyncEffects(
         var awaitingSince = TimeSource.Monotonic.markNow()
         var bufferingSince = TimeSource.Monotonic.markNow()
         var wasBuffering = true
+        var pausedSeekSeq: Long? = null
         var shorterCutWarned = false
+        var correcting = false
+        var alignedAt: TimeSource.Monotonic.ValueTimeMark? = null
 
         fun awaitCorrection(
             positionMs: Long?,
@@ -100,6 +108,10 @@ internal fun PlayerWatchSyncEffects(
 
         try {
             while (isActive) {
+                if (alignedAt?.elapsedNow()?.inWholeMilliseconds?.let { it >= 1_800L } == true) {
+                    alignedAt = null
+                    watchTogether.setAlignment(WatchAlignment.Idle)
+                }
                 val timeline = watchTogether.timeline.value
                 if (timeline != null) {
                     lastNominalRate = timeline.rate
@@ -143,6 +155,10 @@ internal fun PlayerWatchSyncEffects(
 
                         if (targetIndex != latestPlaybackState.currentIndex) {
                             latestPlaybackRequestChanged()
+                            alignedAt = null
+                            correcting = true
+                            watchTogether.setAlignment(WatchAlignment.Correcting)
+                            playbackGate.followRemoteIndex(targetIndex)
                             latestPlayer.selectItem(targetIndex)
                             awaitCorrection(positionMs = null, index = targetIndex)
                             delay(GUEST_RECONCILE_TICK_MS)
@@ -168,7 +184,16 @@ internal fun PlayerWatchSyncEffects(
                         watchTogether.updateSyncDrift(diff)
                         // A shorter local cut: the room is past this file's end. Stay at the end
                         // instead of re-seeking there every tick, and say why once.
-                        val atShorterEnd = reachable < expected && abs(reachable - position) < HARD_SEEK_THRESHOLD_MS
+                        val atShorterEnd = duration > 0 && expected > duration + HARD_SEEK_THRESHOLD_MS && abs(reachable - position) < HARD_SEEK_THRESHOLD_MS
+                        if (correcting && (atShorterEnd || abs(diff) < NUDGE_THRESHOLD_MS)) {
+                            correcting = false
+                            if (atShorterEnd) {
+                                watchTogether.setAlignment(WatchAlignment.Idle)
+                            } else {
+                                watchTogether.setAlignment(WatchAlignment.Aligned)
+                                alignedAt = TimeSource.Monotonic.markNow()
+                            }
+                        }
                         if (atShorterEnd && !shorterCutWarned) {
                             shorterCutWarned = true
                             watchTogether.setSyncWarning(SHORTER_CUT_WARNING, mediaAvailable = true)
@@ -179,11 +204,22 @@ internal fun PlayerWatchSyncEffects(
                         val desiredRate =
                             when {
                                 atShorterEnd -> timeline.rate
+                                timeline.paused -> {
+                                    if (pausedSeekSeq != timeline.seq && abs(reachable - position) >= NUDGE_THRESHOLD_MS) {
+                                        pausedSeekSeq = timeline.seq
+                                        latestPlayer.seekTo(reachable)
+                                        awaitCorrection(positionMs = reachable, index = null)
+                                    }
+                                    timeline.rate
+                                }
                                 abs(diff) >= HARD_SEEK_THRESHOLD_MS ||
                                     (
                                         recoveredFromBuffer &&
                                             abs(diff) >= POST_BUFFER_SEEK_THRESHOLD_MS
                                     ) -> {
+                                    alignedAt = null
+                                    correcting = true
+                                    watchTogether.setAlignment(WatchAlignment.Correcting)
                                     latestPlayer.seekTo(reachable)
                                     awaitCorrection(positionMs = reachable, index = null)
                                     timeline.rate
@@ -201,7 +237,7 @@ internal fun PlayerWatchSyncEffects(
                             lastAppliedRate = desiredRate
                         }
                         if (timeline.paused && latestPlaybackState.playing) latestPlayer.pause()
-                        if (!timeline.paused && !latestPlaybackState.playing) {
+                        if (!timeline.paused && !latestPlaybackState.playing && !atShorterEnd && (duration <= 0 || expected < duration)) {
                             if (latestRemotePlayRequested()) latestPlayer.play()
                         }
                     }
@@ -209,6 +245,7 @@ internal fun PlayerWatchSyncEffects(
                 delay(GUEST_RECONCILE_TICK_MS)
             }
         } finally {
+            watchTogether.setAlignment(WatchAlignment.Idle)
             mediaMatcher.reset()
             if (shorterCutWarned) watchTogether.setSyncWarning(null, mediaAvailable = true)
             lastNominalRate?.let(latestPlayer::setSpeed)
@@ -239,11 +276,21 @@ internal fun PlayerWatchSyncEffects(
         }
     }
 
+    val anchor by watchTogether.timeline.collectAsState()
+    val agreed = watchState.allConfirmed(anchor)
+    LaunchedEffect(watchState.roomCode, watchState.isHost, anchor, agreed, readiness.buffering, castAuthoritative) {
+        if (watchState.isHost && agreed && !readiness.buffering && !castAuthoritative) {
+            delay(3_000)
+            if (watchTogether.state.value.allConfirmed(anchor) && watchTogether.timeline.value == anchor &&
+                !latestPlaybackState.playing && !latestPlaybackState.buffering) playbackGate.play()
+        }
+    }
+
     // A reconnect or host promotion needs a fresh anchor; user actions publish at their own
     // call sites through WatchGatedPlayback.
     LaunchedEffect(watchState.connected, watchState.reconnecting, watchState.isHost) {
         if (watchState.connected && !watchState.reconnecting && watchState.isHost) {
-            playbackGate.publishCurrent()
+            if (watchTogether.timeline.value == null || (watchState.isHost && watchState.controlMode == com.yfuse.core.sync.WatchControlMode.HostOnly)) playbackGate.publishCurrent()
         }
     }
 

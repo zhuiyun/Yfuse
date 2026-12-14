@@ -33,6 +33,16 @@ class RandomPickTest {
         )
 
     @Test
+    fun timeBudgetUsesRemainingRuntimeAndNeverInventsLengths() {
+        val item = items.first().copy(runtimeMinutes = 90, resumePositionTicks = 30L * 600_000_000L)
+        assertEquals(60, remainingWatchMinutes(item, 1f))
+        assertEquals(40, remainingWatchMinutes(item, 1.5f))
+        assertEquals(null, remainingWatchMinutes(item.copy(type = "Series"), 1f))
+        assertEquals(null, remainingWatchMinutes(items.first(), 1f))
+        assertEquals(90, remainingWatchMinutes(item.copy(played = true), 1f))
+    }
+
+    @Test
     fun filters_high_rated_and_unplayed_candidates() {
         assertEquals(listOf("1", "2", "3"), filterRandomPickCandidates(items, RandomPickFilter.All).map { it.id })
         assertEquals(listOf("1", "3"), filterRandomPickCandidates(items, RandomPickFilter.HighRated).map { it.id })

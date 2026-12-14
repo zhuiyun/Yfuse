@@ -37,6 +37,7 @@ import com.yfuse.core.designsystem.SettingsCard
 import com.yfuse.core.designsystem.SettingsDivider
 import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.VisibleUiEffect
+import com.yfuse.core.designsystem.cinemaConfirmation
 import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.overlayAction
@@ -45,6 +46,7 @@ import com.yfuse.core.handoff.HandoffController
 import com.yfuse.core.handoff.HandoffMedia
 import com.yfuse.core.handoff.HandoffPlaybackRegistry
 import com.yfuse.core.handoff.HandoffUiState
+import com.yfuse.feature.player.asClock
 import com.yfuse.feature.profile.SettingsPage
 import com.yfuse.feature.profile.rememberComposedPageStore
 import com.yfuse.watch.protocol.HandoffRequest
@@ -136,30 +138,41 @@ fun DeviceHandoffScreen(
                                     )
                                     if (state.online && state.devices.isEmpty()) {
                                         SettingsDivider()
-                                        SettingRow("可用设备", "暂未发现可接收的在线设备", embedded = true)
-                                    }
-                                    state.devices.forEach { device ->
-                                        SettingsDivider()
                                         SettingRow(
-                                            device.name,
-                                            if (device.sessionId == state.targetSessionId) {
-                                                state.error ?: state.message ?: device.platform
+                                            "重新查找设备",
+                                            "请在接收设备上登录同一账号，保持应用在线并允许接力。",
+                                            embedded = true,
+                                            onClick = { store.accept(DeviceHandoffIntent.Refresh) },
+                                        )
+                                    }
+                                    if (state.confirmedPositionMs != null) {
+                    state.message?.let { result ->
+                        SettingsDivider()
+                        SettingRow("接力完成", result, embedded = true, onClick = null)
+                    }
+                }
+                state.devices.forEach { device ->
+                                        SettingsDivider()
+                                        val isTarget = device.sessionId == state.targetSessionId
+                                        val confirmed = state.confirmedPositionMs?.takeIf { isTarget }
+                                        val summary =
+                                            if (isTarget) {
+                                                state.error ?: confirmed?.let { "已从 ${it.asClock()} 接续播放" }
+                                                    ?: state.message
+                                                    ?: device.platform
                                             } else {
                                                 device.platform + " · 接力播放"
-                                            },
+                                            }
+                                        SettingRow(
+                                            device.name,
+                                            summary,
                                             embedded = true,
-                                            icon = AppIcons.Play,
-                                            loading = state.busy && device.sessionId == state.targetSessionId,
+                                            icon = if (confirmed != null) AppIcons.Check else AppIcons.Play,
+                                            loading = state.busy && isTarget,
                                             modifier =
-                                                Modifier.contentHandoff(
-                                                    if (device.sessionId ==
-                                                        state.targetSessionId
-                                                    ) {
-                                                        state.message to state.error
-                                                    } else {
-                                                        device.platform
-                                                    },
-                                                ),
+                                                Modifier
+                                                    .cinemaConfirmation(confirmed != null, palette.success)
+                                                    .contentHandoff(summary),
                                             onClick =
                                                 if (state.busy) {
                                                     null

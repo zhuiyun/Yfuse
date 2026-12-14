@@ -102,6 +102,7 @@ class HandoffControllerTest {
             controller.send("target")
             runCurrent()
             assertEquals("target", controller.state.value.targetSessionId)
+            assertNull(controller.state.value.confirmedPositionMs)
             assertTrue(controller.state.value.busy)
             assertEquals(0, bridge.pauses)
             api.request = api.request!!.copy(status = HandoffStatus.Ready)
@@ -113,6 +114,7 @@ class HandoffControllerTest {
             advanceTimeBy(2_000)
             runCurrent()
             assertFalse(controller.state.value.busy)
+            assertEquals(9_000L, controller.state.value.confirmedPositionMs)
             assertEquals(0, bridge.resumes)
             controller.close()
         }
@@ -133,6 +135,7 @@ class HandoffControllerTest {
             assertEquals(1, bridge.pauses)
             assertEquals(1, bridge.resumes)
             assertFalse(controller.state.value.busy)
+            assertNull(controller.state.value.confirmedPositionMs)
             controller.close()
         }
 
@@ -371,7 +374,7 @@ class HandoffControllerTest {
             )
             api.request =
                 HandoffRequest(
-                    "request-0000000009",
+                    api.lastHeartbeat!!.pull!!.id,
                     "tv",
                     "phone",
                     "客厅电视",

@@ -16,7 +16,12 @@ def verify(root: Path = ROOT) -> None:
     ]
     if offenders:
         raise SystemExit("Phone imports TV presentation: " + ", ".join(offenders))
-    print("Verified phone/TV presentation boundary")
+    tv_build = (root / "tvShared/build.gradle.kts").read_text(encoding="utf-8")
+    if "../composeApp/src/commonMain" in tv_build or "../composeApp/src/androidMain" in tv_build:
+        raise SystemExit("TV must use the shared compilation and must not duplicate the phone source roots")
+    if 'api(project(":phoneShared"))' not in tv_build:
+        raise SystemExit("The TV shell must depend on the shared player and stores")
+    print("Verified phone/TV presentation boundary and shared compilation")
 
 
 if __name__ == "__main__":

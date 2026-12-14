@@ -393,8 +393,8 @@ internal fun DetailTopBar(
     val plateBrush =
         remember(surfaceColor, opaqueChrome) {
             Brush.verticalGradient(
-                0f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.82f),
-                0.72f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.62f),
+                0f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.95f),
+                0.72f to surfaceColor.copy(alpha = if (opaqueChrome) 1f else 0.82f),
                 1f to surfaceColor.copy(alpha = 0.0f),
             )
         }

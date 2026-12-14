@@ -79,6 +79,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
 fun PlaybackHistoryScreen(
     component: PlaybackHistoryComponent,
     rootTab: Boolean = false,
+    onExplore: (() -> Unit)? = null,
     contentEntries: (@Composable () -> Unit)? = null,
 ) {
     val personal by component.personal.state.collectAsState()
@@ -256,7 +257,7 @@ fun PlaybackHistoryScreen(
         ) {
             if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
             if (rootTab && !editMode && searchQuery.isBlank() && activeFilter == HistoryFilter.All) {
-                rows.firstOrNull { !it.entry.completed && it.progress > 0f && component.canContinue(it) }?.let { next ->
+                rows.firstOrNull { !it.entry.completed && it.progress > 0f }?.let { next ->
                     item(key = "watching-resume") {
                         Row(
                             Modifier
@@ -280,14 +281,37 @@ fun PlaybackHistoryScreen(
                                     listOfNotNull(
                                         next.episodeLabel,
                                         historyPositionLabel(next.entry.positionMs),
+                                    (next.entry.durationMs - next.entry.positionMs).takeIf { it > 0 }
+                                        ?.let { "剩余 ${(it + 59_999) / 60_000} 分钟" },
+                                    next.server?.serverName ?: "来源需重新连接",
+                                    "本机有观看记录".takeIf { next.session != null },
                                     ).joinToString(" · "),
                                     style = AppTypography.caption.medium,
                                     color = LocalPalette.current.sub,
                                 )
                             }
-                            TextButton(onClick = {
-                                if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
-                            }) { Text("继续播放") }
+                            Column {
+                                if (component.canContinue(next)) {
+                                    TextButton(onClick = {
+                                        if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
+                                    }) { Text("继续播放") }
+                                } else {
+                                    TextButton(onClick = { component.reconnect(next.server) }) { Text("重新连接") }
+                                    TextButton(onClick = { if (!component.open(next)) notice = "暂无可确认的同一版本" }) { Text("查找片源") }
+                                }
+                                val media = next.entry.media
+                                val manager = component.downloads
+                                val copies = manager?.items?.collectAsState()?.value.orEmpty()
+                                val local = copies.firstOrNull { it.playable && it.itemId == media.serverItemId && it.serverId == media.serverId }
+                                var usable by remember(local) { mutableStateOf(false) }
+                                androidx.compose.runtime.LaunchedEffect(local) {
+                                    val path = local?.localPath ?: return@LaunchedEffect
+                                    usable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        (manager?.probeLocal(path) ?: -1L) >= 0L
+                                    }
+                                }
+                                if (local != null && usable) TextButton(onClick = { component.showDownloads(local.id) }) { Text("已下载版") }
+                            }
                         }
                     }
                 }
@@ -330,7 +354,11 @@ fun PlaybackHistoryScreen(
             if (rows.isEmpty()) {
                 item(key = "history-empty") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 72.dp), contentAlignment = Alignment.Center) {
-                        PageHint("还没有播放记录，观看影片后会显示在这里")
+                        PageHint(
+                            "还没有播放记录，观看影片后会显示在这里",
+                            actionLabel = "探索影片",
+                            onAction = onExplore,
+                        )
                     }
                 }
             } else if (filteredRows.isEmpty()) {

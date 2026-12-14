@@ -6,7 +6,7 @@ kotlin { jvmToolchain(17) }
 
 android {
     namespace = "com.yfuse.macrobenchmark"
-    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 28

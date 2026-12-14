@@ -26,7 +26,7 @@ import com.yfuse.core.subtitletranslation.createSubtitleTranslationSettingsStore
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-internal fun SubtitleTranslationSettingsCard() {
+internal fun SubtitleTranslationSettingsCard(onChanged: () -> Unit = {}) {
     val palette = LocalPalette.current
     val store = remember { createSubtitleTranslationSettingsStore() }
     var open by remember { mutableStateOf(false) }
@@ -61,7 +61,7 @@ internal fun SubtitleTranslationSettingsCard() {
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "播放中打开字幕面板，选择“翻译字幕文件”。仅在确认翻译后发送字幕文字到此地址，可能产生服务费用。HTTP 地址可用。",
+                    "在播放器的「字幕 → 翻译」中选择原文。确认后仅将字幕文字发送到此接口，可能产生费用。建议使用 HTTPS。",
                     style = AppTypography.caption.regular,
                     color = palette.sub,
                 )
@@ -96,6 +96,7 @@ internal fun SubtitleTranslationSettingsCard() {
                 onDismiss = {
                     try {
                         store.clear()
+                        onChanged()
                         settings = SubtitleTranslationSettings()
                         open = false
                         message = "已清除翻译设置和密钥"
@@ -106,6 +107,7 @@ internal fun SubtitleTranslationSettingsCard() {
                 onConfirm = {
                     try {
                         store.save(settings.copy(endpoint = settings.endpoint.trim(), model = settings.model.trim()))
+                        onChanged()
                         open = false
                         message = "翻译设置已保存"
                     } catch (_: Exception) {

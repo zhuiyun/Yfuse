@@ -126,7 +126,7 @@ jobs:
             --pattern 'test_verify_tv_artifact.py'
           git diff --check
 
-      - name: Install Android 37.0 build tools
+      - name: Install Android 37.1 build tools
         shell: bash
         run: |
           set -euo pipefail
@@ -137,7 +137,7 @@ jobs:
           fi
           test -x "$sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+          "$sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
 
       - name: Prepare source-built YCore inputs
         uses: ./.github/actions/prepare-source-playback

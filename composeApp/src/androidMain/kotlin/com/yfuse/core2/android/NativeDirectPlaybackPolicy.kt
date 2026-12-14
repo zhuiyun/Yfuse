@@ -215,6 +215,7 @@ internal fun coalesceNativeDirectCommands(
 
 private fun AndroidNativeDirectYPlayer.Command.canBeReplacedBy(next: AndroidNativeDirectYPlayer.Command): Boolean =
     when (this) {
+        is AndroidNativeDirectYPlayer.Command.AppendSubtitles -> false
         is AndroidNativeDirectYPlayer.Command.ExternalSubtitleReady -> false
         is AndroidNativeDirectYPlayer.Command.Seek -> next is AndroidNativeDirectYPlayer.Command.Seek
         is AndroidNativeDirectYPlayer.Command.SetSpeed -> next is AndroidNativeDirectYPlayer.Command.SetSpeed

@@ -7,7 +7,6 @@ import com.yfuse.core2.api.YExternalSubtitleSource
 import com.yfuse.core2.api.YMediaItem
 import com.yfuse.core2.api.YTrack
 import com.yfuse.core2.api.YTrackType
-import com.yfuse.feature.player.externalSubtitleFormatHint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +17,22 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+/** Append-only so track ids, in-flight reads and a second selected track keep their identity. */
+internal class ExternalSubtitleAddition(
+    val itemId: String,
+    val sources: List<YExternalSubtitleSource>,
+) {
+    fun extends(previous: List<YExternalSubtitleSource>): Boolean =
+        sources.size > previous.size &&
+            sources.take(previous.size) == previous &&
+            sources.drop(previous.size).all { it.uri.startsWith("file:/") } &&
+            sources.distinctBy { it.uri }.size == sources.size
+}
+
+internal interface ExternalSubtitleAppender {
+    fun appendSubtitles(addition: ExternalSubtitleAddition)
+}
 
 /** Owner-thread catalog; IO completions return through the player's command queue. */
 internal class AndroidExternalSubtitleSession(
@@ -44,7 +59,30 @@ internal class AndroidExternalSubtitleSession(
     var defaultId: String? = null
         private set
 
-    fun reset(item: YMediaItem) = reset(item.allExternalSubtitles, item.headers, item.uri, item.originBoundHeaderNames)
+    // Re-opening the same child after a surface change must retain tracks added since prepare.
+    private var extension: ExternalSubtitleAddition? = null
+
+    fun reset(item: YMediaItem) {
+        val previous = item.allExternalSubtitles
+        extension = extension?.takeIf { it.itemId == item.id && it.extends(previous) }
+        reset(extension?.sources ?: previous, item.headers, item.uri, item.originBoundHeaderNames)
+    }
+
+    fun append(
+        itemId: String,
+        addition: ExternalSubtitleAddition,
+    ): Boolean {
+        if (addition.itemId != itemId || !addition.extends(sources.values.toList())) return false
+        val extra =
+            addition.sources.drop(sources.size).mapIndexed { offset, source ->
+                externalSubtitleTrackId(sources.size + offset) to source
+            }
+        sources = sources + extra
+        tracks =
+            tracks + extra.map { (id, source) -> AndroidLoadedExternalSubtitle(source.catalogTrack(id), emptyList()) }
+        extension = addition
+        return true
+    }
 
     fun reset(
         sources: List<YExternalSubtitleSource>,

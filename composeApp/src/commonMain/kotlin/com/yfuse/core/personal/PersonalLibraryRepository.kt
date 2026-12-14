@@ -59,7 +59,17 @@ class PersonalLibraryRepository(
      */
     val contentRevision: StateFlow<Long> = _contentRevision.asStateFlow()
 
+    private val _namespace = MutableStateFlow(storageNamespace)
+    val namespace: StateFlow<String> = _namespace.asStateFlow()
+
     init {
+        // Claim each legacy device store once, only for the original owner's adult profile.
+        val destination = PersonalScopedSettings(settings) { "${accountId.ifEmpty { "anonymous" }}.$DEFAULT_PERSONAL_PROFILE" }
+        for (key in listOf("search.recent", "media.smartPlaylists.v1", "playback.bookmarks.v1")) {
+            val prior = settings.getStringOrNull(key) ?: continue
+            if (destination.getStringOrNull(key) == null) destination.putString(key, prior)
+            if (destination.getStringOrNull(key) == prior) settings.remove(key)
+        }
         publish()
     }
 
@@ -118,6 +128,18 @@ class PersonalLibraryRepository(
             val adopting = accountId.isEmpty() && next.isNotEmpty() && settings.getStringOrNull(dataKey(next)) == null
             // The departing account's held-back progress belongs under its own key.
             if (progressUnsaved) persist(snapshot)
+            if (adopting) {
+                // Match adoption of the anonymous personal snapshot. Never migrate a signed-in account twice.
+                for (profile in snapshot.profiles.filterNot { it.deleted }) {
+                    val source = PersonalScopedSettings(settings) { "anonymous.${profile.id}" }
+                    val target = PersonalScopedSettings(settings) { "$next.${profile.id}" }
+                    for (key in listOf("search.recent", "media.smartPlaylists.v1", "playback.bookmarks.v1")) {
+                        val saved = source.getStringOrNull(key) ?: continue
+                        if (target.getStringOrNull(key) == null) target.putString(key, saved)
+                        if (target.getStringOrNull(key) == saved) source.remove(key)
+                    }
+                }
+            }
             accountId = next
             settings.putString(OWNER_KEY, accountId)
             snapshot = if (adopting) snapshot else load()
@@ -614,6 +636,7 @@ class PersonalLibraryRepository(
         val nextPolicy = PersonalAccessPolicy(active.id, active.child, active.serverIds)
         if (_policy.value != nextPolicy || publishedPin != snapshot.guardianPin) generation++
         publishedPin = snapshot.guardianPin
+        _namespace.value = storageNamespace
         _policy.value = nextPolicy
         // beginSync and failSync write without the lock, so every write here is a compare-and-set.
         _state.update {

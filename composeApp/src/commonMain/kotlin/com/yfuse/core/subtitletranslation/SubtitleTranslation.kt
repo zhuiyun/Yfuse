@@ -8,6 +8,9 @@ data class SubtitleTranslationSettings(
     val model: String = "",
     val apiKey: String = "",
     val targetLanguage: String = "简体中文",
+    @kotlinx.serialization.Transient val glossary: String = "",
+    @kotlinx.serialization.Transient val characterLimit: Int = 0,
+    @kotlinx.serialization.Transient val ownerScope: String = "",
 ) {
     override fun toString(): String = "SubtitleTranslationSettings([redacted])"
 }

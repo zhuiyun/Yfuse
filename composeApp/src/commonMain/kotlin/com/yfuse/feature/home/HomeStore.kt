@@ -471,16 +471,16 @@ internal fun mergeRecommendationRefresh(
         return merged
     }
 
-    val newRows = refresh.content.rows.associateBy { it.title }
-    val oldRows = previous.rows.associateBy { it.title }
+    val newRows = refresh.content.rows.associateBy { it.shelfKey }
+    val oldRows = previous.rows.associateBy { it.shelfKey }
     val titles =
-        (RECOMMENDATION_ROW_ORDER + refresh.content.rows.map { it.title } + previous.rows.map { it.title }).distinct()
+        (RECOMMENDATION_ROW_ORDER.map(TmdbRowTitles::key) + refresh.content.rows.map { it.shelfKey } + previous.rows.map { it.shelfKey }).distinct()
     val rows =
         titles.mapNotNull { title ->
-            if (title in refresh.incompleteRows) {
+            if (title in refresh.incompleteRows.map(TmdbRowTitles::key)) {
                 val items =
                     mergeItems(newRows[title]?.items.orEmpty(), oldRows[title]?.items.orEmpty(), MAX_MERGED_ROW_ITEMS)
-                items.takeIf { it.isNotEmpty() }?.let { TmdbRow(title, it) }
+                items.takeIf { it.isNotEmpty() }?.let { TmdbRow(TmdbRowTitles.label(title), it, title) }
             } else {
                 newRows[title]
             }

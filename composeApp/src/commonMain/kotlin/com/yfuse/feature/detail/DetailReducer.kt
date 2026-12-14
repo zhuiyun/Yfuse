@@ -61,6 +61,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     watchLater = false,
                     watchLaterLoading = true,
                     watchLaterMutating = false,
+                    watchLaterReceipt = null,
                     selectedVersionId =
                         msg.detail.versions
                             .firstOrNull()
@@ -215,6 +216,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                 ) {
                     copy(
                         watchLater = msg.value,
+                        watchLaterReceipt = null,
                         actionMessage = null,
                     )
                 } else {
@@ -232,14 +234,25 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                 if (
                     server?.id == msg.serverId && detail?.id == msg.itemId
                 ) {
-                    copy(watchLaterMutating = msg.value)
+                    copy(
+                        watchLaterMutating = msg.value,
+                        watchLaterReceipt =
+                            if (msg.added &&
+                                watchLater &&
+                                !msg.value
+                            ) {
+                                msg.serverId to msg.itemId
+                            } else {
+                                null
+                            },
+                    )
                 } else {
                     this
                 }
-            is DetailMsg.ActionMessage -> copy(actionMessage = msg.value)
+            is DetailMsg.ActionMessage -> copy(actionMessage = msg.value, watchLaterReceipt = null)
             // The failure is what the 提示 says next, so it is seen before a dismissal clears it; it
             // used to wait behind whatever notice was up and then return after every later one.
-            DetailMsg.MessageDismissed -> copy(actionMessage = null, sourceFailure = null)
+            DetailMsg.MessageDismissed -> copy(actionMessage = null, sourceFailure = null, watchLaterReceipt = null)
             is DetailMsg.SourceFailure ->
                 copy(sourceFailure = msg.value, selectionLoading = false, pendingSource = null, actionMessage = null)
             is DetailMsg.AudioLanguageSelected ->
@@ -356,6 +369,7 @@ internal object DetailReducer : Reducer<DetailState, DetailMsg> {
                     watchLater = if (organizationSourceChanged) false else watchLater,
                     watchLaterLoading = if (organizationSourceChanged) true else watchLaterLoading,
                     watchLaterMutating = if (organizationSourceChanged) false else watchLaterMutating,
+                    watchLaterReceipt = if (organizationSourceChanged) null else watchLaterReceipt,
                     episodes = msg.episodes ?: episodes,
                     episodeFilesReady = msg.episodes != null || episodeFilesReady,
                     episodesLoading = msg.episodes == null && episodesLoading,

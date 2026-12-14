@@ -443,6 +443,14 @@ class WatchTogetherClient internal constructor(
         }
     }
 
+    internal fun setAlignment(alignment: WatchAlignment) {
+        _state.update { state ->
+            val visible = state.connected && !state.isHost && !state.reconnecting && state.localMediaAvailable
+            val next = if (visible) alignment else WatchAlignment.Idle
+            if (state.alignment == next) state else state.copy(alignment = next)
+        }
+    }
+
     fun updatePlaybackStatus(
         ready: Boolean,
         buffering: Boolean,
@@ -766,7 +774,9 @@ class WatchTogetherClient internal constructor(
             )
             synchronized(this) {
                 if (!sessionOwnership.isCurrent(generation)) return
-                _state.update { it.copy(connecting = false, reconnecting = true, error = null) }
+                _state.update {
+                    it.copy(connecting = false, reconnecting = true, error = null, alignment = WatchAlignment.Idle)
+                }
             }
             delay(retryDelayMs)
         }
@@ -1198,6 +1208,7 @@ class WatchTogetherClient internal constructor(
                 reconnecting = false,
                 roomCode = wire.roomCode ?: current.roomCode,
                 isHost = isHost,
+                alignment = if (handedOver) WatchAlignment.Idle else current.alignment,
                 canControl = canControl,
                 controlMode =
                     wire.controlMode?.let(WatchControlMode::fromWire)
@@ -1303,7 +1314,17 @@ class WatchTogetherClient internal constructor(
         }
     }
 
-    private fun sendPlaybackStatus() {
+    fun vote(ids: List<String>) {
+        if (ids.size <= 3 && _state.value.participants.any { it.lobbyVoted != null }) {
+            sendPlaybackStatus(ids, null)
+        }
+    }
+
+    fun confirmVersion(sequence: Long) {
+        if (_state.value.participants.any { it.lobbyVoted != null }) sendPlaybackStatus(null, sequence)
+    }
+
+    private fun sendPlaybackStatus(ballot: List<String>? = null, confirmed: Long? = null) {
         val state = _state.value
         if (!state.connected || state.reconnecting) return
         val message =
@@ -1312,6 +1333,9 @@ class WatchTogetherClient internal constructor(
                 val candidate =
                     WatchWireMessage(
                         type = "playbackStatus",
+                        lobbyChoices = ballot,
+                        lobbyRevision = ballot?.let { roomPlaylist.state.value.revision },
+                        confirmSequence = confirmed,
                         ready = status.ready,
                         buffering = status.buffering,
                         mediaAvailable = status.mediaAvailable,
@@ -1320,7 +1344,7 @@ class WatchTogetherClient internal constructor(
                         syncDriftMs = status.syncDriftMs,
                         durationMs = status.durationMs,
                     )
-                if (candidate == lastSentPlaybackStatus) return
+                if (candidate == lastSentPlaybackStatus && ballot == null && confirmed == null) return
                 lastSentPlaybackStatus = candidate
                 candidate
             }

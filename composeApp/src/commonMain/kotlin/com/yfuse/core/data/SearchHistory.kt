@@ -4,8 +4,15 @@ import com.russhwolf.settings.Settings
 
 /** Recent search terms, newest first, persisted across launches. */
 class SearchHistory(
-    private val settings: Settings,
+    private val raw: Settings,
+    private val owner: com.yfuse.core.personal.PersonalLibraryRepository? = null,
 ) {
+    internal val namespace get() = owner?.namespace
+    private val settings: Settings get() {
+        val scope = owner?.storageNamespace ?: return raw
+        return com.yfuse.core.personal.PersonalScopedSettings(raw) { scope }
+    }
+
     private companion object {
         const val KEY = "search.recent"
 

@@ -47,7 +47,7 @@ class ValidationEnvironmentTest(unittest.TestCase):
 
     def test_project_minor_api_sdk_directory_is_recognized(self):
         with tempfile.TemporaryDirectory() as temp:
-            platform = Path(temp) / 'platforms' / 'android-37.0'
+            platform = Path(temp) / 'platforms' / 'android-37.1'
             platform.mkdir(parents=True)
             (platform / 'android.jar').touch()
             with patch.dict(ENV.os.environ, {'ANDROID_HOME': temp}):

@@ -25,13 +25,15 @@ internal fun rememberPlaybackBookmarkBinding(
     item: PlayerMediaItem?,
     positionMs: () -> Long,
 ): Pair<PlaybackBookmarkPanelState, PlaybackBookmarkActions> {
-    var store by remember(preferences) { mutableStateOf<PlaybackBookmarks?>(null) }
-    LaunchedEffect(preferences) { store = withContext(Dispatchers.IO) { preferences.bookmarks } }
+    val owner = remember { org.koin.core.context.GlobalContext.get().get<com.yfuse.core.personal.PersonalLibraryRepository>() }
+    val namespace by owner.namespace.collectAsState()
+    var store by remember(preferences, namespace) { mutableStateOf<PlaybackBookmarks?>(null) }
+    LaunchedEffect(preferences, namespace) { store = withContext(Dispatchers.IO) { preferences.bookmarksFor(namespace) } }
     val key = item?.takeIf { it.id.isNotBlank() }?.let { PlaybackBookmarkKey(it.serverId, it.id, it.versionId) }
-    var error by remember(key) { mutableStateOf<String?>(null) }
-    var notice by remember(key) { mutableStateOf<String?>(null) }
-    var highlightedPosition by remember(key) { mutableStateOf<Long?>(null) }
-    var deleted by remember(key) { mutableStateOf<PlaybackBookmark?>(null) }
+    var error by remember(key, namespace) { mutableStateOf<String?>(null) }
+    var notice by remember(key, namespace) { mutableStateOf<String?>(null) }
+    var highlightedPosition by remember(key, namespace) { mutableStateOf<Long?>(null) }
+    var deleted by remember(key, namespace) { mutableStateOf<PlaybackBookmark?>(null) }
     val work = remember { ExclusiveUiOperation() }
     val latestKey by rememberUpdatedState(key)
     val scope = rememberCoroutineScope()
@@ -82,6 +84,9 @@ internal fun rememberPlaybackBookmarkBinding(
         undoTitle = deleted?.title,
     ) to
         PlaybackBookmarkActions(
+            onCaption = { time, text ->
+                update("已保存字幕书签", time) { save(it, time, text.take(24), "") }
+            },
             onSave = { title, note ->
                 val capturedPosition = positionMs().coerceAtLeast(0)
                 update(

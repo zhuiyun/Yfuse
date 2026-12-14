@@ -382,11 +382,14 @@ private fun TargetThemeColors(
         LocalPalette provides shown.palette,
         LocalAccentColors provides shown.accent,
     ) {
-        MaterialTheme(
-            colorScheme = scheme,
-            typography = AppTypography.material,
-            shapes = AppShapes.material,
-            content = content,
-        )
+        val background = rememberThemeConsumerColor(shown.palette.background)
+        CompositionLocalProvider(LocalThemeSurface provides background) {
+            MaterialTheme(
+                colorScheme = scheme,
+                typography = AppTypography.material,
+                shapes = AppShapes.material,
+                content = content,
+            )
+        }
     }
 }

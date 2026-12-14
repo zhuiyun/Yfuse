@@ -298,6 +298,7 @@ private fun LibraryGridContent(
                 baseUrl = baseUrl,
                 accessToken = accessToken,
                 onOpen = { item -> component.onOpenItem(item.id) },
+                onPlay = { item -> component.onPlayItem(item.id) },
                 onDismiss = { randomPickOpen = false },
             )
         }

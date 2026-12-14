@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -39,9 +44,11 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalCompactForm
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OverlayHeader
+import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.YfButton
 import com.yfuse.core.designsystem.YfButtonTone
 import com.yfuse.core.designsystem.contentHandoff
@@ -49,6 +56,7 @@ import com.yfuse.core.designsystem.glassButtonLift
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.mutedGlassControl
+import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.model.MediaServerKind
@@ -63,6 +71,7 @@ import com.yfuse.feature.servers.ServersIntent
 import com.yfuse.feature.servers.ServersState
 import com.yfuse.feature.servers.hasInputSince
 import com.yfuse.feature.servers.rememberServerConnectionIntent
+import com.yfuse.feature.servers.serverFormOutline
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -97,6 +106,7 @@ fun AddServerDialog(
     val openedForm = remember(state.editingServerId) { form }
     val holdsInput = form.hasInputSince(openedForm)
     var confirmDiscard by remember { mutableStateOf(false) }
+    var chooseProtocol by remember { mutableStateOf(false) }
     // One rule for the button and for the keyboard's 完成, so the keyboard cannot send a form the
     // button would refuse. The name-only shortcut is not open while signing in again: that needs
     // the credentials, so a Plex server offers 重新登录 once a token is in or its account signs in.
@@ -113,7 +123,18 @@ fun AddServerDialog(
 
     GlassDialog(
         onDismiss = onDismiss,
+        modifier =
+            Modifier.drawWithContent {
+                drawContent()
+                if (confirmDiscard || chooseProtocol) {
+                    drawRoundRect(
+                        Color.Black.copy(alpha = 0.34f),
+                        cornerRadius = CornerRadius(24.dp.toPx()),
+                    )
+                }
+            },
         scrollable = false,
+        adaptFormToIme = true,
         contentPadding = 20.dp,
         windowPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         shape = RoundedCornerShape(24.dp),
@@ -137,13 +158,17 @@ fun AddServerDialog(
             onClose = { if (holdsInput) confirmDiscard = true else onDismiss() },
         )
 
-        // Only the fields scroll. The header, validation message, and submit button remain
-        // visible even on a short screen or while the IME is open.
+        // The entire panel scrolls when the IME leaves too little space for pinned actions.
+        val compact = LocalCompactForm.current
+        val fields = rememberScrollState()
+        if (!compact && fields.canScrollBackward) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+        }
         Column(
             Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                .then(if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(fields))
+                .padding(horizontal = if (compact) 12.dp else 0.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -187,25 +212,30 @@ fun AddServerDialog(
                     nextField = portFocus,
                     leading = {
                         val scheme = if (form.https) "https://" else "http://"
-                        Text(
-                            scheme,
-                            style = AppTypography.body.medium,
-                            color = palette.text,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier =
-                                Modifier.pressableTarget(
-                                    AppShapes.pill,
-                                    enabled = !form.submitting,
-                                    onClickLabel = if (form.https) "切换到 HTTP" else "切换到 HTTPS",
-                                ) { sendIntent(ServersIntent.ProtocolChanged(!form.https)) },
-                        )
+                                Modifier
+                                    .pressableTarget(
+                                        AppShapes.pill,
+                                        enabled = !form.submitting,
+                                        onClickLabel = "选择连接协议",
+                                    ) { chooseProtocol = true }
+                                    .background(accent.container, AppShapes.pill)
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                        ) {
+                            Text(scheme, style = AppTypography.caption.strong, color = palette.text)
+                            Icon(AppIcons.ChevronDown, null, tint = palette.text, modifier = Modifier.size(14.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
                     },
                 ) { sendIntent(ServersIntent.HostChanged(it)) }
                 val invalid = form.host.isNotBlank() && !validEndpoint
                 Text(
                     when {
                         invalid -> endpointValidation.message ?: "请检查服务器地址和端口"
-                        !form.https -> "HTTP 未加密，轻点 http:// 切换到 HTTPS"
-                        else -> "可粘贴完整地址，轻点 https:// 切换协议"
+                        !form.https -> "HTTP 未加密，轻点切换至 HTTPS"
+                        else -> "可粘贴完整地址"
                     },
                     style = AppTypography.caption.regular,
                     color = if (invalid) palette.error else palette.sub2,
@@ -462,11 +492,9 @@ fun AddServerDialog(
             }
         }
 
-        // Outside the scrolling form, immediately above the button that produced it. As the
-        // form's last child it was drawn past the bottom of a 400dp scroll box that the
-        // fields already overflow, so a failed connection looked like the button simply
-        // stopped spinning — the one moment the dialog has something to say and it was the
-        // one thing the user could not see.
+        if (!compact && fields.canScrollForward) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+        }
         if (form.error != null) {
             Text(
                 form.error,
@@ -478,6 +506,19 @@ fun AddServerDialog(
                 // the connection had failed.
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).liveStatus(assertive = true),
             )
+        } else if (!authorizing &&
+            !form.submitting &&
+            !canSubmit &&
+            validEndpoint &&
+            !nameOnly &&
+            !form.hasCredentials
+        ) {
+            Text(
+                if (form.kind == MediaServerKind.Plex) "请登录 Plex 或填写 Token" else "请输入用户名，或使用快速连接",
+                style = AppTypography.caption.regular,
+                color = palette.sub,
+                modifier = Modifier.padding(top = 6.dp).liveStatus(),
+            )
         }
 
         ServerFormButton(
@@ -488,13 +529,32 @@ fun AddServerDialog(
                     else -> "登录"
                 },
             onClick = submit,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             primary = true,
             enabled = canSubmit,
             loading = form.submitting,
         )
 
         // Opened from inside the form, so it belongs to this dialog rather than to its owner.
+        if (chooseProtocol) {
+            GlassDialog(onDismiss = { chooseProtocol = false }, dimBackground = true) {
+                OverlayHeader(title = "连接协议", onClose = { chooseProtocol = false })
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (secure in listOf(true, false)) {
+                        OverlayOptionRow(
+                            label = if (secure) "HTTPS" else "HTTP",
+                            description = if (secure) "加密连接" else "未加密，仅在可信网络中使用",
+                            selected = form.https == secure,
+                            onClick =
+                                overlayAction {
+                                    chooseProtocol = false
+                                    if (form.https != secure) sendIntent(ServersIntent.ProtocolChanged(secure))
+                                },
+                        )
+                    }
+                }
+            }
+        }
         if (confirmDiscard) {
             ConfirmDialog(
                 title = "放弃更改？",
@@ -502,6 +562,7 @@ fun AddServerDialog(
                 confirmLabel = "放弃",
                 dismissLabel = "继续编辑",
                 destructive = true,
+                emphasizeDismiss = true,
                 onConfirm = {
                     confirmDiscard = false
                     onDismiss()
@@ -524,7 +585,8 @@ private fun PlexChoiceRow(
             .fillMaxWidth()
             .pressableTarget(AppShapes.control, role = Role.Button, onClick = onClick)
             .shadow(glassButtonLift(palette), AppShapes.control)
-            .mutedGlassControl(AppShapes.control, palette.card2, palette.border)
+            .mutedGlassControl(AppShapes.control, palette.card2, border = null)
+            .serverFormOutline(AppShapes.control)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -596,7 +658,7 @@ private fun ServerFormButton(
     YfButton(
         label = label,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.serverFormOutline(AppShapes.control),
         // The spinner retains the action's identity while pressable blocks repeat submissions.
         enabled = enabled || loading,
         loading = loading,

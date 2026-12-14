@@ -2,9 +2,9 @@
 
 Yfuse is a Kotlin Multiplatform Android client with a Ktor watch-together relay.
 
-The phone app navigates through a bottom bar of four tabs — 首页 (Home), 库 (Library),
-服务器 (Servers) and 我的 (Profile) — plus a separate search key that opens the full-screen
-search surface from any tab.
+The phone app has 媒体库 (Library), an optional 首页 (custom Home), 观看 (Watching),
+服务器 (Servers and sources) and 我的 (Profile). Search is available from every tab.
+Discovery and the calendar are available from Watching.
 
 ## Supported Android devices
 
@@ -17,8 +17,8 @@ support 32-bit-only devices, x86/x86_64 Android emulators, or x86 Chromebooks.
 For reproducible script/CI checks and explicit partial/blocked Harmony results, see
 [the validation environment guide](docs/VALIDATION_ENVIRONMENT.md).
 
-The build uses AGP 9.4.1, Gradle 9.8.2, Kotlin 2.4.21, and Android SDK Platform 37.0. Install
-`platforms;android-37.0` before building. The phone, TV and performance-test source targets
+The build uses AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0, and Android SDK Platform 37.1. Install
+`platforms;android-37.1` before building. The phone, TV and performance-test source targets
 Android API 37, and packages built from it since the migration do too; physical-device checks
 are tracked in [the Android 17 migration and device validation checklist](docs/ANDROID17_MIGRATION_20260920.md).
 `:composeApp` and `:tvApp` own Android packaging, manifests, signing, and runtime

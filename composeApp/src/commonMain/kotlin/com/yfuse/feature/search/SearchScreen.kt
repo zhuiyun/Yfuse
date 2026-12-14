@@ -208,14 +208,16 @@ private fun SearchHomeScreen(
     var showPeople by rememberSaveable { mutableStateOf(false) }
     var compactResults by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    val playlistEditor = remember { SmartPlaylistEditorState() }
+    val playlistOwner = currentPlaylistStore()
+    val playlistEditor = remember(playlistOwner) { SmartPlaylistEditorState() }
     val sharer = rememberPosterCardSharer()
-    val state by component.store.states.collectAsState(component.store.state)
+    val unmasked by component.store.states.collectAsState(component.store.state)
+    val state = spoilerSafeResults(unmasked)
     val access by component.access.collectAsState()
     val fileSources by component.fileSources.sources.collectAsState()
     val fileLaunch by component.fileSources.launch.collectAsState()
     val fileNotice by component.fileSources.notice.collectAsState()
-    var sourceFilter by rememberSaveable { mutableStateOf("all") }
+    var sourceFilter by rememberSaveable(playlistOwner, state.playlistName, state.playlistSource) { mutableStateOf(state.playlistSource) }
     val includeServers = sourceFilter == "all" || sourceFilter == "servers"
     LaunchedEffect(includeServers) { component.store.accept(SearchIntent.SetRemoteSearchEnabled(includeServers)) }
     val fileResults = rememberFileSourceSearch(component, state, sourceFilter, access.canManageServers)
@@ -226,9 +228,7 @@ private fun SearchHomeScreen(
     LaunchedEffect(access.canManageServers, fileSources) {
         if (!access.canManageServers) {
             component.fileSources.closeBrowser()
-            sourceFilter = "all"
-        } else if (sourceFilter.startsWith("source:") && fileSources.none { "source:${it.id}" == sourceFilter }) {
-            sourceFilter = "all"
+            if (state.playlistName == null) sourceFilter = "all"
         }
     }
     val actionMessage by component.flags.message.collectAsState()
@@ -310,7 +310,7 @@ private fun SearchHomeScreen(
             sourceFilter == "servers" -> "媒体服务器"
             sourceFilter == "files" -> "文件来源"
             sourceFilter.startsWith("source:") ->
-                fileSources.firstOrNull { "source:${it.id}" == sourceFilter }?.name ?: "文件来源"
+                fileSources.firstOrNull { "source:${it.id}" == sourceFilter }?.name ?: "原文件来源不可用 · 请重新选择"
             else -> "全部来源"
         }
     val stickyFilterCount = state.filterCount - if (state.type != SearchType.All) 1 else 0
@@ -501,8 +501,12 @@ private fun SearchHomeScreen(
                                     .then(resultHandoff.item(key = "empty")),
                             ) {
                                 EmptyResults(
-                                    filtered = state.type != SearchType.All,
-                                    onShowAllTypes = { store.accept(SearchIntent.SetType(SearchType.All)) },
+                                    narrowed = state.filterCount > 0 || sourceFilter != "all",
+                                    partial = state.groups.any { it.error != null },
+                                    onReset = {
+                                        sourceFilter = "all"
+                                        store.accept(SearchIntent.ClearFilters)
+                                    },
                                 )
                             }
                         }
@@ -765,7 +769,7 @@ private fun SearchHomeScreen(
 
     if (filtersOpen) {
         SearchFilterSheet(
-            state = state,
+            state = state.copy(playlistSource = sourceFilter),
             onIntent = store::accept,
             playlistEditor = playlistEditor,
             onDismiss = { filtersOpen = false },
@@ -1458,28 +1462,24 @@ private fun SearchCoverageNotice(
     }
 }
 
-/**
- * Nothing matched. Narrowed to one type, the way out is to widen it again, one tap from here
- * rather than back up at the chips. The search handoff already brings this in, so the hint's
- * own entrance stays off.
- */
 @Composable
 private fun EmptyResults(
-    filtered: Boolean,
-    onShowAllTypes: () -> Unit,
+    narrowed: Boolean,
+    partial: Boolean,
+    onReset: () -> Unit,
 ) {
-    if (filtered) {
+    if (narrowed) {
         PageHint(
-            "这个类型下没有匹配的内容",
+            if (partial) "已连接的服务器中没有符合筛选条件的内容" else "当前筛选范围内没有匹配的内容",
             modifier = Modifier.fillMaxWidth(),
-            actionLabel = "查看全部类型",
-            onAction = onShowAllTypes,
+            actionLabel = "重置筛选",
+            onAction = onReset,
             icon = AppIcons.Search,
             animateEntrance = false,
         )
     } else {
         PageHint(
-            "所有服务器中都没有找到相关内容\n试试片名的一部分",
+            if (partial) "部分服务器未连接，已返回的结果中没有匹配项" else "没有找到相关内容\n试试片名的一部分",
             modifier = Modifier.fillMaxWidth(),
             icon = AppIcons.Search,
             animateEntrance = false,
@@ -1759,3 +1759,26 @@ private val SearchCompactPosterHeight = 78.dp
  * sentence. The next card still peeks past the edge, which is what says the row scrolls.
  */
 private val SearchResultCardWidth = 300.dp
+
+@Composable
+private fun spoilerSafeResults(state: SearchState): SearchState {
+    val graph = org.koin.core.context.GlobalContext.get()
+    val owner by graph.get<com.yfuse.core.personal.PersonalLibraryRepository>().namespace.collectAsState()
+    val visible = LocalRouteVisible.current
+    return remember(state, owner, visible) {
+        val prefs = com.yfuse.core.personal.PersonalScopedSettings(graph.get()) { owner }
+        val hidden = mutableSetOf<String>()
+        val groups = state.groups.map { group ->
+            group.copy(items = group.items.map { item ->
+                if (!item.played && item.type.equals("Episode", true) &&
+                    prefs.getBoolean(com.yfuse.feature.detail.spoilerKey(group.serverId, item.posterItemId), false)) {
+                    hidden += item.id
+                    item.copy(title = "未看剧集", subtitle = null, overview = null, stillTag = null, backdropTag = null)
+                } else item
+            })
+        }
+        if (hidden.isEmpty()) state else state.copy(groups = groups, items = state.items.map { item ->
+            if (item.id in hidden) item.copy(title = "未看剧集", subtitle = null, overview = null, stillTag = null, backdropTag = null) else item
+        })
+    }
+}

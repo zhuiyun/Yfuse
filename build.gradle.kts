@@ -118,7 +118,7 @@ subprojects {
         filter {
             // Generated sources are nobody's to format.
             exclude { it.file.path.contains("/build/") }
-            // tvShared also compiles the phone KMP trees. phoneShared owns their ktlint
+            // phoneShared owns the shared production tree and its ktlint
             // tasks; only TV-specific sources are checked here.
             if (project.name == "tvShared") {
                 exclude { element ->

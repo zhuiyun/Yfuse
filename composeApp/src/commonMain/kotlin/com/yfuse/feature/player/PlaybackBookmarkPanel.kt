@@ -32,6 +32,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
+import com.yfuse.core.designsystem.InputLimitHint
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
@@ -54,6 +55,7 @@ data class PlaybackBookmarkPanelState(
 )
 
 data class PlaybackBookmarkActions(
+    val onCaption: (Long, String) -> Unit = { _, _ -> },
     val onSave: (String, String) -> Unit = { _, _ -> },
     val onDelete: (Long) -> Unit = {},
     val onSeek: (Long) -> Unit = {},
@@ -75,7 +77,7 @@ internal fun PlaybackBookmarkPanel(
     Spacer(Modifier.height(4.dp))
     BasicTextField(
         value = title,
-        onValueChange = { title = it.take(80) },
+        onValueChange = { title = it },
         singleLine = true,
         textStyle = AppTypography.body.medium.copy(color = Color.White),
         cursorBrush = SolidColor(Color.White),
@@ -99,12 +101,13 @@ internal fun PlaybackBookmarkPanel(
         },
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "书签名称" },
     )
+    InputLimitHint(title, 80)
     Spacer(Modifier.height(10.dp))
     Text("备注（可选）", color = Color.White.copy(alpha = 0.78f), style = AppTypography.caption.medium)
     Spacer(Modifier.height(4.dp))
     BasicTextField(
         value = note,
-        onValueChange = { note = it.take(240) },
+        onValueChange = { note = it },
         maxLines = 3,
         textStyle = AppTypography.body.medium.copy(color = Color.White),
         cursorBrush = SolidColor(Color.White),
@@ -130,7 +133,14 @@ internal fun PlaybackBookmarkPanel(
     )
     Spacer(Modifier.height(6.dp))
     if (state.available) {
-        OptionRow("保存当前播放时间", selected = false, busy = state.busy, onClick = { actions.onSave(title, note) })
+        InputLimitHint(note, 240)
+        OptionRow(
+            "保存当前播放时间",
+            selected = false,
+            busy = state.busy,
+            enabled = !state.busy && title.length <= 80 && note.length <= 240,
+            onClick = { actions.onSave(title, note) },
+        )
     }
     state.error?.let {
         Text(

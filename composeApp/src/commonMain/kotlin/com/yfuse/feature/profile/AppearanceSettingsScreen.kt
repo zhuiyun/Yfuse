@@ -2,6 +2,7 @@ package com.yfuse.feature.profile
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,7 @@ import com.yfuse.core.data.BadgePackRepository
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.LocalPalette
@@ -102,7 +104,7 @@ private fun AppearanceOverview(
     val modes = listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)
     SettingsPage(title = "外观与交互", onBack = onBack, showBackButton = !LocalWideWindow.current) {
         motionItem(key = "appearance-theme") {
-            Section("主题") {
+            Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
                 SettingsCard {
                     SettingSegmentRow(
                         "主题",
@@ -142,7 +144,7 @@ private fun AppearanceOverview(
             Section("布局与交互") {
                 SettingsCard {
                     SwitchRow(
-                        "显示海报名",
+                        "海报下显示片名",
                         posterNames,
                         true,
                         icon = AppIcons.Subtitle,

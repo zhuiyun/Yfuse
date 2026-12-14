@@ -22,6 +22,8 @@ sealed interface DeviceHandoffIntent {
 
     data object PageHidden : DeviceHandoffIntent
 
+    data object Refresh : DeviceHandoffIntent
+
     /** 接力播放 to the device with [sessionId]. */
     data class Send(
         val sessionId: String,
@@ -76,6 +78,11 @@ class DeviceHandoffStoreFactory(
         override fun executeIntent(intent: DeviceHandoffIntent) {
             when (intent) {
                 DeviceHandoffIntent.PageShown -> refreshPresenceWhileShown()
+                DeviceHandoffIntent.Refresh -> {
+                    presence?.cancel()
+                    presence = null
+                    refreshPresenceWhileShown()
+                }
                 DeviceHandoffIntent.PageHidden -> {
                     presence?.cancel()
                     presence = null

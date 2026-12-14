@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -26,6 +28,13 @@ class ContinueWatchingWidget : AppWidgetProvider() {
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
+    ) = scheduleWidgetUpdate(context)
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
     ) = scheduleWidgetUpdate(context)
 }
 
@@ -116,10 +125,17 @@ class ContinueWatchingWidgetWorker(
             ),
         )
         view.setOnClickPendingIntent(R.id.widget_follow, destination("follow", follow?.serverId, follow?.seriesItemId))
-        AppWidgetManager
-            .getInstance(
-                context,
-            ).updateAppWidget(ComponentName(context, ContinueWatchingWidget::class.java), view)
+        val manager = AppWidgetManager.getInstance(context)
+        val component = ComponentName(context, ContinueWatchingWidget::class.java)
+        for (id in manager.getAppWidgetIds(component)) {
+            val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            val scale =
+                context.resources.configuration.fontScale
+                    .coerceAtLeast(1f)
+            val compact = height > 0 && height < 124 + 36 * scale
+            view.setViewVisibility(R.id.widget_follow, if (compact) View.GONE else View.VISIBLE)
+            manager.updateAppWidget(id, view)
+        }
         return Result.success()
     }
 }

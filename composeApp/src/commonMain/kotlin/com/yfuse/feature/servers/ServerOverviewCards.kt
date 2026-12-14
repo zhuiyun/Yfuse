@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.LatencySeverity
@@ -95,7 +98,7 @@ internal fun ServersHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "我的服务器",
+            "服务器与来源",
             style = AppTypography.display.regular,
             color = palette.text,
             maxLines = 1,
@@ -485,6 +488,8 @@ internal fun EmptyServers(onAdd: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
+            .wrapContentWidth()
+            .widthIn(max = 520.dp)
             .glass(AppShapes.card, palette.card2, palette.border)
             .padding(horizontal = 18.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -494,16 +499,22 @@ internal fun EmptyServers(onAdd: () -> Unit) {
         Text("连接 Emby、Jellyfin 或 Plex 服务器", style = AppTypography.body.strong, color = palette.text)
         Spacer(Modifier.height(4.dp))
         Text(
-            "填入地址和账号即可，之后可以随时在这里切换",
+            "填写地址和账号，随时切换服务器",
             style = AppTypography.caption.regular,
             color = palette.sub2,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        PrimaryToolbarPill(
-            icon = AppIcons.Add,
-            label = "添加服务器",
-            contentDescription = "添加服务器",
-            onClick = onAdd,
-        )
+        AddServerAction(onAdd)
     }
+}
+
+@Composable
+internal fun AddServerAction(onAdd: () -> Unit) {
+    PrimaryToolbarPill(
+        icon = AppIcons.Add,
+        label = "添加服务器",
+        contentDescription = "添加服务器",
+        onClick = onAdd,
+    )
 }

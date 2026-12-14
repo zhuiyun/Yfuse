@@ -63,6 +63,21 @@ internal fun WidgetPageContent(
     }
     val sections = page.sections.filterNot { it.hidden }
     val feeds = rememberWidgetPageFeeds(sections, repository)
+    // Group only identical, empty failures. Rows with cached content keep their own recovery.
+    val failed = mutableMapOf<Pair<String, String>, MutableList<String>>()
+    for (section in sections) {
+        val snapshot = key(section.id) { feeds.getValue(section.id).state.collectAsState() }.value
+        val error = snapshot.error
+        if (error != null && snapshot.items.isEmpty() && !snapshot.busy) {
+            val failure = section.widgetId to widgetFailureMessage(error)
+            failed.getOrPut(failure) { mutableListOf() }.add(section.id)
+        }
+    }
+    val grouped =
+        failed.values
+            .filter { it.size > 1 }
+            .flatMap { group -> group.map { it to group } }
+            .toMap()
     val homeActive = active && browsePath.isEmpty()
     WidgetHomeRefresh(feeds.values.toList(), homeActive) {
         WidgetHomeSections(
@@ -70,9 +85,20 @@ internal fun WidgetPageContent(
             bottomInset = floatingNavigationContentInset(),
             empty = { WidgetEmptyState(AppIcons.Home, "首页还没有内容", "添加栏目，或重新显示已隐藏的栏目。", "编辑页面", onEdit) },
         ) { section ->
-            WidgetSectionContent(section, feeds.getValue(section.id), homeActive, onBrowse = {
-                browse(section)
-            }, onOpen = { open(section, it) })
+            val feed = feeds.getValue(section.id)
+            val group = grouped[section.id]
+            if (group != null && group.first() != section.id) {
+                WidgetFeedRefreshEffect(feed, homeActive)
+            } else {
+                WidgetSectionContent(
+                    section,
+                    feed,
+                    homeActive,
+                    group = group?.map(feeds::getValue),
+                    onBrowse = { browse(section) },
+                    onOpen = { open(section, it) },
+                )
+            }
         }
     }
     val browseStates =
@@ -127,6 +153,7 @@ private fun WidgetSectionContent(
     section: WidgetSection,
     feed: WidgetFeed,
     active: Boolean,
+    group: List<WidgetFeed>?,
     onBrowse: () -> Unit,
     onOpen: (WidgetMedia) -> Unit,
 ) {
@@ -140,6 +167,12 @@ private fun WidgetSectionContent(
         }
     }
     WidgetFeedRefreshEffect(feed, active)
+    if (group != null && state.error != null) {
+        WidgetLoadError(state.error.orEmpty(), busy = false, failedCount = group.size) {
+            group.distinct().forEach { it.retry() }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -175,7 +208,7 @@ private fun WidgetSectionContent(
             state.error ?: lastError.takeIf {
                 state.busy
             }
-        )?.let { WidgetLoadError(it, state.busy, state.items.isNotEmpty(), feed::retry) }
+        )?.let { WidgetLoadError(it, state.busy, state.items.isNotEmpty(), onRetry = feed::retry) }
     }
 }
 
@@ -184,6 +217,7 @@ internal fun WidgetLoadError(
     message: String,
     busy: Boolean,
     hasContent: Boolean = false,
+    failedCount: Int = 1,
     onRetry: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -200,6 +234,8 @@ internal fun WidgetLoadError(
                         "正在重新连接"
                     } else if (hasContent) {
                         "后续内容暂未加载"
+                    } else if (failedCount > 1) {
+                        "$failedCount 个栏目暂时无法加载"
                     } else {
                         "内容暂时无法加载"
                     },

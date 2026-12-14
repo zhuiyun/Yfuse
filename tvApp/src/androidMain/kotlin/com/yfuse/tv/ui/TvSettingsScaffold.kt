@@ -19,6 +19,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.DarkPalette
+import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.overlayDismiss
+import com.yfuse.tv.focus.requestFocusWhenAttached
+import com.yfuse.tv.focus.tvFocusScope
 
 /**
  * The settings sub-pages a television viewer can reach.
@@ -186,12 +195,40 @@ internal fun TvSettingRow(
     /** True for a row that is one choice among others — see [TvFocusableSurface]. */
     selectable: Boolean = false,
 ) {
+    val details = listOfNotNull(subtitle, value.takeIf { it.isNotBlank() }).joinToString("\n")
+    var showDetails by remember(stableId) { mutableStateOf(false) }
+    var clippedSubtitle by remember(subtitle) { mutableStateOf(false) }
+    var clippedValue by remember(value) { mutableStateOf(false) }
+    val clipped = clippedSubtitle || clippedValue
+    if (showDetails) {
+        val close = remember { FocusRequester() }
+        LaunchedEffect(Unit) { close.requestFocusWhenAttached() }
+        GlassDialog(onDismiss = { showDetails = false }, maxWidth = 640.dp) {
+            val dismiss = overlayDismiss { showDetails = false }
+            Column(
+                Modifier.fillMaxWidth().tvFocusScope(trapFocus = true),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(title, color = TvOnSurface, fontSize = TvType.section)
+                Text(details, color = TvOnSurfaceMuted, fontSize = TvType.body)
+                TvActionButton(
+                    label = "返回",
+                    stableId = "details:close",
+                    focusScope = "$focusScope:details",
+                    focusMemory = focusMemory,
+                    onClick = dismiss,
+                    focusRequester = close,
+                )
+            }
+        }
+    }
     TvFocusableSurface(
         stableId = stableId,
         focusScope = focusScope,
         focusMemory = focusMemory,
         onClick = onClick,
-        contentDescription = if (value.isBlank()) title else "$title，$value",
+        contentDescription = listOf(title, details).filter { it.isNotBlank() }.joinToString("，"),
+        onContextMenu = if (clipped) ({ showDetails = true }) else null,
         modifier = modifier.fillMaxWidth(),
         selected = selected,
         selectable = selectable,
@@ -230,9 +267,13 @@ internal fun TvSettingRow(
                         subtitle,
                         color = TvOnSurfaceMuted,
                         fontSize = TvType.caption,
-                        maxLines = if (rowFocused || !enabled) Int.MAX_VALUE else 2,
+                        maxLines = 2,
+                        onTextLayout = { clippedSubtitle = it.hasVisualOverflow },
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (clipped) {
+                    Text("长按确认键查看全文", color = if (rowFocused) TvAccent else TvOnSurfaceMuted, fontSize = TvType.caption)
                 }
             }
             if (value.isNotBlank()) {
@@ -241,7 +282,8 @@ internal fun TvSettingRow(
                     value,
                     modifier = Modifier.weight(0.65f),
                     textAlign = TextAlign.End,
-                    maxLines = if (rowFocused) Int.MAX_VALUE else 2,
+                    maxLines = 2,
+                    onTextLayout = { clippedValue = it.hasVisualOverflow },
                     overflow = TextOverflow.Ellipsis,
                     color =
                         if (rowFocused &&

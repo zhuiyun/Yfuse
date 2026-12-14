@@ -157,7 +157,13 @@ internal fun SettingsPanel(
     modifier: Modifier = Modifier,
 ) {
     var subtitlePage by remember(kind, trackPanelMode) {
-        mutableStateOf(if (state.subtitleTracks.isEmpty()) SubtitlePage.Search else SubtitlePage.Tracks)
+        mutableStateOf(
+            when {
+                remoteSubtitles.translation?.let { it.running || it.visible } == true -> SubtitlePage.Translate
+                state.subtitleTracks.isEmpty() -> SubtitlePage.Search
+                else -> SubtitlePage.Tracks
+            },
+        )
     }
     var advancedPage by remember(kind) { mutableStateOf(AdvancedPage.Root) }
     var problemOpen by remember { mutableStateOf(false) }
@@ -183,7 +189,7 @@ internal fun SettingsPanel(
                 CompactChoiceGrid(
                     options = SubtitlePage.entries.map { it.label },
                     selectedIndex = subtitlePage.ordinal,
-                    columns = 4,
+                    columns = SubtitlePage.entries.size,
                     onSelect = { subtitlePage = SubtitlePage.entries[it] },
                 )
                 PlatformBackHandler(enabled = subtitlePage != SubtitlePage.Tracks) {
@@ -218,6 +224,8 @@ internal fun SettingsPanel(
                             subtitleActions = subtitleActions,
                             remoteSubtitles = remoteSubtitles,
                             remoteSubtitleActions = remoteSubtitleActions,
+                            onOnlineApplied = onDismiss,
+                            onOpenTranslation = { subtitlePage = SubtitlePage.Translate },
                             onSelectAudio = onSelectAudio,
                             audioControls = audioControls,
                             audioActions = audioActions,

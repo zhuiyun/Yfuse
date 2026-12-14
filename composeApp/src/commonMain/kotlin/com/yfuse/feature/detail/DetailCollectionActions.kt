@@ -71,7 +71,7 @@ internal class DetailCollectionActions(
             result
                 .onSuccess {
                     if (isVisibleSource(server.id, detail.id)) {
-                        dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, false))
+                        dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, false, added = target))
                     }
                 }.onFailure {
                     if (!isVisibleSource(server.id, detail.id)) return@onFailure

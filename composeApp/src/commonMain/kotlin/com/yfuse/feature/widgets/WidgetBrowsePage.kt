@@ -77,7 +77,7 @@ internal fun WidgetBrowsePage(
                 (state.error ?: lastError.takeIf { state.busy })?.let { error ->
                     item(
                         span = { GridItemSpan(maxLineSpan) },
-                    ) { WidgetLoadError(error, state.busy, state.items.isNotEmpty(), feed::retry) }
+                    ) { WidgetLoadError(error, state.busy, state.items.isNotEmpty(), onRetry = feed::retry) }
                 }
                 if (state.loaded && !state.busy && state.error == null) {
                     if (state.items.isEmpty()) {

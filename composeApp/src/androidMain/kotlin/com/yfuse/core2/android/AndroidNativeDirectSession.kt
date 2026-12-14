@@ -304,6 +304,12 @@ internal class AndroidNativeDirectSession(
             is Command.SelectAudioTrack -> selectAudioTrack(command.trackIndex)
             is Command.SelectSubtitleTrack ->
                 selectSubtitleTrack(command.trackIndex, command.externalTrackId, command.secondary)
+            is Command.AppendSubtitles -> {
+                if (externalSubtitleSession.append(request.items[currentIndex].id, command.addition)) {
+                    externalSubtitles = externalSubtitleSession.tracks
+                    mutableState.update { it.copy(subtitleTracks = subtitleTracks()) }
+                }
+            }
             is Command.ExternalSubtitleReady -> {
                 if (externalSubtitleSession.accept(command.result)) {
                     externalSubtitles = externalSubtitleSession.tracks
@@ -961,7 +967,7 @@ internal class AndroidNativeDirectSession(
             }
         }
         if (audioInputFormat != null && !isAudioPassthrough()) {
-            releasePendingAudioOutput()
+            pendingAudioOutput.discard()
             // Rebuilds instead of flushing a decoder that has not reported its PCM format yet.
             nativeDirectStage(
                 YPlaybackFailureCategory.Decoder,
@@ -1225,6 +1231,7 @@ internal class AndroidNativeDirectSession(
                 secondarySubtitleCues.clear()
             }
         }
+        externalSubtitleSession.request(externalTrackId)
         val selectedEmbedded = selectedDemuxTrackIndices()
         if (selectedEmbedded != previousEmbedded) {
             demux.selectTracks(
@@ -2170,7 +2177,7 @@ internal class AndroidNativeDirectSession(
     }
 
     private fun releaseAudioPath() {
-        releasePendingAudioOutput()
+        pendingAudioOutput.discard()
         runCatching(audioRenderer::release)
         runCatching(encodedAudioRenderer::release)
         runCatching(audioDecoder::release)
@@ -2651,13 +2658,9 @@ internal class AndroidNativeDirectSession(
         }
     }
 
-    private fun pauseAudio() {
-        if (isAudioPassthrough()) encodedAudioRenderer.pause() else audioRenderer.pause()
-    }
+    private fun pauseAudio() = if (isAudioPassthrough()) encodedAudioRenderer.pause() else audioRenderer.pause()
 
-    private fun flushAudio() {
-        if (isAudioPassthrough()) encodedAudioRenderer.flush() else audioRenderer.flush()
-    }
+    private fun flushAudio() = if (isAudioPassthrough()) encodedAudioRenderer.flush() else audioRenderer.flush()
 
     private fun audioDecoderDiagnosticName(): String? =
         when (audioOutputPath) {
@@ -2820,7 +2823,7 @@ internal class AndroidNativeDirectSession(
             runCatching { videoDecoder.releaseOutput(output, render = false) }
         }
         pendingVideoOutput = null
-        releasePendingAudioOutput()
+        pendingAudioOutput.discard()
         pendingEncodedAudioInput = null
         runCatching(audioRenderer::release)
         runCatching(encodedAudioRenderer::release)
@@ -2911,10 +2914,6 @@ internal class AndroidNativeDirectSession(
     fun abortPendingReads() = demux.abortPendingReads()
 
     fun abortForPlayerRelease() = demux.abortForPlayerRelease()
-
-    private fun releasePendingAudioOutput() {
-        pendingAudioOutput.discard()
-    }
 }
 
 private const val VIDEO_MIME_PREFIX = "video/"

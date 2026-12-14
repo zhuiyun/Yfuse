@@ -313,8 +313,10 @@ internal class RoomUpdateBroadcaster(
 }
 
 /** Must run under the room lock. */
-internal fun Room.wireParticipants(includeClientId: String? = null): List<WatchWireParticipant> =
-    participants.values.filter { it.readyForBroadcast || it.id == includeClientId }.map { participant ->
+internal fun Room.wireParticipants(includeClientId: String? = null): List<WatchWireParticipant> {
+    val roster = participants.values.filter { it.readyForBroadcast || it.id == includeClientId }
+    val picks = commonPicks(roster.map { if (it.ballotRevision == playlistRevision) it.ballot else emptySet() })
+    return roster.map { participant ->
         WatchWireParticipant(
             clientId = participant.id,
             name = participant.name,
@@ -322,6 +324,10 @@ internal fun Room.wireParticipants(includeClientId: String? = null): List<WatchW
             isHost = participant.id == hostId,
             statusKnown = participant.statusKnown,
             ready = participant.ready,
+            lobbyVoted = participant.ballotRevision == playlistRevision,
+            sharedPicks = if (participant == roster.firstOrNull()) picks else emptyList(),
+            confirmedSequence = participant.confirmedSequence?.takeIf { it == timeline.seq && timeline.paused },
+            wantsNewRound = participant.wantsNewRound && participant.ballotRevision == playlistRevision,
             buffering = participant.buffering,
             mediaAvailable = participant.mediaAvailable,
             latencyMs = participant.latencyMs,
@@ -331,6 +337,7 @@ internal fun Room.wireParticipants(includeClientId: String? = null): List<WatchW
             isModerator = isModerator(participant),
         )
     }
+}
 
 /**
  * Message kinds paced per connection on top of the overall frame budget. Each one makes the relay

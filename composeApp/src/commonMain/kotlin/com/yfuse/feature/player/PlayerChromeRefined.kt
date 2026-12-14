@@ -1414,6 +1414,15 @@ internal fun StandardSeekBar(
                 .danmakuHeatCurve(heat = heat, durationMs = durationMs, emphasis = { interaction.value }),
         )
         // Both rails keep fixed geometry; progress invalidates paint, not child measurement.
+        val loop = LocalPlayerAbLoop.current
+        val pointA = loop?.pointAMs
+        val pointB = loop?.pointBMs
+        val loopReveal =
+            animateFloatAsState(
+                targetValue = if (loop?.active == true) 1f else 0f,
+                animationSpec = Motion.tween(if (reduceMotion) 0 else Motion.STANDARD),
+                label = "ab-range",
+            )
         val moving = !reduceMotion && LocalRouteVisible.current
         // The rail is laid out at its pressed height and scaled down to its resting one, so the
         // press spring repaints a layer instead of re-measuring the row sixty times a second.
@@ -1437,6 +1446,7 @@ internal fun StandardSeekBar(
                         chapterCuts,
                         interaction.value,
                     )
+                    if (pointA != null) drawLoopRange(pointA, pointB, durationMs, loopReveal.value)
                 },
         )
 

@@ -51,30 +51,7 @@ internal class AndroidExternalSubtitleLoader(
         headers: Map<String, String>,
     ): AndroidSubtitleDocument {
         val loaded = read(source.uri, headers)
-        val loadingContext = currentCoroutineContext()
-        loadingContext.ensureActive()
-        val text = decodeSubtitleFile(loaded.data, source.language, subtitleAddressName(source.uri))
-        loadingContext.ensureActive()
-        val format =
-            source.format
-                ?: externalTextSubtitleFormat(
-                    uri = source.uri,
-                    mimeType = loaded.mimeType,
-                    contentPrefix = text.take(FORMAT_SNIFF_CHARACTERS),
-                )
-                ?: error("External subtitle format is unsupported")
-        require(format.standaloneTextSupported) {
-            "External subtitle format is unsupported"
-        }
-        // A sidecar describes the whole title, even when the video child opens just one DASH
-        // Period. Mark that time domain before either plain text or full-script ASS is published.
-        val parsed =
-            YTextSubtitleParser.parse(text, format, loadingContext::ensureActive).cues.map {
-                it.copy(timeBase = YSubtitleTimeBase.Presentation)
-            }
-        loadingContext.ensureActive()
-        require(parsed.isNotEmpty()) { "External subtitle contains no displayable cues" }
-        return AndroidSubtitleDocument(text, format, parsed)
+        return decodeExternalSubtitle(source, loaded.data, loaded.mimeType)
     }
 
     suspend fun load(
@@ -189,6 +166,37 @@ internal class AndroidExternalSubtitleLoader(
     }
 }
 
+internal suspend fun decodeExternalSubtitle(
+    source: YExternalSubtitleSource,
+    data: ByteArray,
+    mimeType: String? = null,
+): AndroidSubtitleDocument {
+    val loadingContext = currentCoroutineContext()
+    loadingContext.ensureActive()
+    val text = decodeSubtitleFile(data, source.language, subtitleAddressName(source.uri))
+    loadingContext.ensureActive()
+    val format =
+        source.format
+            ?: externalTextSubtitleFormat(
+                uri = source.uri,
+                mimeType = mimeType,
+                contentPrefix = text.take(FORMAT_SNIFF_CHARACTERS),
+            )
+            ?: error("External subtitle format is unsupported")
+    require(format.standaloneTextSupported) {
+        "External subtitle format is unsupported"
+    }
+    // A sidecar describes the whole title, even when the video child opens just one DASH
+    // Period. Mark that time domain before either plain text or full-script ASS is published.
+    val parsed =
+        YTextSubtitleParser.parse(text, format, loadingContext::ensureActive).cues.map {
+            it.copy(timeBase = YSubtitleTimeBase.Presentation)
+        }
+    loadingContext.ensureActive()
+    require(parsed.isNotEmpty()) { "External subtitle contains no displayable cues" }
+    return AndroidSubtitleDocument(text, format, parsed)
+}
+
 /** A sibling closes blocking IO as soon as its parent is cancelled, before the read can return. */
 internal suspend fun <T> withSubtitleReadCancellation(
     close: suspend () -> Unit,
@@ -254,5 +262,5 @@ internal fun externalSubtitleTrackId(index: Int): String {
 }
 
 private const val FORMAT_SNIFF_CHARACTERS = 4_096
-private const val MAX_EXTERNAL_SUBTITLE_BYTES = 8 * 1024 * 1024
+internal const val MAX_EXTERNAL_SUBTITLE_BYTES = 8 * 1024 * 1024
 private const val READ_BUFFER_BYTES = 16 * 1024

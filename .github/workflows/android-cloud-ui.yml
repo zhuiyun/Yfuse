@@ -69,7 +69,7 @@ jobs:
             sdk: "35"
           - api: 36
             sdk: "36"
-          # Android 17 SDK packages carry a minor version: platforms;android-37.0 (what the app
+          # Android 17 SDK packages carry a minor version: platforms;android-37.1 (what the app
           # compiles against) and system-images;android-37.0;google_apis;x86_64. The script
           # confirms the booted system reports API 37.
           - api: 37

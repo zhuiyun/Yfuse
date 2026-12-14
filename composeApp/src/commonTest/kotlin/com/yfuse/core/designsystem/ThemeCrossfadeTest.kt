@@ -10,6 +10,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -17,9 +19,21 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ThemeCrossfadeTest {
+    @Test
+    fun neutral_text_keeps_contrast_when_the_two_ramps_cross() {
+        for (frame in 0..60) {
+            val fraction = frame / 60f
+            val surface = lerp(LightPalette.background, DarkPalette.background, fraction)
+            val ink = lerp(LightPalette.text, DarkPalette.text, fraction)
+            val shown = legibleThemeInk(ink, surface).compositeOver(surface)
+            assertTrue(artworkPageContrastRatio(shown, surface) >= 4.5f, "frame $frame")
+        }
+    }
+
     @Test
     fun theme_frames_change_paint_without_republishing_palette_or_recomposing_reader() =
         runTest {

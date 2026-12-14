@@ -30,6 +30,8 @@ public class PlaybackProgressStore {
         return JsonString(serverId).toJsonString() + ":" + JsonString(itemId).toJsonString()
     }
     public func position(serverId: String, itemId: String, fallback: Int64): Int64 {
+        // The provider may have received a newer checkpoint from another device.
+        if (fallback > 0) { return fallback }
         for ((name, value) in records.getFields()) {
             if (name == key(serverId, itemId)) {
                 try { let position = value.asInt().getValue(); return if (position >= 0) { position } else { fallback } }

@@ -7,9 +7,9 @@ import kotlin.test.assertNull
 class LivingPosterMetadataTest {
     @Test
     fun duration_uses_compact_chinese_units() {
-        assertEquals("48分钟", heroDurationLabel(48))
-        assertEquals("2小时", heroDurationLabel(120))
-        assertEquals("2小时46分钟", heroDurationLabel(166))
+        assertEquals("48 分钟", heroDurationLabel(48))
+        assertEquals("2 小时", heroDurationLabel(120))
+        assertEquals("2 小时 46 分钟", heroDurationLabel(166))
         assertNull(heroDurationLabel(null))
         assertNull(heroDurationLabel(0))
     }
@@ -20,5 +20,8 @@ class LivingPosterMetadataTest {
         assertEquals("剧集", heroMediaTypeLabel("tv"))
         assertEquals("剧集", heroMediaTypeLabel("Series"))
         assertEquals("单集", heroMediaTypeLabel("Episode"))
+        assertEquals("视频", heroMediaTypeLabel("Video"))
+        assertEquals("音乐视频", heroMediaTypeLabel("MusicVideo"))
+        assertEquals("视频", heroMediaTypeLabel("unmapped"))
     }
 }

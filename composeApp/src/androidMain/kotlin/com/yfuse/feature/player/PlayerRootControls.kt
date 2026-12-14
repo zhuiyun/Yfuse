@@ -962,6 +962,7 @@ internal fun PlayerRootControls(
                 connecting = watchState.connecting,
                 connected = watchState.connected,
                 reconnecting = watchState.reconnecting,
+                alignment = watchState.alignment,
                 roomCode = watchState.roomCode,
                 isHost = watchState.isHost,
                 canControl = watchState.canControl,

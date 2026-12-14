@@ -42,6 +42,10 @@ internal class Participant(
     /** Set only after welcome reaches the outgoing channel; no broadcast may overtake that handshake. */
     var readyForBroadcast: Boolean = false,
     var statusKnown: Boolean = false,
+    var ballot: Set<String> = emptySet(),
+    var ballotRevision: Long? = null,
+    var wantsNewRound: Boolean = false,
+    var confirmedSequence: Long? = null,
     var ready: Boolean = false,
     var buffering: Boolean = false,
     var mediaAvailable: Boolean = true,
@@ -261,4 +265,37 @@ internal fun newMembership(
         resumeCapabilityDigest =
             capabilityDigest(roomCode, clientId, CapabilityKind.Resume, capability),
     ) to capability
+}
+
+/** Private, in-memory ballots. Only the intersection of a complete round can leave the relay. */
+internal fun commonPicks(ballots: List<Set<String>>): List<String> =
+    if (ballots.size < 2 || ballots.any { it.isEmpty() }) emptyList()
+    else ballots.reduce { a, b -> a.intersect(b) }.sorted()
+
+internal fun Room.lobbyUpdate(member: Participant, message: com.yfuse.watch.protocol.WatchWireMessage, ready: Boolean): Boolean {
+    var changed = false
+    val before = member.confirmedSequence
+    if (!ready || !timeline.paused || member.confirmedSequence != timeline.seq) member.confirmedSequence = null
+    message.confirmSequence?.let {
+        member.confirmedSequence = it.takeIf { seq -> ready && timeline.paused && seq == timeline.seq && seq >= 0 }
+    }
+    val ids = message.lobbyChoices
+    if (ids != null && message.lobbyRevision == playlistRevision) {
+        if (ids.isEmpty()) {
+            if (member.ballotRevision == playlistRevision && !member.wantsNewRound) {
+                member.wantsNewRound = true
+                changed = true
+                if (participants.values.all { it.wantsNewRound && it.ballotRevision == playlistRevision }) {
+                    participants.values.forEach { it.ballot = emptySet(); it.ballotRevision = null; it.wantsNewRound = false }
+                }
+            }
+        } else if (member.ballotRevision != playlistRevision && ids.size in 1..3 &&
+            ids.distinct().size == ids.size && ids.all { id -> playlist.any { it.id == id } }) {
+            member.ballotRevision = playlistRevision
+            member.ballot = ids.toSet()
+            member.wantsNewRound = false
+            changed = true
+        }
+    }
+    return changed || before != member.confirmedSequence
 }

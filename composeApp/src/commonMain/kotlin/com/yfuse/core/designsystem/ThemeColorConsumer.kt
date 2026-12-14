@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.isSpecified
 
@@ -80,6 +82,35 @@ internal fun rememberThemeConsumerColor(target: Color): State<Color> {
         }
     }
     return shown
+}
+
+/** Compare the ink against the same moving page colour as the background paint. */
+internal val LocalThemeSurface = compositionLocalOf<State<Color>?> { null }
+
+internal fun legibleThemeInk(
+    ink: Color,
+    surface: Color,
+): Color =
+    if (artworkPageContrastRatio(ink.compositeOver(surface), surface) >= 4.5f) {
+        ink
+    } else {
+        contentColorForSurface(surface)
+    }
+
+@Composable
+internal fun rememberThemeInk(target: Color): State<Color> {
+    val shown = rememberThemeConsumerColor(target)
+    val surface = LocalThemeSurface.current ?: return shown
+    val palette = LocalThemeColorTarget.current?.palette ?: return shown
+    if (target != palette.text && target != palette.body && target != palette.sub && target != palette.sub2) {
+        return shown
+    }
+    return remember(shown, surface, palette) {
+        derivedStateOf {
+            val background = surface.value
+            if (background == palette.background) shown.value else legibleThemeInk(shown.value, background)
+        }
+    }
 }
 
 @Composable

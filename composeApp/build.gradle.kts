@@ -800,7 +800,7 @@ val yfuseCastReceiverApplicationId =
 android {
     namespace = "com.yfuse"
     // Android 17: local-network runtime permission and adaptive window behavior are enabled.
-    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     buildFeatures {
         compose = true

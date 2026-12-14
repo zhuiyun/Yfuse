@@ -34,6 +34,7 @@ internal fun playerNetworkSpeedLabel(bytesPerSecond: Long?): String =
 @Composable
 internal fun PlayerNetworkSpeed() {
     val rate by rememberPlayerReceiveRate()
+    if ((rate ?: 0L) <= 0L) return
     val label = playerNetworkSpeedLabel(rate)
     Text(
         "↓ $label",

@@ -464,7 +464,7 @@ internal fun CalendarPosterResults(
                             } else {
                                 item(key = "calendar-wide-single") {
                                     Text(
-                                        "今日仅有左侧一部排期更新。",
+                                        if (activeDate == today) "今天仅有这一部更新" else "$activeDate 仅有这一部更新",
                                         style = AppTypography.body.regular,
                                         color = palette.sub,
                                         modifier = Modifier.padding(vertical = 24.dp),
@@ -737,7 +737,7 @@ private fun CalendarPosterRow(
             .fillMaxWidth()
             .clip(AppShapes.card)
             .background(cardSurface)
-            .border(1.dp, cardBorder, AppShapes.card)
+            .border(Dimens.hairline, cardBorder.copy(alpha = cardBorder.alpha * 0.36f), AppShapes.card)
             .pressable(focusShape = AppShapes.card, onClickLabel = "查看${entry.episode.showTitle}排期", onClick = onOpen)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(11.dp),

@@ -103,6 +103,8 @@ data class DetailState(
     val confirmedFavorite: Pair<String, String>? = null,
     /** The artwork that establishes the visual theme of this detail page. */
     val pageArtwork: DetailPageArtwork? = null,
+    /** Created only for an acknowledged add, never when reading existing membership. */
+    val watchLaterReceipt: Pair<String, String>? = null,
 ) {
     /** Batch downloads must match files and subtitle tracks across episodes. */
     val episodesForDownload: List<Episode> get() = if (episodeFilesReady) episodes else emptyList()

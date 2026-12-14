@@ -6,6 +6,23 @@ import kotlin.test.assertTrue
 
 class SeekFeedbackTest {
     @Test
+    fun a_new_scrub_dismisses_undo_and_only_a_large_commit_restores_it() {
+        val feedback = SeekFeedback()
+        feedback.begin()
+        feedback.commit(30_000L, 20_001L)
+        assertEquals(null, feedback.undo)
+        feedback.commit(30_000L, 20_000L)
+        assertEquals(30_000L, feedback.undo?.position)
+        feedback.begin()
+        assertEquals(null, feedback.undo)
+        assertEquals(2, feedback.capture)
+        feedback.commit(0L, 60_000L)
+        assertEquals(0L, feedback.undo?.position)
+        feedback.commit(-1L, 60_000L)
+        assertEquals(null, feedback.undo)
+    }
+
+    @Test
     fun direction_changes_the_tail_without_moving_the_seek_position() {
         val rightward = seekBulge(300f, 0.4f, 24f, 1f, 1f)
         val leftward = seekBulge(300f, 0.4f, 24f, -1f, 1f)

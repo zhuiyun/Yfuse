@@ -25,7 +25,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalHaptics
-import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.pressableTarget
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -33,7 +33,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
  * A-B segment loop controller scoped to a single queue item.
  *
  * Sets an optional start ([pointAMs]) and end ([pointBMs]) boundary; once both are set with
- * `pointBMs > pointAMs + 500ms`, reaching [pointBMs] automatically seeks back to [pointAMs].
+ * `pointBMs >= pointAMs + 500ms`, reaching [pointBMs] automatically seeks back to [pointAMs].
  */
 @Stable
 internal class PlayerAbLoopController {
@@ -41,6 +41,9 @@ internal class PlayerAbLoopController {
         private set
 
     var pointBMs: Long? by mutableStateOf(null)
+        private set
+
+    var tooClose by mutableStateOf(false)
         private set
 
     val active: Boolean
@@ -53,12 +56,14 @@ internal class PlayerAbLoopController {
     val summary: String
         get() =
             when {
+                tooClose -> "两点至少间隔 0.5 秒"
                 active -> "${pointAMs!!.asClock()} → ${pointBMs!!.asClock()}"
                 pointAMs != null -> "起点 ${pointAMs!!.asClock()} · 待设终点 B"
                 else -> "未开启"
             }
 
     fun setA(positionMs: Long) {
+        tooClose = false
         val clamped = positionMs.coerceAtLeast(0L)
         pointAMs = clamped
         val currentB = pointBMs
@@ -67,22 +72,22 @@ internal class PlayerAbLoopController {
         }
     }
 
-    fun setB(positionMs: Long) {
-        val clamped = positionMs.coerceAtLeast(0L)
-        val currentA = pointAMs
-        if (currentA == null) {
-            pointAMs = (clamped - DEFAULT_BACK_SPAN_MS).coerceAtLeast(0L)
-            pointBMs = clamped
-        } else if (clamped - currentA >= MIN_LOOP_SPAN_MS) {
-            pointBMs = clamped
-        } else {
-            // Reversed order: swap so A is always earlier than B.
-            pointBMs = currentA
-            pointAMs = clamped
+    fun setB(positionMs: Long): Boolean {
+        val end = positionMs.coerceAtLeast(0L)
+        val start = pointAMs ?: (end - DEFAULT_BACK_SPAN_MS).coerceAtLeast(0L)
+        tooClose = maxOf(start, end) - minOf(start, end) < MIN_LOOP_SPAN_MS
+        if (tooClose) {
+            pointAMs = start
+            pointBMs = null
+            return false
         }
+        pointAMs = minOf(start, end)
+        pointBMs = maxOf(start, end)
+        return true
     }
 
     fun clear() {
+        tooClose = false
         pointAMs = null
         pointBMs = null
     }
@@ -154,8 +159,7 @@ internal fun AbLoopPanelSection(
             accent = accent,
             modifier = Modifier.weight(1f),
         ) {
-            haptics.play(HapticSignal.Confirm)
-            controller.setB(currentPositionMs())
+            if (controller.setB(currentPositionMs())) haptics.play(HapticSignal.Confirm)
         }
         if (controller.pointAMs != null || controller.pointBMs != null) {
             AbLoopChip(
@@ -185,9 +189,9 @@ private fun AbLoopChip(
         maxLines = 1,
         modifier =
             modifier
+                .pressableTarget(shape = AppShapes.chip, onClick = onClick)
                 .clip(AppShapes.chip)
                 .background(if (highlighted) accent.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f))
-                .pressable(focusShape = AppShapes.chip, onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }

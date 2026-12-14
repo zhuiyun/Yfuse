@@ -80,7 +80,7 @@ internal fun detailActionKeys(
                     icon = AppIcons.Bookmark,
                     checkedIcon = AppIcons.BookmarkFilled,
                     label = "稍后看",
-                    description = "稍后观看",
+                    description = "服务器稍后看",
                     checked = facts.watchLater,
                     stateDescription =
                         when {

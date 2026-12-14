@@ -42,6 +42,7 @@ class LibraryComponent(
     val registry: ServerRegistry,
     private val dependencies: AppDependencies,
     /** The way out of an empty 库: to 服务器, with its add form open. */
+    private val showDownloads: (String) -> Unit = {},
     private val onAddServer: () -> Unit = {},
     /** The way out of a server that refused its session: to 服务器, on that server's sign-in form. */
     private val onReauthenticate: (SavedServer) -> Unit = {},
@@ -271,6 +272,9 @@ class LibraryComponent(
             Config.History ->
                 Child.History(
                     PlaybackHistoryComponent(
+                        downloads = dependencies.offlineMediaManager,
+                        showDownloads = showDownloads,
+                        reconnect = { server -> if (server == null) onAddServer() else onReauthenticate(server) },
                         componentContext = context,
                         registry = registry,
                         repo = repo,
@@ -400,6 +404,9 @@ class LibraryComponent(
                         title = config.title,
                         onOpenItem = {
                             navigation.openFrom(config, Config.Detail(gridServerId, it))
+                        },
+                        onPlayItem = {
+                            navigation.openFrom(config, Config.Detail(gridServerId, it, autoPlay = true))
                         },
                         onOpenContainer = { container ->
                             navigation.openFrom(

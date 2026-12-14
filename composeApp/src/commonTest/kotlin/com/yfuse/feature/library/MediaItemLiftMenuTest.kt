@@ -37,16 +37,16 @@ class MediaItemLiftMenuTest {
 
     @Test
     fun theCardLineNamesTheEpisodeWhenThereIsOneAndTheYearOtherwise() {
-        assertEquals("2025 · 1小时48分钟 · ★ 8.4", item().liftMeta())
-        assertEquals("第 2 季 · 第 3 集 · 1小时48分钟 · ★ 8.4", item(subtitle = "第 2 季 · 第 3 集").liftMeta())
+        assertEquals("2025 · 1 小时 48 分钟 · ★ 8.4", item().liftMeta())
+        assertEquals("第 2 季 · 第 3 集 · 1 小时 48 分钟 · ★ 8.4", item(subtitle = "第 2 季 · 第 3 集").liftMeta())
         assertNull(item(year = null, runtimeMinutes = null, rating = null).liftMeta())
     }
 
     @Test
     fun progressSaysWhereItStoppedAndWhatIsLeft() {
         val started = item(resumeMinutes = 66, percentage = 61.0)
-        assertEquals("看到 1:06:00 · 剩余 42分钟", started.liftProgressLabel())
-        assertEquals("剩余 42分钟", started.liftRemainingLabel())
+        assertEquals("看到 1:06:00 · 剩余 42 分钟", started.liftProgressLabel())
+        assertEquals("剩余 42 分钟", started.liftRemainingLabel())
         assertEquals(0.61f, started.liftProgress()!!, 0.001f)
         assertEquals("已看完", item(played = true).liftProgressLabel())
         assertEquals(1f, item(played = true).liftProgress()!!, 0.001f)

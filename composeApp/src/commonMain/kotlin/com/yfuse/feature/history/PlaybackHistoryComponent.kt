@@ -38,6 +38,9 @@ class PlaybackHistoryComponent(
     private val nowMs: () -> Long = System::currentTimeMillis,
     internal val progress: PlaybackSyncStore? = GlobalContext.getOrNull()?.getOrNull(),
     private val onContinue: ((String, String, Long) -> Unit)? = null,
+    internal val downloads: com.yfuse.core.offline.OfflineMediaManager? = null,
+    internal val showDownloads: (String) -> Unit = {},
+    internal val reconnect: (com.yfuse.core.model.SavedServer?) -> Unit = {},
     private val onOpenWidget: ((com.yfuse.core.widget.WidgetSourceContext) -> Unit)? = null,
 ) : ComponentContext by componentContext {
     // Detail covers this route without destroying its scroll position.

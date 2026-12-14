@@ -83,13 +83,7 @@ internal fun TvSearchHomeScreen(
     val store = component.store
     var managingRecent by remember { mutableStateOf(false) }
     var confirmingClear by remember(managingRecent, state.recent, state.query) { mutableStateOf(false) }
-
-    androidx.compose.runtime.LaunchedEffect(confirmingClear) {
-        if (confirmingClear) {
-            kotlinx.coroutines.delay(5_000L)
-            confirmingClear = false
-        }
-    }
+    var pendingForget by remember(managingRecent, state.recent, state.query) { mutableStateOf<String?>(null) }
 
     // Move focus before removing the row that currently owns the remote.
     fun moveFocusOffTerms(term: String? = null) {
@@ -98,7 +92,40 @@ internal fun TvSearchHomeScreen(
         if (suggestion != null && focusMemory.requestFocus("search:terms", "search:suggestion:$suggestion")) return
         focusMemory.requestFocus("search:filters", "search:type:${state.type.name}")
     }
-    // Nothing left to manage once the list is empty; leaving the mode on would strand the remote
+    if (confirmingClear) {
+        TvConfirmDialog(
+            title = "清空全部搜索记录？",
+            message = "将删除当前资料的 ${state.recent.size} 条搜索记录，无法撤销。",
+            confirmLabel = "清空",
+            focusScope = "search:clear-confirm",
+            focusMemory = focusMemory,
+            onDismiss = { confirmingClear = false },
+            onConfirm = {
+                confirmingClear = false
+                moveFocusOffTerms()
+                store.accept(SearchIntent.ClearRecent)
+                managingRecent = false
+            },
+        )
+    }
+    pendingForget?.let { term ->
+        TvConfirmDialog(
+            title = "删除这条搜索记录？",
+            message = term,
+            confirmLabel = "删除",
+            focusScope = "search:forget",
+            focusMemory = focusMemory,
+            onDismiss = { pendingForget = null },
+            onConfirm = {
+                val index = state.recent.indexOf(term)
+                pendingForget = null
+                if (index >= 0) {
+                    moveFocusOffTerms(state.recent.getOrNull(index + 1) ?: state.recent.getOrNull(index - 1))
+                    store.accept(SearchIntent.ForgetRecent(term))
+                }
+            },
+        )
+    }
     // on a row that no longer exists.
     androidx.compose.runtime.LaunchedEffect(state.recent.isEmpty()) {
         if (state.recent.isEmpty() && managingRecent) managingRecent = false
@@ -244,19 +271,11 @@ internal fun TvSearchHomeScreen(
                             )
                             if (managingRecent) {
                                 TvActionButton(
-                                    label = if (confirmingClear) "确认清空" else "清空记录",
+                                    label = "清空记录",
                                     stableId = "search:clear-recent",
                                     focusScope = "search:terms",
                                     focusMemory = focusMemory,
-                                    onClick = {
-                                        if (confirmingClear) {
-                                            moveFocusOffTerms()
-                                            store.accept(SearchIntent.ClearRecent)
-                                            managingRecent = false
-                                        } else {
-                                            confirmingClear = true
-                                        }
-                                    },
+                                    onClick = { confirmingClear = true },
                                     modifier = Modifier.width(150.dp),
                                 )
                             }
@@ -277,11 +296,7 @@ internal fun TvSearchHomeScreen(
                                     focusMemory = focusMemory,
                                     onClick = {
                                         if (managingRecent) {
-                                            // Focus goes to the term beside it before this one goes.
-                                            moveFocusOffTerms(
-                                                state.recent.getOrNull(index + 1) ?: state.recent.getOrNull(index - 1),
-                                            )
-                                            store.accept(SearchIntent.ForgetRecent(term))
+                                pendingForget = term
                                         } else {
                                             store.accept(SearchIntent.QueryChanged(term))
                                             store.accept(SearchIntent.Submit)

@@ -135,7 +135,7 @@ val ycoreAar = rootProject.layout.projectDirectory.file("composeApp/libs/ycore-n
 android {
     // The application shell owns variant-specific BuildConfig values.
     namespace = "com.yfuse"
-    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.yfuse"

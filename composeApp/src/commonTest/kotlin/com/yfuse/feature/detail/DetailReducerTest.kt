@@ -18,6 +18,24 @@ class DetailReducerTest {
         messages.fold(this) { state, msg -> with(DetailReducer) { state.reduce(msg) } }
 
     @Test
+    fun only_a_confirmed_visible_add_can_offer_watch_later_undo() {
+        val initial = DetailState(detail = movie, server = server)
+        val optimistic =
+            initial.after(
+                DetailMsg.WatchLaterChanged(server.id, movie.id, true),
+                DetailMsg.WatchLaterMutating(server.id, movie.id, true),
+            )
+        assertNull(optimistic.watchLaterReceipt)
+        val acknowledged = DetailMsg.WatchLaterMutating(server.id, movie.id, false, added = true)
+        assertNull(optimistic.after(acknowledged.copy(serverId = "other")).watchLaterReceipt)
+        assertNull(optimistic.after(acknowledged.copy(added = false)).watchLaterReceipt)
+        val saved = optimistic.after(acknowledged)
+        assertEquals(server.id to movie.id, saved.watchLaterReceipt)
+        assertNull(saved.after(DetailMsg.MessageDismissed).watchLaterReceipt)
+        assertNull(saved.after(DetailMsg.WatchLaterChanged(server.id, movie.id, false)).watchLaterReceipt)
+    }
+
+    @Test
     fun resourceOutlineFollowsTheLatestRequestWhileThePlayableItemStaysCommitted() {
         val original = DetailState(selectedSourceServerId = "old", selectedSourceItemId = "movie", playTarget = movie)
         val waiting =

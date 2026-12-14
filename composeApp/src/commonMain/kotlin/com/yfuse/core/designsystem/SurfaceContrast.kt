@@ -88,5 +88,10 @@ internal fun SurfaceContentTheme(
         LocalAccentColors provides accent,
         LocalContentColor provides palette.text,
         LocalThemeColorTarget provides ThemeColors(palette, accent),
-    ) { MaterialTheme(colorScheme = scheme, content = content) }
+    ) {
+        val background = rememberThemeConsumerColor(palette.background)
+        CompositionLocalProvider(LocalThemeSurface provides background) {
+            MaterialTheme(colorScheme = scheme, content = content)
+        }
+    }
 }
