@@ -49,7 +49,7 @@ jobs:
           if [[ ! -x "$manager" ]]; then manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"; fi
           test -x "$manager"
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" 'platforms;android-37.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
+          "$manager" 'platforms;android-37.1' 'ndk;29.0.14206865' 'cmake;3.22.1'
 
       - name: Prepare source-built YCore inputs
         uses: ./.github/actions/prepare-source-playback

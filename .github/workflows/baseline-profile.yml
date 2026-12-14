@@ -53,7 +53,7 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-      - name: Install Android 37.0 and native build tools
+      - name: Install Android 37.1 and native build tools
         shell: bash
         run: |
           set -euo pipefail
@@ -62,7 +62,7 @@ jobs:
           if [[ ! -x "$sdkmanager" ]]; then sdkmanager="$(find "$android_sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"; fi
           test -x "$sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$sdkmanager" "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          "$sdkmanager" "platforms;android-37.1" "ndk;29.0.14206865" "cmake;3.22.1"
       - name: Prepare source-built YCore inputs
         uses: ./.github/actions/prepare-source-playback
         with:

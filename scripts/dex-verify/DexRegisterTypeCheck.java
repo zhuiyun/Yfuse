@@ -153,8 +153,8 @@ public final class DexRegisterTypeCheck {
         if (sdk == null || sdk.isBlank()) {
             throw new IOException("Android SDK is unavailable; pass --android-jar or set DEX_VERIFY_ANDROID_JAR");
         }
-        // Kept aligned with composeApp/build.gradle.kts: release(37) { minorApiLevel = 0 }.
-        return existingFile(new File(sdk, "platforms/android-37.0/android.jar").getPath());
+        // Kept aligned with composeApp/build.gradle.kts: release(37) { minorApiLevel = 1 }.
+        return existingFile(new File(sdk, "platforms/android-37.1/android.jar").getPath());
     }
 
     /** SDK class-file type headers only: no generated members, bodies, or guessed hierarchy. */

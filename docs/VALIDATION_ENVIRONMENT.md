@@ -11,7 +11,7 @@ installed in a workspace virtual environment, not into the global interpreter.
 | `scripts` | Python, bash, OpenSSL, jq | Release-script tests can start |
 | `harmony-source` | Python, PyYAML 6.0.3, host g++/clang++, nm | Contract and portable ABI checks can start |
 | `harmony-host` | Python, host cjc, configured matching stdx import directory | Host compilation can start; cjc still verifies actual packages |
-| `android` | Java, configured Android SDK 37/37.0, Node | Basic project tools are present; no build or device validation is implied |
+| `android` | Java, configured Android SDK 37.1, Node | Basic project tools are present; no build or device validation is implied |
 
 The portable native ABI verifier currently uses ELF shared libraries and `nm -D`.
 Run that part on Linux/CI. Windows can run release-script tests and standalone

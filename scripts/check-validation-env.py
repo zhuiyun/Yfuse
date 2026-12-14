@@ -73,11 +73,10 @@ def check(name: str) -> dict:
                 "remedy": "Install matching host stdx (encoding.json/url) and set CANGJIE_STDX_PATH to its import directory."}
     if name == "android-sdk":
         sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
-        ready = bool(sdk and any((Path(sdk) / "platforms" / platform / "android.jar").is_file()
-                                 for platform in ("android-37.0", "android-37")))
+        ready = bool(sdk and (Path(sdk) / "platforms" / "android-37.1" / "android.jar").is_file())
         return {"status": "passed" if ready else "blocked",
-                "reason": "SDK 37 platform found" if ready else "No configured SDK 37 platform",
-                "remedy": "Set ANDROID_HOME and install platform android-37; Gradle may alternatively use your local SDK configuration."}
+                "reason": "SDK 37.1 platform found" if ready else "No configured SDK 37.1 platform",
+                "remedy": "Set ANDROID_HOME and install platform android-37.1; Gradle may alternatively use your local SDK configuration."}
     if name == "java":
         home = os.environ.get("JAVA_HOME")
         candidate = Path(home) / "bin" / ("java.exe" if os.name == "nt" else "java") if home else None

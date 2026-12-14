@@ -11,7 +11,7 @@ plugins {
 kotlin {
     android {
         namespace = "com.yfuse.shared"
-        compileSdk { version = release(37) { minorApiLevel = 0 } }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 26
         androidResources { enable = true }
         withHostTest { isReturnDefaultValues = true }
