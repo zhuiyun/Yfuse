@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -31,20 +32,8 @@ internal fun WatchingEntrySection(
 
         @Composable
         fun Entries(modifier: Modifier) {
-            GlassActionPill(
-                label = "发现",
-                icon = AppIcons.Star,
-                onClick = onOpenDiscovery,
-                haptic = HapticSignal.Select,
-                modifier = modifier,
-            )
-            GlassActionPill(
-                label = "追剧日历",
-                icon = AppIcons.WatchCalendar,
-                onClick = onOpenCalendar,
-                haptic = HapticSignal.Select,
-                modifier = modifier,
-            )
+            WatchingEntry(title = "发现", icon = AppIcons.Star, onClick = onOpenDiscovery, modifier = modifier)
+            WatchingEntry(title = "追剧日历", icon = AppIcons.WatchCalendar, onClick = onOpenCalendar, modifier = modifier)
         }
 
         if (buttonWidth * 2 + gap > maxWidth) {
@@ -55,4 +44,20 @@ internal fun WatchingEntrySection(
             }
         }
     }
+}
+
+@Composable
+private fun WatchingEntry(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    GlassActionPill(
+        label = title,
+        icon = icon,
+        onClick = onClick,
+        haptic = HapticSignal.Select,
+        modifier = modifier,
+    )
 }
