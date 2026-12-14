@@ -64,7 +64,6 @@ internal fun PlayerRootSurface(
     state: PlaybackState,
     livePlayback: State<PlaybackState>,
     currentItem: PlayerMediaItem?,
-    trickplay: TrickplayStoryboard?,
     choices: PlayerViewerChoices,
     presentationSubtitleControls: SubtitleControlState,
     translation: TranslationLayer?,
@@ -95,7 +94,6 @@ internal fun PlayerRootSurface(
             inPictureInPicture,
             ambientPowerLimited = ambientPowerLimited,
         )
-    BindScrubPreviewSurface(trickplay, ambient.sampler)
     // The way out carries the paused frame, and only this composition can read the surface.
     DisposableEffect(transition, ambient.sampler) {
         transition?.snapshotSource = { ambient.sampler.snapshot() }

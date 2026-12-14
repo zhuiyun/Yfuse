@@ -123,6 +123,45 @@ class AndroidProxyMediaSessionsTest {
     }
 
     @Test
+    fun preview_after_short_lived_index_probe_does_not_reopen_the_origin() {
+        val origin = Origin(ByteArray(2_550_000) { (it % 127).toByte() }, null)
+        val uri = "https://media.test/preview-cues.mkv"
+        val offset = origin.bytes.size - 10_717
+
+        fun open(session: AndroidMediaRepresentationSession) =
+            AndroidTransportMediaDataSource(
+                uri = uri,
+                protocol = YSourceProtocol.Https,
+                headers = emptyMap(),
+                createTransport = origin::transport,
+                blockSizeOverride = 131_072,
+                cacheIdentity = CACHE_ID,
+                representationSession = session,
+                allowsSpeculativeWork = { false },
+                prioritizeStartupReads = true,
+            )
+        AndroidMediaRepresentationSession().use { playback ->
+            open(playback).use { main ->
+                assertEquals(0, readByte(main, 0))
+                AndroidMediaRepresentationSession().use { probe ->
+                    open(probe).use { readByte(it, offset.toLong()) }
+                }
+                val count = origin.requests.size
+                BufferedScrubMedia.attach(uri, emptyMap(), null).use { preview ->
+                    val input = checkNotNull(preview.input(35_000_000L)).first
+                    input.use {
+                        val out = ByteArray(10_717)
+                        assertEquals(out.size, it.readAt(offset.toLong(), out, 0, out.size))
+                        assertContentEquals(origin.bytes.copyOfRange(offset, origin.bytes.size), out)
+                        assertFailsWith<IOException> { it.readAt(1_000_000L, out, 0, 1) }
+                    }
+                }
+                assertEquals(count, origin.requests.size)
+            }
+        }
+    }
+
+    @Test
     fun proxy_media_identity_isolates_authorization_and_media_versions() {
         val origin = Origin(ByteArray(4096) { it.toByte() }, "\"first\"")
         withProxy(origin) { proxy ->
