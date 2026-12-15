@@ -46,14 +46,7 @@ import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-internal fun WifiImportEntry() {
-    var open by remember { mutableStateOf(false) }
-    OverlayActionRow(label = "Wi-Fi 导入视频", description = "从同一局域网浏览器传到本机", onClick = { open = true })
-    if (open) WifiImportDialog(onDismiss = { open = false })
-}
-
-@Composable
-private fun WifiImportDialog(onDismiss: () -> Unit) {
+internal fun WifiImportDialog(onDismiss: () -> Unit) {
     val service = remember { createWifiImportService() }
     val state by service.state.collectAsState()
     val scope = rememberCoroutineScope()

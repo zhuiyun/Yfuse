@@ -59,6 +59,7 @@ fun filterAndSortServers(
     health: Map<String, ServerHealth>,
     lastWatched: Map<String, Long>,
     filter: ServerListFilter,
+    currentId: String? = null,
 ): List<SavedServer> {
     val accountFiltered =
         filter.account?.let { account ->
@@ -73,7 +74,11 @@ fun filterAndSortServers(
             }
         }
     return when (filter.sort) {
-        ServerSortOrder.Saved -> filtered
+        ServerSortOrder.Saved -> {
+            // Pin the current server only within the result set. Never override an explicit sort.
+            val index = filtered.indexOfFirst { it.id == currentId }
+            if (index <= 0) filtered else filtered.toMutableList().apply { add(0, removeAt(index)) }
+        }
         ServerSortOrder.Online ->
             filtered.sortedWith(
                 compareBy<SavedServer> { statusRank(health[it.id]?.status) }

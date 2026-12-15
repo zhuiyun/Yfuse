@@ -57,6 +57,16 @@ internal class AndroidWifiImportService(
     @Volatile private var session: Session? = null
     private var generation = 0L
 
+    // A staging file also matches SAFE_ID until the final rename. Check the same video
+    // extension as the importer so an unfinished upload cannot become a playable source.
+    private fun completedImport(file: File): Boolean =
+        file.isFile && file.name.matches(SAFE_ID) && FileSourceEntry(file.name.substringAfter("__"), false).isVideo
+
+    override suspend fun hasImportedFiles(): Boolean =
+        withContext(Dispatchers.IO) {
+            directory().listFiles()?.any(::completedImport) == true
+        }
+
     override suspend fun load() =
         withContext(Dispatchers.IO) {
             directory()
@@ -290,9 +300,8 @@ internal class AndroidWifiImportService(
         val files =
             directory()
                 .listFiles()
-                ?.filter {
-                    it.isFile && it.name.matches(SAFE_ID)
-                }?.sortedByDescending(File::lastModified)
+                ?.filter(::completedImport)
+                ?.sortedByDescending(File::lastModified)
                 ?.take(200)
                 ?.map {
                     WifiImportedFile(it.name, it.name.substringAfter("__"), it.toURI().toString(), it.length())

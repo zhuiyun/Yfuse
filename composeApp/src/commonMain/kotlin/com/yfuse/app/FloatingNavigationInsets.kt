@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.LocalToastBottomInset
 
 /** The wide shell already separates the entire content viewport from the dock. */
 internal val LocalDockSpaceReserved = staticCompositionLocalOf { false }
@@ -77,3 +78,14 @@ fun systemNavigationContentInset(): Dp =
     }
 
 internal fun systemNavigationContentInset(systemNavigationInset: Dp): Dp = systemNavigationInset + Dimens.sectionGap
+
+/** Keep the last item clear of the transient activity capsule above the compact dock. */
+@Composable
+internal fun rootListBottomInset(): Dp =
+    rootListBottomInset(LocalDockSpaceReserved.current, floatingNavigationContentInset(), LocalToastBottomInset.current)
+
+internal fun rootListBottomInset(
+    dockSpaceReserved: Boolean,
+    dockInset: Dp,
+    activityInset: Dp?,
+): Dp = if (dockSpaceReserved) 0.dp else maxOf(dockInset, activityInset ?: 0.dp)

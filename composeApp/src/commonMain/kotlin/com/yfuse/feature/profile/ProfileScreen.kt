@@ -1307,6 +1307,7 @@ internal fun SettingsPage(
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     headerPrimaryAction: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    itemSpacing: Dp = 18.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -1350,7 +1351,7 @@ internal fun SettingsPage(
                         top = 10.dp,
                         bottom = effectiveBottomInset,
                     ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
             ) {
                 // Keep settings-search item indexes stable while the Back control
                 // and page identity remain visible above the scrolling content.

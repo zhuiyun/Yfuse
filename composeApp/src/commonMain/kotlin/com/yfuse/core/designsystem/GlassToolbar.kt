@@ -289,6 +289,7 @@ fun GlassSegmentedPill(
     modifier: Modifier = Modifier,
     backdrop: BackdropState? = null,
     enabled: Boolean = true,
+    itemHorizontalPadding: Dp = 12.dp,
 ) {
     val palette = LocalPalette.current
     val selection = rememberGlassSelectionStyle()
@@ -330,7 +331,7 @@ fun GlassSegmentedPill(
                         onClickLabel = label,
                         onClick = { onSelect(index) },
                     ).semantics { selected = active }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = itemHorizontalPadding, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

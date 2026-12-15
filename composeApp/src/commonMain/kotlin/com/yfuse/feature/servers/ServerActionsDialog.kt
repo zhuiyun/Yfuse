@@ -115,7 +115,7 @@ internal fun ServerActionsDialog(
         val primaryVisuals = resolveGlassButtonVisuals(GlassButtonEmphasis.Primary, sheetPalette, accent)
         // Keep the primary action reachable even in landscape or with enlarged system text.
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            ServerActionsHeader(server, isCurrent, health, onDismiss)
+            ServerActionsHeader(server, isCurrent, health, canManage, onDismiss)
 
             if (canManage) {
                 val selection = rememberGlassSelectionStyle()
@@ -341,6 +341,7 @@ private fun ServerActionsHeader(
     server: SavedServer,
     isCurrent: Boolean,
     health: ServerHealth?,
+    showAccount: Boolean,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -388,6 +389,9 @@ private fun ServerActionsHeader(
                 style = AppTypography.caption.regular,
                 color = palette.sub2,
             )
+            if (showAccount && server.userName.isNotBlank()) {
+                Text("账号  ${server.userName}", style = AppTypography.caption.medium, color = palette.sub)
+            }
             Row(
                 Modifier.fillMaxWidth().liveStatus(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

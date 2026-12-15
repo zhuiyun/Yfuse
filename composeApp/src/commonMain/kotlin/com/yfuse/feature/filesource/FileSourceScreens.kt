@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -37,7 +36,6 @@ import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.contentHandoff
@@ -82,10 +80,6 @@ internal fun FileSourcesSection(controller: FileSourcesController) {
         Modifier.fillMaxWidth().padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        com.yfuse.feature.iptv
-            .IptvEntry()
-        com.yfuse.feature.localimport
-            .WifiImportEntry()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "文件来源",
@@ -106,20 +100,16 @@ internal fun FileSourcesSection(controller: FileSourcesController) {
                 )
             }
         }
-        if (sources.isEmpty()) {
-            EmptyFileSources(onAdd = controller::openAdd)
-        } else {
-            sources.forEach { source ->
-                FileSourceCard(
-                    source = source,
-                    status = libraryStatus(scanning[source.id], libraries[source.id]),
-                    scanning = source.id in scanning,
-                    progress = scanning[source.id],
-                    onOpen = { connect(source.origin) { controller.open(source) } },
-                    onMore = { actionsFor = source },
-                    onResults = ({ resultsFor = source }).takeIf { source.id in libraries },
-                )
-            }
+        sources.forEach { source ->
+            FileSourceCard(
+                source = source,
+                status = libraryStatus(scanning[source.id], libraries[source.id]),
+                scanning = source.id in scanning,
+                progress = scanning[source.id],
+                onOpen = { connect(source.origin) { controller.open(source) } },
+                onMore = { actionsFor = source },
+                onResults = ({ resultsFor = source }).takeIf { source.id in libraries },
+            )
         }
     }
 
@@ -275,41 +265,6 @@ private fun FileSourceCard(
             // Outside a cluster, so it paints its own disc. The key used to be a bare 18dp glyph
             // in palette.sub2 over the row — no edge, and the lowest-contrast ink on the page.
             standalone = true,
-        )
-    }
-}
-
-@Composable
-private fun EmptyFileSources(onAdd: () -> Unit) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .glass(AppShapes.card, palette.card2, palette.border)
-            .padding(horizontal = 18.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(AppIcons.Folder, null, tint = palette.sub2, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(10.dp))
-        Text("浏览 NAS 与网盘里的视频", style = AppTypography.body.strong, color = palette.text)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "WebDAV、SMB 共享，或经 Alist / OpenList 接入的网盘",
-            style = AppTypography.caption.regular,
-            color = palette.sub2,
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "添加文件来源",
-            style = AppTypography.body.strong,
-            color = accent.onAccent,
-            modifier =
-                Modifier
-                    .pressable(onClick = onAdd)
-                    .heightIn(min = MinTouchTarget)
-                    .glass(AppShapes.chip, accent.accent, accent.border)
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
         )
     }
 }

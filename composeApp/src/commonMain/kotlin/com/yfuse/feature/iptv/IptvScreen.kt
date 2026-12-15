@@ -50,14 +50,7 @@ import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-internal fun IptvEntry() {
-    var open by remember { mutableStateOf(false) }
-    OverlayActionRow(label = "IPTV · 电视直播", description = "M3U 订阅、频道分组和收藏", onClick = { open = true })
-    if (open) IptvDialog(onDismiss = { open = false })
-}
-
-@Composable
-private fun IptvDialog(onDismiss: () -> Unit) {
+internal fun IptvDialog(onDismiss: () -> Unit) {
     val repository =
         remember {
             org.koin.core.context.GlobalContext
