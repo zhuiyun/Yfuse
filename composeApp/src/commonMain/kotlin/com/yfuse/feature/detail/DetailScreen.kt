@@ -541,6 +541,7 @@ fun DetailScreen(component: DetailComponent) {
             // all leave the same status-bar and toolbar clearance on short windows.
             val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
             val heroHeight = preferredHeroHeight.coerceAtLeast(captionLift + statusBarHeight + TopBarHeight)
+            val heroAspectRatio = maxWidth.value / heroHeight.value
             val heroHeightPx = with(density) { heroHeight.toPx() }
             val request = HeroArtworkRequest.forFrame(with(density) { maxWidth.toPx() }, heroHeightPx)
             val heroUrls =
@@ -639,7 +640,7 @@ fun DetailScreen(component: DetailComponent) {
                 val topArtworkInk =
                     com.yfuse.core.designsystem.rememberArtworkRegionInk(
                         artworkColorUrl,
-                        maxWidth.value / heroHeight.value,
+                        heroAspectRatio,
                         androidx.compose.ui.geometry.Rect(
                             0f,
                             0f,
@@ -754,7 +755,7 @@ fun DetailScreen(component: DetailComponent) {
                                                 title = displayTitle,
                                                 artworkUrl = artworkColorUrl,
                                                 artworkBacking = detailSurface,
-                                                artworkAspectRatio = maxWidth.value / heroHeight.value,
+                                                artworkAspectRatio = heroAspectRatio,
                                                 heroHeight = heroHeight,
                                                 captionTop =
                                                     (

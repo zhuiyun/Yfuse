@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -71,7 +75,15 @@ class DetailArtworkReadabilityInstrumentedTest {
         }
     }
 
-    private fun checkActualCaption(bright: Boolean) {
+    @Test(timeout = 60_000)
+    fun actual_detail_without_overview_still_chooses_readable_title_ink() {
+        checkActualCaption(bright = true, hasOverview = false)
+    }
+
+    private fun checkActualCaption(
+        bright: Boolean,
+        hasOverview: Boolean = true,
+    ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val background =
             if (bright) {
@@ -107,7 +119,7 @@ class DetailArtworkReadabilityInstrumentedTest {
                 Id = "ink-$bright",
                 Name = "12 小时行动",
                 Type = "Movie",
-                Overview = "一宗劫案，经历十二个月密谋，十二小时行动。盗贼若在十二天内逃过法网，就会从此逍遥法外。故事横跨三条惊心动魄的时间线。",
+                Overview = if (hasOverview) "一宗劫案，经历十二个月密谋，十二小时行动。盗贼若在十二天内逃过法网，就会从此逍遥法外。故事横跨三条惊心动魄的时间线。" else null,
             ).toMediaDetail()
         try {
             launchMainActivityForInput().use { scenario ->
@@ -115,6 +127,8 @@ class DetailArtworkReadabilityInstrumentedTest {
                     activity.setContent {
                         YfuseTheme(dark = true, accessibility = AccessibilityOptions(reduceMotion = true)) {
                             CompositionLocalProvider(LocalRouteVisible provides true) {
+                                val density = LocalDensity.current
+                                var captionHeight by remember { mutableStateOf(if (hasOverview) 160.dp else 40.dp) }
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
@@ -144,11 +158,19 @@ class DetailArtworkReadabilityInstrumentedTest {
                                             artworkUrl = file.toURI().toString(),
                                             artworkAspectRatio = 0.8f,
                                             heroHeight = 500.dp,
-                                            captionTop = 0.4f,
+                                            captionTop =
+                                                ((500.dp - PlayButtonHeroOverlap - captionHeight).value / 500f)
+                                                    .coerceIn(
+                                                        0f,
+                                                        1f,
+                                                    ),
                                             modifier =
                                                 Modifier
                                                     .padding(horizontal = 24.dp)
-                                                    .onGloballyPositioned { captionBounds.set(it.boundsInWindow()) },
+                                                    .onGloballyPositioned {
+                                                        captionBounds.set(it.boundsInWindow())
+                                                        captionHeight = with(density) { it.size.height.toDp() }
+                                                    },
                                         )
                                     }
                                 }
@@ -201,7 +223,10 @@ class DetailArtworkReadabilityInstrumentedTest {
                     }
                     matched = inkPixels > 200
                     val evidence = File(context.getExternalFilesDir(null), "detail-artwork-evidence").apply { mkdirs() }
-                    File(evidence, "caption-${if (bright) "bright" else "dark"}.png").outputStream().use {
+                    File(
+                        evidence,
+                        "caption-${if (bright) "bright" else "dark"}-${if (hasOverview) "overview" else "title"}.png",
+                    ).outputStream().use {
                         pixels.compress(Bitmap.CompressFormat.PNG, 100, it)
                     }
                     // Side of the caption retains its original art; a contrast mask would change it.

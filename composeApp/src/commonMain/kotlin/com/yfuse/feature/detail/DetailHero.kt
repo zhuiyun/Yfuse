@@ -635,7 +635,7 @@ internal fun TitleBlock(
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
-    var overviewHeight by remember(detail.id) { mutableStateOf(100.dp) }
+    var overviewHeight by remember(detail.id, detail.overview) { mutableStateOf(0.dp) }
     val overviewBottom = (1f - PlayButtonHeroOverlap.value / heroHeight.value).coerceIn(0f, 1f)
     val overviewTop = (overviewBottom - overviewHeight.value / heroHeight.value).coerceIn(captionTop, 1f)
     val primaryInk =

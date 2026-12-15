@@ -8,6 +8,7 @@ import com.yfuse.feature.search.SearchRequests
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 
 /**
  * Finding something to watch beyond what the servers list: TMDB, whose last home recommendations
