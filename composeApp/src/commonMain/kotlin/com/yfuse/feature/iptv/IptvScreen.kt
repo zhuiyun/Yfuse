@@ -49,6 +49,34 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeText as Text
 
+internal fun filterIptvChannels(
+    subscription: IptvSubscription?,
+    group: String?,
+    favoritesOnly: Boolean,
+    query: String,
+    recentId: String?,
+): List<IptvChannel> {
+    if (subscription == null) return emptyList()
+    val term = query.trim()
+    val recent = mutableListOf<IptvChannel>()
+    val favorites = mutableListOf<IptvChannel>()
+    val rest = mutableListOf<IptvChannel>()
+    for (channel in subscription.channels) {
+        if (group != null && channel.group != group) continue
+        val favorite = channel.id in subscription.favorites
+        if (favoritesOnly && !favorite || !channel.name.contains(term, ignoreCase = true)) continue
+        when {
+            channel.id == recentId -> recent.add(channel)
+            favorite -> favorites.add(channel)
+            else -> rest.add(channel)
+        }
+    }
+    return recent.apply {
+        addAll(favorites)
+        addAll(rest)
+    }
+}
+
 @Composable
 internal fun IptvDialog(onDismiss: () -> Unit) {
     val repository =
@@ -65,9 +93,11 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var group by rememberSaveable { mutableStateOf<String?>(null) }
-    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val selected = subscriptions.firstOrNull { it.id == selectedId } ?: subscriptions.firstOrNull()
+    var group by rememberSaveable(selected?.id) { mutableStateOf<String?>(null) }
+    var favoritesOnly by rememberSaveable(selected?.id) { mutableStateOf(false) }
+    var query by rememberSaveable(selected?.id) { mutableStateOf("") }
+    var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
     var launch by remember { mutableStateOf<List<PlayerMediaItem>?>(null) }
     var start by remember { mutableStateOf(0) }
     var startingChannel by remember { mutableStateOf<String?>(null) }
@@ -111,32 +141,27 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                         name = ""
                         confirmDiscard = false
                     }
-                    group = null
-                    favoritesOnly = false
+                    showSubscriptionsTab = false
                     message = "已导入本地频道"
                 }
             }, onFailure = { message = "无法导入文件，请选择 4 MB 以内的 M3U 文本" })
         }
-    val selected = subscriptions.firstOrNull { it.id == selectedId } ?: subscriptions.firstOrNull()
     var recentId by rememberSaveable(selected?.id) { mutableStateOf<String?>(null) }
-    val channels =
-        remember(selected, group, favoritesOnly, query, recentId) {
-            selected
-                ?.channels
-                .orEmpty()
-                .filter {
-                    (group == null || it.group == group) &&
-                        (!favoritesOnly || it.id in selected!!.favorites) &&
-                        (query.isBlank() || it.name.contains(query.trim(), true))
-                }.sortedBy { channel ->
-                    when {
-                        channel.id == recentId -> 0
-                        channel.id in selected?.favorites.orEmpty() -> 1
-                        else -> 2
-                    }
-                }
-        }
-    var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
+    val activeGroup = group
+    val onlyFavorites = favoritesOnly
+    val search = query.trim()
+    val recent = recentId
+    var filteredChannels by remember(selected, activeGroup, onlyFavorites, search, recent) {
+        mutableStateOf<List<IptvChannel>?>(null)
+    }
+    LaunchedEffect(selected, activeGroup, onlyFavorites, search, recent) {
+        if (search.isNotEmpty()) kotlinx.coroutines.delay(150)
+        filteredChannels =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                filterIptvChannels(selected, activeGroup, onlyFavorites, search, recent)
+            }
+    }
+    val channels = filteredChannels.orEmpty()
 
     fun canClose(): Boolean {
         if (name.isBlank() && url.isBlank()) return true
@@ -215,8 +240,6 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                             onClick = {
                                 perform {
                                     selectedId = repository.add(name, url.trim())
-                                    group = null
-                                    favoritesOnly = false
                                     name = ""
                                     url = ""
                                     confirmDiscard = false
@@ -246,6 +269,7 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                                 },
                             onClick = {
                                 selectedId = subscription.id
+                                favoritesOnly = false
                                 group = null
                                 query = ""
                                 showSubscriptionsTab = false
@@ -343,7 +367,7 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                                 val index = channels.indexOf(channel)
                                 if (index < 0) return@OverlayActionRow
                                 val first = (index - 50).coerceIn(0, (channels.size - 200).coerceAtLeast(0))
-                                val queue = channels.drop(first).take(200)
+                                val queue = channels.subList(first, minOf(first + 200, channels.size))
                                 startingChannel = channel.id
                                 start = index - first
                                 launch = queue.map { it.toPlayerItem(selected.id) }
@@ -362,7 +386,9 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                if (channels.isEmpty()) {
+                if (filteredChannels == null) {
+                    item { Text("正在筛选频道…", color = palette.sub2) }
+                } else if (channels.isEmpty()) {
                     item(key = "iptv-empty") {
                         val filtered = group != null || favoritesOnly || query.isNotBlank()
                         PageHint(

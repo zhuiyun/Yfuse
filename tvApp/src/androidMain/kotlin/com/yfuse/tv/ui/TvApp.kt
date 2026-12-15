@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -194,6 +194,24 @@ fun TvRoot(component: RootComponent) {
             libraryStack.items.forEach { add(tvPageKey(RootComponent.Tab.Browse, it.key)) }
             searchStack.items.forEach { add(tvPageKey(RootComponent.Tab.Search, it.key)) }
         }
+    val stackedDetails =
+        buildSet {
+            homeStack.items.forEach {
+                (it.instance as? HomeTabComponent.Child.Detail)?.let { add(tvDetailRoute(it.component.itemId)) }
+            }
+            libraryStack.items.forEach {
+                (it.instance as? LibraryComponent.Child.Detail)?.let { add(tvDetailRoute(it.component.itemId)) }
+            }
+            searchStack.items.forEach {
+                (it.instance as? SearchComponent.Child.Detail)?.let { add(tvDetailRoute(it.component.itemId)) }
+            }
+        }
+    val knownDetails = remember { mutableSetOf<String>() }
+    LaunchedEffect(stackedDetails) {
+        (knownDetails - stackedDetails).forEach(focusMemory::forgetDetail)
+        knownDetails.clear()
+        knownDetails.addAll(stackedDetails)
+    }
     val knownPageKeys = remember { mutableSetOf<String>() }
     LaunchedEffect(stackedPageKeys) {
         // Popped pages forget, so opening the same title again starts at its top.
@@ -449,7 +467,7 @@ private fun TvNavigationRail(
                 scaleWhenFocused = TvFocusMotion.NAVIGATION_SCALE,
                 modifier =
                     Modifier
-                        .widthIn(min = 124.dp)
+                        .fillMaxWidth()
                         .onPreviewKeyEvent { event ->
                             if (
                                 event.type == KeyEventType.KeyDown &&
@@ -474,6 +492,7 @@ private fun TvNavigationRail(
                 val focus = LocalTvFocusAmount.current
                 Row(
                     Modifier
+                        .fillMaxWidth()
                         .drawBehind { drawRect(Color.White.copy(alpha = 0.96f * focus.value.coerceIn(0f, 1f))) }
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,

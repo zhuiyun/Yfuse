@@ -51,7 +51,7 @@ internal class AndroidOfflineMediaManager(
         const val WIFI_KEY = "offline.media.wifiOnly"
         const val AUTO_RULES_KEY = "offline.media.auto.rules.v1"
         const val SPACE_CHECK_INTERVAL_BYTES = 8L * 1024L * 1024L
-        const val PROGRESS_UI_INTERVAL_BYTES = 512L * 1024L
+        const val PROGRESS_UI_MIN_MS = 250L
     }
 
     private val json =
@@ -441,45 +441,78 @@ internal class AndroidOfflineMediaManager(
     override fun remove(id: String) = removeMany(listOf(id))
 
     override fun removeMany(ids: List<String>) {
-        commandEach(ids, ::removeNow)
+        commandEach(ids) { removeNow(it) }
         refreshShownAttention()
     }
 
-    private fun removeNow(id: String) {
-        synchronized(indexLock) {
-            _items.value.firstOrNull { it.id == id }?.let { item ->
-                // Keep the index until every deterministic artifact is gone. If the process
-                // dies during cleanup, startup can still reconcile the retained index instead
-                // of leaving an untracked, undeletable media file behind.
-                val deleting =
-                    item.copy(
-                        status = DownloadStatus.Paused,
-                        downloadRevision = item.downloadRevision.nextOfflineRevision(),
-                        updatedAtEpochMs = now(),
-                    )
-                // Persist the new revision before deletion so a blocked download cannot create
-                // a fresh artifact after this method has removed the index entry.
-                commitLocked(_items.value.map { if (it.id == id) deleting else it })
-                if (artifacts.delete(deleting)) {
-                    commitLocked(_items.value.filterNot { it.id == id })
-                } else {
-                    commitLocked(
-                        _items.value.map {
-                            if (it.id == id) {
-                                deleting.copy(error = "无法删除全部离线文件，请重试")
-                            } else {
-                                it
-                            }
-                        },
-                    )
+    override suspend fun removeWithReceipt(id: String): OfflineRemovalReceipt =
+        commands.removeWithReceipt(id) { target ->
+            if (_indexStatus.value != OfflineIndexStatus.Ready) {
+                OfflineRemovalOutcome.IndexUnavailable
+            } else {
+                try {
+                    removeNow(target)
+                } finally {
+                    refreshShownAttentionNow()
                 }
             }
-            // Cleanup by deterministic id even when a prior crash already removed the index row.
-            artifacts.subtitleFile(id).delete()
-            artifacts.deleteSubtitlePartFiles(id)
         }
-        rebuildWakeSchedule(ExistingWorkPolicy.REPLACE)
-        AppLog.info("offline", "download_removed", "Offline download removed")
+
+    private fun removeNow(id: String): OfflineRemovalOutcome {
+        val outcome =
+            synchronized(indexLock) {
+                var result = OfflineRemovalOutcome.Missing
+                _items.value.firstOrNull { it.id == id }?.let { item ->
+                    // Keep the index until every deterministic artifact is gone. If the process
+                    // dies during cleanup, startup can still reconcile the retained index instead
+                    // of leaving an untracked, undeletable media file behind.
+                    val deleting =
+                        item.copy(
+                            status = DownloadStatus.Paused,
+                            downloadRevision = item.downloadRevision.nextOfflineRevision(),
+                            updatedAtEpochMs = now(),
+                        )
+                    // Persist the new revision before deletion so a blocked download cannot create
+                    // a fresh artifact after this method has removed the index entry.
+                    commitLocked(_items.value.map { if (it.id == id) deleting else it })
+                    if (artifacts.delete(deleting)) {
+                        commitLocked(_items.value.filterNot { it.id == id })
+                        result = OfflineRemovalOutcome.Removed
+                    } else {
+                        commitLocked(
+                            _items.value.map {
+                                if (it.id == id) {
+                                    deleting.copy(error = "无法删除全部离线文件，请重试")
+                                } else {
+                                    it
+                                }
+                            },
+                        )
+                        result = OfflineRemovalOutcome.CleanupFailed
+                    }
+                }
+                // Cleanup by deterministic id even when a prior crash already removed the index row.
+                if (result == OfflineRemovalOutcome.Missing) {
+                    artifacts.subtitleFile(id).delete()
+                    artifacts.deleteSubtitlePartFiles(id)
+                }
+                result
+            }
+        // Scheduling is separate from the already committed result of the deletion.
+        try {
+            rebuildWakeSchedule(ExistingWorkPolicy.REPLACE)
+        } catch (error: Exception) {
+            AppLog.warning(
+                "offline",
+                "remove_schedule_failed",
+                "Could not refresh download schedule",
+                throwable = error,
+            )
+        }
+        if (outcome == OfflineRemovalOutcome.Removed) {
+            AppLog.info("offline", "download_removed", "Offline download removed")
+        }
+        return outcome
     }
 
     override fun setWifiOnly(value: Boolean) = command { setWifiOnlyNow(value) }
@@ -961,7 +994,7 @@ internal class AndroidOfflineMediaManager(
                     try {
                         val buffer = ByteArray(128 * 1024)
                         var downloaded = existing
-                        var lastUiUpdate = downloaded
+                        var lastUiUpdate = android.os.SystemClock.elapsedRealtime()
                         var lastCheckpoint = downloaded
                         var lastSpaceCheck = downloaded
                         var lastPolicyCheck = 0L
@@ -999,8 +1032,9 @@ internal class AndroidOfflineMediaManager(
                             reserveVideoBytes(snapshot.id, downloaded, read.toLong())
                             offlineStorageWrite { output.write(buffer, 0, read) }
                             downloaded += read
-                            if (downloaded - lastUiUpdate >= PROGRESS_UI_INTERVAL_BYTES) {
-                                lastUiUpdate = downloaded
+                            val elapsed = android.os.SystemClock.elapsedRealtime()
+                            if (elapsed - lastUiUpdate >= PROGRESS_UI_MIN_MS) {
+                                lastUiUpdate = elapsed
                                 val persistCheckpoint =
                                     shouldPersistOfflineProgress(lastCheckpoint, downloaded)
                                 if (persistCheckpoint) lastCheckpoint = downloaded

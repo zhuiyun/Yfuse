@@ -23,6 +23,7 @@ import com.yfuse.core.model.deduplicateFavoriteItems
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.UserStateWriter
 import com.yfuse.core.util.LatestWins
 import kotlinx.coroutines.Dispatchers
@@ -277,6 +278,7 @@ class LibraryGridStoreFactory(
     private val mainContext: CoroutineContext = Dispatchers.Main,
     private val userStateWriter: UserStateWriter = UserStateWriter.Silent,
     private val sortMemory: LibrarySortMemory? = null,
+    private val markLocalPlayed: (SavedServer, MediaItem, Boolean) -> Unit = { _, _, _ -> },
 ) {
     fun create(): Store<GridIntent, GridState, Nothing> =
         storeFactory.create(
@@ -314,6 +316,8 @@ class LibraryGridStoreFactory(
         private val pageLoad = LatestWins(scope)
         private var genresJob: Job? = null
         private var genresLoaded = false
+
+        private val favoriteRequests = mutableMapOf<String, Any>()
 
         override fun executeAction(action: GridAction) {
             when (action) {
@@ -366,7 +370,11 @@ class LibraryGridStoreFactory(
                     loadFirstPage()
                 }
                 GridIntent.ClearFilters -> {
-                    if (state().genre == null && state().tag == null && state().resolution == LibraryResolution.All) {
+                    if (state().genre == null &&
+                        state().tag == null &&
+                        state().resolution == LibraryResolution.All &&
+                        !state().unplayedOnly
+                    ) {
                         return
                     }
                     dispatch(GridMsg.FiltersCleared)
@@ -386,6 +394,9 @@ class LibraryGridStoreFactory(
         ) {
             val server = serverId?.let(registry::serverById) ?: return
             val item = state().items.firstOrNull { it.id == itemId } ?: return
+            if (played != null) markLocalPlayed(server, item, played)
+            val request = Any()
+            if (favorite != null) favoriteRequests[itemId] = request
             dispatch(GridMsg.ItemFlagsChanged(itemId, favorite = favorite, played = played))
             scope.launch {
                 val result =
@@ -394,6 +405,15 @@ class LibraryGridStoreFactory(
                         played != null -> userStateWriter.setPlayed(server, item.id, item.title, played)
                         else -> return@launch
                     }
+                if (favorite != null) {
+                    if (favoriteRequests[itemId] !== request) return@launch
+                    favoriteRequests.remove(itemId)
+                    if (result.exceptionOrNull() is UnqueuedFavoriteFailure) {
+                        dispatch(GridMsg.ItemFlagsChanged(itemId, favorite = item.isFavorite))
+                        dispatch(GridMsg.ActionMessage("收藏修改失败，请重试"))
+                        return@launch
+                    }
+                }
                 dispatch(
                     GridMsg.ActionMessage(
                         when {
@@ -888,6 +908,7 @@ class LibraryGridStoreFactory(
                     )
                 GridMsg.FiltersCleared ->
                     copy(
+                        unplayedOnly = false,
                         genre = null,
                         tag = null,
                         resolution = LibraryResolution.All,
@@ -905,6 +926,15 @@ class LibraryGridStoreFactory(
                                     item.copy(
                                         isFavorite = msg.favorite ?: item.isFavorite,
                                         played = msg.played ?: item.played,
+                                        playedPercentage = if (msg.played != null) null else item.playedPercentage,
+                                        resumePositionTicks =
+                                            if (msg.played !=
+                                                null
+                                            ) {
+                                                null
+                                            } else {
+                                                item.resumePositionTicks
+                                            },
                                     )
                                 }
                             },

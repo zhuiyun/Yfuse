@@ -90,8 +90,22 @@ fun PlaybackHistoryScreen(
             ?.takeIf { it.token == scopeToken }
             ?.history
             .orEmpty()
+    val progressByItem =
+        remember(personal.history, servers, scopeToken, progressRevision) {
+            // Preserve the first match used for legacy aliases, once per profile snapshot.
+            val mediaKeys =
+                buildMap {
+                    personal.history.forEach { entry ->
+                        val itemId = entry.media.serverItemId ?: return@forEach
+                        val server = playbackHistoryServer(entry.media, servers.servers) ?: return@forEach
+                        val identity = server.id to itemId
+                        if (identity !in this) put(identity, entry.media.mediaKey)
+                    }
+                }
+            component.historyProgress(mediaKeys)
+        }
     val rows =
-        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressRevision) {
+        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressByItem) {
             val currentMetadata =
                 metadata
                     .filterKeys { it.scopeToken == scopeToken }
@@ -103,7 +117,7 @@ fun PlaybackHistoryScreen(
                 policy,
                 currentMetadata,
             ) { serverId, itemId ->
-                component.progressForItem(serverId, itemId)
+                progressByItem[serverId to itemId]
             }
         }
     val visible = LocalRouteVisible.current

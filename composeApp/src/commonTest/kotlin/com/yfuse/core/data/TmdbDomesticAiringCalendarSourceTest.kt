@@ -116,11 +116,11 @@ class TmdbDomesticAiringCalendarSourceTest {
                 }
             try {
                 val result = TmdbDomesticAiringCalendarSource(client).calendar("2026-11-01", "2026-11-12", false)
-                assertEquals(8, detailIds.size)
-                assertEquals(8, detailIds.toSet().size)
+                assertEquals(16, detailIds.size)
+                assertEquals(16, detailIds.toSet().size)
                 assertTrue(peak in 1..3, "Peak concurrent details: $peak")
                 assertEquals(
-                    8,
+                    16,
                     result.episodes
                         .map { it.showTmdbId }
                         .toSet()

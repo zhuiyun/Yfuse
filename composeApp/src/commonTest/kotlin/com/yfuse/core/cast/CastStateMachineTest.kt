@@ -7,7 +7,48 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CastStateMachineTest {
+    @Test
+    fun outputEvidenceMustMatchTheCurrentQueueItem() {
+        val state = CastState(sessionRevision = 3L, currentQueueIndex = 1, queueSize = 2)
+        assertEquals(state, state.withReceiverOutputReceipt(3L, true, true, true, "old", 0))
+        assertTrue(state.withReceiverOutputReceipt(3L, true, true, true, "new", 1).outputEvidence.dolbyVisionOutput)
+    }
+
     private val receiver = CastDevice("chromecast:lounge", "客厅电视")
+
+    @Test
+    fun a_delayed_queue_mirror_cannot_advance_the_wrong_episode() {
+        val ended =
+            CastState(
+                activeDevice = receiver,
+                sessionConfirmed = true,
+                status = CastPlaybackStatus.Ended,
+                currentQueueIndex = 2,
+                queueSize = 3,
+            )
+        assertFalse(ended.endedOnItem(1))
+        assertTrue(ended.endedOnItem(2))
+        assertFalse(ended.copy(termination = CastTermination.UserStop).endedOnItem(2))
+        assertFalse(ended.copy(status = CastPlaybackStatus.Playing).endedOnItem(2))
+        assertTrue(ended.copy(queueSize = 0, currentQueueIndex = 0).endedOnItem(4))
+    }
+
+    @Test
+    fun onlyTrimTheRemoteTailWhenCancellationBelongsToThatEpisode() {
+        val current =
+            CastState(
+                activeDevice = receiver,
+                sessionConfirmed = true,
+                status = CastPlaybackStatus.Playing,
+                queueSize = 4,
+                currentQueueIndex = 1,
+            )
+        assertTrue(current.shouldTrimQueue(allowAutoAdvance = false, localIndex = 1))
+        assertFalse(current.shouldTrimQueue(allowAutoAdvance = true, localIndex = 1))
+        assertFalse(current.shouldTrimQueue(allowAutoAdvance = false, localIndex = 0))
+        assertFalse(current.copy(queueSize = 2).shouldTrimQueue(allowAutoAdvance = false, localIndex = 1))
+        assertFalse(current.copy(status = CastPlaybackStatus.Ended).shouldTrimQueue(false, 1))
+    }
 
     @Test
     fun receiver_state_transitions_only_become_active_after_confirmation() {

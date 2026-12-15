@@ -7,6 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 
+internal fun canAutomaticallyAdvance(
+    autoNext: Boolean,
+    sleepTimer: SleepTimerOption,
+    dismissed: Boolean,
+): Boolean = autoNext && sleepTimer != SleepTimerOption.EndOfEpisode && !dismissed
+
 /** 本集结束 arms once the item is this close to its end, so a later stop still counts as its end. */
 internal const val END_OF_EPISODE_ARM_WINDOW_MS = 2_000L
 internal const val SLEEP_TIMER_TICK_MS = 1_000L

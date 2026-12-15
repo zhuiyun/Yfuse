@@ -40,6 +40,10 @@ data class SyncedUserItem(
     val runtimeTicks: Long = 0L,
 )
 
+internal class UnqueuedFavoriteFailure(
+    cause: Throwable,
+) : Exception("收藏修改失败，请重试", cause)
+
 @Serializable
 enum class SyncMutationKind { Favorite, Played }
 
@@ -162,6 +166,15 @@ class ServerSyncManager(
     private val pendingSerializer = ListSerializer(PendingSyncMutation.serializer())
     private val retryStateSerializer = ListSerializer(ServerRetryState.serializer())
     private val pending = MutableStateFlow(loadPending())
+    private var lastMutationAt = pending.value.maxOfOrNull { it.createdAtEpochMs } ?: 0L
+    private val mutationLocks = Array(64) { Mutex() }
+
+    private fun mutationLock(
+        serverId: String,
+        itemId: String,
+        kind: SyncMutationKind,
+    ): Mutex = mutationLocks[(Triple(serverId, itemId, kind).hashCode() and Int.MAX_VALUE) % mutationLocks.size]
+
     private val snapshots = mutableMapOf<String, List<SyncedUserItem>>()
 
     // When each server's progress was last pulled. One pull per process left a phone
@@ -333,16 +346,8 @@ class ServerSyncManager(
         return if (keepLocal) {
             val mutation = conflict.mutation
             if (!kindEnabled(mutation.kind)) return Result.success(Unit)
-            val result =
-                when (mutation.kind) {
-                    SyncMutationKind.Favorite ->
-                        repo.setFavorite(server, mutation.itemId, mutation.desired)
-                    SyncMutationKind.Played ->
-                        repo.setPlayed(server, mutation.itemId, mutation.desired)
-                }
-            result
+            writePending(server, mutation)
                 .onSuccess {
-                    removePending(mutation)
                     AppLog.info(
                         category = "sync",
                         event = "conflict_resolved",
@@ -378,12 +383,25 @@ class ServerSyncManager(
         desired: Boolean,
     ): Result<Unit> {
         if (!kindEnabled(kind)) {
+            val superseded =
+                pending.value.firstOrNull { it.serverId == server.id && it.itemId == itemId && it.kind == kind }
             return when (kind) {
-                SyncMutationKind.Favorite -> repo.setFavorite(server, itemId, desired)
-                // DetailComponent has already mirrored this explicit decision into the
-                // device-local PlaybackSyncStore. The master switch forbids every remote
-                // progress write, including Emby's played/unplayed endpoint.
-                SyncMutationKind.Played -> Result.success(Unit)
+                SyncMutationKind.Favorite ->
+                    mutationLock(server.id, itemId, kind).withLock {
+                        val failure = repo.setFavorite(server, itemId, desired).exceptionOrNull()
+                        if (failure == null) {
+                            superseded?.let(::removePending)
+                            Result.success(Unit)
+                        } else {
+                            Result.failure(UnqueuedFavoriteFailure(failure))
+                        }
+                    }
+                // The explicit local decision supersedes an earlier queued mark. The master
+                // switch forbids remote writes, including Emby's played/unplayed endpoint.
+                SyncMutationKind.Played -> {
+                    superseded?.let(::removePending)
+                    Result.success(Unit)
+                }
             }
         }
         val base =
@@ -396,16 +414,19 @@ class ServerSyncManager(
                 } ?: false
             }
         val mutation =
-            PendingSyncMutation(
-                serverId = server.id,
-                itemId = itemId,
-                title = title,
-                kind = kind,
-                desired = desired,
-                baseValue = base,
-                createdAtEpochMs = System.currentTimeMillis(),
-            )
-        addPending(mutation)
+            synchronized(pending) {
+                // Distinguish successive writes even within the same clock tick.
+                lastMutationAt = maxOf(System.currentTimeMillis(), lastMutationAt + 1L)
+                PendingSyncMutation(
+                    serverId = server.id,
+                    itemId = itemId,
+                    title = title,
+                    kind = kind,
+                    desired = desired,
+                    baseValue = base,
+                    createdAtEpochMs = lastMutationAt,
+                ).also(::addPending)
+            }
         AppLog.info(
             category = "sync",
             event = "mutation_queued",
@@ -417,16 +438,8 @@ class ServerSyncManager(
                     "desired" to desired.toString(),
                 ),
         )
-        // Re-check immediately before I/O in case the switch changed after this mutation
-        // entered the durable queue. Keep it queued for a future explicit re-enable.
-        if (!kindEnabled(kind)) return Result.success(Unit)
-        val result =
-            when (kind) {
-                SyncMutationKind.Favorite -> repo.setFavorite(server, itemId, desired)
-                SyncMutationKind.Played -> repo.setPlayed(server, itemId, desired)
-            }
+        val result = writePending(server, mutation)
         result
-            .onSuccess { removePending(mutation) }
             .onFailure {
                 AppLog.warning(
                     category = "sync",
@@ -749,15 +762,7 @@ class ServerSyncManager(
             .filter { it.serverId == server.id && it !in blocked && kindEnabled(it.kind) }
             .forEach { mutation ->
                 if (!kindEnabled(mutation.kind)) return@forEach
-                val result =
-                    when (mutation.kind) {
-                        SyncMutationKind.Favorite ->
-                            repo.setFavorite(server, mutation.itemId, mutation.desired)
-                        SyncMutationKind.Played ->
-                            repo.setPlayed(server, mutation.itemId, mutation.desired)
-                    }
-                result
-                    .onSuccess { removePending(mutation) }
+                writePending(server, mutation)
                     .onFailure {
                         AppLog.warning(
                             category = "sync",
@@ -860,6 +865,25 @@ class ServerSyncManager(
             )
     }
 
+    // Serialize direct writes, conflict resolution and retries for a given server/item/flag.
+    // Enqueuing stays immediate so an older in-flight request cannot hide a newer decision.
+    private suspend fun writePending(
+        server: SavedServer,
+        mutation: PendingSyncMutation,
+    ): Result<Unit> =
+        mutationLock(server.id, mutation.itemId, mutation.kind).withLock {
+            val queued = mutation.normalizedForPendingStorage()
+            if (!kindEnabled(mutation.kind) || (queued != null && queued !in pending.value)) {
+                return@withLock Result.success(Unit)
+            }
+            val result =
+                when (mutation.kind) {
+                    SyncMutationKind.Favorite -> repo.setFavorite(server, mutation.itemId, mutation.desired)
+                    SyncMutationKind.Played -> repo.setPlayed(server, mutation.itemId, mutation.desired)
+                }
+            result.onSuccess { removePending(mutation) }
+        }
+
     private fun addPending(mutation: PendingSyncMutation) {
         commitPending(
             pending.value.filterNot {
@@ -871,19 +895,11 @@ class ServerSyncManager(
     }
 
     private fun removePending(mutation: PendingSyncMutation) {
-        commitPending(
-            pending.value.filterNot {
-                it.serverId == mutation.serverId &&
-                    it.itemId == mutation.itemId &&
-                    it.kind == mutation.kind
-            },
-        )
-        _state.value =
-            _state.value.copy(
-                pendingCount = pending.value.size,
-                pendingOperations = pending.value,
-                conflicts = _state.value.conflicts.filterNot { it.mutation == mutation },
-            )
+        synchronized(pending) {
+            val receipt = mutation.normalizedForPendingStorage() ?: return
+            if (receipt !in pending.value) return
+            commitPending(pending.value - receipt)
+        }
     }
 
     private fun commitPending(value: List<PendingSyncMutation>) {
@@ -920,6 +936,7 @@ class ServerSyncManager(
             _state.value.copy(
                 pendingCount = bounded.size,
                 pendingOperations = bounded,
+                conflicts = _state.value.conflicts.filter { it.mutation in bounded },
             )
     }
 

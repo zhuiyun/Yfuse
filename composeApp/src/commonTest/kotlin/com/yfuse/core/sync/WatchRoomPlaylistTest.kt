@@ -11,6 +11,36 @@ import kotlin.test.assertTrue
 
 class WatchRoomPlaylistTest {
     @Test
+    fun noMatchRequiresAnExplicitWelcomeAndTheRevisionShownToTheViewer() {
+        assertTrue(WatchProtocol.CAPABILITY_LOBBY_NO_MATCH in WATCH_CLIENT_CAPABILITIES)
+        assertTrue(WatchProtocol.isValidDeclaredCapabilities(WATCH_CLIENT_CAPABILITIES))
+        val controller = WatchRoomPlaylistController { true }
+        val legacy =
+            WatchWireMessage(
+                type = "welcome",
+                capabilities = listOf(WatchProtocol.CAPABILITY_ROOM_PLAYLIST),
+                playlist = listOf(entry("a", "tmdb:1", "第一集")),
+                playlistRevision = 1L,
+            )
+        controller.applySnapshot(legacy)
+        assertTrue(controller.state.value.supported)
+        assertFalse(controller.state.value.canSubmitNoMatch(1L))
+        controller.applySnapshot(legacy.copy(capabilities = WatchProtocol.SERVER_CAPABILITIES))
+        assertTrue(controller.state.value.canSubmitNoMatch(1L))
+        controller.applySnapshot(legacy.copy(type = "roomUpdate", capabilities = null, playlistRevision = 2L))
+        assertFalse(controller.state.value.canSubmitNoMatch(1L))
+        assertTrue(controller.state.value.canSubmitNoMatch(2L))
+        controller.applySnapshot(legacy.copy(playlist = null, playlistRevision = null))
+        assertFalse(controller.state.value.noMatchSupported)
+        assertTrue(
+            controller.state.value.entries
+                .isEmpty(),
+        )
+        controller.applySnapshot(legacy.copy(type = "roomUpdate", capabilities = WatchProtocol.SERVER_CAPABILITIES))
+        assertFalse(controller.state.value.canSubmitNoMatch(1L))
+    }
+
+    @Test
     fun authoritative_snapshot_drives_revision_and_entries() {
         val sent = mutableListOf<WatchWireMessage>()
         val controller =

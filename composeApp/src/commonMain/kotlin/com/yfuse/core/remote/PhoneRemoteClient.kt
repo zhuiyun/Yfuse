@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Where the phone's 遥控器 stands. */
 sealed interface PhoneRemoteState {
@@ -76,7 +78,13 @@ class PhoneRemoteClient(
     private val me by lazy { runCatching(identity).getOrNull() }
     private val _state = MutableStateFlow<PhoneRemoteState>(PhoneRemoteState.Idle)
     val state: StateFlow<PhoneRemoteState> = _state.asStateFlow()
-    private val keys = Channel<RemoteControlKey>(capacity = KEY_BUFFER)
+
+    private data class PendingKey(
+        val key: RemoteControlKey,
+        val field: String?,
+    )
+
+    private val keys = Channel<PendingKey>(capacity = KEY_BUFFER)
     private val text = MutableStateFlow<String?>(null)
     private var session: Job? = null
 
@@ -99,7 +107,7 @@ class PhoneRemoteClient(
 
     /** Sends one key; false when no television is connected to take it. */
     fun sendKey(key: RemoteControlKey): Boolean =
-        _state.value == PhoneRemoteState.Connected && keys.trySend(key).isSuccess
+        _state.value == PhoneRemoteState.Connected && keys.trySend(PendingKey(key, text.value)).isSuccess
 
     /** The phone's whole field. A value the relay would refuse is not sent at all. */
     fun updateText(value: String) {
@@ -245,12 +253,26 @@ class PhoneRemoteClient(
 
     private suspend fun sendInput(channel: RemoteRelayChannel) {
         coroutineScope {
+            val sendLock = Mutex()
+            var sentField: String? = null
+
+            suspend fun sendField(value: String?) {
+                if (value == null || value == sentField) return
+                channel.send(WatchWireMessage(type = "remoteText", text = value))
+                sentField = value
+            }
+
             launch {
-                for (key in keys) channel.send(WatchWireMessage(type = "remoteKey", remoteKey = key.wireName))
+                for (press in keys) {
+                    sendLock.withLock {
+                        if (press.key == RemoteControlKey.Center) sendField(press.field)
+                        channel.send(WatchWireMessage(type = "remoteKey", remoteKey = press.key.wireName))
+                    }
+                }
             }
             text.filterNotNull().collectLatest { value ->
                 delay(textDebounceMs)
-                channel.send(WatchWireMessage(type = "remoteText", text = value))
+                sendLock.withLock { sendField(value) }
             }
         }
     }

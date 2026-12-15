@@ -45,7 +45,7 @@ class RootComponent(
     storeFactory: StoreFactory,
     repo: EmbyRepository,
     tmdb: TmdbRepository,
-    registry: ServerRegistry,
+    private val registry: ServerRegistry,
     val themePreferences: ThemePreferences,
     searchHistory: SearchHistory,
     private val syncManager: ServerSyncManager,
@@ -71,7 +71,7 @@ class RootComponent(
      * any other tab comes here, and back from here leaves the app. The root used to be 首页
      * whatever the start, so the first back from a cold start on 库 went to a page never opened.
      */
-    val startTab: Tab =
+    private val initialStartTab =
         startupTab(
             themePreferences.startupTab.value,
             registry.data.value.servers
@@ -79,6 +79,19 @@ class RootComponent(
             customHomeVisible = themePreferences.customHomeVisible.value,
             resumeCustomHome = themePreferences.resumeCustomHome,
         )
+    val startTab: Tab
+        get() =
+            if (initialStartTab == Tab.CustomHome && !themePreferences.customHomeVisible.value) {
+                startupTab(
+                    StartupTab.CustomHome,
+                    registry.data.value.servers
+                        .isNotEmpty(),
+                    customHomeVisible = false,
+                )
+            } else {
+                initialStartTab
+            }
+
     private val _activeTab = MutableValue(savedTab ?: startTab)
     val activeTab: Value<Tab> = _activeTab
 
@@ -312,8 +325,12 @@ class RootComponent(
     }
 
     fun resetPersonalRoutes() {
+        personPageOrigin = null
+        discoveryOrigin = Tab.Browse
         home.popToRoot()
+        widgetHome.popToRoot()
         browse.popToRoot()
+        watching.popToRoot()
         search.clearForProfileSwitch()
         dependencies.watchTogether.leave()
     }

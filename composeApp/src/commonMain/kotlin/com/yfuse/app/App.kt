@@ -573,6 +573,10 @@ fun App(root: RootComponent) {
                             val dockWanted by rememberUpdatedState(dockShown)
                             val serversState by root.servers.store.states
                                 .collectAsState(root.servers.store.state)
+                            val serverHealth by root.servers.health.health
+                                .collectAsState()
+                            val lastWatched by root.servers.activity.lastWatched
+                                .collectAsState()
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -581,12 +585,23 @@ fun App(root: RootComponent) {
                                     action = quickDockAction,
                                     servers = serversState.servers,
                                     activeServerId = serversState.defaultServerId,
+                                    health = serverHealth,
+                                    lastWatched = lastWatched,
                                     onSelectServer = { id ->
-                                        root.servers.store.accept(
-                                            com.yfuse.feature.servers.ServersIntent
-                                                .SelectDefault(id),
-                                        )
-                                        if (dockWanted) onSelectTab(Tab.Browse)
+                                        if (dockWanted) {
+                                            root.servers.openCheckedServer(
+                                                id,
+                                                onOffline = {
+                                                    root.servers.store.accept(
+                                                        com.yfuse.feature.servers.ServersIntent.ShowNotice(
+                                                            "暂时无法连接，正在重新检测",
+                                                        ),
+                                                    )
+                                                },
+                                                onSignIn = { onSelectTab(Tab.Servers) },
+                                                onReady = { onSelectTab(Tab.Browse) },
+                                            )
+                                        }
                                     },
                                     onOpenServers = { if (dockWanted) onSelectTab(Tab.Servers) },
                                     onOpenHistory = { if (dockWanted) onSelectTab(Tab.Watching) },

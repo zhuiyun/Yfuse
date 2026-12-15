@@ -169,7 +169,9 @@ class SearchComponent(
             stack.value.items
                 .firstOrNull()
                 ?.instance as? Child.Home
-        )?.component?.store?.let { store ->
+        )?.component?.let { component ->
+            component.flags.clear()
+            val store = component.store
             store.accept(SearchIntent.Clear)
             // ✕ leaves what 筛选 holds; the next profile does not inherit the last one's servers,
             // libraries and watch state.
@@ -356,6 +358,10 @@ class SearchHomeComponent(
             scope = componentScope(lifecycle),
             writer = dependencies.serverSyncManager,
             serverById = registry::serverById,
+            playbackSync =
+                org.koin.core.context.GlobalContext
+                    .get()
+                    .get<com.yfuse.core.sync.playback.PlaybackSyncManager>(),
         )
 
     fun serverBaseUrl(serverId: String): String = registry.serverById(serverId)?.baseUrl.orEmpty()

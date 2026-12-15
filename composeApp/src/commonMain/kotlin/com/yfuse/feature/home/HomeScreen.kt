@@ -1843,7 +1843,8 @@ internal fun homeCalendarPreviews(
                     representative.status == LibraryStatus.Available -> "可播放"
                     representative.status == LibraryStatus.Missing -> "等待入库"
                     representative.status == LibraryStatus.Unaired -> "即将更新"
-                    else -> "正在追"
+                    representative.followed -> "正在追"
+                    else -> "播出排期"
                 }
             HomeCalendarPreview(representative, episodeLabel, reason)
         }.sortedWith(
@@ -1871,7 +1872,7 @@ internal fun HomeCalendarShelf(
     liftMenu: (HomeCalendarPreview) -> LiftMenu,
 ) {
     Column {
-        HomeShelfHeader(title = "追剧日历", source = "日历", onSeeAll = onSeeAll, onSeeAllLabel = "打开追剧中心")
+        HomeShelfHeader(title = "追剧日历", source = "日历", onSeeAll = onSeeAll, onSeeAllLabel = "打开追剧日历")
         LazyRow(
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

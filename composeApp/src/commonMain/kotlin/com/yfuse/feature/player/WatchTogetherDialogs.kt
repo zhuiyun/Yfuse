@@ -572,7 +572,6 @@ internal fun WatchLobby(
     val self = state.participants.firstOrNull { it.isSelf } ?: return
     if (self.lobbyVoted == null || !state.connected) return
     val palette = LocalPalette.current
-    var picks by remember(state.roomCode, playlist.revision, self.lobbyVoted) { mutableStateOf(emptySet<String>()) }
     val all = state.allConfirmed(anchor)
     var seconds by remember(all, anchor) { mutableStateOf(3) }
     androidx.compose.runtime.LaunchedEffect(all, anchor) {
@@ -620,6 +619,20 @@ internal fun WatchLobby(
     )
     if (self.lobbyVoted != true) {
         val available = playlist.entries.filter { target?.indexOf(it.mediaKey) != null }
+        if (available.isEmpty()) {
+            if (!playlist.noMatchSupported) {
+                Text("当前服务器不支持提交无匹配结果。请让房主添加本机可播放的影片，或更新一起看服务后重新加入。", color = palette.sub)
+                return
+            }
+            Text("本机队列没有可选影片，提交后本轮将显示暂无共同选择。", color = palette.sub)
+            androidx.compose.material3.TextButton(
+                enabled = state.participants.size >= 2 && !state.reconnecting,
+                onClick = { client.voteNoMatch(playlist.revision) },
+            ) { Text("本轮无可选项") }
+            return
+        }
+        // When the local queue is replaced, a removed pick must not occupy a slot or block submission.
+        var picks by remember(state.roomCode, playlist.revision, available) { mutableStateOf(emptySet<String>()) }
         available.forEach { entry ->
             androidx.compose.material3.TextButton(
                 enabled = entry.id in picks || picks.size < 3,
@@ -629,7 +642,7 @@ internal fun WatchLobby(
             }
         }
         androidx.compose.material3.TextButton(
-            enabled = picks.isNotEmpty() && state.participants.size >= 2,
+            enabled = picks.isNotEmpty() && state.participants.size >= 2 && !state.reconnecting,
             onClick = { client.vote(picks.toList()) },
         ) { Text("提交选择（最多 3 项）") }
     } else {

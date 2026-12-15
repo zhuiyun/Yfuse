@@ -778,6 +778,9 @@ interface OfflineMediaManager {
 
     fun removeMany(ids: List<String>)
 
+    /** Wait for this deletion's own durable result, independent of other command errors. */
+    suspend fun removeWithReceipt(id: String): OfflineRemovalReceipt
+
     fun setWifiOnly(value: Boolean)
 
     fun setMaxConcurrentDownloads(value: Int)

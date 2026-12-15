@@ -22,6 +22,31 @@ import kotlin.test.assertTrue
 
 class PersonalLibraryRepositoryTest {
     @Test
+    fun delayedSearchCannotWriteAnotherProfilesHistory() =
+        runTest {
+            val settings = MapSettings()
+            val personal = PersonalLibraryRepository(settings)
+            personal.bindAccount("alice")
+            val history =
+                com.yfuse.core.data
+                    .SearchHistory(settings, personal)
+            val initial = personal.storageNamespace
+            history.remember("parent")
+            personal.saveProfile(name = "另一位", child = false, serverIds = emptySet()).getOrThrow()
+            personal
+                .switchProfile(
+                    personal.state.value.profiles
+                        .last()
+                        .id,
+                ).getOrThrow()
+            assertNull(history.rememberIfCurrent("late", initial))
+            assertTrue(history.load().isEmpty())
+            history.remember("other")
+            personal.switchProfile(DEFAULT_PERSONAL_PROFILE).getOrThrow()
+            assertEquals(listOf("parent"), history.load())
+        }
+
+    @Test
     fun filteredDeletionNeverRemovesHiddenOrNewerHistory() {
         val library = PersonalLibraryRepository(MapSettings())
         val a = PersonalMediaRef("tmdb:42/s1e1", "第一集", "Episode")

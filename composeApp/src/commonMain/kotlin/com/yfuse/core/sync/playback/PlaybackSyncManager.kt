@@ -9,11 +9,14 @@ import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerHealthMonitor
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.logging.AppLog
+import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import com.yfuse.core.personal.PersonalAccessPolicy
 import com.yfuse.core.personal.PersonalLibraryRepository
 import com.yfuse.core.playback.PlaybackLaunchTimings
+import com.yfuse.core.sync.watchKey
+import com.yfuse.core.sync.watchMatchKeys
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +72,24 @@ class PlaybackSyncManager(
 
     /** Emits whenever locally held or cloud-pulled playback progress changes. */
     val changes: StateFlow<Long> get() = store.changes
+
+    internal fun projectItem(
+        serverId: String,
+        item: MediaItem,
+    ): MediaItem = store.projectItem(serverId, item) ?: item
+
+    /** Keep a poster's source binding even when the title has no portable metadata. */
+    internal fun markItemWatched(
+        serverId: String,
+        item: MediaItem,
+        watched: Boolean,
+    ) = markWatched(
+        mediaKey = item.providerIds.watchKey(item.id),
+        aliases = watchMatchKeys(ownProviderIds = item.providerIds, fallbackId = item.id),
+        watched = watched,
+        serverId = serverId,
+        serverItemId = item.id,
+    )
 
     /** Re-projects a continue-watching card from local progress; returns null when no longer resumable. */
     fun projectResumeItem(

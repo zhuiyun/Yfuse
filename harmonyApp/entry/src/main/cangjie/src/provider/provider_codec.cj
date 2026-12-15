@@ -130,7 +130,7 @@ public class EmbyCompatibleCodec <: ProviderCodec {
             case Success(root) =>
                 let result = ArrayList<MediaItemModel>()
                 for (value in jsonArray(root, "Items").getItems()) { result.add(embyItem(server, jsonObjectOrEmpty(value))) }
-                ApiResult<MediaPage>.Success(MediaPage(result, totalCount: jsonInt(root, "TotalRecordCount", fallback: result.size), startIndex: startIndex))
+                ApiResult<MediaPage>.Success(MediaPage(items: result, totalCount: jsonInt(root, "TotalRecordCount", fallback: result.size), startIndex: startIndex))
         }
     }
 
@@ -143,11 +143,13 @@ public class EmbyCompatibleCodec <: ProviderCodec {
                     sources.add(embySource(server, jsonString(root, "Id"), jsonObjectOrEmpty(value)))
                 }
                 let userData = match (jsonObject(root, "UserData")) { case Some(value) => value; case None => JsonObject() }
+                let ticks = jsonInt(userData, "PlaybackPositionTicks", fallback: -1)
                 ApiResult<MediaDetailModel>.Success(MediaDetailModel(
                     embyItem(server, root),
                     genres: jsonStringList(root, "Genres"),
                     sources: sources,
-                    resumePositionMs: jsonInt(userData, "PlaybackPositionTicks") / 10000,
+                    resumePositionMs: max(0, ticks / 10000),
+                    resumeUpdatedAtMs: if (ticks >= 0) { playbackUpdateMs(jsonString(userData, "LastPlayedDate")) } else { 0 },
                     durationMs: jsonInt(root, "RunTimeTicks") / 10000
                 ))
         }
@@ -210,7 +212,7 @@ public class PlexCodec <: ProviderCodec {
                 let container = plexContainer(root)
                 let result = ArrayList<MediaItemModel>()
                 for (value in jsonArray(container, "Metadata").getItems()) { result.add(plexMetadata(server, jsonObjectOrEmpty(value))) }
-                ApiResult<MediaPage>.Success(MediaPage(result, totalCount: jsonInt(container, "totalSize", fallback: result.size), startIndex: startIndex))
+                ApiResult<MediaPage>.Success(MediaPage(items: result, totalCount: jsonInt(container, "totalSize", fallback: result.size), startIndex: startIndex))
         }
     }
 

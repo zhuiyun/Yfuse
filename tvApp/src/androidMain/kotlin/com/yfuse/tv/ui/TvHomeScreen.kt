@@ -3,6 +3,7 @@ package com.yfuse.tv.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,7 +72,8 @@ internal fun TvHomeScreen(
     val store = component.store
     HomeRecommendationRefreshEffect(component)
     val heroItems = state.featuredSlides.take(8)
-    var heroIndex by remember(heroItems.map(TmdbItem::id)) { mutableIntStateOf(0) }
+    val heroKeys = heroItems.map { it.mediaType to it.id }
+    var heroIndex by remember(heroKeys) { mutableIntStateOf(0) }
     val hero = heroItems.getOrNull(heroIndex)
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     var heroFocused by remember { mutableStateOf(false) }
@@ -86,10 +88,10 @@ internal fun TvHomeScreen(
     // deciding about *this* title, and advancing under the play key would start another one.
     // Under 减弱动态效果 it never advances on its own.
     val imageContext = LocalPlatformContext.current
-    LaunchedEffect(heroItems.map(TmdbItem::id), heroIndex, heroFocused, reduceMotion) {
+    LaunchedEffect(heroKeys, heroIndex, heroFocused, reduceMotion) {
         if (heroItems.size > 1 && !heroFocused && !reduceMotion) {
             delay(8_000L)
-            val next = (heroIndex + 1) % heroItems.size
+            val next = tvHeroIndex(heroIndex, 1, heroItems.size)
             // Turn once the next backdrop is decoded: the crossfade used to fade in an image that
             // had not loaded yet, grey placeholder first and the picture cutting in after it.
             TmdbImages.backdrop(heroItems[next].backdropPath, "w1280")?.let { url ->
@@ -119,6 +121,10 @@ internal fun TvHomeScreen(
                 item = hero,
                 index = heroIndex,
                 count = heroItems.size,
+                onStep = { delta ->
+                    stopTrailerPreview()
+                    heroIndex = tvHeroIndex(heroIndex, delta, heroItems.size)
+                },
                 onOpen = { hero?.let { store.accept(HomeIntent.Open(it)) } },
                 onPlay = {
                     stopTrailerPreview()
@@ -129,7 +135,7 @@ internal fun TvHomeScreen(
                 contentRequester = contentRequester,
                 reduceMotion = reduceMotion,
                 focused = heroFocused,
-                modifier = Modifier.onFocusChanged { heroFocused = it.hasFocus },
+                modifier = Modifier.onFocusChanged { heroFocused = it.hasFocus }.focusGroup(),
             )
         }
 
@@ -297,11 +303,18 @@ internal fun TvHomeScreen(
     }
 }
 
+internal fun tvHeroIndex(
+    index: Int,
+    delta: Int,
+    size: Int,
+): Int = if (size <= 1) 0 else (index + delta + size) % size
+
 @Composable
 private fun TvHomeHero(
     item: TmdbItem?,
     index: Int,
     count: Int,
+    onStep: (Int) -> Unit,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     focusMemory: TvUiFocusMemory,
@@ -449,11 +462,25 @@ private fun TvHomeHero(
             }
         }
         if (count > 1) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (step in listOf(-1, 1)) {
+                    TvActionButton(
+                        label = if (step < 0) "上一张" else "下一张",
+                        stableId = "home:hero:step:$step",
+                        focusScope = "home:hero",
+                        focusMemory = focusMemory,
+                        onClick = { onStep(step) },
+                    )
+                }
+            }
             Text(
                 text = "${index + 1} / $count",
                 color = Color.White.copy(alpha = 0.65f),
                 fontSize = TvType.caption,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(22.dp),
             )
         }
     }

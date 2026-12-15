@@ -1,13 +1,45 @@
 package com.yfuse.feature.calendar
 
+import com.yfuse.core.data.broadcastEpochMillis
+import com.yfuse.core.data.onDeviceDates
 import com.yfuse.core.model.AiringEpisode
+import com.yfuse.core.model.CalendarDay
+import com.yfuse.core.model.CalendarEntry
+import com.yfuse.core.model.LibraryStatus
 import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.util.scheduledEpochMillis
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AiringLocalTimeTest {
+    @Test
+    fun preciseBroadcastMovesToLocalDateWithoutMovingDateOnlyOrChangingTheInstant() {
+        val exact = episode()
+        val unknown = episode(airTime = null, timeZoneId = null)
+        val rows = listOf(exact, unknown).map { CalendarEntry(it, LibraryStatus.Unknown) }
+        val days = listOf(CalendarDay(exact.airDate, rows)).onDeviceDates(ZoneId.of(BEIJING))
+        assertEquals(listOf("2026-08-27", "2026-08-28"), days.map(CalendarDay::date))
+        assertEquals(
+            unknown,
+            days
+                .first()
+                .entries
+                .single()
+                .episode,
+        )
+        val local =
+            days
+                .last()
+                .entries
+                .single()
+                .episode
+        assertEquals(exact.broadcastEpochMillis(), local.broadcastEpochMillis())
+        assertEquals("09:00", broadcastTimeLabel(local, BEIJING))
+        assertEquals(days, days.onDeviceDates(ZoneId.of(BEIJING)))
+    }
+
     @Test
     fun a_new_york_evening_is_the_next_morning_in_beijing() {
         val local = localAirTime("2026-08-27", "21:00", "America/New_York", deviceZoneId = BEIJING)
@@ -67,6 +99,15 @@ class AiringLocalTimeTest {
 
         assertEquals("次日 09:00", broadcastTimeLabel(foreign, deviceZoneId = BEIJING))
         assertEquals("21:00", broadcastTimeLabel(foreign, deviceZoneId = "America/New_York"))
+    }
+
+    @Test
+    fun a_utc_only_episode_has_the_same_reminder_sort_order_and_clock_label() {
+        val slot = episode(airTime = null, timeZoneId = null, releaseAtUtc = "2026-08-28T01:00:00Z")
+        assertEquals(scheduledEpochMillis("2026-08-28", "09:00", BEIJING), slot.broadcastEpochMillis())
+        assertEquals(33 * 60, localAirMinutes(slot, BEIJING))
+        assertEquals("次日 09:00", broadcastTimeLabel(slot, BEIJING))
+        assertEquals(null, slot.copy(releaseAtUtc = null).broadcastEpochMillis())
     }
 
     @Test

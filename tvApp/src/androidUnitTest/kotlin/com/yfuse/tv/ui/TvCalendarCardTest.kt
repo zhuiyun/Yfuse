@@ -5,11 +5,22 @@ import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.model.LibraryStatus
 import com.yfuse.core.model.ShowOrigin
+import com.yfuse.feature.calendar.CalendarFilter
+import com.yfuse.feature.calendar.CalendarState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
 class TvCalendarCardTest {
+    @Test
+    fun foreign_chart_failure_is_not_a_domestic_empty_state() {
+        val state = CalendarState(loading = false, foreignChartRefreshFailed = true)
+        assertEquals(null, tvCalendarNotice(state))
+        assertNotEquals(null, tvCalendarNotice(state.copy(filter = CalendarFilter.Foreign)))
+        assertNotEquals(null, tvCalendarNotice(state.copy(refreshNotice = "网络错误")))
+        assertEquals(null, tvCalendarNotice(state.copy(filter = CalendarFilter.Foreign, refreshing = true)))
+    }
+
     @Test
     fun nearest_date_uses_days_across_year_boundaries_and_ignores_empty_days() {
         val days =

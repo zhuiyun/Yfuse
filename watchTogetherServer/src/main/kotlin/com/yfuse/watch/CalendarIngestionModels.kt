@@ -48,8 +48,8 @@ internal data class CalendarDiscoveryFeed(
     val titlePattern: String = DEFAULT_DISCOVERY_TITLE_PATTERN,
     val year: Int? = null,
     val seasonNumber: Int = 1,
-    val airTime: String = "12:00",
-    val timeZoneId: String = "Asia/Shanghai",
+    val airTime: String? = null,
+    val timeZoneId: String? = airTime?.let { "Asia/Shanghai" },
     val platforms: List<String>,
     val accessTier: String = "Member",
     val maxShows: Int = 50,
@@ -85,8 +85,8 @@ internal data class CalendarIngestionShow(
     val imdbId: String? = null,
     val seasonNumber: Int = 1,
     val posterPath: String? = null,
-    val airTime: String? = "12:00",
-    val timeZoneId: String? = "Asia/Shanghai",
+    val airTime: String? = null,
+    val timeZoneId: String? = airTime?.let { "Asia/Shanghai" },
     val platforms: List<String>,
     val accessTier: String = "Member",
     val origin: String = "Domestic",
@@ -113,6 +113,7 @@ internal data class ParsedCalendarSource(
     val episodes: Map<Int, String>,
     val ocrConsensus: Boolean,
     val ocrAgreement: OcrAgreement = if (ocrConsensus) OcrAgreement.Exact else OcrAgreement.None,
+    val timesByDate: Map<String, Set<String>> = emptyMap(),
 )
 
 internal data class ResolvedCalendarIdentity(

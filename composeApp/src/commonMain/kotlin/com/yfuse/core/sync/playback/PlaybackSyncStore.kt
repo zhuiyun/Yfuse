@@ -347,6 +347,57 @@ class PlaybackSyncStore(
                 ?.copy(serverId = serverId, serverItemId = itemId)
         }
 
+    /** Batch equivalent of resolveState for history, without scanning every document for each row. */
+    internal fun resolveHistoryStates(
+        mediaKeys: Map<Pair<String, String>, String>,
+    ): Map<Pair<String, String>, PlaybackStateRecord> {
+        if (mediaKeys.isEmpty()) return emptyMap()
+        val records =
+            synchronized(lock) {
+                documents.mapNotNull { it.document.state.takeIf { state -> state.profileId == activeProfileId } }
+            }
+        val direct = mutableMapOf<Pair<String, String>, PlaybackStateRecord>()
+        val shared = mutableMapOf<Pair<String?, String>, PlaybackStateRecord>()
+        val wanted = mediaKeys.values.toHashSet()
+
+        // An Emby-only identity is never portable across servers.
+        fun scoped(
+            server: String?,
+            key: String,
+        ) = (if (key.startsWith("emby:", ignoreCase = true)) server else null) to key
+
+        for (record in records) {
+            // Last source binding wins, matching stateForServerItem.
+            fun bind(
+                server: String,
+                item: String,
+            ) {
+                val source = server to item
+                if (source in mediaKeys) direct[source] = record
+            }
+            if (record.serverId != null && record.serverItemId != null) bind(record.serverId, record.serverItemId)
+            record.serverItems.forEach { (server, items) -> items.forEach { bind(server, it) } }
+            for (key in record.aliases + record.mediaKey) {
+                if (key.isBlank() || key !in wanted) continue
+                val identity = scoped(record.serverId, key)
+                shared[identity] = shared[identity]?.let { PlaybackConflictResolver.chooseState(it, record) } ?: record
+            }
+        }
+        return buildMap {
+            mediaKeys.forEach { (source, key) ->
+                val local = direct[source]?.copy(serverId = source.first, serverItemId = source.second)
+                val portable = shared[scoped(source.first, key)]
+                val resolved =
+                    when {
+                        local == null -> portable
+                        portable == null -> local
+                        else -> PlaybackConflictResolver.chooseState(local, portable)
+                    }
+                if (resolved != null) put(source, resolved.copy(serverId = source.first, serverItemId = source.second))
+            }
+        }
+    }
+
     /** All screens and playback launches resolve the same locally held progress. */
     fun resolveState(
         mediaKey: String,
@@ -378,6 +429,13 @@ class PlaybackSyncStore(
     fun projectResumeItem(
         serverId: String,
         item: com.yfuse.core.model.MediaItem,
+    ): com.yfuse.core.model.MediaItem? = projectItem(serverId, item, resumeOnly = true)
+
+    /** Snapshot menus also need completed and explicitly reset rows, with stale resume values removed. */
+    internal fun projectItem(
+        serverId: String,
+        item: com.yfuse.core.model.MediaItem,
+        resumeOnly: Boolean = false,
     ): com.yfuse.core.model.MediaItem? {
         val state =
             resolveState(
@@ -390,7 +448,10 @@ class PlaybackSyncStore(
                 serverId = serverId,
                 serverItemId = item.id,
             ) ?: return item
-        if (state.played || state.positionMs <= 0L) return null
+        if (state.played || state.positionMs <= 0L) {
+            if (resumeOnly) return null
+            return item.copy(played = state.played, playedPercentage = null, resumePositionTicks = null)
+        }
         val durationMs =
             state.durationMs
                 .takeIf { it > 0L }
@@ -869,6 +930,13 @@ class PlaybackSyncStore(
                 replaceLocked(-1, stored, deferrable = deferPersist)
                 return@synchronized RemoteApplyResult(remote, changedLocal = true, needsUpload = false)
             }
+            if (cursor < (existing.remoteCursors[entityKey] ?: 0L)) {
+                return@synchronized RemoteApplyResult(
+                    existing.document,
+                    changedLocal = false,
+                    needsUpload = existing.dirty,
+                )
+            }
             val localMediaKey = existing.document.state.mediaKey
             val mergedRaw = PlaybackConflictResolver.merge(existing.document, remote)
             val merged =
@@ -888,14 +956,8 @@ class PlaybackSyncStore(
                     document = merged,
                     remoteCursors = existing.remoteCursors + (entityKey to cursor),
                     dirty = needsUpload,
-                    mutationId =
-                        if (existing.dirty) {
-                            existing.mutationId
-                        } else if (needsUpload) {
-                            newId("mutation")
-                        } else {
-                            existing.mutationId
-                        },
+                    // A merged document is a different write, even if an earlier mutation is in flight.
+                    mutationId = if (changedLocal && needsUpload) newId("mutation") else existing.mutationId,
                 )
             replaceLocked(index, stored, deferrable = deferPersist)
             RemoteApplyResult(merged, changedLocal, needsUpload)
@@ -933,7 +995,7 @@ class PlaybackSyncStore(
     ) = synchronized(lock) {
         val index = findIndexLocked(mediaKey, aliases, serverId, profileId)
         val existing = documents.getOrNull(index) ?: return@synchronized
-        if (existing.mutationId != mutationId) return@synchronized
+        if (existing.mutationId != mutationId || cursor < (existing.remoteCursors[entityKey] ?: 0L)) return@synchronized
         // Losing an acknowledgement only re-sends a mutation the cloud already holds, and it
         // follows every debounced progress push - writing it through would undo the coalescing.
         replaceLocked(

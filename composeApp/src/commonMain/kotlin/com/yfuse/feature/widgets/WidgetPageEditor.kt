@@ -526,10 +526,6 @@ private fun WidgetSectionEditor(
     var chooseSource by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<List<WidgetMedia>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    var emptyResult by remember { mutableStateOf(false) }
     var previewRequest by remember { mutableStateOf(0) }
     var editingParameter by remember { mutableStateOf<WidgetParameter?>(null) }
     val database by repository.database.collectAsState()
@@ -537,6 +533,11 @@ private fun WidgetSectionEditor(
     val module = widget?.metadata?.modules?.firstOrNull { it.id == section.moduleId }
     val params = module?.parameterValues(section.params) ?: section.params
     val parameterIssue = module?.parameterError(section.params)
+    val previewKey = listOf(widget, section.moduleId, section.params, section.limit)
+    var preview by remember(previewKey) { mutableStateOf<List<WidgetMedia>>(emptyList()) }
+    var error by remember(previewKey) { mutableStateOf<String?>(null) }
+    var refreshing by remember(previewKey) { mutableStateOf(false) }
+    var emptyResult by remember(previewKey) { mutableStateOf(false) }
     val leave = { if (section != initial) discard = true else onBack() }
     SideEffect {
         onBackChanged {
@@ -549,7 +550,7 @@ private fun WidgetSectionEditor(
             }
         }
     }
-    LaunchedEffect(section.widgetId, section.moduleId, section.params, previewRequest) {
+    LaunchedEffect(previewKey, previewRequest) {
         emptyResult = false
         if (previewRequest == 0 || module == null || parameterIssue != null) preview = emptyList()
         error = null
@@ -598,7 +599,7 @@ private fun WidgetSectionEditor(
                                 } else if (preview.isEmpty()) {
                                     "横向预览 · 示例内容"
                                 } else {
-                                    "真实内容 · 前 ${minOf(3, preview.size)} 项"
+                                    if (error != null) "上次预览" else "真实内容 · 前 ${minOf(3, preview.size)} 项"
                                 },
                                 color = LocalPalette.current.sub2,
                                 style = AppTypography.caption.regular,

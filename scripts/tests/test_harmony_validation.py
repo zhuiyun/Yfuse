@@ -26,7 +26,7 @@ RELEASE = load('harmony-release-gate')
 
 
 class CangjieCoverageTest(unittest.TestCase):
-    def execute(self, *, compile_failure=None, strict=False):
+    def execute(self, *, compile_failure=None, strict=False, with_stdx=False):
         def command(args, cwd, env):
             if '--version' in args:
                 return subprocess.CompletedProcess(args, 0, 'cjc test-version\n', '')
@@ -41,8 +41,12 @@ class CangjieCoverageTest(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, '', '')
         with tempfile.TemporaryDirectory() as temp:
             report = Path(temp) / 'report.json'
+            if with_stdx:
+                (Path(temp) / 'stdx').mkdir()
+                (Path(temp) / 'stdx/libstdx.encoding.json.a').touch()
             args = ['--report', str(report)] + (['--require-complete'] if strict else [])
-            with patch.object(HOST, 'find_toolchain', return_value=Path(temp)), \
+            with patch.dict(HOST.os.environ, {'CANGJIE_STDX_PATH': temp if with_stdx else ''}), \
+                 patch.object(HOST, 'find_toolchain', return_value=Path(temp)), \
                  patch.object(HOST, 'stage_sources', return_value=Path(temp)), \
                  patch.object(HOST, 'run', side_effect=command), contextlib.redirect_stdout(io.StringIO()) as output:
                 code = HOST.main(args)
@@ -94,6 +98,53 @@ class CangjieCoverageTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual('failed', report['status'])
         self.assertEqual('blocked', next(item for item in report['tests'] if item['package'] == 'app')['status'])
+
+    def test_static_stdx_adds_provider_suite_without_weakening_the_gate(self):
+        code, report, _ = self.execute(with_stdx=True, strict=True)
+        self.assertEqual(0, code)
+        self.assertIn('provider', report['plannedTestPackages'])
+        self.assertEqual(4, report['counts']['tests']['passed'])
+        code, report, _ = self.execute(with_stdx=True, strict=True, compile_failure='storage')
+        self.assertEqual(2, code)
+        self.assertEqual('blocked', next(item for item in report['tests'] if item['package'] == 'provider')['status'])
+
+
+class NativeCoreCoverageTest(unittest.TestCase):
+    exports = ('ycore_session_create', 'ycore_session_open_values', 'ycore_session_handover',
+               'ycore_session_state_reason', 'ycore_get_build_info', 'ysecure_put', 'ysecure_get',
+               'ysecure_remove', 'ysecure_random_reference')
+
+    def check(self, platform, tools, symbols):
+        def run(args, **kwargs):
+            return subprocess.CompletedProcess(args, 0, symbols, '')
+
+        with patch.object(PORT.sys, 'platform', platform), \
+             patch.object(PORT.shutil, 'which', side_effect=lambda name: name if name in tools else None), \
+             patch.object(PORT.subprocess, 'run', side_effect=run) as calls:
+            PORT.check_native_core()
+        return [call.args[0] for call in calls.call_args_list]
+
+    def test_windows_zig_builds_executables_and_reads_real_dll_exports(self):
+        exports = '\n'.join('  Name: ' + name for name in self.exports)
+        tools = {'zig', 'llvm-readobj'}
+        commands = self.check('win32', tools, exports)
+        for command in (commands[0], commands[2], commands[4]):
+            self.assertEqual(['zig', 'c++'], command[:2])
+            self.assertIn('-DYCORE_BUILDING_LIBRARY=1', command)
+            self.assertNotIn('-fPIC', command)
+        self.assertTrue(commands[1][0].endswith('.exe'))
+        self.assertTrue(commands[3][0].endswith('.exe'))
+        self.assertEqual(['llvm-readobj', '--coff-exports'], commands[-1][:2])
+        self.assertTrue(commands[-1][-1].endswith('.dll'))
+        with self.assertRaisesRegex(AssertionError, 'ysecure_get'):
+            self.check('win32', tools, exports.replace('ysecure_get', 'ysecure_get_old'))
+
+    def test_unix_keeps_pic_and_dynamic_symbol_check(self):
+        commands = self.check('linux', {'g++', 'nm'}, '\n'.join(self.exports))
+        self.assertIn('-fPIC', commands[0])
+        self.assertIn('-fvisibility=hidden', commands[-2])
+        self.assertEqual(['nm', '-D', '--defined-only'], commands[-1][:3])
+        self.assertTrue(commands[-1][-1].endswith('.so'))
 
 
 class AggregateCoverageTest(unittest.TestCase):

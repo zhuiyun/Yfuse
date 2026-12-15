@@ -25,10 +25,16 @@ import com.yfuse.core.data.AiringCalendarRepository
 import com.yfuse.core.data.CalendarFollowStore
 import com.yfuse.core.data.CalendarReminderMode
 import com.yfuse.core.data.FollowedSeries
+import com.yfuse.core.data.broadcastEpochMillis
+import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.LibraryStatus
 import com.yfuse.core.notification.setChosenAppIcon
 import com.yfuse.core.util.currentEpochMillis
-import com.yfuse.core.util.scheduledEpochMillis
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.context.GlobalContext
 import java.util.concurrent.TimeUnit
@@ -39,23 +45,72 @@ private const val NEXT_ALARM_ACTION = "com.yfuse.calendar.NEXT_REMINDER"
 private const val NEXT_ALARM_REQUEST_CODE = 4104
 private const val CHANNEL_ID = "airing_calendar"
 
+internal fun calendarNotificationsAllowed(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return false
+    }
+    val manager = context.getSystemService(NotificationManager::class.java)
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+internal fun openCalendarNotificationSettings(context: Context) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val channelBlocked =
+        manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+    val action =
+        if (channelBlocked) {
+            android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+        } else {
+            android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+        }
+    val target = Intent(action).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    if (channelBlocked) target.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+    try {
+        context.startActivity(target)
+    } catch (_: android.content.ActivityNotFoundException) {
+        context.startActivity(
+            Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"),
+            ),
+        )
+    }
+}
+
 fun scheduleCalendarReminderWork(context: Context) {
     scheduleCalendarReminderWork(context, GlobalContext.get().get<CalendarFollowStore>())
 }
+
+private val reminderScheduler = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
 internal fun scheduleCalendarReminderWork(
     context: Context,
     follows: CalendarFollowStore,
     immediatePolicy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
-) {
-    follows.runWithReminderSubscriptions(follows.scopeToken) { subscriptions ->
-        if (subscriptions.isEmpty()) {
-            val workManager = WorkManager.getInstance(context)
-            workManager.cancelUniqueWork(WORK_NAME)
-            workManager.cancelUniqueWork(IMMEDIATE_WORK_NAME)
-            scheduleNextCalendarAlarm(context, null)
-        } else {
-            enqueueCalendarReminderWork(context, immediatePolicy)
+): Job {
+    val app = context.applicationContext
+    return reminderScheduler.launch {
+        // Read the scope under the profile lock, then wait outside it for YfuseApp's pending
+        // preference writes. Otherwise a persisted job can outlive an uncommitted subscription.
+        val scope = follows.scopeToken
+        val saved = app.getSharedPreferences("yfuse", Context.MODE_PRIVATE).edit().commit()
+        if (!saved) {
+            AppLog.warning("calendar", "preferences_flush_failed", "Unable to flush reminder preferences")
+        }
+        follows.runWithReminderSubscriptions(scope) { subscriptions ->
+            if (subscriptions.isEmpty()) {
+                val workManager = WorkManager.getInstance(app)
+                workManager.cancelUniqueWork(WORK_NAME)
+                workManager.cancelUniqueWork(IMMEDIATE_WORK_NAME)
+                scheduleNextCalendarAlarm(app, null)
+            } else {
+                enqueueCalendarReminderWork(app, immediatePolicy)
+            }
         }
     }
 }
@@ -89,19 +144,19 @@ class CalendarReminderAlarmReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        when (intent.action) {
-            NEXT_ALARM_ACTION ->
-                scheduleCalendarReminderWork(
-                    context,
-                    GlobalContext.get().get<CalendarFollowStore>(),
-                    ExistingWorkPolicy.REPLACE,
-                )
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> scheduleCalendarReminderWork(context)
-        }
+        val policy =
+            when (intent.action) {
+                NEXT_ALARM_ACTION -> ExistingWorkPolicy.REPLACE
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_MY_PACKAGE_REPLACED,
+                -> ExistingWorkPolicy.KEEP
+                else -> return
+            }
+        val follows = GlobalContext.get().get<CalendarFollowStore>()
+        val pending = goAsync()
+        scheduleCalendarReminderWork(context, follows, policy).invokeOnCompletion { pending?.finish() }
     }
 }
 
@@ -122,19 +177,19 @@ private fun scheduleNextCalendarAlarm(
         manager.cancel(pending)
         return
     }
-    when {
-        Build.VERSION.SDK_INT >= 31 && manager.canScheduleExactAlarms() ->
+    if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
+        try {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pending)
-        Build.VERSION.SDK_INT >= 31 ->
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pending)
-        else ->
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pending)
+            return
+        } catch (_: SecurityException) {
+            // Exact alarm access may be revoked between checking and scheduling.
+        }
     }
+    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pending)
 }
 
 private const val BROADCAST_LATE_WINDOW_MS = 90 * 60_000L
 private const val REMINDER_WORK_DEADLINE_MS = 30_000L
-private const val MAX_REMINDER_DEDUP_KEYS = 1_000
 
 private fun availableSeenKey(
     tmdbId: Int,
@@ -160,7 +215,7 @@ class CalendarReminderWorker(
             followStore.runInScope(scopeToken) { scheduleNextCalendarAlarm(applicationContext, null) }
             return Result.success()
         }
-        if (!notificationsAllowed()) {
+        if (!calendarNotificationsAllowed(applicationContext)) {
             followStore.runInScope(scopeToken) { scheduleNextCalendarAlarm(applicationContext, null) }
             return Result.success()
         }
@@ -170,13 +225,13 @@ class CalendarReminderWorker(
             } ?: return Result.retry()
         val days = calendarResult.getOrElse { return Result.retry() }
         followStore.runWithReminderSubscriptions(scopeToken) { follows ->
-            pruneReminderDedupKeys(settings)
             val now = currentEpochMillis()
+            pruneReminderDedupKeys(settings, now)
             val nextWakeCandidates = mutableListOf<Long>()
             val followedByTmdb = follows.associateBy { it.tmdbId }
             repository.scheduleChanges().forEach { change ->
                 val followed = followedByTmdb[change.tmdbId] ?: return@forEach
-                notifyOnce(
+                applicationContext.notifyCalendarOnce(
                     settings = settings,
                     key = "schedule-change.${change.tmdbId}.${change.revision}.${change.message.hashCode()}",
                     title = "${change.title} 排期有调整",
@@ -208,7 +263,7 @@ class CalendarReminderWorker(
                                     .joinToString("|") {
                                         "${it.episode.seasonNumber}:${it.episode.episodeNumber}"
                                     }
-                            notifyOnce(
+                            applicationContext.notifyCalendarOnce(
                                 settings = settings,
                                 key = "available.${followed.tmdbId}.${coordinates.hashCode()}",
                                 title = "${followed.title} 已入库",
@@ -224,11 +279,9 @@ class CalendarReminderWorker(
                 if (followed.reminderMode in
                     setOf(CalendarReminderMode.AtBroadcast, CalendarReminderMode.BeforeAndAtBroadcast)
                 ) {
-                    entries.groupBy { it.episode.airDate to it.episode.airTime }.forEach { (_, sameSlot) ->
+                    entries.groupBy { it.episode.broadcastEpochMillis() }.forEach { (at, sameSlot) ->
+                        if (at == null) return@forEach
                         val sample = sameSlot.first().episode
-                        val time = sample.airTime ?: return@forEach
-                        val zone = sample.timeZoneId ?: return@forEach
-                        val at = scheduledEpochMillis(sample.airDate, time, zone) ?: return@forEach
                         val delta = at - now
                         val beforeWindow = followed.remindBeforeMinutes * 60_000L
                         if (at > now + 5_000L) nextWakeCandidates += at
@@ -244,10 +297,10 @@ class CalendarReminderWorker(
                         ) {
                             // The alarm fires by the converted instant, so the text reads the
                             // same clock: a 21:00 New York episode is announced for 09:00 here.
-                            val localTime = localAirTimeAt(at, sample.airDate)?.time ?: time
-                            notifyOnce(
+                            val localTime = localAirTimeAt(at, sample.airDate)?.time ?: return@forEach
+                            applicationContext.notifyCalendarOnce(
                                 settings,
-                                "before.${followed.tmdbId}.${sample.airDate}.$time." +
+                                "before.${followed.tmdbId}.$at." +
                                     sameSlot.joinToString("-") {
                                         "${it.episode.seasonNumber}e${it.episode.episodeNumber}"
                                     },
@@ -257,9 +310,9 @@ class CalendarReminderWorker(
                             )
                         }
                         if (delta in -BROADCAST_LATE_WINDOW_MS..0L) {
-                            notifyOnce(
+                            applicationContext.notifyCalendarOnce(
                                 settings,
-                                "air.${followed.tmdbId}.${sample.airDate}.$time." +
+                                "air.${followed.tmdbId}.$at." +
                                     sameSlot.joinToString("-") {
                                         "${it.episode.seasonNumber}e${it.episode.episodeNumber}"
                                     },
@@ -275,47 +328,39 @@ class CalendarReminderWorker(
         }
         return Result.success()
     }
+}
 
-    private fun pruneReminderDedupKeys(settings: Settings) {
-        val keys = settings.keys.filter { it.startsWith("calendar.reminder.sent.") }.sorted()
-        keys.take((keys.size - MAX_REMINDER_DEDUP_KEYS).coerceAtLeast(0)).forEach(settings::remove)
-    }
-
-    private fun notificationsAllowed(): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-
-    private fun notifyOnce(
-        settings: Settings,
-        key: String,
-        title: String,
-        text: String,
-        followed: FollowedSeries,
-    ) {
-        val settingKey = "calendar.reminder.sent.$key"
-        if (settings.getBoolean(settingKey, false)) return
-        val manager = applicationContext.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "追剧更新", NotificationManager.IMPORTANCE_DEFAULT),
-        )
-        // The entry alias rather than the launch intent, which names whichever launcher icon is
-        // enabled right now: a reminder still unread when the user picks another icon would
-        // otherwise open nothing.
-        val launch =
-            appEntryIntent(applicationContext).apply {
-                followed.seriesItemId?.let {
-                    putExtra("calendar_series_item_id", it)
-                    putExtra("calendar_server_id", followed.serverId)
-                }
+internal fun Context.notifyCalendarOnce(
+    settings: Settings,
+    key: String,
+    title: String,
+    text: String,
+    followed: FollowedSeries,
+) {
+    val settingKey = "calendar.reminder.sent.$key"
+    if (settings.hasKey(settingKey) || !calendarNotificationsAllowed(this)) return
+    val manager = applicationContext.getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(
+        NotificationChannel(CHANNEL_ID, "追剧更新", NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    // The entry alias rather than the launch intent, which names whichever launcher icon is
+    // enabled right now: a reminder still unread when the user picks another icon would
+    // otherwise open nothing.
+    val launch =
+        appEntryIntent(applicationContext).apply {
+            followed.seriesItemId?.let {
+                putExtra("calendar_series_item_id", it)
+                putExtra("calendar_server_id", followed.serverId)
             }
-        val pending =
-            PendingIntent.getActivity(
-                applicationContext,
-                key.hashCode(),
-                launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        }
+    val pending =
+        PendingIntent.getActivity(
+            applicationContext,
+            key.hashCode(),
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    try {
         manager.notify(
             key.hashCode(),
             NotificationCompat
@@ -328,6 +373,10 @@ class CalendarReminderWorker(
                 .setContentIntent(pending)
                 .build(),
         )
-        settings.putBoolean(settingKey, true)
+    } catch (denied: SecurityException) {
+        // Permission can be revoked between the initial check and the notification binder call.
+        if (calendarNotificationsAllowed(this)) throw denied
+        return
     }
+    settings.putLong(settingKey, currentEpochMillis())
 }

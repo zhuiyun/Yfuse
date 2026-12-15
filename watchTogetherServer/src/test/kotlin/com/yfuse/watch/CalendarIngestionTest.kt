@@ -30,6 +30,16 @@ class CalendarIngestionTest {
             )
 
         assertEquals(1, shows.size)
+        assertNull(feed.airTime)
+        assertNull(feed.timeZoneId)
+        val legacy =
+            discoverCalendarShowsFromHtml(
+                feed.copy(airTime = "12:00", timeZoneId = "Asia/Shanghai"),
+                """<a href="/show/new-a">《全新电视剧》追剧日历</a>""",
+                defaultYear = 2026,
+            ).single()
+        assertNull(legacy.airTime)
+        assertNull(legacy.timeZoneId)
         assertEquals("全新电视剧", shows.single().title)
         assertEquals(2026, shows.single().year)
         assertEquals(
@@ -935,6 +945,132 @@ class CalendarIngestionTest {
                 "2026-08-27T12:00:00Z",
             ),
         )
+    }
+
+    @Test
+    fun premiere_uses_only_member_episodes_and_the_announced_time() {
+        val announcement = "9月22日18:00起，芒果TV全网独播，会员首日更新3集，连更9天，SVIP更新日抢先看1集"
+        val page = CalendarAnnouncement.parse(announcement, 2026, "Member")
+        assertEquals((1..3).associateWith { "2026-09-22" }, page.episodes)
+        assertEquals(
+            page,
+            CalendarAnnouncement.parse("""<meta name="description" content="$announcement">""", 2026, "Member"),
+        )
+        val schedule =
+            requireNotNull(
+                CalendarEvidenceGate.compile(
+                    show().copy(airTime = "12:00", timeZoneId = "Asia/Shanghai"),
+                    identity(),
+                    listOf(source(page.episodes).copy(timesByDate = page.timesByDate)),
+                    "revision",
+                    "2026-09-21T00:00:00Z",
+                ),
+            )
+        assertEquals("18:00", schedule.airTime)
+        assertEquals("Asia/Shanghai", schedule.timeZoneId)
+        assertEquals(3, schedule.episodes.size)
+        assertTrue(schedule.episodes.all { it.releaseAtUtc == "2026-09-22T10:00:00Z" })
+        assertTrue(schedule.episodes.all { it.releaseAtBeijing == "2026-09-22T18:00+08:00" })
+    }
+
+    @Test
+    fun premiere_time_does_not_bleed_into_another_date_or_tier() {
+        val page =
+            CalendarAnnouncement.parse(
+                "9月22日SVIP16:00首更5集，会员18：30首更3集，非会员首更1集。9月23日会员第4集。",
+                2026,
+                "Member",
+            )
+        assertEquals(mapOf(1 to "2026-09-22", 2 to "2026-09-22", 3 to "2026-09-22", 4 to "2026-09-23"), page.episodes)
+        val schedule =
+            requireNotNull(
+                CalendarEvidenceGate.compile(
+                    show(),
+                    identity(),
+                    listOf(source(page.episodes).copy(timesByDate = page.timesByDate)),
+                    "revision",
+                    "2026-09-21T00:00:00Z",
+                ),
+            )
+        assertNull(schedule.airTime)
+        assertNull(schedule.timeZoneId)
+        assertEquals("2026-09-22T10:30:00Z", schedule.episodes.first().releaseAtUtc)
+        assertNull(schedule.episodes.last().releaseAtUtc)
+        assertNull(schedule.episodes.last().releaseAtBeijing)
+    }
+
+    @Test
+    fun dated_quantities_count_forward_from_a_verified_premiere_only() {
+        val text = "火场追凶 12/11首播，12点起 VIP 首更 3 集，12/12 更新 2 集、12/13 更新 1 集，SVIP 各提前 1 集"
+        val page = CalendarAnnouncement.parse(text, 2026, "Member")
+        assertEquals(
+            mapOf(
+                1 to "2026-12-11",
+                2 to "2026-12-11",
+                3 to "2026-12-11",
+                4 to "2026-12-12",
+                5 to "2026-12-12",
+                6 to "2026-12-13",
+            ),
+            page.episodes,
+        )
+        assertEquals(mapOf("2026-12-11" to setOf("12:00")), page.timesByDate)
+        assertTrue(CalendarAnnouncement.parse("12月13日会员更新 1 集，SVIP各提前1集", 2026, "Member").episodes.isEmpty())
+        assertTrue(CalendarAnnouncement.parse("12月13日会员更1集", 2026, "Member").episodes.isEmpty())
+        val gap = CalendarAnnouncement.parse("12月11日会员首更3集，12月13日更新1集", 2026, "Member")
+        assertEquals((1..3).associateWith { "2026-12-11" }, gap.episodes)
+        val numbered = CalendarAnnouncement.parse("12月13日更新第1集", 2026, "Member")
+        assertEquals(mapOf(1 to "2026-12-13"), numbered.episodes)
+    }
+
+    @Test
+    fun contradictory_dates_are_not_publishable_even_if_each_source_is_consistent_alone() {
+        val text = "疾风劲草 12月17日第1集，12月4日第2集"
+        assertTrue(CalendarAnnouncement.parse(text, 2026, "Member").episodes.isEmpty())
+        val first = source(mapOf(1 to "2026-12-17"))
+        val second = source(mapOf(2 to "2026-12-04"))
+        assertNull(
+            CalendarEvidenceGate.compile(show(), identity(), listOf(first, second), "revision", "2026-12-01T00:00:00Z"),
+        )
+        val reversePage = CalendarAnnouncement.parse("12月17日第3集，12月4日第1-2集", 2026, "Member")
+        assertEquals(mapOf(1 to "2026-12-04", 2 to "2026-12-04", 3 to "2026-12-17"), reversePage.episodes)
+    }
+
+    @Test
+    fun the_following_days_clock_is_not_a_premiere_time() {
+        val description = "会员首日 更新 3 集，次日起每日20:00更新2集"
+        val evening = CalendarAnnouncement.parse("9月22日晚8:30起，$description", 2026, "Member")
+        assertEquals((1..3).associateWith { "2026-09-22" }, evening.episodes)
+        assertEquals(setOf("20:30"), evening.timesByDate["2026-09-22"])
+        assertTrue(CalendarAnnouncement.parse("9月22日起，$description", 2026, "Member").timesByDate.isEmpty())
+    }
+
+    @Test
+    fun absent_invalid_and_disputed_times_remain_date_only() {
+        assertNull(show().airTime)
+        assertNull(show().timeZoneId)
+        val page = CalendarAnnouncement.parse("9月22日25:60起，会员首日更新3集，次日更新2集", 2026, "Member")
+        assertEquals((1..3).associateWith { "2026-09-22" }, page.episodes)
+        assertTrue(page.timesByDate.isEmpty())
+        val parsed = source(page.episodes)
+        val disputed = parsed.copy(timesByDate = mapOf("2026-09-22" to setOf("18:00", "19:00")))
+        for (candidate in listOf(parsed, disputed)) {
+            val compiled =
+                requireNotNull(
+                    CalendarEvidenceGate.compile(
+                        show(),
+                        identity(),
+                        listOf(candidate),
+                        "revision",
+                        "2026-09-21T00:00:00Z",
+                    ),
+                )
+            assertNull(compiled.airTime)
+            assertNull(compiled.timeZoneId)
+            assertTrue(compiled.episodes.all { it.releaseAtUtc == null && it.releaseAtBeijing == null })
+        }
+        assertTrue(CalendarAnnouncement.parse("9月22日起连更9天，SVIP更新日抢先看1集", 2026, "Member").episodes.isEmpty())
+        assertTrue(CalendarAnnouncement.parse("2月30日18:00起，会员首更3集", 2026, "Member").episodes.isEmpty())
     }
 
     private fun show() =

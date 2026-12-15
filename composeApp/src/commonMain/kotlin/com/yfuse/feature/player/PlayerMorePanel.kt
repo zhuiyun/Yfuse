@@ -442,6 +442,9 @@ internal fun MorePanel(
                 PlayerGestureSettingsSection(preferences)
             }
             AdvancedPage.SleepTimer -> {
+                if (watch.connected) {
+                    GroupLabel(if (watch.isHost) "定时结束时暂停整个房间" else "定时结束时退出一起看并暂停本机")
+                }
                 SleepTimerOption.entries.forEach { option ->
                     OptionRow(
                         option.label,

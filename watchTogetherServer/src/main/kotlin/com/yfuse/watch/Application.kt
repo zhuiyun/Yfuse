@@ -757,6 +757,9 @@ internal fun Application.watchTogetherModule(
                                             accountUserId = membershipAccountUserId,
                                             authorizedHostEpoch = if (isHost) room.hostEpoch else null,
                                             roomDeltas = wantsRoomDeltas,
+                                            lobbyNoMatchSupported =
+                                                WatchProtocol.CAPABILITY_LOBBY_NO_MATCH in
+                                                    message.capabilities.orEmpty(),
                                         )
                                     room.participants[clientId] = participant
                                     room.emptySinceMs = null

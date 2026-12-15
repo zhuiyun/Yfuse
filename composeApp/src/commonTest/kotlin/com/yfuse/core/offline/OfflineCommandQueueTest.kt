@@ -14,6 +14,74 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OfflineCommandQueueTest {
+    @Test
+    fun concurrent_deletions_receive_only_their_own_result_and_leave_shared_errors_alone() =
+        runTest {
+            val errors = mutableListOf<Throwable>()
+            val queue = OfflineCommandQueue(backgroundScope, onFailure = errors::add)
+            val applied = mutableListOf<String>()
+            val receipts =
+                listOf("video", "partial", "full", "absent", "index", "video").mapIndexed { index, id ->
+                    async {
+                        queue.removeWithReceipt(id) { item ->
+                            applied += item
+                            when (item) {
+                                "partial" -> OfflineRemovalOutcome.CleanupFailed
+                                "full" -> error("disk full")
+                                "index" -> OfflineRemovalOutcome.IndexUnavailable
+                                "absent" -> OfflineRemovalOutcome.Missing
+                                else -> if (index == 0) OfflineRemovalOutcome.Removed else OfflineRemovalOutcome.Missing
+                            }
+                        }
+                    }
+                }
+            queue.submit { error("unrelated pause failed") }
+            assertTrue(applied.isEmpty())
+            val completed = receipts.map { it.await() }
+            assertEquals(listOf("video", "partial", "full", "absent", "index", "video"), applied)
+            assertEquals(applied, completed.map { it.id })
+            assertEquals(
+                listOf(
+                    OfflineRemovalOutcome.Removed,
+                    OfflineRemovalOutcome.CleanupFailed,
+                    OfflineRemovalOutcome.StorageFailure,
+                    OfflineRemovalOutcome.Missing,
+                    OfflineRemovalOutcome.IndexUnavailable,
+                    OfflineRemovalOutcome.Missing,
+                ),
+                completed.map { it.outcome },
+            )
+            assertEquals("unrelated pause failed", errors.single().message)
+        }
+
+    @Test
+    fun stopping_the_consumer_completes_pending_delete_receipts() =
+        runTest {
+            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val queue = OfflineCommandQueue(scope) { throw AssertionError(it) }
+            val pending = async { queue.removeWithReceipt("a") { OfflineRemovalOutcome.Removed } }
+            scope.cancel()
+            assertEquals(OfflineRemovalReceipt("a", OfflineRemovalOutcome.QueueStopped), pending.await())
+        }
+
+    @Test
+    fun cancelling_the_ui_waiter_does_not_cancel_an_accepted_delete() =
+        runTest {
+            val queue = OfflineCommandQueue(backgroundScope) { throw AssertionError(it) }
+            val applied = mutableListOf<String>()
+            val pending =
+                async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    queue.removeWithReceipt("a") {
+                        applied += it
+                        OfflineRemovalOutcome.Removed
+                    }
+                }
+            pending.cancel()
+            queue.awaitPending()
+            assertFailsWith<CancellationException> { pending.await() }
+            assertEquals(listOf("a"), applied)
+        }
+
     @Test fun batch_reports_one_receipt_and_keeps_processing_after_item_failures() =
         runTest {
             val errors = mutableListOf<Throwable>()

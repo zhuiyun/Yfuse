@@ -45,7 +45,14 @@ class AndroidTransportStartupAndResumeTest {
     fun `continuous proxy startup without a validator needs only one exchange for the next block`() =
         verifyContinuousProxyStartup(null)
 
-    private fun verifyContinuousProxyStartup(entityTag: String?) {
+    @Test
+    fun `sequential startup keeps the next block queued when foreground slices bypass a busy worker`() =
+        verifyContinuousProxyStartup(null, queuePrefetch = true)
+
+    private fun verifyContinuousProxyStartup(
+        entityTag: String?,
+        queuePrefetch: Boolean = false,
+    ) {
         val blockBytes = 2 * 1024 * 1024
         val media = ByteArray(blockBytes * 3) { (it % 251).toByte() }
         val requests = CopyOnWriteArrayList<YMediaTransportRequest>()
@@ -53,8 +60,19 @@ class AndroidTransportStartupAndResumeTest {
         val nextBlockOpened = CountDownLatch(1)
         val suffixHeld = CountDownLatch(1)
         val finishNextBlock = CountDownLatch(1)
+        val allowPrefetch = CountDownLatch(if (queuePrefetch) 1 else 0)
+        val prefetchExecutor =
+            if (queuePrefetch) {
+                // Keep all speculative reads queued until foreground slices reach the boundary.
+                Executors.newSingleThreadExecutor().also { executor ->
+                    executor.execute { check(allowPrefetch.await(FULL_BLOCK_HOLD_SECONDS, TimeUnit.SECONDS)) }
+                }
+            } else {
+                createTransportPrefetchExecutor()
+            }
         val source =
             AndroidTransportMediaDataSource(
+                prefetchExecutor = prefetchExecutor,
                 uri = "https://example.invalid/movie",
                 protocol = YSourceProtocol.Https,
                 headers = emptyMap(),
@@ -90,6 +108,7 @@ class AndroidTransportStartupAndResumeTest {
                     assertContentEquals(media.copyOfRange(position, position + chunk.size), chunk)
                 }
             }
+            allowPrefetch.countDown()
             assertTrue(
                 nextBlockOpened.await(2, TimeUnit.SECONDS),
                 "Sequential startup must open the following block once",
@@ -108,6 +127,7 @@ class AndroidTransportStartupAndResumeTest {
             val nextRanges = requests.mapNotNull { it.range }.filter { it.startInclusive == nextBlock.startInclusive }
             assertEquals(listOf(nextBlock), nextRanges)
         } finally {
+            allowPrefetch.countDown()
             finishNextBlock.countDown()
             source.close()
             worker.shutdownNow()

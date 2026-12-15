@@ -22,7 +22,12 @@ public class ConnectedMediaSession {
     public var ready: Bool = false
     public var error: String = ""
     public var hasMore: Bool = false
+    public let pages = MediaPageWindow()
     public var route: Int64 = 0
+    private var requestedDetail: Option<MediaItemModel> = None
+    private var restartDetail: Bool = false
+    public var detailFailed: Bool = false
+    private var checkpointRevision: Int64 = 0
     public var draftQuery: String = ""
     private var query: String = ""
     private var generation: Int64 = 0
@@ -33,17 +38,23 @@ public class ConnectedMediaSession {
         repository = MediaRepository(transport, registry)
         progress = PlaybackProgressStore(documents)
     }
-    private func failed(problem: ApiFailure): Unit { loading = false; error = problem.message; changed() }
+    private func failed(problem: ApiFailure): Unit {
+        detailFailed = route == 1
+        loading = false; error = problem.message; changed()
+    }
+    private func resetServer(): Unit {
+        generation++; checkpointRevision++
+        route = 0; selected = None; requestedDetail = None; restartDetail = false
+        source = ""; sourceId = ""; resumeMs = 0; checkpointMs = -15000; detailFailed = false
+        sources.clear(); items.clear(); pages.reset()
+        hasMore = false; loading = false; query = ""; draftQuery = ""; error = ""
+    }
     public func restore(): Unit {
         ready = false
         let previousServerId = match (activeServer) { case Some(value) => value.id; case None => "" }
         match (registry.restore()) {
-            case Failure(problem) => failed(problem); return
+            case Failure(problem) => resetServer(); activeServer = None; failed(problem); return
             case Success(_) => ready = true
-        }
-        match (progress.restore()) {
-            case Failure(problem) => error = problem.message
-            case Success(_) => ()
         }
         activeServer = None
         for (server in registry.servers) {
@@ -51,8 +62,13 @@ public class ConnectedMediaSession {
         }
         let restoredServerId = match (activeServer) { case Some(value) => value.id; case None => "" }
         if (restoredServerId != previousServerId) {
-            generation++; route = 0; selected = None; source = ""; items = ArrayList<MediaItemModel>()
+            resetServer()
         }
+        match (progress.restore()) {
+            case Failure(problem) => error = problem.message
+            case Success(_) => ()
+        }
+        if (restartDetail && route == 1) { retryDetail(); return }
         changed()
     }
     public func login(kind: ProviderKind, endpoint: String, user: String, password: String, cleartext: Bool): Unit {
@@ -72,47 +88,62 @@ public class ConnectedMediaSession {
         match (registry.setDefault(server.id)) {
             case Failure(problem) => failed(problem)
             case Success(_) =>
-                generation++; activeServer = Some(server); items = ArrayList<MediaItemModel>()
-                hasMore = false; draftQuery = ""; load("")
+                resetServer(); activeServer = Some(server); load("")
         }
     }
-    public func load(value: String, append!: Bool = false): Unit {
+    public func load(value: String, offset!: Int64 = 0): Unit {
         if (!ready) { return }
         let server = match (activeServer) { case Some(value) => value; case None => return }
         generation++; let request = generation
-        let refreshing = !append && value == query
-        route = 0; selected = None; source = ""; query = value
+        if (value != query) { items.clear(); pages.reset(); hasMore = false }
+        route = 0; selected = None; requestedDetail = None; source = ""; query = value
         loading = true; error = ""
-        if (!append && !refreshing) { items = ArrayList<MediaItemModel>(); hasMore = false }
-        let start = if (append) { items.size } else { 0 }
         changed()
-        repository.search(server, value, start, 60, { result =>
+        repository.search(server, value, offset, 60, { result =>
             if (request != generation) { return }
             match (result) {
                 case Failure(problem) => failed(problem)
                 case Success(page) =>
-                    let next = ArrayList<MediaItemModel>()
-                    if (append) { for (item in items) { next.add(item) } }
-                    for (item in page.items) { next.add(item) }
-                    items = next; hasMore = !page.items.isEmpty() && next.size < page.totalCount
+                    if (page.items.isEmpty() && offset > pages.start) {
+                        hasMore = false
+                    } else {
+                        pages.commit(offset)
+                        items = page.items
+                        hasMore = !items.isEmpty() && offset + items.size < page.totalCount
+                    }
                     loading = false; changed()
             }
         })
     }
-    public func refresh(): Unit { if (!loading) { load(query) } }
-    public func more(): Unit { if (!loading && hasMore) { load(query, append: true) } }
+    public func refresh(): Unit { if (!loading) { load(query, offset: pages.start) } }
+    public func more(): Unit { if (!loading && hasMore) { load(query, offset: pages.start + items.size) } }
+    public func previous(): Unit {
+        if (!loading && pages.hasPrevious()) { load(query, offset: pages.previousOffset()) }
+    }
+    public func retryDetail(): Unit {
+        if (!ready || loading || route != 1) { return }
+        restartDetail = false
+        match (requestedDetail) {
+            case Some(item) => open(item)
+            case None => back()
+        }
+    }
     public func open(item: MediaItemModel): Unit {
         if (!ready) { return }
         let server = match (activeServer) { case Some(value) => value; case None => return }
         if (item.serverId != server.id) { return }
         generation++; let request = generation
+        requestedDetail = Some(item); restartDetail = false; detailFailed = false
         route = 1; selected = None; sources = ArrayList<MediaSourceModel>(); loading = true; error = ""; changed()
         repository.detail(server, item.id, { result =>
             if (request != generation) { return }
             match (result) {
                 case Failure(problem) => failed(problem)
                 case Success(detail) =>
-                    selected = Some(detail); changed()
+                    selected = Some(detail)
+                    resumeMs = progress.position(server.id, detail.item.id, detail.resumePositionMs, detail.resumeUpdatedAtMs)
+                    if (detail.durationMs > 0 && resumeMs >= detail.durationMs) { resumeMs = 0 }
+                    changed()
                     repository.playbackSources(server, detail.item.id, "{}", { sourceResult =>
                         if (request != generation) { return }
                         match (sourceResult) {
@@ -128,7 +159,7 @@ public class ConnectedMediaSession {
         let server = match (activeServer) { case Some(value) => value; case None => return }
         let detail = match (selected) { case Some(value) => value; case None => return }
         generation++; let request = generation
-        loading = true; error = ""; changed()
+        loading = true; error = ""; detailFailed = false; changed()
         repository.playbackSources(server, detail.item.id, "{}", { result =>
             if (request != generation) { return }
             match (result) {
@@ -149,7 +180,6 @@ public class ConnectedMediaSession {
                         case Failure(problem) => failed(problem)
                         case Success(url) =>
                             source = url; sourceId = chosen.id
-                            resumeMs = progress.position(server.id, detail.item.id, detail.resumePositionMs)
                             if (detail.durationMs > 0 && resumeMs >= detail.durationMs) { resumeMs = 0 }
                             checkpointMs = -15000; route = 2; loading = false; changed()
                     }
@@ -159,33 +189,52 @@ public class ConnectedMediaSession {
     public func checkpoint(positionMs: Int64, paused: Bool, force: Bool): Unit {
         if (route != 2 || positionMs < 0) { return }
         if (!force && positionMs >= checkpointMs && positionMs - checkpointMs < 15000) { return }
-        checkpointMs = positionMs
+        checkpointMs = positionMs; checkpointRevision++
+        let revision = checkpointRevision
         let server = match (activeServer) { case Some(value) => value; case None => return }
         let detail = match (selected) { case Some(value) => value; case None => return }
-        var savedLocally = false
-        match (progress.save(server.id, detail.item.id, positionMs)) {
-            case Failure(problem) => error = problem.message; changed()
-            case Success(_) => savedLocally = true
+        resumeMs = if (detail.durationMs > 0 && positionMs >= detail.durationMs) { 0 } else { positionMs }
+        let sent = PlaybackCheckpoint.capture(positionMs)
+        let savedLocally = match (progress.save(server.id, detail.item.id, sent)) {
+            case Failure(problem) => error = problem.message; changed(); false
+            case Success(_) => true
         }
         let request = generation
         repository.progress(server, detail.item.id, sourceId, positionMs, paused, { result =>
-            if (request != generation) { return }
+            let stillVisible = request == generation && revision == checkpointRevision
             match (result) {
                 case Failure(_) =>
+                    if (!stillVisible) { return }
                     error = if (savedLocally) { "服务器进度暂未同步；本机续播记录已保存" }
                         else { "本机和服务器均未能保存播放进度，请检查存储与网络" }
                     changed()
-                case Success(_) => ()
+                case Success(_) =>
+                    if (savedLocally) {
+                        match (progress.save(server.id, detail.item.id, sent, confirmed: true)) {
+                            case Failure(problem) => if (stillVisible) { error = problem.message; changed() }
+                            case Success(_) => if (stillVisible) { error = ""; changed() }
+                        }
+                    }
             }
         })
     }
     public func back(): Unit {
-        generation++
         loading = false
         source = ""
-        error = ""
-        if (route == 2) { route = 1 } else { route = 0; selected = None }
+        if (route == 2) {
+            // Show the final receipt on this detail only. Persistence is independent of navigation.
+            route = 1
+        } else {
+            generation++
+            route = 0; selected = None; requestedDetail = None
+            restartDetail = false; detailFailed = false; error = ""
+        }
         changed()
     }
-    public func leave(): Unit { generation++; if (route == 2) { route = 1 }; loading = false; source = ""; changed = { => } }
+    public func leave(): Unit {
+        generation++
+        restartDetail = route == 1 && loading
+        if (route == 2) { route = 1 }
+        loading = false; source = ""; changed = { => }
+    }
 }

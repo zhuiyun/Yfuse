@@ -1,20 +1,8 @@
 package com.yfuse.feature.calendar
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
-import com.yfuse.core.designsystem.AppShapes
-import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftMenu
-import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.model.AiringAccessTier
 import com.yfuse.core.model.AiringEpisode
 import com.yfuse.core.model.AiringScheduleAuthority
@@ -26,7 +14,6 @@ import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.util.daysBetweenIso
 import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
-import com.yfuse.core.designsystem.ThemeText as Text
 
 internal val calendarWeekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
@@ -44,20 +31,6 @@ internal fun calendarWeekDays(
         val date = shiftIsoDate(start, offset)
         byDate[date] ?: CalendarDay(date = date, entries = emptyList())
     }
-}
-
-internal fun calendarTimelineDays(
-    days: List<CalendarDay>,
-    today: String,
-    filter: CalendarFilter,
-): List<CalendarDay> {
-    if (filter == CalendarFilter.Today) return days
-    val week = calendarWeekDays(days, today)
-    val weekStart = week.first().date
-    val weekEnd = week.last().date
-    return days.filter { it.date < weekStart } +
-        week +
-        days.filter { it.date > weekEnd }
 }
 
 /** `今天` / `明天` / `3 天前` — a date alone makes the reader do the arithmetic. */
@@ -148,7 +121,7 @@ internal fun coalesceCalendarEntries(entries: List<CalendarEntry>): List<Calenda
             listOf(
                 entry.episode.titleKey,
                 entry.episode.seasonNumber.toString(),
-                entry.episode.airTime.orEmpty(),
+                entry.episode.releaseAtUtc ?: entry.episode.airTime.orEmpty(),
                 entry.episode.platforms.joinToString("|"),
             ).joinToString(":")
         }.values
@@ -213,54 +186,6 @@ internal fun coalesceCalendarEntries(entries: List<CalendarEntry>): List<Calenda
             }.thenBy { localAirMinutes(it.entry.episode) }
                 .thenBy { it.entry.episode.showTitle },
         )
-
-@Composable
-internal fun StatusBadge(
-    entry: CalendarEntry,
-    compact: Boolean = false,
-) {
-    val palette = LocalPalette.current
-    val status = entry.status
-    val (label, tint) =
-        if (entry.discoveryOnly && !entry.followed) {
-            "未收录" to palette.sub2
-        } else {
-            when (status) {
-                LibraryStatus.Unaired -> "未播出" to palette.sub2
-                LibraryStatus.Missing -> "待入库" to palette.error
-                LibraryStatus.Available -> "已入库" to palette.success
-                LibraryStatus.InProgress -> "观看中" to palette.success
-                LibraryStatus.Watched -> "已观看" to palette.sub2
-                LibraryStatus.Unknown ->
-                    when (entry.dataIssue) {
-                        CalendarDataIssue.NoServer -> "未连接" to palette.sub2
-                        CalendarDataIssue.LibraryLookupFailed -> "查询失败" to palette.error
-                        CalendarDataIssue.IdentityUnmatched -> "待匹配" to palette.sub2
-                        null -> if (entry.availabilityStale) "查询中" to palette.sub2 else "待确认" to palette.sub2
-                    }
-            }
-        }
-    val displayedLabel =
-        if (entry.availabilityStale && status != LibraryStatus.Unaired && status != LibraryStatus.Unknown) {
-            "$label · 待更新"
-        } else {
-            label
-        }
-    Text(
-        displayedLabel,
-        style = if (compact) AppTypography.caption.medium else AppTypography.caption.strong,
-        color = tint,
-        modifier =
-            if (compact) {
-                Modifier
-            } else {
-                Modifier
-                    .clip(AppShapes.chip)
-                    .background(tint.copy(alpha = 0.12f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
-            },
-    )
-}
 
 internal fun broadcastStateLabel(entry: CalendarEntry): String {
     if (entry.discoveryOnly && !entry.followed) return "播出参考 · 不在媒体库"

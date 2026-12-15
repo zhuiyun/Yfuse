@@ -93,7 +93,10 @@ fun <T : Any> OfficialNavDisplay(
     val currentInsetEntry by rememberUpdatedState(insetEntryHorizontally)
     val launchers = backStack.filter(isLauncher)
     val shownStack = backStack.filterNot(isLauncher).ifEmpty { backStack }
-    val usePanes = listPane != null && LocalWideWindow.current
+    // The root list has no second pane yet. Keep its scene and back dispatcher stable
+    // across resizing so the same saved entry cannot be mounted by two scenes at once.
+    val singleList = listPane != null && shownStack.size == 1 && listPane(shownStack.first())
+    val usePanes = listPane != null && !singleList && LocalWideWindow.current
     val listKeys = if (listPane != null && usePanes) shownStack.filter(listPane).map(contentKey).toSet() else emptySet()
     val currentTop by rememberUpdatedState(shownStack.last())
     val latestBack by rememberUpdatedState(onBack)
@@ -259,8 +262,8 @@ fun <T : Any> OfficialNavDisplay(
                     modifier = Modifier.fillMaxSize(),
                     onBack = onBack,
                     sceneStrategies =
-                        remember(usePanes, listKeys, zoom, zoom?.pageKey, zoom?.controller?.active) {
-                            if (usePanes) {
+                        remember(usePanes, singleList, listKeys, zoom, zoom?.pageKey, zoom?.controller?.active) {
+                            if (usePanes || singleList) {
                                 listOf(ListDetailSceneStrategy<T>(listKeys))
                             } else if (zoom == null) {
                                 emptyList()

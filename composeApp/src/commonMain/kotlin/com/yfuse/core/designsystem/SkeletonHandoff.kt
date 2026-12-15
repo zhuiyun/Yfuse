@@ -42,7 +42,9 @@ internal class SkeletonArrival(
 ) {
     private val order = mutableMapOf<Any, Int>()
 
-    fun index(key: Any): Int = order.getOrPut(key) { order.size.coerceAtMost(HANDOFF_MAX_INDEX) }
+    // All rows beyond the stagger window share the same timing. Don't retain an entire feed.
+    fun index(key: Any): Int =
+        order[key] ?: if (order.size >= HANDOFF_MAX_INDEX) HANDOFF_MAX_INDEX else order.size.also { order[key] = it }
 }
 
 internal val LocalSkeletonArrival = staticCompositionLocalOf<SkeletonArrival?> { null }
@@ -122,7 +124,9 @@ internal fun SkeletonHandoff(
 @Composable
 internal fun Modifier.skeletonArrival(key: Any): Modifier {
     val arrival = LocalSkeletonArrival.current ?: return this
-    val index = remember(arrival, key) { arrival.index(key) }
+    val index =
+        remember(arrival, key) { if (arrival.progress.value >= 1f) null else arrival.index(key) }
+            ?: return this
     return graphicsLayer {
         val amount = skeletonRowProgress(arrival.progress.value, index)
         alpha = amount

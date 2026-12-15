@@ -43,6 +43,7 @@ class PlaybackReleaseInstrumentedTest {
             val directory = File(context.getExternalFilesDir(null), "release-measurements").apply { mkdirs() }
             val reportFile = File(directory, "$caseName-${SystemClock.elapsedRealtime()}.json")
             val report = JSONObject().put("case", caseName).put("package", context.packageName).put("status", "started")
+            report.put("beforePssKiB", android.os.Debug.getPss())
             var origin: PlaybackHeldResponseOrigin? = null
             var media: File? = null
             var host: PlaybackReleaseTestHost? = null
@@ -90,6 +91,8 @@ class PlaybackReleaseInstrumentedTest {
                     report.put("positionBeforeReleaseMs", ready.positionMs)
                     report.put("route", ready.diagnostics.route.name)
                 }
+                // Sample outside the release timer. These process totals include caches and UI.
+                report.put("activePssKiB", android.os.Debug.getPss())
                 val elapsed =
                     owner.onMain {
                         assertEquals(Looper.getMainLooper(), Looper.myLooper())
@@ -120,6 +123,7 @@ class PlaybackReleaseInstrumentedTest {
                         origin?.close()
                         host?.close()
                         media?.delete()
+                        report.put("afterClosePssKiB", android.os.Debug.getPss())
                         reportFile.writeText(report.toString(2))
                     }
                 }

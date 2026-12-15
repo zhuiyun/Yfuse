@@ -31,6 +31,53 @@ import kotlin.test.assertTrue
 
 class LibraryStoreTest {
     @Test
+    fun switchingProfilesOnTheSameServerReplacesCachedContentEvenWhenOffline() =
+        runTest {
+            val registry =
+                testRegistry().apply {
+                    addOrUpdate(SavedServer("one", "http://one", "One", "u", "User", "token"))
+                }
+            val cache = LibraryCache(MapSettings())
+            val profile = kotlinx.coroutines.flow.MutableStateFlow("parent")
+            cache.scopedTo("parent").write("one", content("parent", 2), 123L, "u")
+            cache.scopedTo("child").write("one", content("child", 1), 456L, "u")
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val store =
+                LibraryStoreFactory(
+                    DefaultStoreFactory(),
+                    testRepo(dispatcher) { throw IOException("Offline") },
+                    registry,
+                    cache,
+                    mainContext = dispatcher,
+                    workContext = dispatcher,
+                    profileNamespace = profile,
+                ).create()
+            try {
+                advanceUntilIdle()
+                assertEquals(
+                    "parent",
+                    store.state.content.featured
+                        .single()
+                        .id,
+                )
+                profile.value = "child"
+                advanceUntilIdle()
+                assertEquals(
+                    "child",
+                    store.state.content.featured
+                        .single()
+                        .id,
+                )
+                assertEquals(456L, store.state.updatedAtEpochMs)
+                profile.value = "another"
+                advanceUntilIdle()
+                assertTrue(store.state.content.isEmpty)
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun unavailable_cache_storage_does_not_block_live_library() =
         runTest {
             val registry =

@@ -6,6 +6,7 @@ import com.yfuse.core.model.CarouselBatch
 import com.yfuse.core.model.HomeContent
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.personal.PersonalScopedSettings
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -44,8 +45,15 @@ class LibraryCache(
     settings: Settings,
     storage: () -> Settings = { settings },
 ) {
+    private val fallback = settings
     private val settings by lazy(storage)
     private val carousel = CarouselBatchCache({ this.settings }, MediaItem.serializer())
+
+    /** Freeze the account/profile before dispatching cache work to another thread. */
+    internal fun scopedTo(namespace: String?): LibraryCache {
+        if (namespace == null) return this
+        return LibraryCache(fallback) { PersonalScopedSettings(this.settings) { namespace } }
+    }
 
     private companion object {
         const val KEY_PREFIX = "library.cache."
@@ -175,8 +183,15 @@ class LibraryCache(
 
     /** Dropped along with the server it belongs to, so a re-add starts clean. */
     fun clear(serverId: String) {
-        settings.remove(KEY_PREFIX + serverId)
-        settings.remove(CAROUSEL_KEY_PREFIX + serverId)
+        settings.keys.filter { cacheServerId(it) == serverId }.forEach(settings::remove)
+    }
+
+    private fun cacheServerId(key: String): String? {
+        for (prefix in listOf(KEY_PREFIX, CAROUSEL_KEY_PREFIX)) {
+            if (key.startsWith(prefix)) return key.removePrefix(prefix)
+            if (key.startsWith("personal.scope.") && ".$prefix" in key) return key.substringAfterLast(".$prefix")
+        }
+        return null
     }
 
     /**
@@ -186,12 +201,7 @@ class LibraryCache(
     internal fun clearOrphans(validServerIds: Set<String>): Int {
         val orphanKeys =
             settings.keys.filter { key ->
-                val id =
-                    when {
-                        key.startsWith(KEY_PREFIX) -> key.removePrefix(KEY_PREFIX)
-                        key.startsWith(CAROUSEL_KEY_PREFIX) -> key.removePrefix(CAROUSEL_KEY_PREFIX)
-                        else -> ""
-                    }
+                val id = cacheServerId(key).orEmpty()
                 id.isNotEmpty() && id !in validServerIds
             }
         orphanKeys.forEach(settings::remove)

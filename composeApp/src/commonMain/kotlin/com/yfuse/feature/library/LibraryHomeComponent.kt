@@ -17,8 +17,6 @@ import com.yfuse.core.model.SavedServer
 import com.yfuse.core.personal.PersonalLibraryRepository
 import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.sync.playback.PlaybackSyncManager
-import com.yfuse.core.sync.watchKey
-import com.yfuse.core.sync.watchMatchKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.context.GlobalContext
@@ -74,19 +72,10 @@ class LibraryHomeComponent(
                     { serverId, itemId -> playbackSync.forgetResume(serverId, itemId) }
                 },
             playedWriter = { server, item, value ->
-                // 播放记录 is built from this device's own progress, so the record is written first —
-                // the one 首页's 标记已看 and 详情's write — and the server's flag then goes through the
-                // sync queue, which keeps it if the server is out of reach.
-                playbackSync?.markWatched(
-                    mediaKey = item.providerIds.watchKey(item.id),
-                    aliases = watchMatchKeys(ownProviderIds = item.providerIds, fallbackId = item.id),
-                    watched = value,
-                    serverId = server.id,
-                    serverItemId = item.id,
-                )
                 GlobalContext.get().get<ServerSyncManager>().setPlayed(server, item.id, item.title, value)
             },
             playbackSync = playbackSync,
+            profileNamespace = GlobalContext.get().get<PersonalLibraryRepository>().namespace,
         ).create()
 
     init {

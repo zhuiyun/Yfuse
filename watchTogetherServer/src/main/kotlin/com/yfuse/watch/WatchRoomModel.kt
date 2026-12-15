@@ -37,6 +37,7 @@ internal class Participant(
     var authorizedHostEpoch: Long? = null,
     /** The client listed [WatchProtocol.CAPABILITY_ROOM_REVISION]: it may get updates without the playlist. */
     val roomDeltas: Boolean = false,
+    val lobbyNoMatchSupported: Boolean = false,
     /** The playlist revision last sent to this member in a snapshot; -1 before any. */
     var playlistRevisionSent: Long = -1L,
     /** Set only after welcome reaches the outgoing channel; no broadcast may overtake that handshake. */
@@ -275,6 +276,17 @@ internal fun commonPicks(ballots: List<Set<String>>): List<String> =
         ballots.reduce { a, b -> a.intersect(b) }.sorted()
     }
 
+/** Called under the room lock on a request and whenever a voter leaves. */
+internal fun Room.resetBallotsIfUnanimous() {
+    if (participants.values.all { it.wantsNewRound && it.ballotRevision == playlistRevision }) {
+        participants.values.forEach {
+            it.ballot = emptySet()
+            it.ballotRevision = null
+            it.wantsNewRound = false
+        }
+    }
+}
+
 internal fun Room.lobbyUpdate(
     member: Participant,
     message: com.yfuse.watch.protocol.WatchWireMessage,
@@ -288,21 +300,20 @@ internal fun Room.lobbyUpdate(
     }
     val ids = message.lobbyChoices
     if (ids != null && message.lobbyRevision == playlistRevision) {
-        if (ids.isEmpty()) {
+        if (ids.isEmpty() && !message.lobbyNoMatch) {
             if (member.ballotRevision == playlistRevision && !member.wantsNewRound) {
                 member.wantsNewRound = true
                 changed = true
-                if (participants.values.all { it.wantsNewRound && it.ballotRevision == playlistRevision }) {
-                    participants.values.forEach {
-                        it.ballot = emptySet()
-                        it.ballotRevision = null
-                        it.wantsNewRound =
-                            false
-                    }
-                }
+                resetBallotsIfUnanimous()
             }
         } else if (member.ballotRevision != playlistRevision &&
-            ids.size in 1..3 &&
+            (
+                if (message.lobbyNoMatch) {
+                    member.lobbyNoMatchSupported && ids.isEmpty() && playlist.isNotEmpty()
+                } else {
+                    ids.size in 1..3
+                }
+            ) &&
             ids.distinct().size == ids.size &&
             ids.all { id -> playlist.any { it.id == id } }
         ) {

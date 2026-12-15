@@ -12,6 +12,15 @@ import kotlin.test.assertTrue
 
 class PlayerSleepTimerTest {
     @Test
+    fun autoCreditsAndCastAdvanceShareTheSameEndPolicy() {
+        assertTrue(canAutomaticallyAdvance(true, SleepTimerOption.Off, false))
+        assertTrue(canAutomaticallyAdvance(true, SleepTimerOption.Minutes15, false))
+        assertFalse(canAutomaticallyAdvance(false, SleepTimerOption.Off, false))
+        assertFalse(canAutomaticallyAdvance(true, SleepTimerOption.EndOfEpisode, false))
+        assertFalse(canAutomaticallyAdvance(true, SleepTimerOption.Off, true))
+    }
+
+    @Test
     fun remainingMinutesRoundUpAndResetWithTheSessionTimer() {
         val timer = PlayerSleepTimer()
         timer.select(SleepTimerOption.Minutes15, 0, null)

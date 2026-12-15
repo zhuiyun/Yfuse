@@ -349,17 +349,14 @@ fun ProfileScreen(component: ProfileComponent) {
     var watchSignIn by rememberSaveable { mutableStateOf(false) }
     var settingsLocator by remember { mutableStateOf<SettingsLocatorRequest?>(null) }
     var settingsLocatorPage by remember { mutableStateOf<ProfilePage?>(null) }
-    var offlineToPlay by remember { mutableStateOf<OfflineMedia?>(null) }
+    var offlineToPlay by remember(component.personal.scopeToken) { mutableStateOf<OfflineMedia?>(null) }
     val requestedDownload by component.requestedDownload.collectAsState()
     androidx.compose.runtime.LaunchedEffect(requestedDownload, offlineItems, offlineIndexStatus) {
         val id = requestedDownload ?: return@LaunchedEffect
         if (offlineIndexStatus == OfflineIndexStatus.Loading) return@LaunchedEffect
         component.requestedDownload.value = null
-        val personal =
-            org.koin.core.context.GlobalContext
-                .get()
-                .get<com.yfuse.core.personal.PersonalLibraryRepository>()
-        offlineToPlay = offlineItems.firstOrNull { it.id == id && it.playable && personal.canAccessServer(it.serverId) }
+        offlineToPlay =
+            offlineItems.firstOrNull { it.id == id && it.playable && component.personal.canAccessServer(it.serverId) }
     }
     var openLinkDialog by remember { mutableStateOf(false) }
     val palette = LocalPalette.current
@@ -592,7 +589,12 @@ fun ProfileScreen(component: ProfileComponent) {
                                             when (offlineIndexStatus) {
                                                 OfflineIndexStatus.Loading -> "正在读取…"
                                                 OfflineIndexStatus.Failed -> "暂不可用"
-                                                OfflineIndexStatus.Ready -> "${offlineItems.size} 项"
+                                                OfflineIndexStatus.Ready -> "${offlineItems.count {
+                                                    personalPolicy
+                                                        .allowsServer(
+                                                            it.serverId,
+                                                        )
+                                                }} 项"
                                             },
                                         embedded = true,
                                         onClick = { selectCategory(ProfilePage.Downloads) },
@@ -882,7 +884,7 @@ fun ProfileScreen(component: ProfileComponent) {
             }
         }
 
-        offlineToPlay?.takeIf { it.playable }?.let { offline ->
+        offlineToPlay?.takeIf { it.playable && personalPolicy.allowsServer(it.serverId) }?.let { offline ->
             val path = offline.localPath ?: return@let
             // It opened at 00:00 however far the title had got. A download is what plays without
             // the server, so the point comes from this device's own progress records instead; read

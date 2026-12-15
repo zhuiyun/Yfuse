@@ -35,6 +35,7 @@ internal suspend fun cleanupSocket(
                     if (isActiveSession) {
                         announcedMemberLeft = participant?.readyForBroadcast == true
                         room.participants.remove(clientId)
+                        room.resetBallotsIfUnanimous()
                         if (room.hostId == clientId) {
                             // The host keeps the room while it is away. Handing over the
                             // instant the socket dropped turned a few seconds of no

@@ -62,7 +62,7 @@ public class EmbyCompatibleProviderApi <: ProviderApi {
     }
 
     public func authenticate(baseUrl: String, bodyJson: String, deviceId: String): ApiResult<HttpRequestSpec> {
-        return requestAt(baseUrl, "/Users/AuthenticateByName", HttpMethod.Post, embyHeaders("", deviceId), body: bodyJson, credentialed: false)
+        return requestAt(baseUrl, "/Users/AuthenticateByName", HttpMethod.Post, embyHeaders("", deviceId: deviceId), body: bodyJson, credentialed: false)
     }
 
     public func home(server: SavedServer, token: String): ApiResult<HttpRequestSpec> {

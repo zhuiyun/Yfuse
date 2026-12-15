@@ -22,6 +22,7 @@ import com.yfuse.core.model.deduplicateFavoriteItems
 import com.yfuse.core.model.deduplicatePlaybackHistory
 import com.yfuse.core.model.selectCarouselBatch
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.playback.PlaybackSyncManager
 import com.yfuse.core.util.LatestWins
 import com.yfuse.core.util.currentIsoDate
@@ -164,6 +165,8 @@ private sealed interface Action {
 }
 
 private sealed interface Msg {
+    data object ProfileChanged : Msg
+
     data class Data(
         val servers: List<SavedServer>,
         val current: SavedServer?,
@@ -312,6 +315,7 @@ class LibraryStoreFactory(
     /** Local playback sync manager for instant continue-watching progress re-projection. */
     private val playbackSync: PlaybackSyncManager? = null,
     private val currentDate: () -> String = ::currentIsoDate,
+    private val profileNamespace: kotlinx.coroutines.flow.StateFlow<String>? = null,
 ) {
     fun create(): Store<LibraryIntent, LibraryState, Nothing> =
         storeFactory.create(
@@ -322,6 +326,12 @@ class LibraryStoreFactory(
                     registry.data
                         .onEach { dispatch(Action.Data(it.servers, it.defaultServer)) }
                         .launchIn(this)
+                    profileNamespace
+                        ?.onEach {
+                            // A profile change can leave the visible servers entirely unchanged.
+                            val data = registry.data.value
+                            dispatch(Action.Data(data.servers, data.defaultServer))
+                        }?.launchIn(this)
                     playbackSync
                         ?.changes
                         ?.drop(1)
@@ -337,10 +347,22 @@ class LibraryStoreFactory(
         private var loadedConnection: LibraryConnection? = null
         private val libraryLoad = LatestWins(scope)
         private val historyChanges = UndoWindow(::commitHistoryChange)
+        private val favoriteRequests = mutableMapOf<Pair<String, String>, Any>()
+        private var owner = profileNamespace?.value
+        private var ownerCache = cache.scopedTo(owner)
 
         override fun executeAction(action: Action) {
             when (action) {
                 is Action.Data -> {
+                    if (owner != profileNamespace?.value) {
+                        cancelLoad()
+                        historyChanges.undo { true }
+                        favoriteRequests.clear()
+                        loadedConnection = null
+                        owner = profileNamespace?.value
+                        ownerCache = cache.scopedTo(owner)
+                        dispatch(Msg.ProfileChanged)
+                    }
                     dispatch(Msg.Data(action.servers, action.default))
                     val server = action.default
                     if (server == null) {
@@ -352,6 +374,7 @@ class LibraryStoreFactory(
                     }
                 }
                 Action.LocalProgressChanged -> {
+                    if (owner != profileNamespace?.value) return
                     val sync = playbackSync ?: return
                     val server = state().currentServer ?: return
                     val content = state().content
@@ -413,10 +436,13 @@ class LibraryStoreFactory(
         }
 
         private fun commitHistoryChange(change: HistoryChange) {
+            if (owner != profileNamespace?.value) return
             if (!change.watched) {
                 forgetHistory?.invoke(change.server.id, change.item.id)
                 return
             }
+            // Commit the device-local mark before any suspension or disposal of the page.
+            playbackSync?.markItemWatched(change.server.id, change.item, true)
             scope.launch {
                 playedWriter(change.server, change.item, true).onFailure { error ->
                     AppLog.warning(
@@ -440,10 +466,27 @@ class LibraryStoreFactory(
 
         private fun toggleFavorite(intent: LibraryIntent.ToggleFavorite) {
             val server = state().currentServer ?: return
+            val key = server.id to intent.itemId
+            val request = Any()
+            favoriteRequests[key] = request
             dispatch(Msg.FavoriteChanged(intent.itemId, intent.favorite))
             scope.launch {
-                favoriteWriter(server, intent.itemId, intent.title, intent.favorite)
+                val result = favoriteWriter(server, intent.itemId, intent.title, intent.favorite)
+                if (favoriteRequests[key] !== request) return@launch
+                favoriteRequests.remove(key)
+                if (state().currentServer != server) return@launch
+                result
                     .onFailure { error ->
+                        if (error is UnqueuedFavoriteFailure) {
+                            dispatch(Msg.FavoriteChanged(intent.itemId, !intent.favorite))
+                            dispatch(Msg.ActionMessage("收藏修改失败，请重试"))
+                            return@onFailure
+                        }
+                        dispatch(
+                            Msg.ActionMessage(
+                                flagChangeMessage(favorite = intent.favorite, played = null, queued = true),
+                            ),
+                        )
                         // The write stays queued in the sync manager, so the optimistic
                         // state is still the one that will reach the server; say so.
                         AppLog.warning(
@@ -463,6 +506,7 @@ class LibraryStoreFactory(
             rotateFeatured: Boolean = false,
         ) {
             val request = libraryLoad.next()
+            val requestCache = ownerCache
             val connection = server.libraryConnection()
             dispatch(Msg.Loading(refresh = refresh && !state().content.isEmpty))
             libraryLoad.launch(request) {
@@ -471,7 +515,7 @@ class LibraryStoreFactory(
                     val (snapshot, savedCarousel) =
                         withContext(workContext) {
                             val snapshot =
-                                runCatching { cache.readSnapshot(server.id, server.userId) }
+                                runCatching { requestCache.readSnapshot(server.id, server.userId) }
                                     .onFailure {
                                         AppLog.warning(
                                             "feature.library",
@@ -480,7 +524,7 @@ class LibraryStoreFactory(
                                             throwable = it,
                                         )
                                     }.getOrNull()
-                            snapshot to cache.readCarousel(server)
+                            snapshot to requestCache.readCarousel(server)
                         }
                     if (!ownsLoad(request, connection)) return@launch
                     previousCarousel = savedCarousel ?: previousCarousel
@@ -488,7 +532,21 @@ class LibraryStoreFactory(
                     val todayCarousel = previousCarousel?.takeIf { it.date == date && it.items.isNotEmpty() }
                     val cachedContent = snapshot?.content ?: todayCarousel?.let { HomeContent(featured = it.items) }
                     if (cachedContent != null) {
-                        val content = cachedContent.withoutHeldHistory()
+                        val projected =
+                            if (playbackSync == null) {
+                                cachedContent
+                            } else {
+                                cachedContent.copy(
+                                    resume =
+                                        cachedContent.resume.mapNotNull {
+                                            playbackSync.projectResumeItem(
+                                                server.id,
+                                                it,
+                                            )
+                                        },
+                                )
+                            }
+                        val content = projected.withoutHeldHistory()
                         val carousel = todayCarousel ?: selectCarousel(server, content, date, previousCarousel)
                         dispatch(Msg.Cached(content, snapshot?.updatedAtEpochMs, carousel))
                         previousCarousel = carousel
@@ -526,7 +584,7 @@ class LibraryStoreFactory(
                         if (!ownsLoad(request, connection)) return@onSuccess
                         val updatedAtEpochMs = nowEpochMs().coerceAtLeast(0L)
                         withContext(workContext) {
-                            runCatching { cache.write(server.id, content, updatedAtEpochMs, server.userId) }
+                            runCatching { requestCache.write(server.id, content, updatedAtEpochMs, server.userId) }
                                 .onFailure {
                                     AppLog.warning(
                                         "feature.library",
@@ -587,7 +645,7 @@ class LibraryStoreFactory(
             rotate: Boolean = false,
         ): CarouselBatch<MediaItem>? {
             val selected = previous.selectCarouselBatch(date, rotate, MediaItem::id, content::libraryFeaturedSlides)
-            if (selected != null && selected != previous) cache.writeCarousel(server, selected)
+            if (selected != null && selected != previous) ownerCache.writeCarousel(server, selected)
             return selected
         }
 
@@ -596,6 +654,7 @@ class LibraryStoreFactory(
             connection: LibraryConnection,
         ): Boolean =
             request.isCurrent &&
+                owner == profileNamespace?.value &&
                 loadedConnection == connection &&
                 state().currentServer?.libraryConnection() == connection
 
@@ -607,6 +666,7 @@ class LibraryStoreFactory(
     private object ReducerImpl : Reducer<LibraryState, Msg> {
         override fun LibraryState.reduce(msg: Msg): LibraryState =
             when (msg) {
+                Msg.ProfileChanged -> LibraryState()
                 is Msg.Data -> {
                     val serverChanged =
                         msg.current?.id != currentServer?.id || msg.current?.userId != currentServer?.userId

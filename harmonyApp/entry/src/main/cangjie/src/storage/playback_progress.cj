@@ -29,19 +29,48 @@ public class PlaybackProgressStore {
     private func key(serverId: String, itemId: String): String {
         return JsonString(serverId).toJsonString() + ":" + JsonString(itemId).toJsonString()
     }
-    public func position(serverId: String, itemId: String, fallback: Int64): Int64 {
-        // The provider may have received a newer checkpoint from another device.
-        if (fallback > 0) { return fallback }
-        for ((name, value) in records.getFields()) {
-            if (name == key(serverId, itemId)) {
-                try { let position = value.asInt().getValue(); return if (position >= 0) { position } else { fallback } }
-                catch (_: Exception) { return fallback }
-            }
+    private func checkpointFor(serverId: String, itemId: String): PlaybackCheckpoint {
+        let missing = PlaybackCheckpoint(-1, 0, false)
+        if (!readable) { return missing }
+        match (records.get(key(serverId, itemId))) {
+            case None => return missing
+            case Some(value) =>
+                try {
+                    let record = value.asObject()
+                    let positionMs = match (record.get("position")) {
+                        case Some(position) => position.asInt().getValue()
+                        case None => -1
+                    }
+                    let pending = match (record.get("pending")) {
+                        case Some(flag) => flag.asBool().getValue()
+                        case None => false
+                    }
+                    let updatedAtMs = match (record.get("updatedAtMs")) {
+                        case Some(value) => value.asInt().getValue()
+                        case None => 0
+                    }
+                    return PlaybackCheckpoint(positionMs, updatedAtMs, pending)
+                } catch (_: Exception) {
+                    // v1 stored a number, without an upload acknowledgement.
+                    try { return PlaybackCheckpoint(value.asInt().getValue(), 0, false) }
+                    catch (_: Exception) { return missing }
+                }
         }
-        return fallback
     }
-    public func save(serverId: String, itemId: String, positionMs: Int64): ApiResult<Unit> {
-        if (!readable || positionMs < 0) {
+    public func position(serverId: String, itemId: String, remoteMs: Int64, remoteUpdatedAtMs: Int64): Int64 {
+        return checkpointFor(serverId, itemId).resume(remoteMs, remoteUpdatedAtMs)
+    }
+    public func save(serverId: String, itemId: String, sent: PlaybackCheckpoint, confirmed!: Bool = false): ApiResult<Unit> {
+        // Tabs own separate sessions over the same document. Merge into its latest contents
+        // and only acknowledge the matching checkpoint, even if the player has been closed.
+        match (restore()) {
+            case Failure(problem) => return ApiResult<Unit>.Failure(problem)
+            case Success(_) => ()
+        }
+        if (confirmed && !checkpointFor(serverId, itemId).acceptsReceipt(sent)) {
+            return ApiResult<Unit>.Success(())
+        }
+        if (sent.positionMs < 0) {
             return ApiResult<Unit>.Failure(ApiFailure(FailureKind.SecureStorage, "播放记录暂时不可写入"))
         }
         let next = JsonObject()
@@ -50,7 +79,11 @@ public class PlaybackProgressStore {
         for ((name, value) in records.getFields()) {
             if (name != identity && count < 499) { next.put(name, value); count++ }
         }
-        next.put(identity, JsonInt(positionMs))
+        let checkpoint = JsonObject()
+        checkpoint.put("position", JsonInt(sent.positionMs))
+        checkpoint.put("pending", JsonBool(!confirmed))
+        checkpoint.put("updatedAtMs", JsonInt(sent.updatedAtMs))
+        next.put(identity, checkpoint)
         return match (documents.writeAndFlush("playback_progress_v1", next.toJsonString())) {
             case Failure(problem) => ApiResult<Unit>.Failure(problem)
             case Success(_) => records = next; ApiResult<Unit>.Success(())

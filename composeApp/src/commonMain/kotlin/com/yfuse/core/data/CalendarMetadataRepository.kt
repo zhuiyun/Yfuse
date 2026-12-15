@@ -339,10 +339,10 @@ private fun JsonObject.strings(key: String): List<String> =
         (it as? JsonPrimitive)?.contentOrNull
     }
 
-private fun metadataOrigin(countries: List<String>): ShowOrigin =
+internal fun metadataOrigin(countries: List<String>): ShowOrigin =
     when {
         countries.any { it.uppercase() in setOf("CN", "CHN", "HK", "HKG", "TW", "TWN") } -> ShowOrigin.Domestic
-        countries.isNotEmpty() -> ShowOrigin.Foreign
+        countries.any { it.isNotBlank() } -> ShowOrigin.Foreign
         else -> ShowOrigin.Unknown
     }
 

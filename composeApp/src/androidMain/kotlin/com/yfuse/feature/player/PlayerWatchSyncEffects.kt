@@ -31,6 +31,7 @@ private const val POST_BUFFER_SEEK_THRESHOLD_MS = 300L
 /** A guest never seeks closer to the end of its own file than this: a shorter cut stops here. */
 private const val END_OF_MEDIA_GUARD_MS = 1_000L
 
+private const val PAUSED_SEEK_WARNING = "暂停位置未对齐，请检查播放源或重新定位"
 private const val SHORTER_CUT_WARNING = "你的影片比房间版本短，已停在片尾"
 
 /**
@@ -95,6 +96,14 @@ internal fun PlayerWatchSyncEffects(
         var bufferingSince = TimeSource.Monotonic.markNow()
         var wasBuffering = true
         var pausedSeekSeq: Long? = null
+        var pausedSeekAttempts = 0
+
+        fun clearPausedSeekWarning() {
+            if (watchTogether.state.value.syncWarning == PAUSED_SEEK_WARNING) {
+                watchTogether.setSyncWarning(null, mediaAvailable = true)
+            }
+        }
+
         var shorterCutWarned = false
         var correcting = false
         var alignedAt: TimeSource.Monotonic.ValueTimeMark? = null
@@ -117,15 +126,23 @@ internal fun PlayerWatchSyncEffects(
                 val timeline = watchTogether.timeline.value
                 if (timeline != null) {
                     lastNominalRate = timeline.rate
+                    val pausedSequence = timeline.seq.takeIf { timeline.paused }
+                    if (pausedSequence != pausedSeekSeq) {
+                        pausedSeekSeq = pausedSequence
+                        pausedSeekAttempts = 0
+                        awaitCorrection(null, null)
+                        clearPausedSeekWarning()
+                    }
                     val targetIndex = mediaMatcher.resolve(latestItems, timeline.mediaKey)
                     if (targetIndex != null) {
                         val position = latestPlayer.currentPositionMs()
+                        val tolerance = if (timeline.paused) NUDGE_THRESHOLD_MS else HARD_SEEK_THRESHOLD_MS
                         val landed =
                             awaitedIndex.let {
                                 it == null || it == latestPlaybackState.currentIndex
                             } &&
                                 awaitedPositionMs.let {
-                                    it == null || abs(position - it) < HARD_SEEK_THRESHOLD_MS
+                                    it == null || abs(position - it) < tolerance
                                 }
                         val settling =
                             !landed &&
@@ -210,12 +227,21 @@ internal fun PlayerWatchSyncEffects(
                             when {
                                 atShorterEnd -> timeline.rate
                                 timeline.paused -> {
-                                    if (pausedSeekSeq != timeline.seq &&
-                                        abs(reachable - position) >= NUDGE_THRESHOLD_MS
-                                    ) {
-                                        pausedSeekSeq = timeline.seq
-                                        latestPlayer.seekTo(reachable)
-                                        awaitCorrection(positionMs = reachable, index = null)
+                                    when (pausedSeekAction(reachable - position, pausedSeekAttempts)) {
+                                        PausedSeekAction.Aligned -> {
+                                            pausedSeekAttempts = 0
+                                            clearPausedSeekWarning()
+                                        }
+                                        PausedSeekAction.Seek -> {
+                                            pausedSeekAttempts++
+                                            latestPlayer.seekTo(reachable)
+                                            awaitCorrection(positionMs = reachable, index = null)
+                                        }
+                                        PausedSeekAction.Warn -> {
+                                            if (watchTogether.state.value.syncWarning == null) {
+                                                watchTogether.setSyncWarning(PAUSED_SEEK_WARNING, mediaAvailable = true)
+                                            }
+                                        }
                                     }
                                     timeline.rate
                                 }
@@ -259,6 +285,7 @@ internal fun PlayerWatchSyncEffects(
             watchTogether.setAlignment(WatchAlignment.Idle)
             mediaMatcher.reset()
             if (shorterCutWarned) watchTogether.setSyncWarning(null, mediaAvailable = true)
+            clearPausedSeekWarning()
             lastNominalRate?.let(latestPlayer::setSpeed)
         }
     }

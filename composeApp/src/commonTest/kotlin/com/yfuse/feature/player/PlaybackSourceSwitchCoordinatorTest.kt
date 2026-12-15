@@ -12,6 +12,23 @@ class PlaybackSourceSwitchCoordinatorTest {
     private val original = PlaybackSourceSwitchContext(1, 2, 3, 0, "episode", "server", "session", Any())
 
     @Test
+    fun obsolete_request_never_stops_the_replacement_encoder() =
+        runTest {
+            val coordinator = PlaybackSourceSwitchCoordinator()
+            val stale = coordinator.begin(original)
+            val current = coordinator.begin(original)
+            val replaced = original.copy(playSessionId = "replacement")
+            assertEquals(
+                PlaybackSourceSwitchPreparation.Superseded,
+                coordinator.prepare(stale, { original }) { error("must not clean up after a newer request") },
+            )
+            assertEquals(
+                PlaybackSourceSwitchPreparation.Superseded,
+                coordinator.prepare(current, { replaced }) { error("must not stop a new session") },
+            )
+        }
+
+    @Test
     fun delayed_cleanup_cannot_replace_a_changed_playback_request() =
         runTest {
             val replacements =

@@ -10,6 +10,46 @@ import kotlin.test.assertTrue
 
 class TvFocusMemoryTest {
     @Test
+    fun popping_one_detail_forgets_only_its_focus_and_scroll_position() {
+        val memory = TvUiFocusMemory()
+        val popped = memory.rowState("detail:1:episodes", "one", 0)
+        val parent = memory.rowState("detail:2:episodes", "two", 1)
+        memory.remember("detail:1:episodes", "one")
+        memory.remember("detail:2:episodes", "two")
+        memory.forgetDetail(tvDetailRoute("1"))
+        assertEquals(null, memory.anchor("detail:1:episodes"))
+        assertEquals("two", memory.anchor("detail:2:episodes"))
+        assertNotSame(popped, memory.rowState("detail:1:episodes", "one", 2))
+        assertSame(parent, memory.rowState("detail:2:episodes", "two", 2))
+    }
+
+    @Test
+    fun manual_carousel_wraps_without_a_timer() {
+        assertEquals(7, tvHeroIndex(0, -1, 8))
+        assertEquals(0, tvHeroIndex(7, 1, 8))
+        assertEquals(0, tvHeroIndex(0, -1, 0))
+        assertEquals(0, tvHeroIndex(0, 1, 1))
+    }
+
+    @Test
+    fun older_queries_and_rows_are_evicted_but_recent_destinations_survive() {
+        val memory = TvUiFocusMemory()
+        val oldGrid = memory.gridState("search:old")
+        val row = memory.rowState("detail:old:episodes", "one", 0)
+        val current = memory.gridState("search:current")
+        repeat(200) { index ->
+            memory.gridState("search:$index")
+            memory.rowState("detail:$index:episodes", "one", 0)
+            memory.remember("search:results:$index", "item")
+            assertSame(current, memory.gridState("search:current"))
+        }
+        assertNotSame(oldGrid, memory.gridState("search:old"))
+        assertNotSame(row, memory.rowState("detail:old:episodes", "one", 0))
+        assertEquals(null, memory.anchor("search:results:0"))
+        assertEquals("item", memory.anchor("search:results:199"))
+    }
+
+    @Test
     fun `every detail page is a route of its own`() {
         assertEquals(tvDetailRoute("42"), tvFocusRoute("detail:42:hero"))
         assertEquals(tvDetailRoute("42"), tvFocusRoute("detail:42:episodes"))

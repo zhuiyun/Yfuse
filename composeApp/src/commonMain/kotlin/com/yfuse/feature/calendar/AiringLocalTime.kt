@@ -1,11 +1,10 @@
 package com.yfuse.feature.calendar
 
+import com.yfuse.core.data.broadcastEpochMillis
 import com.yfuse.core.model.AiringEpisode
-import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.util.scheduledEpochMillis
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -13,8 +12,8 @@ import java.time.temporal.ChronoUnit
  * A broadcast as the device's own clock reads it.
  *
  * [dayOffset] counts calendar days from the row's origin `airDate` to the local date. The
- * calendar still files every row under its origin date, so a 21:00 New York episode that is
- * 09:00 in Beijing needs its +1 to keep from reading as the same evening.
+ * display calendar normalizes precise dates first. Raw provider rows and exports can still
+ * need an explicit offset.
  */
 internal data class LocalAirTime(
     /** `HH:mm` on the device clock. */
@@ -84,17 +83,12 @@ internal fun airTimeLabel(
         ?: "$time（当地）"
 }
 
-/**
- * The time a schedule summary shows. A foreign title's exact release instant comes first, as
- * it did for the fixed 北京时间 line this replaces; anything else falls back to [airTimeLabel].
- */
 internal fun broadcastTimeLabel(
     episode: AiringEpisode,
     deviceZoneId: String = ZoneId.systemDefault().id,
 ): String? =
-    episode.releaseAtUtc
-        ?.takeIf { episode.origin == ShowOrigin.Foreign || episode.scheduleProvider == "RE0" }
-        ?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+    episode
+        .broadcastEpochMillis()
         ?.let { localAirTimeAt(it, episode.airDate, deviceZoneId)?.label }
         ?: airTimeLabel(episode, deviceZoneId)
 
@@ -106,7 +100,9 @@ internal fun localAirMinutes(
     episode: AiringEpisode,
     deviceZoneId: String = ZoneId.systemDefault().id,
 ): Int {
-    localAirTime(episode.airDate, episode.airTime, episode.timeZoneId, deviceZoneId)
+    episode
+        .broadcastEpochMillis()
+        ?.let { localAirTimeAt(it, episode.airDate, deviceZoneId) }
         ?.let { return it.minutesFromAirDate }
     val hour = episode.airTime?.substringBefore(':')?.toIntOrNull()
     val minute = episode.airTime?.substringAfter(':', "")?.toIntOrNull()

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,6 +120,8 @@ import com.yfuse.core.model.SourceInfo
 import com.yfuse.core.model.displayRatings
 import com.yfuse.core.model.toBadgeMatchInput
 import com.yfuse.feature.extras.HeroTrailer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -156,11 +159,26 @@ internal fun rememberHeroScroll(
  */
 @Composable
 internal fun rememberOverscrollPull(reduceMotion: Boolean): Pair<State<Float>, NestedScrollConnection> {
-    val raw = remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     val resistanceDistancePx = with(LocalDensity.current) { OVERSCROLL_RESISTANCE_DISTANCE.toPx() }
+    val raw = remember(reduceMotion, resistanceDistancePx) { mutableFloatStateOf(0f) }
     val connection =
         remember(reduceMotion, resistanceDistancePx) {
             object : NestedScrollConnection {
+                private var returning: Job? = null
+
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (reduceMotion || source != NestedScrollSource.UserInput) return Offset.Zero
+                    returning?.cancel()
+                    returning = null
+                    val released = releaseOverscroll(raw.floatValue, available.y)
+                    raw.floatValue -= released
+                    return Offset(0f, -released)
+                }
+
                 override fun onPostScroll(
                     consumed: Offset,
                     available: Offset,
@@ -181,14 +199,19 @@ internal fun rememberOverscrollPull(reduceMotion: Boolean): Pair<State<Float>, N
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (raw.floatValue != 0f) {
-                        Animatable(raw.floatValue).animateTo(
-                            targetValue = 0f,
-                            animationSpec = Motion.overscroll(),
-                            initialVelocity = available.y * OVERSCROLL_VELOCITY_TRANSFER,
-                        ) {
-                            raw.floatValue = value
-                        }
+                    returning?.cancel()
+                    if (raw.floatValue > 0f) {
+                        returning =
+                            scope.launch {
+                                Animatable(raw.floatValue).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = Motion.overscroll(),
+                                    initialVelocity = available.y * OVERSCROLL_VELOCITY_TRANSFER,
+                                ) {
+                                    raw.floatValue = value.coerceAtLeast(0f)
+                                }
+                                raw.floatValue = 0f
+                            }
                     }
                     return Velocity.Zero
                 }
@@ -210,6 +233,11 @@ internal fun resistedOverscrollDelta(
     val distance = currentPullPx.coerceAtLeast(0f) / resistanceDistancePx
     return inputDeltaPx * OVERSCROLL_BASE_RESPONSE / ((1f + distance) * (1f + distance))
 }
+
+internal fun releaseOverscroll(
+    currentPullPx: Float,
+    inputDeltaPx: Float,
+): Float = minOf(currentPullPx, -inputDeltaPx).coerceAtLeast(0f)
 
 private val OVERSCROLL_RESISTANCE_DISTANCE = 320.dp
 private const val OVERSCROLL_BASE_RESPONSE = 0.56f

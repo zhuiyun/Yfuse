@@ -125,6 +125,56 @@ func clearing_the_query_returns_to_idle(): Unit {
 }
 
 @Test
+func pending_local_position_beats_stale_remote_until_confirmed(): Unit {
+    @Expect(PlaybackCheckpoint(1200000, 100, true).resume(300000, 0), 1200000)
+    @Expect(PlaybackCheckpoint(120000, 0, true).resume(300000, 200), 120000)
+    @Expect(PlaybackCheckpoint(1200000, 0, false).resume(300000, 0), 300000)
+    @Expect(PlaybackCheckpoint(1200000, 0, false).resume(0, 0), 1200000)
+}
+
+@Test
+func newest_play_time_wins_even_if_offset_decreases(): Unit {
+    @Expect(PlaybackCheckpoint(1200000, 200, false).resume(300000, 100), 1200000)
+    @Expect(PlaybackCheckpoint(120000, 200, false).resume(300000, 100), 120000)
+    @Expect(PlaybackCheckpoint(1200000, 100, true).resume(300000, 200), 300000)
+    @Expect(PlaybackCheckpoint(1200000, 100, true).resume(0, 200), 0)
+    @Expect(PlaybackCheckpoint(1200000, 100, true).resume(300000, 100), 1200000)
+    @Expect(PlaybackCheckpoint(1200000, 100, true).resume(-1, 200), 1200000)
+}
+
+@Test
+func provider_time_accepts_fractional_utc_or_offset_and_ignores_invalid_dates(): Unit {
+    @Expect(playbackUpdateMs("1970-01-01T00:00:01.1234567Z"), 1123)
+    @Expect(playbackUpdateMs("1970-01-01T08:00:01.123+08:00"), 1123)
+    @Expect(playbackUpdateMs("not-a-date"), 0)
+    @Expect(playbackUpdateMs(""), 0)
+}
+
+@Test
+func late_receipt_only_confirms_the_original_local_save(): Unit {
+    let sent = PlaybackCheckpoint.capture(120000)
+    @Expect(sent.updatedAtMs > 0, true)
+    @Expect(PlaybackCheckpoint(120000, sent.updatedAtMs, true).acceptsReceipt(sent), true)
+    @Expect(PlaybackCheckpoint(120000, sent.updatedAtMs + 1, true).acceptsReceipt(sent), false)
+    @Expect(PlaybackCheckpoint(30000, sent.updatedAtMs, true).acceptsReceipt(sent), false)
+    @Expect(PlaybackCheckpoint(120000, sent.updatedAtMs, false).acceptsReceipt(sent), false)
+}
+
+@Test
+func page_window_handles_short_batches_refresh_and_reset(): Unit {
+    let pages = MediaPageWindow()
+    pages.commit(60)
+    pages.commit(83)
+    pages.commit(83)
+    @Expect(pages.previousOffset(), 60)
+    pages.commit(pages.previousOffset())
+    @Expect(pages.previousOffset(), 0)
+    pages.reset()
+    @Expect(pages.start, 0)
+    @Expect(pages.hasPrevious(), false)
+}
+
+@Test
 func history_is_deduplicated_newest_first_and_capped(): Unit {
     let state = SearchViewState()
     var generation = state.beginQuery("a")

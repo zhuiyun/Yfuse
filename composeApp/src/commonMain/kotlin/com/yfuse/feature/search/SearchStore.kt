@@ -13,6 +13,7 @@ import com.yfuse.core.data.MediaSearchFilter
 import com.yfuse.core.data.MediaSearchPage
 import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.data.SearchHistory
+import com.yfuse.core.data.ServerHealth
 import com.yfuse.core.data.ServerHealthMonitor
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.ServerRegistry
@@ -409,6 +410,7 @@ private sealed interface SearchMsg {
         val query: String,
         val serverId: String,
         val page: MediaSearchPage,
+        val health: Map<String, ServerHealth>,
     ) : SearchMsg
 
     data class MoreFailed(
@@ -505,7 +507,12 @@ class SearchStoreFactory(
                 SearchAction.ProfileChanged -> {
                     debounceJob?.cancel()
                     cancelInFlight()
+                    librariesJob?.cancel()
+                    genresJob?.cancel()
+                    librariesFor = null
+                    genresFor = null
                     dispatch(SearchMsg.ProfileChanged(history?.load().orEmpty()))
+                    syncServers()
                 }
                 is SearchAction.Servers -> {
                     val previous = state()
@@ -686,7 +693,11 @@ class SearchStoreFactory(
         private fun loadMore(serverId: String) {
             val snapshot = state()
             val group = snapshot.groups.firstOrNull { it.serverId == serverId } ?: return
-            if (!group.canLoadMore || group.loadingMore || loadMoreJobs[serverId]?.isActive == true) {
+            if (snapshot.loading ||
+                !group.canLoadMore ||
+                group.loadingMore ||
+                loadMoreJobs[serverId]?.isActive == true
+            ) {
                 return
             }
             val server = registry.serverById(serverId) ?: return
@@ -706,7 +717,9 @@ class SearchStoreFactory(
                     currentCoroutineContext().ensureActive()
                     if (generation != searchGeneration || registry.serverById(serverId) != server) return@launch
                     result.fold(
-                        onSuccess = { dispatch(SearchMsg.MoreLoaded(query, serverId, it)) },
+                        onSuccess = {
+                            dispatch(SearchMsg.MoreLoaded(query, serverId, it, healthMonitor?.health?.value.orEmpty()))
+                        },
                         onFailure = {
                             dispatch(
                                 SearchMsg.MoreFailed(
@@ -832,6 +845,7 @@ class SearchStoreFactory(
         }
 
         private fun search(rawQuery: String) {
+            val owner = history?.namespace?.value
             val query = rawQuery.trim()
             if (query.isEmpty() && state().playlistName == null) {
                 clear()
@@ -842,7 +856,7 @@ class SearchStoreFactory(
             if (!remoteSearchEnabled) {
                 dispatch(SearchMsg.Loading(query))
                 dispatch(SearchMsg.Loaded(query, emptyList()))
-                history?.remember(query)?.let { dispatch(SearchMsg.Recent(it)) }
+                history?.rememberIfCurrent(query, owner)?.let { dispatch(SearchMsg.Recent(it)) }
                 return
             }
             syncServers()
@@ -920,7 +934,10 @@ class SearchStoreFactory(
                                             first
                                         }
                                     currentCoroutineContext().ensureActive()
-                                    if (generation != searchGeneration || registry.serverById(server.id) != server) {
+                                    if (generation != searchGeneration ||
+                                        history?.namespace?.value != owner ||
+                                        registry.serverById(server.id) != server
+                                    ) {
                                         return@launch
                                     }
                                     val group =
@@ -953,7 +970,7 @@ class SearchStoreFactory(
                     }
                     val groups = completedGroupsMutex.withLock { servers.mapNotNull { completedGroups[it.id] } }
                     currentCoroutineContext().ensureActive()
-                    if (generation != searchGeneration) return@launch
+                    if (generation != searchGeneration || history?.namespace?.value != owner) return@launch
                     // Preserve per-server failures even when every server failed. The result page
                     // can then name each unavailable server and offer the direct re-login action,
                     // instead of collapsing useful recovery context into one generic error.
@@ -965,7 +982,7 @@ class SearchStoreFactory(
                         ),
                     )
                     if (groups.any { it.items.isNotEmpty() }) {
-                        history?.remember(query)?.let { dispatch(SearchMsg.Recent(it)) }
+                        history?.rememberIfCurrent(query, owner)?.let { dispatch(SearchMsg.Recent(it)) }
                     }
                 }
             searchJob = titleJob
@@ -1002,7 +1019,10 @@ class SearchStoreFactory(
                                 .flatten()
                         }
                     currentCoroutineContext().ensureActive()
-                    if (generation == searchGeneration && state().searchedQuery == query) {
+                    if (generation == searchGeneration &&
+                        history?.namespace?.value == owner &&
+                        state().searchedQuery == query
+                    ) {
                         dispatch(SearchMsg.People(people))
                     }
                 }
@@ -1233,9 +1253,23 @@ class SearchStoreFactory(
                         copy(
                             groups = updated,
                             items = updated.flatMap(ServerSearchGroup::items),
-                            // Pagination changes only one server's page. Re-run the next submitted
-                            // search before claiming the cross-server card set is complete again.
-                            aggregated = emptyList(),
+                            aggregated =
+                                if (mergesServers) {
+                                    aggregateCrossServerMedia(
+                                        updated.flatMap { group ->
+                                            group.items.map {
+                                                CrossServerMediaHit(
+                                                    group.serverId,
+                                                    group.serverName,
+                                                    it,
+                                                )
+                                            }
+                                        },
+                                        health = msg.health,
+                                    )
+                                } else {
+                                    emptyList()
+                                },
                         )
                     }
                 is SearchMsg.MoreFailed ->

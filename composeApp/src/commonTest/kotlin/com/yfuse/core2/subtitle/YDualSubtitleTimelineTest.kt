@@ -5,6 +5,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class YDualSubtitleTimelineTest {
+    @Test
+    fun nestedCuesRemainVisibleAcrossGapsAndBackwardSeeks() {
+        val timeline =
+            YSubtitleTimeline(
+                listOf(cue("later", 90L, 101L), cue("outer", 1L, 100L), cue("short", 3L, 4L)),
+            )
+        assertEquals(listOf("outer", "later"), timeline.activeAt(90L).map { it.id })
+        assertEquals(listOf("later"), timeline.activeAt(100L).map { it.id })
+        assertTrue(timeline.activeAt(101L).isEmpty())
+        assertEquals(listOf("outer"), timeline.activeAt(4L).map { it.id })
+        assertEquals(listOf("outer", "short"), timeline.activeAt(3L).map { it.id })
+    }
+
     private val primary = YSubtitleTimeline(listOf(cue("primary", 1_000_000L, 10_000_000L)))
     private val secondary = YSubtitleTimeline(listOf(cue("secondary", 2_000_000L, 4_000_000L)))
 

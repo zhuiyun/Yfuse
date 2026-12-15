@@ -89,6 +89,8 @@ data class AiringEpisode(
     val scheduleEvidence: List<AiringScheduleEvidence> = emptyList(),
     /** Aggregated provider label; never grants official schedule authority. */
     val scheduleProvider: String? = null,
+    /** Only a terminal provider status is evidence of an ending. A sparse schedule is not. */
+    val seriesEnded: Boolean = false,
 ) {
     val isMovie: Boolean get() = kind == AiringKind.Movie
 

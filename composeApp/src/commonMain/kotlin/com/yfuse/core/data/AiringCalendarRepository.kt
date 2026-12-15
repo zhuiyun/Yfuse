@@ -12,6 +12,7 @@ import com.yfuse.core.model.LibraryStatus
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.playback.PlaybackLaunchTimings
 import com.yfuse.core.util.currentEpochMillis
@@ -31,7 +32,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /**
  * 追剧日历 — what is broadcasting, and what this library can do about it.
@@ -53,7 +56,21 @@ class AiringCalendarRepository(
     private val broadcastEpochMillis: () -> Long = ::currentEpochMillis,
     val metadataSources: CalendarMetadataRepository? = null,
     private val domesticSchedules: DomesticAiringScheduleLookup? = null,
+    private val foreignChart: PopularForeignCalendar? = null,
 ) {
+    internal val foreignChartRefreshFailed: Boolean get() = foreignChart?.refreshFailed == true
+
+    internal fun selection(today: String = currentIsoDate()) =
+        cachedSelection(shiftIsoDate(today, -7), shiftIsoDate(today, 14))
+
+    private fun cachedSelection(
+        from: String,
+        to: String,
+    ) = selection(foreignChart?.cached(from, to).orEmpty().keys)
+
+    private fun selection(ranked: Set<Int>) =
+        SeriesCalendarSelection(ranked, followStore.followed.value.mapTo(hashSetOf(), FollowedSeries::tmdbId))
+
     private data class IdentityCatalogSnapshot(
         val fetchedAtEpochMs: Long,
         val items: List<LibrarySeriesIdentity>,
@@ -63,11 +80,6 @@ class AiringCalendarRepository(
         val key: String,
         val fetchedAtEpochMs: Long,
         val days: List<CalendarDay>,
-    )
-
-    private data class ResourceDetailsSnapshot(
-        val fetchedAtEpochMs: Long,
-        val episodes: List<Episode>,
     )
 
     private data class ActiveLibraryServerScan(
@@ -88,8 +100,6 @@ class AiringCalendarRepository(
     private val libraryStatusCooldown = SourceLookupCooldown()
     private val calendarIdentityRequests = Semaphore(CALENDAR_IDENTITY_REQUEST_CONCURRENCY)
     private val calendarLoadMutex = Mutex()
-    private val resourceDetailsCacheMutex = Mutex()
-    private val resourceDetailsCache = mutableMapOf<Triple<String, String, Int?>, ResourceDetailsSnapshot>()
     private var calendarRuntimeSnapshot: CalendarRuntimeSnapshot? = null
     private var calendarLoadCount = 0L
     private var calendarRuntimeCacheHitCount = 0L
@@ -264,8 +274,8 @@ class AiringCalendarRepository(
 
     fun scheduleChanges(): List<OfficialScheduleChange> = officialSchedules.recentChanges()
 
-    fun acknowledgeScheduleChanges() {
-        officialSchedules.acknowledgeChanges()
+    fun acknowledgeScheduleChanges(changes: List<OfficialScheduleChange>) {
+        officialSchedules.acknowledgeChanges(changes)
     }
 
     suspend fun trackingPosterUrls(series: FollowedSeries): List<String> {
@@ -328,14 +338,7 @@ class AiringCalendarRepository(
         }
     }
 
-    /**
-     * The calendar for a window around today.
-     *
-     * [pastDays] is generous and [futureDays] is not, because the two directions answer
-     * different questions. Looking back is "what have I missed" and is only useful as far
-     * as the gaps go; looking forward is "what is coming", where TMDB has little to say
-     * beyond the next episode of each show anyway.
-     */
+    /** Domestic series plus chart and followed foreign series in the requested broadcast window. */
     suspend fun calendar(
         pastDays: Int = 7,
         futureDays: Int = 14,
@@ -344,8 +347,25 @@ class AiringCalendarRepository(
         onPreview: (List<CalendarDay>) -> Unit = {},
         includeDomesticDiscovery: Boolean = true,
     ): Result<List<CalendarDay>> {
+        val zone = ZoneId.systemDefault()
+        return loadPublishedCalendar(pastDays, futureDays, today, forceRefresh, {
+            onPreview(it.onDeviceDates(zone))
+        }, includeDomesticDiscovery).map { it.onDeviceDates(zone) }
+    }
+
+    private suspend fun loadPublishedCalendar(
+        pastDays: Int,
+        futureDays: Int,
+        today: String,
+        forceRefresh: Boolean,
+        onPreview: (List<CalendarDay>) -> Unit,
+        includeDomesticDiscovery: Boolean,
+    ): Result<List<CalendarDay>> {
         // Give another screen a verified schedule even while the shared inventory refresh owns the lock.
-        val immediate = officialSchedules.between(shiftIsoDate(today, -pastDays), shiftIsoDate(today, futureDays))
+        val immediate =
+            officialSchedules
+                .between(shiftIsoDate(today, -pastDays), shiftIsoDate(today, futureDays))
+                .mapNotNull(cachedSelection(shiftIsoDate(today, -pastDays), shiftIsoDate(today, futureDays))::select)
         if (immediate.isNotEmpty()) onPreview(unresolvedCalendarDays(immediate, today))
         return calendarLoadMutex.withLock {
             val serverFingerprint =
@@ -409,6 +429,7 @@ class AiringCalendarRepository(
     ): Result<List<CalendarDay>> {
         val from = shiftIsoDate(today, -pastDays)
         val to = shiftIsoDate(today, futureDays)
+        val initialSelection = cachedSelection(from, to)
         val localDays =
             calendarAttempt { localStore.readCalendar(from, to, cacheScope) }
                 .getOrNull()
@@ -418,12 +439,14 @@ class AiringCalendarRepository(
                 // and vanish once the published schedule replaces them.
                 ?.mapNotNull { day ->
                     day.entries
-                        .filterNot { it.episode.scheduleAuthority == AiringScheduleAuthority.Library }
-                        .takeIf(List<CalendarEntry>::isNotEmpty)
+                        .mapNotNull entryMap@{ entry ->
+                            if (entry.episode.scheduleAuthority == AiringScheduleAuthority.Library) return@entryMap null
+                            initialSelection.select(entry.episode)?.let { entry.copy(episode = it) }
+                        }.takeIf(List<CalendarEntry>::isNotEmpty)
                         ?.let { day.copy(entries = it) }
                 }.orEmpty()
         if (localDays.isNotEmpty()) onPreview(localDays)
-        val cached = officialSchedules.between(from, to)
+        val cached = officialSchedules.between(from, to).mapNotNull(initialSelection::select)
         if (localDays.isEmpty() && cached.isNotEmpty()) onPreview(unresolvedCalendarDays(cached, today))
 
         suspend fun resolve(
@@ -441,6 +464,14 @@ class AiringCalendarRepository(
         // A slow publication refresh must not postpone availability for an already verified schedule.
         return coroutineScope {
             val availability = async { if (cached.isEmpty()) null else resolve(cached, persist = false) }
+            val chart =
+                async {
+                    if (includeDomesticDiscovery) {
+                        foreignChart?.load(from, to, forceRefresh).orEmpty()
+                    } else {
+                        foreignChart?.cached(from, to).orEmpty()
+                    }
+                }
             val domestic =
                 async {
                     calendarAttempt {
@@ -458,27 +489,60 @@ class AiringCalendarRepository(
                 }
             val refresh = officialSchedules.refreshIfDue(force = forceRefresh)
             tracking.await()
-            val published =
-                supplementTrackedSchedules(
-                    officialSchedules.between(from, to),
-                    followStore.followed.value,
-                    forceRefresh,
-                    today,
-                )
-            val episodes =
+            val ranked = chart.await()
+            val selected = selection(ranked.keys)
+            val signed = officialSchedules.between(from, to).mapNotNull(selected::select)
+            val local = localDays.flatMap(CalendarDay::entries).map(CalendarEntry::episode)
+            val eligibleForeign =
+                local.filter {
+                    it.origin == ShowOrigin.Foreign &&
+                        it.scheduleAuthority == AiringScheduleAuthority.Tmdb &&
+                        selected.select(it) != null
+                }
+            // Prioritise manual follows under the lookup deadline. Chart results never enter the follow store.
+            val (manual, automatic) =
+                followStore.followed.value.partition { it.trackingOrigin == CalendarTrackingOrigin.Manual }
+            val titles =
+                buildMap {
+                    manual.forEach { put(it.tmdbId, it.title) }
+                    if (includeDomesticDiscovery) putAll(ranked)
+                    automatic.forEach { put(it.tmdbId, it.title) }
+                }
+            val supplements =
+                async {
+                    supplementSeriesSchedules(
+                        signed,
+                        titles,
+                        forceRefresh,
+                        today,
+                        retained = eligibleForeign,
+                    )
+                }
+            val discovery = domestic.await()
+
+            fun merged(published: List<AiringEpisode>) =
                 mergeForegroundDomesticSchedules(
-                    discovery = domestic.await(),
+                    discovery = discovery,
                     published = published,
-                    local = localDays.flatMap { it.entries }.map { it.episode },
+                    local = local,
                     officialSeries = officialSchedules::series,
                 ).filter { it.airDate in from..to }
+                    .mapNotNull(selected::select)
+
+            // Show the default category as soon as its dates arrive, even on a slow chart lookup.
+            if (!supplements.isCompleted && discovery.episodes.isNotEmpty()) {
+                val preview = merged(mergeAiringSchedules(eligibleForeign, signed))
+                if (preview.isNotEmpty()) onPreview(unresolvedCalendarDays(preview, today))
+            }
+            val episodes = merged(supplements.await())
             val initial = availability.await()
             when {
                 episodes == cached && initial != null ->
                     initial.onSuccess { days ->
                         localStore.persistCalendarDays(from, to, cacheScope, days)
                     }
-                episodes.isEmpty() && localDays.isNotEmpty() && refresh.isFailure -> Result.success(localDays)
+                episodes.isEmpty() && refresh.isFailure && localDays.isNotEmpty() ->
+                    Result.success(selected.selectDays(localDays))
                 episodes.isEmpty() && refresh.isFailure -> Result.failure(refresh.exceptionOrNull()!!)
                 else -> resolve(episodes)
             }
@@ -498,7 +562,7 @@ class AiringCalendarRepository(
         today: String = currentIsoDate(),
     ): Result<List<CalendarDay>> =
         calendarForSeries(
-            series = followStore.followed.value,
+            series = followStore.notificationSubscriptions(),
             pastDays = pastDays,
             futureDays = futureDays,
             today = today,
@@ -582,7 +646,8 @@ class AiringCalendarRepository(
         val cached = rows()
         if (cached.isNotEmpty()) onPreview(unresolvedCalendarDays(cached, today))
         val refresh = officialSchedules.refreshIfDue(force = forceRefresh)
-        val episodes = supplementTrackedSchedules(rows(), series, forceRefresh, today).filter { it.airDate in from..to }
+        val titles = series.associate { it.tmdbId to it.title }
+        val episodes = supplementSeriesSchedules(rows(), titles, forceRefresh, today).filter { it.airDate in from..to }
         if (episodes.isEmpty() && refresh.isFailure) return Result.failure(refresh.exceptionOrNull()!!)
         return calendarDays(
             episodes = episodes,
@@ -596,14 +661,16 @@ class AiringCalendarRepository(
         )
     }
 
-    /** Fill gaps for exact followed identities; published corrections always win. */
-    private suspend fun supplementTrackedSchedules(
+    /** Exact lookups for follows and chart titles. Only a successful lookup can retire cached dates. */
+    private suspend fun supplementSeriesSchedules(
         published: List<AiringEpisode>,
-        series: List<FollowedSeries>,
+        titles: Map<Int, String>,
         forceRefresh: Boolean,
         today: String,
+        retained: List<AiringEpisode> = emptyList(),
     ): List<AiringEpisode> {
-        val lookup = supplementalSchedules ?: return published
+        val lookup = supplementalSchedules
+        if (lookup == null && retained.isEmpty()) return published
         val covered =
             published
                 .filter {
@@ -616,28 +683,40 @@ class AiringCalendarRepository(
                     AiringEpisode::showTmdbId,
                 )
         val extra = mutableListOf<AiringEpisode>()
+        val completed = mutableSetOf<Int>()
         val extraMutex = Mutex()
-        withTimeoutOrNull(12_000L) {
-            coroutineScope {
-                series
-                    .distinctBy(FollowedSeries::tmdbId)
-                    .filter { it.tmdbId !in covered }
-                    .map { show ->
-                        async {
-                            val rows = lookup.series(show.tmdbId, show.title, forceRefresh).getOrDefault(emptyList())
-                            extraMutex.withLock { extra.addAll(rows) }
-                        }
-                    }.awaitAll()
+        if (lookup != null) {
+            withTimeoutOrNull(12_000L) {
+                coroutineScope {
+                    titles
+                        .filterKeys { it > 0 && it !in covered }
+                        .map { (id, title) ->
+                            async {
+                                lookup.series(id, title, forceRefresh).onSuccess { rows ->
+                                    extraMutex.withLock {
+                                        completed += id
+                                        extra.addAll(rows)
+                                    }
+                                }
+                            }
+                        }.awaitAll()
+                }
             }
         }
-        return mergeAiringSchedules(extra, published)
+        extra.addAll(retained.filterNot { it.showTmdbId in completed || it.showTmdbId in covered })
+        // An official correction can move an episode outside this window. Match before clipping.
+        val corrections =
+            extra.distinctBy(AiringEpisode::showTmdbId).flatMap {
+                officialSchedules.series(it.showTmdbId, it.showTitle).orEmpty()
+            }
+        return mergeAiringSchedules(extra, published + corrections)
     }
 
     /** Force-refreshes one tracked series without reopening global discovery. */
     suspend fun refreshTrackedSeries(
         series: FollowedSeries,
         pastDays: Int = 7,
-        futureDays: Int? = null,
+        futureDays: Int? = 14,
         today: String = currentIsoDate(),
     ): Result<List<CalendarDay>> =
         calendarForSeries(
@@ -647,140 +726,7 @@ class AiringCalendarRepository(
             today = today,
             forceRefresh = true,
             onPreview = {},
-        )
-
-    /**
-     * Adds media-source quality facts only when the resource pane asks for them.
-     *
-     * The normal calendar deliberately keeps IncludeMediaSources off because large series can
-     * carry hundreds of heavy source objects. This path reuses the resolved series ids and
-     * runs only for series that are actually visible in the current calendar.
-     */
-    suspend fun enrichResourceDetails(days: List<CalendarDay>): Result<List<CalendarDay>> =
-        calendarAttempt {
-            pruneResourceDetailsCache()
-            val targetSeasons =
-                days
-                    .flatMap(CalendarDay::entries)
-                    .filterNot { it.episode.isMovie }
-                    .flatMap { entry ->
-                        entry.sources.mapNotNull { source ->
-                            source.seriesItemId?.let {
-                                (source.serverId to it) to entry.episode.seasonNumber
-                            }
-                        }
-                    }.groupBy(
-                        keySelector = { it.first },
-                        valueTransform = { it.second },
-                    ).mapValues { (_, seasons) -> seasons.toSet() }
-            val episodesByTarget =
-                coroutineScope {
-                    targetSeasons.keys
-                        .mapNotNull { (serverId, seriesItemId) ->
-                            // Same gate as the status fan-out; a skipped server keeps no quality facts.
-                            val server =
-                                registry
-                                    .serverById(serverId)
-                                    ?.takeIf { serverHealth?.allowsBackgroundWork(it) != false }
-                                    ?: return@mapNotNull null
-                            async {
-                                val targetSeason = targetSeasons[serverId to seriesItemId]?.singleOrNull()
-                                val cacheKey = Triple(serverId, seriesItemId, targetSeason)
-                                val now = currentEpochMillis()
-                                val cached =
-                                    resourceDetailsCacheMutex.withLock {
-                                        resourceDetailsCache[cacheKey]
-                                            ?.takeIf {
-                                                now - it.fetchedAtEpochMs in 0 until RESOURCE_DETAILS_TTL_MS
-                                            }?.episodes
-                                    }
-                                val episodes =
-                                    cached
-                                        ?: libraryEpisodeRequests.withPermit {
-                                            emby
-                                                .episodes(
-                                                    server = server,
-                                                    seriesId = seriesItemId,
-                                                    seasonId = null,
-                                                    includeMediaSources = true,
-                                                    seasonNumber = targetSeason,
-                                                ).onSuccess { loaded ->
-                                                    resourceDetailsCacheMutex.withLock {
-                                                        resourceDetailsCache[cacheKey] =
-                                                            ResourceDetailsSnapshot(currentEpochMillis(), loaded)
-                                                    }
-                                                }.getOrElse { error ->
-                                                    AppLog.warning(
-                                                        category = "feature.calendar",
-                                                        event = "resource_details_failed",
-                                                        message = "Calendar resource quality could not be read",
-                                                        throwable = error,
-                                                        attributes =
-                                                            mapOf(
-                                                                "serverId" to serverId,
-                                                                "seriesId" to seriesItemId,
-                                                            ),
-                                                    )
-                                                    emptyList()
-                                                }
-                                        }
-                                (serverId to seriesItemId) to episodes
-                            }
-                        }.awaitAll()
-                        .toMap()
-                }
-            days.map { day ->
-                day.copy(
-                    entries =
-                        day.entries.map entryMap@{ entry ->
-                            if (entry.episode.isMovie) return@entryMap entry
-                            entry.copy(
-                                sources =
-                                    entry.sources.map { source ->
-                                        val known =
-                                            source.seriesItemId
-                                                ?.let {
-                                                    episodesByTarget[source.serverId to it]
-                                                }.orEmpty()
-                                        val match =
-                                            known.firstOrNull {
-                                                it.indexNumber == entry.episode.episodeNumber &&
-                                                    (it.seasonNumber ?: 1) == entry.episode.seasonNumber
-                                            }
-                                        if (match == null) {
-                                            source.copy(
-                                                libraryEpisodeCount = known.libraryEpisodeCount(),
-                                                highestEpisodeNumber = known.highestEpisodeNumber(),
-                                            )
-                                        } else {
-                                            source.copy(
-                                                qualityTags = match.calendarQualityTags(),
-                                                libraryEpisodeCount = known.libraryEpisodeCount(),
-                                                highestEpisodeNumber = known.highestEpisodeNumber(),
-                                            )
-                                        }
-                                    },
-                            )
-                        },
-                )
-            }
-        }
-
-    private suspend fun pruneResourceDetailsCache() {
-        val now = currentEpochMillis()
-        resourceDetailsCacheMutex.withLock {
-            resourceDetailsCache
-                .filterValues { now - it.fetchedAtEpochMs !in 0 until RESOURCE_DETAILS_TTL_MS }
-                .keys
-                .forEach(resourceDetailsCache::remove)
-            if (resourceDetailsCache.size > MAX_RESOURCE_DETAILS_CACHE_ENTRIES) {
-                resourceDetailsCache.entries
-                    .sortedBy { it.value.fetchedAtEpochMs }
-                    .take(resourceDetailsCache.size - MAX_RESOURCE_DETAILS_CACHE_ENTRIES)
-                    .forEach { resourceDetailsCache.remove(it.key) }
-            }
-        }
-    }
+        ).map { it.onDeviceDates() }
 
     /** Exact schedule for a series selected on its detail page, including upcoming episodes. */
     suspend fun seriesCalendar(
@@ -792,6 +738,29 @@ class AiringCalendarRepository(
         forceRefresh: Boolean = false,
         pastDays: Int = 7,
         futureDays: Int? = null,
+    ): Result<List<CalendarDay>> {
+        val zone = ZoneId.systemDefault()
+        return loadPublishedSeries(
+            showTmdbId,
+            fallbackTitle,
+            today,
+            { onPreview(it.onDeviceDates(zone)) },
+            libraryHint,
+            forceRefresh,
+            pastDays,
+            futureDays,
+        ).map { it.onDeviceDates(zone) }
+    }
+
+    private suspend fun loadPublishedSeries(
+        showTmdbId: Int,
+        fallbackTitle: String,
+        today: String,
+        onPreview: (List<CalendarDay>) -> Unit,
+        libraryHint: SeriesCalendarLibraryHint?,
+        forceRefresh: Boolean,
+        pastDays: Int,
+        futureDays: Int?,
     ): Result<List<CalendarDay>> {
         val localFrom = shiftIsoDate(today, -pastDays)
         val localTo = futureDays?.let { shiftIsoDate(today, it) } ?: "9999-12-31"
@@ -1711,6 +1680,50 @@ internal fun classifyAiring(
         else -> LibraryStatus.Missing
     }
 
+/** Project only at the display boundary. Published dates and reminder/cache identities stay intact. */
+internal fun List<CalendarDay>.onDeviceDates(zone: ZoneId = ZoneId.systemDefault()): List<CalendarDay> {
+    val byDate = sortedMapOf<String, MutableList<CalendarEntry>>()
+    var changed = false
+    for (day in this) {
+        for (entry in day.entries) {
+            val episode = entry.episode
+            val instant = episode.broadcastEpochMillis()?.let(Instant::ofEpochMilli)
+            val local = instant?.atZone(zone)
+            val date = local?.toLocalDate()?.toString() ?: episode.airDate
+            val row =
+                if (local == null || date == episode.airDate) {
+                    entry
+                } else {
+                    changed = true
+                    entry.copy(
+                        episode =
+                            episode.copy(
+                                airDate = date,
+                                airTime =
+                                    local
+                                        .toLocalTime()
+                                        .withSecond(0)
+                                        .withNano(0)
+                                        .toString(),
+                                timeZoneId = zone.id,
+                                releaseAtUtc = instant.toString(),
+                            ),
+                    )
+                }
+            byDate.getOrPut(date) { mutableListOf() }.add(row)
+        }
+    }
+    return if (changed) byDate.map { (date, entries) -> CalendarDay(date, entries) } else this
+}
+
+internal fun AiringEpisode.broadcastEpochMillis(): Long? {
+    val exact = releaseAtUtc?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+    if (exact != null && (origin == ShowOrigin.Foreign || scheduleProvider == "RE0")) return exact
+    val time = airTime ?: return exact
+    val zone = timeZoneId ?: return exact
+    return scheduledEpochMillis(airDate, time, zone) ?: exact
+}
+
 /**
  * Exact official times switch at their published instant, not at local midnight.
  * TMDB rows have only a date and intentionally keep the previous date-only behavior.
@@ -1720,14 +1733,7 @@ internal fun airingHasStarted(
     today: String,
     nowEpochMs: Long = currentEpochMillis(),
 ): Boolean {
-    val exact =
-        episode.releaseAtUtc?.let {
-            runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
-        }
-    val scheduled =
-        exact ?: episode.airTime?.let { time ->
-            episode.timeZoneId?.let { zone -> scheduledEpochMillis(episode.airDate, time, zone) }
-        }
+    val scheduled = episode.broadcastEpochMillis()
     return if (scheduled != null) nowEpochMs >= scheduled else episode.airDate <= today
 }
 
@@ -1765,6 +1771,4 @@ internal fun selectActiveLibrarySeries(
     }.distinctBy(LibrarySeriesIdentity::itemId)
 }
 
-private const val RESOURCE_DETAILS_TTL_MS = 5 * 60_000L
-private const val MAX_RESOURCE_DETAILS_CACHE_ENTRIES = 128
 private const val RECENT_LIBRARY_SERIES_MAX_AGE_DAYS = 90

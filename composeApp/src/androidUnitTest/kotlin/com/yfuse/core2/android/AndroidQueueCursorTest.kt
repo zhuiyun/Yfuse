@@ -4,8 +4,20 @@ import com.yfuse.core2.api.YMediaItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AndroidQueueCursorTest {
+    @Test
+    fun pause_before_or_after_the_end_notification_preserves_the_current_item() {
+        assertTrue(mayAdvanceEndedItem(true, false, true, null))
+        assertFalse(mayAdvanceEndedItem(true, false, true, pendingPlay = false))
+        assertFalse(mayAdvanceEndedItem(true, false, false, null))
+        assertTrue(mayAdvanceEndedItem(true, false, false, pendingPlay = true))
+        assertFalse(mayAdvanceEndedItem(true, true, true, pendingPlay = true))
+        assertFalse(mayAdvanceEndedItem(false, false, true, null))
+    }
+
     @Test
     fun inserting_history_and_reordering_the_catalog_keep_the_same_active_media() {
         val current = YMediaItem("e2", "https://media/e2")

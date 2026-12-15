@@ -376,6 +376,16 @@ internal fun ShowScheduleDialog(
                 DisclosureContent(pendingUnfollow, undoProgress) {
                     ScheduleUndoNotice(onUndo = { pendingUnfollow = false })
                 }
+                if (reminderShown || (shownFollowed && reminderMode != CalendarReminderMode.Off)) {
+                    CalendarNotificationWarning()
+                    broadcastReminderHint(reminderMode, entries, today = today)?.let { hint ->
+                        Text(
+                            hint,
+                            style = AppTypography.caption.regular,
+                            color = LocalPalette.current.sub2,
+                        )
+                    }
+                }
                 DisclosureContent(reminderShown, reminderProgress) {
                     ScheduleReminderPicker(
                         selected = reminderMode,

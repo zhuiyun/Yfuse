@@ -1828,8 +1828,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                 val revisionAtEnd = seekRevision
                 val naturalAutoNext =
                     childState.phase == YPlaybackPhase.Ended &&
-                        request.autoNext &&
-                        !pauseAtEndOfCurrentItem &&
+                        canAdvanceNow() &&
                         childIndex() + 1 < queueItems.size
                 publish(childState, naturalAutoNext)
                 // An audio route change held back during preparation applies now that
@@ -2413,12 +2412,20 @@ internal class AndroidAdaptiveCore2YPlayer(
             }
         }
 
+        private fun canAdvanceNow(): Boolean =
+            mayAdvanceEndedItem(
+                request.autoNext,
+                pauseAtEndOfCurrentItem,
+                requestedPlay,
+                pendingPlayIntent.latest()?.requested,
+            )
+
         private suspend fun advanceAfterEnd(command: Command.Advance) {
             if (command.seekRevision != seekRevision || command.fromChild.state.value.phase != YPlaybackPhase.Ended) {
                 return
             }
             val nextId = synchronized(queueLock) { queueItems.getOrNull(currentIndex + 1)?.id }
-            if (pauseAtEndOfCurrentItem || nextId == null) {
+            if (!canAdvanceNow() || nextId == null) {
                 requestedPlay = false
                 return
             }

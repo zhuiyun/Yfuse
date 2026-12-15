@@ -14,6 +14,7 @@ class DetailScreen {
     var detail: Option<MediaDetailModel> = None
     var sources: ArrayList<MediaSourceModel> = ArrayList<MediaSourceModel>()
     var loading: Bool = false
+    var resumeMs: Int64 = 0
     var onPlay: () -> Unit = { => }
     var onPlaySource: (String) -> Unit = { _ => }
     var onOpenEpisodes: () -> Unit = { => }
@@ -25,8 +26,8 @@ class DetailScreen {
                 Text(value.item.title).fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
                 Text(value.item.subtitle).fontColor(Color(DesignTokens.darkSecondary))
                 Text(if (value.item.overview.isEmpty()) { "服务器未提供简介" } else { value.item.overview }).fontColor(Color(DesignTokens.darkText))
-                if (value.resumePositionMs > 0) {
-                    Text("服务器续播记录：${value.resumePositionMs / 60000} 分钟").fontColor(Color(DesignTokens.darkSecondary))
+                if (resumeMs > 0) {
+                    Text("续播位置约 ${resumeMs / 60000} 分钟").fontColor(Color(DesignTokens.darkSecondary))
                 }
                 Row {
                     Button("播放 / 继续观看").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusLarge).enabled(!loading).onClick({ => onPlay() })

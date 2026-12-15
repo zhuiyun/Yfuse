@@ -17,7 +17,7 @@ fun observeFeedCacheCleanup(
 ): Job =
     scope.launch(Dispatchers.Default) {
         registry.data
-            .map { data -> data.servers.mapTo(mutableSetOf()) { it.id } }
+            .map { registry.storedServerIds() }
             .distinctUntilChanged()
             .collect { activeIds ->
                 try {

@@ -32,6 +32,7 @@ import com.yfuse.core.model.selectCarouselBatch
 import com.yfuse.core.network.knownUnavailableEndpointReason
 import com.yfuse.core.network.toUserMessage
 import com.yfuse.core.sync.ServerSyncManager
+import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.playback.PlaybackSyncManager
 import com.yfuse.core.sync.watchKey
 import com.yfuse.core.sync.watchMatchKeys
@@ -197,6 +198,29 @@ internal fun heldCardsMessage(
     }
 }
 
+private fun MediaItem.tmdbProviderId() =
+    providerIds.entries
+        .firstOrNull { it.key.equals("tmdb", true) }
+        ?.value
+        ?.toIntOrNull()
+
+private fun TmdbItem.acceptsProviderHit(candidate: MediaItem): Boolean {
+    val expected = if (mediaType == "tv") "Series" else "Movie"
+    return candidate.type == expected && candidate.tmdbProviderId()?.let { it == id } != false
+}
+
+/** Keep playback, opening and favourite writes on the same media type when falling back by name. */
+internal fun TmdbItem.matchRecommendation(candidates: List<MediaItem>): MediaItem? {
+    val releaseYear = year?.toIntOrNull()
+    val matches =
+        candidates.filter { candidate ->
+            acceptsProviderHit(candidate) &&
+                candidate.title.equals(title, ignoreCase = true) &&
+                (releaseYear == null || candidate.year == releaseYear)
+        }
+    return matches.firstOrNull { it.tmdbProviderId() == id } ?: matches.singleOrNull()
+}
+
 data class HomeLibraryContent(
     val content: HomeContent,
     val server: SavedServer,
@@ -338,6 +362,8 @@ private sealed interface Action {
 }
 
 private sealed interface Msg {
+    data object ProfileChanged : Msg
+
     data class RecommendationDay(
         val date: String,
         val carousel: CarouselBatch<TmdbItem>?,
@@ -616,11 +642,25 @@ class HomeStoreFactory(
         private var resumeConnection: List<HomeServerConnection> = emptyList()
         private var lastLibraryRevisit: kotlin.time.TimeMark? = null
         private val cardChanges = UndoWindow(::commitCardChange)
+        private var owner = playbackSync?.playbackScopeToken
 
         /** Shared by both home rows so startup cannot fan out once per server twice. */
         private val homeRequestPermits = Semaphore(3)
 
         override fun executeAction(action: Action) {
+            if (libraryEnabled && owner != playbackSync?.playbackScopeToken) {
+                owner = playbackSync?.playbackScopeToken
+                cardChanges.undo { true }
+                resumeLoad.cancel()
+                nextUpLoad.cancel()
+                lastLibraryRevisit = null
+                dispatch(Msg.ProfileChanged)
+                val data = registry.data.value
+                dispatch(Msg.Server(data.defaultServer))
+                loadResume(data.servers, force = true)
+                loadNextUp(data.servers)
+                if (action != Action.Load) return
+            }
             when (action) {
                 Action.Load -> loadRecommendations()
                 is Action.Servers -> {
@@ -779,6 +819,7 @@ class HomeStoreFactory(
         }
 
         private fun commitCardChange(change: HeldCardChange) {
+            if (owner != playbackSync?.playbackScopeToken) return
             val entries = change.cards.map { it.entry }
             if (change.watched) {
                 // The toast already said so; only a write that has to wait is reported again.
@@ -851,7 +892,7 @@ class HomeStoreFactory(
                         )
                         // Through the sync manager the write stays queued and the change stands.
                         val message =
-                            if (syncManager != null) {
+                            if (syncManager != null && it !is UnqueuedFavoriteFailure) {
                                 flagChangeMessage(favorite = favorite, played = played, queued = true)
                             } else {
                                 it.toUserMessage("操作失败")
@@ -879,13 +920,7 @@ class HomeStoreFactory(
             val local = playbackSync
             marked.forEach { (entry, server) ->
                 val item = entry.item
-                local?.markWatched(
-                    mediaKey = item.providerIds.watchKey(item.id),
-                    aliases = watchMatchKeys(ownProviderIds = item.providerIds, fallbackId = item.id),
-                    watched = value,
-                    serverId = server.id,
-                    serverItemId = item.id,
-                )
+                local?.markItemWatched(server.id, item, value)
                 dispatch(Msg.PlayedChanged(server.id, item.id, value))
             }
             if (local != null) {
@@ -1101,7 +1136,7 @@ class HomeStoreFactory(
                     }
                 // A newer load may have started while this one was in flight; its
                 // answer wins, exactly as loadResume already guarantees for its row.
-                if (request.isCurrent) {
+                if (request.isCurrent && owner == playbackSync?.playbackScopeToken) {
                     // An episode marked watched and waiting out its 撤销 is not due yet either.
                     val held = heldKeys(watchedOnly = true)
                     dispatch(
@@ -1118,6 +1153,7 @@ class HomeStoreFactory(
             connection: List<HomeServerConnection>,
         ): Boolean =
             request.isCurrent &&
+                owner == playbackSync?.playbackScopeToken &&
                 resumeConnection == connection &&
                 registry.data.value.servers
                     .filter { it.knownUnavailableEndpointReason() == null }
@@ -1139,24 +1175,14 @@ class HomeStoreFactory(
                     emby
                         .findByTmdbId(server, item.id, item.mediaType)
                         .getOrNull()
+                        ?.takeIf(item::acceptsProviderHit)
                 val titleCandidates =
                     if (exactProviderMatch == null) {
                         emby.search(server, item.title).getOrDefault(emptyList())
                     } else {
                         emptyList()
                     }
-                val match =
-                    exactProviderMatch ?: titleCandidates.firstOrNull { candidate ->
-                        val titleMatches = candidate.title.equals(item.title, ignoreCase = true)
-                        val yearMatches = item.year?.toIntOrNull()?.let { candidate.year == it } ?: true
-                        val typeMatches =
-                            if (item.mediaType == "tv") {
-                                candidate.type == "Series"
-                            } else {
-                                candidate.type == "Movie"
-                            }
-                        titleMatches && yearMatches && typeMatches
-                    }
+                val match = exactProviderMatch ?: item.matchRecommendation(titleCandidates)
                 dispatch(Msg.Resolving(false))
                 if (match != null) {
                     publish(
@@ -1181,15 +1207,16 @@ class HomeStoreFactory(
                 }
             dispatch(Msg.Resolving(true))
             scope.launch {
-                val exact = emby.findByTmdbId(server, item.id, item.mediaType).getOrNull()
-                val match =
-                    exact ?: emby
-                        .search(server, item.title)
-                        .getOrDefault(emptyList())
-                        .firstOrNull { candidate ->
-                            candidate.title.equals(item.title, ignoreCase = true) &&
-                                (item.year?.toIntOrNull()?.let { candidate.year == it } ?: true)
-                        }
+                val exact = emby.findByTmdbId(server, item.id, item.mediaType)
+                val providerMatch = exact.getOrNull()?.takeIf(item::acceptsProviderHit)
+                val candidates = if (providerMatch == null) emby.search(server, item.title) else null
+                val match = providerMatch ?: item.matchRecommendation(candidates?.getOrNull().orEmpty())
+                val lookupFailure = candidates?.exceptionOrNull() ?: exact.exceptionOrNull()
+                if (match == null && lookupFailure != null) {
+                    dispatch(Msg.Resolving(false))
+                    dispatch(Msg.ActionMessage(lookupFailure.toUserMessage("查询媒体库失败，请重试")))
+                    return@launch
+                }
                 if (match == null) {
                     dispatch(Msg.ActionMessage("媒体库中没有此资源，无法收藏"))
                 } else {
@@ -1210,7 +1237,13 @@ class HomeStoreFactory(
                                 throwable = it,
                                 attributes = mapOf("serverId" to server.id),
                             )
-                            dispatch(Msg.ActionMessage(it.toUserMessage("收藏失败")))
+                            val message =
+                                if (syncManager != null && it !is UnqueuedFavoriteFailure) {
+                                    flagChangeMessage(favorite = true, played = null, queued = true)
+                                } else {
+                                    it.toUserMessage("收藏失败，请重试")
+                                }
+                            dispatch(Msg.ActionMessage(message))
                         }
                 }
                 dispatch(Msg.Resolving(false))
@@ -1221,6 +1254,15 @@ class HomeStoreFactory(
     private inner class ReducerImpl : Reducer<HomeState, Msg> {
         override fun HomeState.reduce(msg: Msg): HomeState =
             when (msg) {
+                Msg.ProfileChanged ->
+                    copy(
+                        resume = emptyList(),
+                        nextUp = emptyList(),
+                        libraryContent = emptyList(),
+                        libraryError = null,
+                        resumeUndoKey = null,
+                        actionMessage = null,
+                    )
                 is Msg.RecommendationDay -> copy(today = msg.date, featuredCarousel = msg.carousel)
                 is Msg.Loading ->
                     copy(
@@ -1324,6 +1366,15 @@ private fun HomeContent.withPlayed(
     copy(
         rows =
             rows.map { row ->
-                row.copy(items = row.items.map { if (it.id == itemId) it.copy(played = played) else it })
+                row.copy(
+                    items =
+                        row.items.map { item ->
+                            if (item.id == itemId) {
+                                item.copy(played = played, resumePositionTicks = null, playedPercentage = null)
+                            } else {
+                                item
+                            }
+                        },
+                )
             },
     )

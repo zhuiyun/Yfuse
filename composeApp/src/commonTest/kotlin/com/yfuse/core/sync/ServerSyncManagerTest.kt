@@ -8,7 +8,10 @@ import com.yfuse.core.security.TestSecureStore
 import com.yfuse.core.sync.playback.PlaybackSyncStore
 import com.yfuse.feature.json
 import com.yfuse.feature.testRepo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
@@ -18,6 +21,63 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ServerSyncManagerTest {
+    @Test
+    fun olderReceiptDoesNotRemoveANewerFailedFavoriteChange() =
+        runTest {
+            val settings = MapSettings()
+            val savedServer = server("https://emby.test")
+            val registry = ServerRegistry(settings, TestSecureStore()).apply { addOrUpdate(savedServer) }
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val repo =
+                testRepo {
+                    if (started.complete(Unit)) {
+                        release.await()
+                        json("{}")
+                    } else {
+                        throw IOException("Offline")
+                    }
+                }
+            val manager = ServerSyncManager(repo, registry, settings)
+            manager.setFavorites(true)
+            val first = async { manager.setFavorite(savedServer, "movie", "Movie", true) }
+            started.await()
+            val latest =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    manager.setFavorite(savedServer, "movie", "Movie", false)
+                }
+            release.complete(Unit)
+            assertTrue(first.await().isSuccess)
+            assertTrue(latest.await().isFailure)
+            assertFalse(
+                manager.state.value.pendingOperations
+                    .single()
+                    .desired,
+            )
+            val restored = ServerSyncManager(repo, registry, settings)
+            assertFalse(
+                restored.state.value.pendingOperations
+                    .single()
+                    .desired,
+            )
+        }
+
+    @Test
+    fun failedFavoriteWithSyncDisabledIsNotReportedAsQueued() =
+        runTest {
+            val settings = MapSettings()
+            val savedServer = server("https://emby.test")
+            val registry = ServerRegistry(settings, TestSecureStore()).apply { addOrUpdate(savedServer) }
+            val manager = ServerSyncManager(testRepo { throw IOException("Offline") }, registry, settings)
+            manager.setFavorites(false)
+            val result = manager.setFavorite(savedServer, "movie", "Movie", true)
+            assertTrue(result.exceptionOrNull() is UnqueuedFavoriteFailure)
+            assertTrue(
+                manager.state.value.pendingOperations
+                    .isEmpty(),
+            )
+        }
+
     @Test
     fun cancellingAtBatchPersistenceClearsTheSyncingIndicator() =
         runTest {

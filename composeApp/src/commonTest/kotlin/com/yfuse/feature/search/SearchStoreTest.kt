@@ -521,6 +521,59 @@ class SearchStoreTest {
         }
 
     @Test
+    fun loadingAnotherPageKeepsCopiesMergedAcrossServers() =
+        runTest {
+            val registry =
+                testRegistry().apply {
+                    addOrUpdate(SavedServer("id1", "http://one:8096", "甲", "u1", "user", "tok"))
+                    addOrUpdate(SavedServer("id2", "http://two:8096", "乙", "u2", "user", "tok"))
+                }
+            val repo =
+                testRepo(dispatcher) { request ->
+                    if (!request.url.encodedPath.endsWith("/Items")) return@testRepo json("""{"Items":[]}""")
+                    val next = request.url.parameters["StartIndex"] == "1"
+                    val id =
+                        if (next) {
+                            "m3"
+                        } else if (request.url.host == "one") {
+                            "m1"
+                        } else {
+                            "m2"
+                        }
+                    val tmdb = if (next) "604" else "603"
+                    val year = if (next) 2003 else 1999
+                    json(
+                        """{"Items":[{"Id":"$id","Name":"黑客帝国","Type":"Movie",""" +
+                            """"ProductionYear":$year,"ProviderIds":{"Tmdb":"$tmdb"}}],"TotalRecordCount":2}""",
+                    )
+                }
+            val store =
+                SearchStoreFactory(
+                    DefaultStoreFactory(),
+                    repo,
+                    registry,
+                    playbackPreferences = PlaybackPreferences(MapSettings()),
+                ).create()
+            try {
+                store.accept(SearchIntent.QueryChanged("黑客帝国"))
+                store.accept(SearchIntent.Submit)
+                val first = store.states.first { it.hasSearched && !it.loading }
+                assertEquals(
+                    2,
+                    first.aggregated
+                        .single()
+                        .copies.size,
+                )
+                store.accept(SearchIntent.LoadMore("id1"))
+                val loaded = store.states.first { it.groups.any { group -> group.items.size == 2 } }
+                assertTrue(loaded.mergesServers)
+                assertEquals(listOf(1, 2), loaded.aggregated.map { it.copies.size }.sorted())
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun load_more_appends_the_next_server_page_without_duplicates() =
         runTest {
             val registry = testRegistry()

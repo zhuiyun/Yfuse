@@ -6,9 +6,7 @@ import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
 import com.google.android.gms.cast.CastMediaControlIntent
-import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
-import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
 import com.google.android.gms.cast.MediaStatus
@@ -577,9 +575,34 @@ private class AndroidCastManager(
         }
     }
 
+    override suspend fun stopAfterCurrentItem(
+        revision: Long,
+        index: Int,
+    ): Boolean =
+        withContext(Dispatchers.Main.immediate) {
+            val state = mutableState.value
+            if (state.sessionRevision != revision || !state.shouldTrimQueue(false, index)) return@withContext true
+            val remote = castClient ?: return@withContext false
+            val status = remote.mediaStatus ?: return@withContext false
+            val data = remote.mediaInfo?.customData ?: return@withContext false
+            if (data.optLong("yfuseRevision", -1L) != revision || data.optInt("yfuseQueueIndex", -1) != index) {
+                return@withContext false
+            }
+            val queue = status.queueItems.orEmpty()
+            if (queue.getOrNull(index)?.itemId != status.currentItemId || queue.size != status.queueItemCount) {
+                return@withContext false
+            }
+            val tail = queue.drop(index + 1).map { it.itemId }.toIntArray()
+            if (tail.isEmpty()) return@withContext true
+            chromecastCommand("取消连播") { it.queueRemoveItems(tail, null) }
+        }
+
     override suspend fun queueNext(): Boolean =
         when (activeProtocol) {
-            ActiveProtocol.Chromecast -> chromecastCommand("下一集") { it.queueNext(null) }
+            ActiveProtocol.Chromecast -> {
+                val state = mutableState.value
+                state.currentQueueIndex + 1 < state.queueSize && chromecastCommand("下一集") { it.queueNext(null) }
+            }
             else -> false
         }
 
@@ -879,6 +902,7 @@ private class AndroidCastManager(
                 mutableState.update { state ->
                     state.withReceiverOutputReceipt(
                         revision = revision,
+                        queueIndex = payload.optInt("queueIndex", 0),
                         playbackConfirmed = payload.optBoolean("playbackConfirmed", false),
                         dolbyVisionOutput = payload.optBoolean("dolbyVisionOutput", false),
                         dolbyAtmosOutput = payload.optBoolean("dolbyAtmosOutput", false),
@@ -887,14 +911,17 @@ private class AndroidCastManager(
                 }
             "session.state" ->
                 mutableState.update { state ->
-                    if (revision != state.sessionRevision || state.termination != null) {
+                    // Only the SDK's media status may move the queue. A delayed receipt
+                    // for a previous episode can carry the same load revision.
+                    if (revision != state.sessionRevision ||
+                        payload.optInt("queueIndex", 0) != state.currentQueueIndex ||
+                        state.termination != null
+                    ) {
                         state
                     } else {
                         state.remoteUpdate(
                             status = state.status,
                             queueSize = payload.optInt("queueSize", state.queueSize),
-                            currentQueueIndex =
-                                payload.optInt("queueIndex", state.currentQueueIndex),
                         )
                     }
                 }
@@ -2078,47 +2105,6 @@ private fun String.xmlTag(name: String): String? =
         """<(?:\w+:)?${Regex.escape(name)}(?:\s[^>]*)?>(.*?)</(?:\w+:)?${Regex.escape(name)}>""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     ).find(this)?.groupValues?.get(1)?.trim()?.castXmlUnescape()
-
-private fun CastMediaProfile.toJson(): JSONObject =
-    JSONObject().apply {
-        contentType?.takeIf(String::isNotBlank)?.let { put("contentType", it) }
-        videoCodec?.takeIf(String::isNotBlank)?.let { put("videoCodec", it) }
-        audioCodec?.takeIf(String::isNotBlank)?.let { put("audioCodec", it) }
-        width?.takeIf { it > 0 }?.let { put("width", it) }
-        height?.takeIf { it > 0 }?.let { put("height", it) }
-        frameRate?.takeIf { it.isFinite() && it > 0.0 }?.let { put("frameRate", it) }
-        put("dolbyVision", dolbyVision)
-        put("dolbyAtmos", dolbyAtmos)
-    }
-
-private fun CastMediaProfile.toCastCustomData(
-    revision: Long,
-    queueIndex: Int,
-): JSONObject =
-    JSONObject()
-        .put("yfuseRevision", revision)
-        .put("yfuseQueueIndex", queueIndex)
-        .put("yfuseProfile", toJson())
-
-private fun castMediaInfo(
-    mediaUrl: String,
-    title: String,
-    profile: CastMediaProfile,
-    revision: Long,
-    queueIndex: Int,
-): MediaInfo {
-    val metadata =
-        MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-            putString(MediaMetadata.KEY_TITLE, title)
-        }
-    return MediaInfo
-        .Builder(mediaUrl)
-        .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-        .setContentType(profile.contentType ?: mediaUrl.castContentType())
-        .setMetadata(metadata)
-        .setCustomData(profile.toCastCustomData(revision, queueIndex))
-        .build()
-}
 
 private fun JSONObject.castCapability(name: String): CastCapability =
     when {

@@ -55,10 +55,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.data.ServerHealth
+import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -67,7 +68,6 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
-import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.decorationAllowed
@@ -78,6 +78,8 @@ import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.model.SavedServer
+import com.yfuse.feature.servers.connectionLabel
+import com.yfuse.feature.servers.serverStatusColor
 import kotlin.math.abs
 import kotlin.math.exp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -247,6 +249,17 @@ internal sealed interface DockQuickAction {
     data object Search : DockQuickAction
 }
 
+internal fun quickServerChoices(
+    servers: List<SavedServer>,
+    currentId: String?,
+    lastWatched: Map<String, Long>,
+): List<SavedServer> =
+    servers
+        .sortedWith(
+            compareByDescending<SavedServer> { it.id == currentId }
+                .thenByDescending { lastWatched[it.id] ?: Long.MIN_VALUE },
+        ).take(5)
+
 /**
  * Floating Liquid Glass quick-action popover anchored right above the bottom dock when long-pressing
  * 服务器 (quick server switch), 历史 (jump to history/resume), or 搜索 (quick search).
@@ -256,6 +269,8 @@ internal fun DockQuickActionPopover(
     action: DockQuickAction?,
     servers: List<SavedServer>,
     activeServerId: String?,
+    health: Map<String, ServerHealth>,
+    lastWatched: Map<String, Long>,
     onSelectServer: (String) -> Unit,
     onOpenServers: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -390,7 +405,12 @@ internal fun DockQuickActionPopover(
                             modifier = Modifier.fillMaxWidth().selectableGroup(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            servers.take(5).forEach { server ->
+                            val choices =
+                                remember(servers, activeServerId, lastWatched) {
+                                    quickServerChoices(servers, activeServerId, lastWatched)
+                                }
+                            choices.forEach { server ->
+                                val status = health[server.id]?.status ?: ServerHealthStatus.Unknown
                                 val isCurrent = server.id == activeServerId
                                 Row(
                                     Modifier
@@ -417,7 +437,7 @@ internal fun DockQuickActionPopover(
                                         Modifier
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(if (isCurrent) Brand.Online else Semantic.Offline),
+                                            .background(serverStatusColor(status)),
                                     )
                                     Text(
                                         server.serverName,
@@ -426,6 +446,19 @@ internal fun DockQuickActionPopover(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        if (status ==
+                                            ServerHealthStatus.Unknown
+                                        ) {
+                                            "未检测"
+                                        } else {
+                                            connectionLabel(health[server.id])
+                                        },
+                                        style = AppTypography.caption.regular,
+                                        color = palette.sub,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     if (isCurrent) {
                                         Icon(

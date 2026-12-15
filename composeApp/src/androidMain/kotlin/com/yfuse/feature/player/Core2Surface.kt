@@ -251,15 +251,7 @@ private fun Core2SubtitleOverlay(
     // binary search over disjoint windows instead.
     val primaryAss = remember(primaryCues) { AssActivityWindows(primaryCues) }
     val secondaryAss = remember(secondaryCues) { AssActivityWindows(secondaryCues) }
-    // Preserve the shared clock for mixed ASS/text tracks and their boundary timing.
-    val animateFrames =
-        visible &&
-            LocalRouteVisible.current &&
-            clock.advancing &&
-            (
-                primaryAss.activeAt((clock.positionMs - offsetMs) * MICROS_PER_MILLISECOND) ||
-                    secondaryAss.activeAt((clock.positionMs - secondaryOffsetMs) * MICROS_PER_MILLISECOND)
-            )
+    val animateFrames = visible && LocalRouteVisible.current && clock.advancing
     BoxWithConstraints(modifier) {
         val viewport =
             if (region == SubtitleRegion.PreferBlackBars && pictureSize != IntSize.Zero) {
@@ -272,7 +264,13 @@ private fun Core2SubtitleOverlay(
                 textWidth = textWidth,
                 cues = if (secondary) secondaryCues else primaryCues,
                 clock = clock,
-                animateFrames = animateFrames,
+                animateFrames =
+                    animateFrames &&
+                        if (secondary) {
+                            secondaryAss.activeAt((clock.positionMs - secondaryOffsetMs) * MICROS_PER_MILLISECOND)
+                        } else {
+                            primaryAss.activeAt((clock.positionMs - offsetMs) * MICROS_PER_MILLISECOND)
+                        },
                 timelineGeneration = timelineGeneration,
                 canvasSize = canvasSize,
                 offsetMs = if (secondary) secondaryOffsetMs else offsetMs,
@@ -377,6 +375,7 @@ private fun Core2SubtitleChannel(
                 canvasSize.height,
                 assOverrides,
                 timelineGeneration = timelineGeneration,
+                activeCues = activeCues,
             )
         }
         submit(clock.positionMs)

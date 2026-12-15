@@ -2,6 +2,7 @@ package com.yfuse.harmony.entry.data
 
 import std.collection.*
 import std.deriving.*
+import std.time.DateTime
 
 @Derive[Equatable]
 public enum ProviderKind {
@@ -246,11 +247,70 @@ public class MediaSourceModel {
     }
 }
 
+public func playbackUpdateMs(value: String): Int64 {
+    return match (DateTime.tryParse(value)) {
+        case Some(date) => max(0, date.toUnixTimeStamp().toMilliseconds())
+        case None => 0
+    }
+}
+
+/** Compare play times, not offsets. The most recent seek can be backwards or to the start. */
+public class PlaybackCheckpoint {
+    public let positionMs: Int64
+    public let updatedAtMs: Int64
+    public let pending: Bool
+
+    public init(positionMs: Int64, updatedAtMs: Int64, pending: Bool) {
+        this.positionMs = positionMs
+        this.updatedAtMs = updatedAtMs
+        this.pending = pending
+    }
+
+    public static func capture(positionMs: Int64): PlaybackCheckpoint {
+        return PlaybackCheckpoint(positionMs, DateTime.nowUTC().toUnixTimeStamp().toMilliseconds(), true)
+    }
+
+    public func resume(remoteMs: Int64, remoteUpdatedAtMs: Int64): Int64 {
+        if (positionMs < 0) { return max(remoteMs, 0) }
+        if (remoteMs < 0) { return positionMs }
+        if (updatedAtMs > 0 && remoteUpdatedAtMs > 0 && updatedAtMs != remoteUpdatedAtMs) {
+            return if (updatedAtMs > remoteUpdatedAtMs) { positionMs } else { remoteMs }
+        }
+        return if (pending || remoteMs == 0) { positionMs } else { remoteMs }
+    }
+
+    public func acceptsReceipt(sent: PlaybackCheckpoint): Bool {
+        return pending && sent.pending && updatedAtMs == sent.updatedAtMs && positionMs == sent.positionMs
+    }
+}
+
+/** Keep only offsets of earlier pages. A provider can return less than the requested batch size. */
+public class MediaPageWindow {
+    private let previous = ArrayList<Int64>()
+    public var start: Int64 = 0
+    public func reset(): Unit { previous.clear(); start = 0 }
+    public func hasPrevious(): Bool { return !previous.isEmpty() }
+    public func previousOffset(): Int64 {
+        if (previous.isEmpty()) { return 0 }
+        return previous[previous.size - 1]
+    }
+    public func commit(offset: Int64): Unit {
+        if (offset == 0) { reset(); return }
+        if (offset > start) {
+            previous.add(start)
+        } else if (offset < start && !previous.isEmpty()) {
+            previous.remove(at: previous.size - 1)
+        }
+        start = offset
+    }
+}
+
 public class MediaDetailModel {
     public let item: MediaItemModel
     public let genres: ArrayList<String>
     public let sources: ArrayList<MediaSourceModel>
     public let resumePositionMs: Int64
+    public let resumeUpdatedAtMs: Int64
     public let durationMs: Int64
 
     public init(
@@ -258,12 +318,14 @@ public class MediaDetailModel {
         genres!: ArrayList<String> = ArrayList<String>(),
         sources!: ArrayList<MediaSourceModel> = ArrayList<MediaSourceModel>(),
         resumePositionMs!: Int64 = 0,
+        resumeUpdatedAtMs!: Int64 = 0,
         durationMs!: Int64 = 0
     ) {
         this.item = item
         this.genres = genres
         this.sources = sources
         this.resumePositionMs = resumePositionMs
+        this.resumeUpdatedAtMs = resumeUpdatedAtMs
         this.durationMs = durationMs
     }
 }

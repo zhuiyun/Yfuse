@@ -135,13 +135,23 @@ internal fun PhoneRemoteScreen(
     }
     val state by client.state.collectAsState()
     val connected = state == PhoneRemoteState.Connected
-    val send: (RemoteControlKey) -> Unit = { key ->
-        haptics.play(if (client.sendKey(key)) HapticSignal.Tick else HapticSignal.Reject)
+    var missedKey by remember(client, connected) { mutableStateOf(0) }
+    LaunchedEffect(missedKey) {
+        if (missedKey != 0) {
+            delay(2_000)
+            missedKey = 0
+        }
+    }
+    val send: (RemoteControlKey) -> Boolean = { key ->
+        val accepted = client.sendKey(key)
+        haptics.play(if (accepted) HapticSignal.Tick else HapticSignal.Reject)
+        if (!accepted) missedKey++
+        accepted
     }
     var text by remember { mutableStateOf("") }
     val status =
         when (val current = state) {
-            PhoneRemoteState.Connected -> "已连接"
+            PhoneRemoteState.Connected -> if (missedKey == 0) "已连接" else "按键未发送，请重试"
             // Joined, but the television asks first: the keys stay off until it answers.
             PhoneRemoteState.Waiting -> "等待电视确认…"
             is PhoneRemoteState.Failed -> current.message
@@ -247,7 +257,7 @@ internal fun PhoneRemoteScreen(
 private fun RemoteTouchpad(
     enabled: Boolean,
     waiting: Boolean,
-    onKey: (RemoteControlKey) -> Unit,
+    onKey: (RemoteControlKey) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -255,12 +265,11 @@ private fun RemoteTouchpad(
     var touching by remember { mutableStateOf(false) }
     var direction by remember { mutableStateOf<RemoteControlKey?>(null) }
     var feedbackGeneration by remember { mutableStateOf(0) }
-    val feedbackKey: (RemoteControlKey) -> Unit = { key ->
-        if (enabled) {
-            direction = key
-            feedbackGeneration++
-            latestOnKey(key)
-        }
+    val feedbackKey: (RemoteControlKey) -> Boolean = { key ->
+        val accepted = enabled && latestOnKey(key)
+        direction = key.takeIf { accepted }
+        if (accepted) feedbackGeneration++
+        accepted
     }
     val latestFeedback by rememberUpdatedState(feedbackKey)
     LaunchedEffect(feedbackGeneration, enabled) {
@@ -279,7 +288,6 @@ private fun RemoteTouchpad(
             ).map { (label, key) ->
                 CustomAccessibilityAction(label) {
                     latestFeedback(key)
-                    true
                 }
             }
         }
@@ -295,7 +303,6 @@ private fun RemoteTouchpad(
                 role = Role.Button
                 onClick(label = "确定") {
                     latestFeedback(RemoteControlKey.Center)
-                    true
                 }
                 customActions = actions
                 if (!enabled) disabled()

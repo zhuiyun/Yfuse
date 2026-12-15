@@ -124,6 +124,43 @@ class ServersTabComponent(
         }
     }
 
+    /** Both the dock and the server list must check the live registry before navigating. */
+    fun openCheckedServer(
+        id: String,
+        onOffline: (SavedServer) -> Unit,
+        onSignIn: () -> Unit = {},
+        onReady: () -> Unit = onOpenLibrary,
+    ) {
+        val server =
+            registry.data.value.servers
+                .firstOrNull { it.id == id }
+        if (server == null) {
+            store.accept(ServersIntent.ShowNotice("服务器已移除或当前资料无权访问"))
+            return
+        }
+        when (health.health.value[id]?.status) {
+            com.yfuse.core.data.ServerHealthStatus.AuthRequired -> {
+                if (access.value.canManageServers) {
+                    onSignIn()
+                    reauthenticate(server)
+                } else {
+                    store.accept(ServersIntent.ShowNotice("服务器需要重新登录，请联系管理员"))
+                }
+                return
+            }
+            com.yfuse.core.data.ServerHealthStatus.Offline -> {
+                if (registry.defaultServer?.id != id) {
+                    refreshHealth(server)
+                    onOffline(server)
+                    return
+                }
+            }
+            else -> Unit
+        }
+        if (registry.defaultServer?.id != id) store.accept(ServersIntent.SelectDefault(id))
+        if (registry.defaultServer?.id == id) onReady()
+    }
+
     /** Grid or list; see [ServerLayout]. */
     val layout: StateFlow<ServerLayout> = themePreferences.serverLayout
 

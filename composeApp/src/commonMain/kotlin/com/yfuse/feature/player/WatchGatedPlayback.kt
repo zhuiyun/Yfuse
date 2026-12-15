@@ -15,6 +15,19 @@ const val NUDGE_THRESHOLD_MS = 50L
 /** Above this, nudging would take too long to feel right — jump instead. */
 const val HARD_SEEK_THRESHOLD_MS = 2_000L
 
+/** Evaluate only once an outstanding seek has landed or its settle timeout has expired. */
+internal enum class PausedSeekAction { Aligned, Seek, Warn }
+
+internal fun pausedSeekAction(
+    distanceMs: Long,
+    attempts: Int,
+): PausedSeekAction =
+    when {
+        abs(distanceMs) < NUDGE_THRESHOLD_MS -> PausedSeekAction.Aligned
+        attempts < 2 -> PausedSeekAction.Seek
+        else -> PausedSeekAction.Warn
+    }
+
 /** Speed offset used to close a nudge-range gap without an audible/visible jump. */
 const val NUDGE_FRACTION = 0.02f
 

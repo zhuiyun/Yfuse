@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -19,9 +20,54 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class ListDetailSceneInstrumentedTest {
+    @Test(timeout = 90_000)
+    fun resizingASingleRootNeverComposesTwoCopiesOfItsSavedState() {
+        val wide = mutableStateOf(false)
+        val generation = AtomicInteger()
+        val displayed = AtomicInteger(-1)
+        val restored = AtomicInteger()
+        launchMainActivityForInput().use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    YfuseTheme(dark = false) {
+                        CompositionLocalProvider(LocalWideWindow provides wide.value) {
+                            OfficialNavDisplay(
+                                backStack = listOf("servers"),
+                                onBack = {},
+                                contentKey = { it },
+                                listPane = { true },
+                            ) {
+                                val saved = rememberSaveable { mutableStateOf(0) }
+                                val mode = LocalWideWindow.current
+                                val step = generation.get()
+                                Box(
+                                    Modifier.fillMaxSize().onGloballyPositioned {
+                                        if (step == 0) saved.value = 71
+                                        restored.set(saved.value)
+                                        displayed.set(if (mode == (step % 2 == 1)) step else -1)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            awaitLayout { displayed.get() == 0 }
+            for (step in 1..6) {
+                scenario.onActivity {
+                    generation.set(step)
+                    wide.value = step % 2 == 1
+                }
+                awaitLayout { displayed.get() == step }
+                assertTrue("Root state was reset at resize $step", restored.get() == 71)
+            }
+        }
+    }
+
     @Test(timeout = 90_000)
     fun pickingASiblingAndResizingKeepsTheSelectedDetail() {
         val wide = mutableStateOf(true)

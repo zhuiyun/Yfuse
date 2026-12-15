@@ -201,20 +201,24 @@ class PlaybackHistoryComponent(
         }
     }
 
+    internal fun historyProgress(mediaKeys: Map<Pair<String, String>, String>) =
+        progress?.resolveHistoryStates(mediaKeys).orEmpty()
+
     /** Resolve old history entries through their retained media identity as well as source binding. */
     internal fun progressForItem(
         serverId: String,
         itemId: String,
     ): com.yfuse.core.sync.playback.PlaybackStateRecord? {
-        val media =
+        val identity =
             personal.state.value.history
                 .firstOrNull { entry ->
                     entry.media.serverItemId == itemId &&
                         playbackHistoryServer(entry.media, registry.data.value.servers)?.id == serverId
                 }?.media
+                ?.mediaKey
         return progress
             ?.resolveState(
-                mediaKey = media?.mediaKey ?: "emby:$itemId",
+                mediaKey = identity ?: "emby:$itemId",
                 serverId = serverId,
                 serverItemId = itemId,
             )?.copy(serverId = serverId, serverItemId = itemId)

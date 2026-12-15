@@ -22,7 +22,11 @@ data class WatchRoomPlaylistState(
     /** One mutation at a time keeps every write based on the last authoritative revision. */
     val mutationPending: Boolean = false,
     val error: String? = null,
-)
+    val noMatchSupported: Boolean = false,
+) {
+    internal fun canSubmitNoMatch(expectedRevision: Long): Boolean =
+        supported && noMatchSupported && revision == expectedRevision && entries.isNotEmpty()
+}
 
 /**
  * Owns the client side of the room-playlist protocol.
@@ -114,11 +118,17 @@ class WatchRoomPlaylistController internal constructor(
             } else {
                 _state.value.supported
             }
+        val noMatchSupported =
+            if (message.type == "welcome") {
+                supported && WatchProtocol.CAPABILITY_LOBBY_NO_MATCH in message.capabilities.orEmpty()
+            } else {
+                _state.value.noMatchSupported
+            }
         val playlist = message.playlist
         val revision = message.playlistRevision
         if (playlist == null && revision == null) {
             if (message.type == "welcome") {
-                _state.update { it.copy(supported = supported, mutationPending = false) }
+                _state.value = WatchRoomPlaylistState(supported = supported, noMatchSupported = noMatchSupported)
             }
             return
         }
@@ -126,6 +136,7 @@ class WatchRoomPlaylistController internal constructor(
             _state.update {
                 it.copy(
                     supported = supported,
+                    noMatchSupported = false,
                     mutationPending = false,
                     error = "服务器返回的房间播放列表无效",
                 )
@@ -135,6 +146,7 @@ class WatchRoomPlaylistController internal constructor(
         _state.value =
             WatchRoomPlaylistState(
                 supported = supported,
+                noMatchSupported = noMatchSupported,
                 entries = playlist!!.map(WatchWirePlaylistEntry::toDomain),
                 revision = revision!!,
                 mutationPending = false,

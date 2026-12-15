@@ -52,6 +52,7 @@ internal fun mergeAiringSchedules(
             verified.copy(
                 posterPath = verified.posterPath ?: existing?.posterPath ?: posterByShow[verified.titleKey],
                 episodeTitle = verified.episodeTitle ?: existing?.episodeTitle,
+                seriesEnded = verified.seriesEnded || existing?.seriesEnded == true,
             )
     }
     return merged.values.sortedWith(compareBy({ it.airDate }, { it.showTitle }, { it.episodeNumber }))

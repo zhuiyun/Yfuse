@@ -39,6 +39,15 @@ class SearchHistory(
         return updated
     }
 
+    /** A late server response must not put another profile's query into the current history. */
+    internal fun rememberIfCurrent(
+        term: String,
+        expectedNamespace: String?,
+    ): List<String>? =
+        synchronized(owner?.coordinationLock ?: this) {
+            if (namespace?.value == expectedNamespace) remember(term) else null
+        }
+
     fun remove(term: String): List<String> {
         val updated = load().filterNot { it == term }
         settings.putString(KEY, updated.joinToString(SEPARATOR))

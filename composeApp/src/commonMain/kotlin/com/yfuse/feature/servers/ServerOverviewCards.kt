@@ -378,7 +378,7 @@ private fun ServerCount(
     }
 }
 
-private fun serverStatusColor(status: ServerHealthStatus): Color =
+internal fun serverStatusColor(status: ServerHealthStatus): Color =
     when (status) {
         ServerHealthStatus.Healthy -> Semantic.Success
         ServerHealthStatus.Degraded -> Semantic.Warning

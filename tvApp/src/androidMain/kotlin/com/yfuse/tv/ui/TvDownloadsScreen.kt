@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -27,7 +28,9 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.offline.DownloadStatus
 import com.yfuse.core.offline.MAX_CONCURRENT_OFFLINE_DOWNLOADS
+import com.yfuse.core.offline.OfflineIndexStatus
 import com.yfuse.core.offline.OfflineMedia
+import com.yfuse.core.offline.OfflineRemovalOutcome
 import com.yfuse.core.offline.offlinePlaybackUri
 import com.yfuse.core.offline.rememberOfflineStorageDirectoryPicker
 import com.yfuse.feature.player.PlayerLauncher
@@ -36,6 +39,17 @@ import com.yfuse.feature.profile.DownloadFilter
 import com.yfuse.feature.profile.DownloadSort
 import com.yfuse.feature.profile.ProfileComponent
 import com.yfuse.feature.profile.filterAndSortDownloads
+import kotlinx.coroutines.launch
+
+internal fun OfflineRemovalOutcome.tvRemovalNotice(title: String): TvSettingsNotice =
+    when (this) {
+        OfflineRemovalOutcome.Removed -> TvSettingsNotice("已删除《$title》的离线文件")
+        OfflineRemovalOutcome.Missing -> TvSettingsNotice("《$title》已不在下载列表中")
+        OfflineRemovalOutcome.CleanupFailed -> TvSettingsNotice("《$title》仍有文件未能删除，请重试", isError = true)
+        OfflineRemovalOutcome.IndexUnavailable -> TvSettingsNotice("下载记录不可用，请重新读取后重试", isError = true)
+        OfflineRemovalOutcome.StorageFailure -> TvSettingsNotice("《$title》删除未完成，请检查存储空间和目录权限", isError = true)
+        OfflineRemovalOutcome.QueueStopped -> TvSettingsNotice("下载服务已停止，请重新打开应用后重试", isError = true)
+    }
 
 /**
  * Offline library management for the remote.
@@ -53,18 +67,47 @@ internal fun TvDownloadsPage(
 ) {
     val focusScope = "settings:downloads"
     val manager = component.offlineMedia
+    val scope = rememberCoroutineScope()
     val access by component.personal.policy.collectAsState()
     val allItems by manager.items.collectAsState()
+    val operationError by manager.operationError.collectAsState()
+    val indexStatus by manager.indexStatus.collectAsState()
+    var removing by remember(access) { mutableStateOf<OfflineMedia?>(null) }
     val items = remember(allItems, access) { allItems.filter { access.allowsServer(it.serverId) } }
     var showSettings by remember { mutableStateOf(false) }
     val policy by manager.policy.collectAsState()
     var filter by remember { mutableStateOf(DownloadFilter.All) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var offlineToPlay by remember { mutableStateOf<OfflineMedia?>(null) }
-    var pendingRemoval by remember { mutableStateOf<OfflineMedia?>(null) }
-    var status by remember { mutableStateOf<TvSettingsNotice?>(null) }
+    var pendingRemoval by remember(access) { mutableStateOf<OfflineMedia?>(null) }
+    var status by remember(access) { mutableStateOf<TvSettingsNotice?>(null) }
 
     val shown = remember(items, filter) { filterAndSortDownloads(items, filter, DownloadSort.Added) }
+
+    // A retry leaves Failed immediately. Completion likewise removes the row from Active.
+    val openIndex = shown.indexOfFirst { it.id == expandedId }
+    var previousIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(expandedId, openIndex) {
+        val expanded = expandedId ?: return@LaunchedEffect
+        if (openIndex >= 0) {
+            previousIndex = openIndex
+        } else {
+            withFrameNanos { }
+            val previous = focusMemory.anchor(focusScope)
+            if (previous == "downloads:action:$expanded" ||
+                previous == "downloads:remove:$expanded" ||
+                previous == "downloads:item:$expanded"
+            ) {
+                val next = shown.getOrNull(previousIndex.coerceAtMost(shown.lastIndex))
+                if (next == null || !focusMemory.requestFocus(focusScope, "downloads:item:${next.id}")) {
+                    if (!focusMemory.requestFocus(focusScope, "downloads:filter:${filter.name}")) {
+                        runCatching { firstRowRequester.requestFocus() }.getOrNull()
+                    }
+                }
+            }
+            expandedId = null
+        }
+    }
     val activeCount =
         items.count {
             it.status == DownloadStatus.Downloading ||
@@ -86,10 +129,30 @@ internal fun TvDownloadsPage(
         expandedId?.let { focusMemory.requestFocus(focusScope, "downloads:item:$it") }
         expandedId = null
     }
-    TvSettingsPageScaffold(page = TvSettingsPage.Downloads, status = status) {
+    val notice = removing?.let { TvSettingsNotice("正在删除《${it.title}》…") } ?: status
+    TvSettingsPageScaffold(page = TvSettingsPage.Downloads, status = notice) {
+        if (indexStatus == OfflineIndexStatus.Failed || operationError != null) {
+            item(key = "downloads-error") {
+                operationError?.let { TvSettingsNote(it, tone = TvDanger) }
+                TvActionButton(
+                    label = if (indexStatus == OfflineIndexStatus.Failed) "重试读取下载记录" else "关闭错误提示",
+                    stableId = "downloads:error",
+                    focusScope = focusScope,
+                    focusMemory = focusMemory,
+                    onClick = {
+                        manager.clearOperationError()
+                        if (indexStatus == OfflineIndexStatus.Failed) manager.retryIndex()
+                    },
+                )
+            }
+        }
         item(key = "downloads-summary") {
             TvSettingsNote(
-                if (items.isEmpty()) {
+                if (indexStatus == OfflineIndexStatus.Loading) {
+                    "正在读取下载记录…"
+                } else if (indexStatus == OfflineIndexStatus.Failed) {
+                    "下载记录读取失败，请检查存储并重试。"
+                } else if (items.isEmpty()) {
                     "还没有离线内容。在剧集或影片详情页选择「下载」即可加入队列。"
                 } else {
                     "共 ${items.size} 项，进行中 $activeCount 项，已完成占用 ${formatBytes(completedBytes)}"
@@ -108,7 +171,10 @@ internal fun TvDownloadsPage(
                         stableId = "downloads:filter:${entry.name}",
                         focusScope = focusScope,
                         focusMemory = focusMemory,
-                        onClick = { filter = entry },
+                        onClick = {
+                            expandedId = null
+                            filter = entry
+                        },
                         selected = entry == filter,
                         selectable = true,
                         focusRequester = if (index == 0) firstRowRequester else null,
@@ -193,7 +259,7 @@ internal fun TvDownloadsPage(
                             TvActionButton(
                                 label = "删除",
                                 stableId = "downloads:remove:${media.id}",
-                                enabled = expandedId == media.id,
+                                enabled = expandedId == media.id && removing == null,
                                 focusScope = focusScope,
                                 focusMemory = focusMemory,
                                 // A file that took an evening to fetch went at one press of OK.
@@ -202,7 +268,7 @@ internal fun TvDownloadsPage(
                             )
                         }
                     }
-                    media.error?.takeIf { media.status == DownloadStatus.Failed }?.let { message ->
+                    media.error?.let { message ->
                         TvSettingsNote(message, tone = TvDanger, modifier = Modifier.padding(start = 56.dp))
                     }
                 }
@@ -452,9 +518,20 @@ internal fun TvDownloadsPage(
                     listOfNotNull(shown.getOrNull(index + 1), shown.getOrNull(index - 1))
                         .any { focusMemory.requestFocus(focusScope, "downloads:item:${it.id}") }
                 if (!moved) runCatching { firstRowRequester.requestFocus() }
-                manager.remove(media.id)
                 expandedId = null
-                status = TvSettingsNotice("已删除《${media.title}》的离线文件")
+                if (removing == null && component.personal.canAccessServer(media.serverId)) {
+                    removing = media
+                    scope.launch {
+                        try {
+                            val receipt = manager.removeWithReceipt(media.id)
+                            if (receipt.id == media.id && component.personal.canAccessServer(media.serverId)) {
+                                status = receipt.outcome.tvRemovalNotice(media.title)
+                            }
+                        } finally {
+                            removing = null
+                        }
+                    }
+                }
             },
             onDismiss = { pendingRemoval = null },
         )

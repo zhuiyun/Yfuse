@@ -43,6 +43,23 @@ class YInitialTrackSelectionTest {
         )
     }
 
+    @Test
+    fun audio_and_subtitle_restore_use_their_own_language_ordinals_after_a_source_switch() {
+        val first = chinese.copy(id = "a1", label = "国语")
+        val second = first.copy(id = "a2")
+        val subtitle = YTrack("s2", YTrackType.Subtitle, "繁体", "zho", "text/srt")
+        val intent =
+            YInitialTrackSelection(
+                audio = second.preferenceIn(listOf(first, second)),
+                subtitle = subtitle.preferenceIn(listOf(subtitle)),
+            )
+        val audio = listOf(english, first.copy(id = "a9", language = "zh"), second.copy(id = "a8"))
+        val text = listOf(subtitle.copy(id = "s4", label = "简体"), subtitle.copy(id = "s3", language = "zh"))
+        assertEquals("a8", audio.matchingPreference(intent.audio)?.id)
+        assertEquals("s3", text.matchingPreference(intent.subtitle)?.id)
+        assertNull(listOf(subtitle.copy(language = "eng")).matchingPreference(intent.subtitle))
+    }
+
     @Test fun trusted_handoff_ordinal_still_checks_metadata() {
         val tracks = listOf(english, chinese)
         assertEquals(chinese, tracks.matchingPreference(YTrackPreference(trackOrdinal = 1)))

@@ -52,6 +52,7 @@ internal fun WifiImportDialog(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var error by remember { mutableStateOf<String?>(null) }
+    var playbackBlocked by remember(state.receiving) { mutableStateOf(false) }
     var launch by remember { mutableStateOf<PlayerMediaItem?>(null) }
     var removing by remember { mutableStateOf<WifiImportedFile?>(null) }
     val palette = LocalPalette.current
@@ -178,21 +179,28 @@ internal fun WifiImportDialog(onDismiss: () -> Unit) {
                     style = AppTypography.caption.regular,
                     color = palette.sub2,
                 )
-                (error ?: state.message)?.let { Text(it, style = AppTypography.caption.regular, color = palette.sub2) }
+                val notice = if (playbackBlocked) "正在接收文件，请在接收完成后播放" else error ?: state.message
+                notice?.let { Text(it, style = AppTypography.caption.regular, color = palette.sub2) }
             }
             items(state.files, key = { it.id }) { file ->
                 Row(Modifier.fillMaxWidth()) {
                     OverlayActionRow(
                         label = file.name,
-                        description = "${formatFileSize(file.sizeBytes)} · 已存入本机",
+                        description =
+                            "${formatFileSize(file.sizeBytes)} · " +
+                                if (state.receiving) "接收完成后可播放" else "已存入本机",
                         modifier =
                             Modifier
                                 .weight(
                                     1f,
                                 ),
                         onClick = {
-                            service.stop()
-                            launch = externalPlaybackItem(file.uri, file.name)
+                            if (service.state.value.receiving) {
+                                playbackBlocked = true
+                            } else {
+                                service.stop()
+                                launch = externalPlaybackItem(file.uri, file.name)
+                            }
                         },
                     )
                     TextButton(enabled = !state.receiving, onClick = { removing = file }) { Text("移除") }

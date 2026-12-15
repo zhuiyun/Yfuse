@@ -340,19 +340,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 lastWatchedLabel = formatWatchedAgo(lastWatched[server.id], nowEpochMs),
                                 signInOnClick = signIn,
                                 onClick = {
-                                    if (signIn) {
-                                        component.reauthenticate(server)
-                                    } else if (server.id != state.defaultServerId &&
-                                        health[server.id]?.status == ServerHealthStatus.Offline
-                                    ) {
-                                        component.refreshHealth(server)
-                                        actionsFor = server
-                                    } else {
-                                        if (server.id != state.defaultServerId) {
-                                            component.store.accept(ServersIntent.SelectDefault(server.id))
-                                        }
-                                        component.onOpenLibrary()
-                                    }
+                                    component.openCheckedServer(server.id, onOffline = { actionsFor = it })
                                 },
                                 onMore = { actionsFor = server },
                                 modifier = cardMotion,
@@ -450,11 +438,8 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             canManage = canManage,
             health = health[server.id],
             onOpenLibrary = {
-                if (server.id != state.defaultServerId) {
-                    component.store.accept(ServersIntent.SelectDefault(server.id))
-                }
                 actionsFor = null
-                component.onOpenLibrary()
+                component.openCheckedServer(server.id, onOffline = { actionsFor = it })
             },
             onRefresh = {
                 component.refreshHealth(server)
