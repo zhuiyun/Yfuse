@@ -1,5 +1,6 @@
 package com.yfuse.core.data.dto
 
+import com.yfuse.core.data.plexArtworkPath
 import com.yfuse.core.model.AudioTrackInfo
 import com.yfuse.core.model.Episode
 import com.yfuse.core.model.MediaDetail
@@ -463,7 +464,8 @@ fun BaseItemDto.toMediaDetail(): MediaDetail {
     // Episode Primary is a landscape still, not the show poster used by the detail hero.
     val useSeriesPoster = Type in setOf("Episode", "Season") && !SeriesId.isNullOrBlank()
     val posterId = if (useSeriesPoster) SeriesId!! else Id
-    val posterTag = if (useSeriesPoster) SeriesPrimaryImageTag else ownPoster
+    val posterTag =
+        if (useSeriesPoster) SeriesPrimaryImageTag ?: ownPoster?.takeIf { it.plexArtworkPath() != null } else ownPoster
 
     return MediaDetail(
         parentId = ParentId,

@@ -112,7 +112,7 @@ private val playerPanelPalette =
 @Composable
 internal fun Modifier.playerPanelGlass(
     shape: Shape,
-    opacity: Float,
+    opacity: Float = PLAYER_POPUP_OPACITY,
 ): Modifier =
     mutedGlassPanel(
         shape,

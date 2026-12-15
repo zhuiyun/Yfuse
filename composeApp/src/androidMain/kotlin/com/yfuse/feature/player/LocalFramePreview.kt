@@ -339,9 +339,9 @@ internal fun rememberScrubBitmap(
     if (probe) return null
     val nearby =
         nearbyScrubSample(previewPosition, frameMs, rangeAtTarget) {
-            session.cachedBitmap(evidence.sessionId, it)
+            session.cachedBitmap(evidence.sessionId, it)?.let { bitmap -> it to bitmap }
         } ?: return null
-    return ScrubPreviewImage(nearby, exact = false)
+    return ScrubPreviewImage(nearby.second, exact = false, samplePositionMs = nearby.first)
 }
 
 internal enum class ScrubDecodeDisposition { Discard, CacheOnly, Display }

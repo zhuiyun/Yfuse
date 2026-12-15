@@ -34,7 +34,7 @@ enum class GlassMaterialPreset(
         id = "default",
         label = "经典玻璃",
         description = "清透雾面 · 斜向细亮边",
-        // Restore the translucent library-popover body shipped before the 2.8.x opacity clamp.
+        // Restore the translucent library-popover body shipped before the 2.9.4 opacity clamp.
         blur = 18f,
         saturation = 1.08f,
         refraction = 4f,

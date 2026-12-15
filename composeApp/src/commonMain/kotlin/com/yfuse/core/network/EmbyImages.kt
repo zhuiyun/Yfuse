@@ -168,6 +168,11 @@ object EmbyImages {
         maxHeight: Int = 600,
         accessToken: String? = null,
     ): String? {
+        if (detail.posterTag.plexArtworkPath() != null ||
+            (baseUrl.isBlank() && detail.posterTag.isPublicArtworkUrl())
+        ) {
+            return primary(baseUrl, detail.posterItemId, detail.posterTag, maxHeight, accessToken)
+        }
         // Older persisted details may still identify an episode still as the poster.
         val seriesId = detail.seriesId?.takeIf { detail.type in setOf("Episode", "Season") && it.isNotBlank() }
         val posterId = seriesId ?: detail.posterItemId
