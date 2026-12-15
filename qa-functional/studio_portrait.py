@@ -9,7 +9,7 @@ def check_form(name):
     ui.snap(name)
     stats.setdefault("displays", {})[name] = {
         "pixels": ui.size(),
-        "submit": ui.find(ui.snapshot(), "登录") is not None,
+        "submit": any("登录" in ui.labels(n) for n in ui.nodes(ui.snapshot())),
     }
 
 
@@ -56,7 +56,7 @@ def probe():
         ui.snap("landscape")
         stats["displays"]["landscape"] = {
             "pixels": ui.size(),
-            "submit": ui.find(ui.snapshot(), "登录") is not None,
+            "submit": any("登录" in ui.labels(n) for n in ui.nodes(ui.snapshot())),
         }
         if any(not r.get("completed") or r.get("recording_error") for r in stats["sessions"].values()):
             raise RuntimeError("Incomplete settings or form scene")
