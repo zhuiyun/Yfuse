@@ -99,21 +99,25 @@ class HistoryToolbarInstrumentedTest {
                 val shortcuts = bounds("发现", "追剧日历")
                 assertTrue(abs(shortcuts[0].height() - shortcuts[1].height()) <= 1)
                 assertTrue(!Rect.intersects(shortcuts[0], shortcuts[1]))
-                val filters = bounds("全部", "未看完", "电影", "剧集")
+                // Android omits the click action for the selected tab. Measure each tab while unselected.
+                val otherFilters = bounds("未看完", "电影", "剧集")
+                capture(if (large) "large" else "normal")
+                click("未看完")
+                val filters = bounds("全部") + otherFilters
                 assertTrue(filters.zipWithNext().all { (a, b) -> abs(a.width() - b.width()) <= 1 })
                 assertTrue(filters.all { it.width() >= minimum - 1 && it.height() >= minimum - 1 })
                 assertTrue(filters.first().left >= shortcuts.first().left - 1)
                 assertTrue(filters.last().right <= shortcuts.last().right + 1)
-                capture(if (large) "large" else "normal")
                 click("搜索观看记录")
                 click("切换为宫格视图")
-                click("未看完")
                 click("管理或删除播放记录")
                 assertEquals(normal, bounds("收起搜索", "切换为沉浸列表", "完成管理"))
                 capture(if (large) "large-active" else "active")
                 click("完成管理")
                 click("切换为沉浸列表")
                 click("收起搜索")
+                click("全部")
+                assertEquals(otherFilters, bounds("未看完", "电影", "剧集"))
                 assertEquals(normal, bounds("搜索观看记录", "切换为宫格视图", "管理或删除播放记录"))
             }
         }
