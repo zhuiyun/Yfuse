@@ -7,10 +7,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -63,7 +65,8 @@ class PlatformRatingsRepository(
                                         publicClient.get(
                                             "https://v3-cinemeta.strem.io/meta/$cinemetaType/$exactId.json",
                                         )
-                                    parseCinemetaRating(response.bodyAsText(), exactId)
+                                    val payload = response.bodyAsText()
+                                    withContext(Dispatchers.Default) { parseCinemetaRating(payload, exactId) }
                                 }
                             }
                         }
