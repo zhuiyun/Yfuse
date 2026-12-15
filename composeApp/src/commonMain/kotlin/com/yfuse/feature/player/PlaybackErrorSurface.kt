@@ -300,14 +300,13 @@ private fun PlaybackErrorActionPill(
     enabled: Boolean = true,
 ) {
     val focus = rememberTouchTargetFocus(AppShapes.pill)
-    val ink =
-        if (primary) {
-            com.yfuse.core.designsystem.PlayerSurfaceColors.DarkElevated
-        } else {
-            Color.White.copy(
-                alpha = 0.92f,
-            )
-        }
+    val visuals =
+        com.yfuse.core.designsystem.resolveGlassButtonVisuals(
+            if (primary) com.yfuse.core.designsystem.GlassButtonEmphasis.Primary else com.yfuse.core.designsystem.GlassButtonEmphasis.Neutral,
+            DarkPalette,
+            com.yfuse.core.designsystem.LocalAccentColors.current,
+        )
+    val ink = visuals.content
     Row(
         modifier =
             modifier
@@ -319,10 +318,10 @@ private fun PlaybackErrorActionPill(
                 ).touchTarget(focus = focus)
                 .liquidGlass(
                     shape = AppShapes.pill,
-                    fill = if (primary) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.12f),
-                    border = if (primary) Color.White else Color.White.copy(alpha = 0.28f),
+                    fill = visuals.fill,
+                    border = visuals.border,
                     over = com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase,
-                    sheen = if (primary) 0.9f else 0.65f,
+                    sheen = visuals.sheen,
                 ).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
