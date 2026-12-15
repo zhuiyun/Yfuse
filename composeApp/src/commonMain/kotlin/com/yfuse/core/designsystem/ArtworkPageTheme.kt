@@ -152,6 +152,7 @@ private fun ArtworkPaletteTheme(
 
     CompositionLocalProvider(
         LocalPalette provides palette,
+        LocalGlassAppearance provides palette.isDark,
         LocalArtworkAccent provides resolvedArtwork,
         LocalAccentColors provides accentColors,
     ) {

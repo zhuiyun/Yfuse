@@ -7,6 +7,18 @@ import kotlin.test.assertNull
 
 class ScrubPreviewPolicyTest {
     @Test
+    fun heldFrameNeverCrossesAHoleOrFollowsADistantJump() {
+        val sample = 10_000L to "decoded"
+        val range = YBufferedRange(9_000L, 15_000L)
+        assertEquals(sample, heldScrubSample(11_800L, sample, range, false))
+        assertNull(heldScrubSample(13_000L, sample, range, false))
+        assertNull(heldScrubSample(11_000L, sample, YBufferedRange(10_500L, 15_000L), false))
+        assertNull(heldScrubSample(11_000L, sample, null, false))
+        assertNull(heldScrubSample<String>(11_000L, null, range, false))
+        assertEquals(sample, heldScrubSample(11_000L, sample, null, true))
+    }
+
+    @Test
     fun aHeldDragCanProbeLocalBytesWhileTheAudioQueueIsEmpty() {
         assertEquals(7_000L, scrubTargetMs(7_833, null, true))
         assertEquals(8_000L, scrubTargetMs(8_237, null, true))
@@ -30,7 +42,7 @@ class ScrubPreviewPolicyTest {
         assertNull(nextWarmScrubTarget(5_000, YBufferedRange(5_000, 12_000)) { false })
         val range = YBufferedRange(0, 85_000)
         assertEquals(6_000L, nextWarmScrubTarget(5_000, range) { false })
-        assertEquals(8_000L, nextWarmScrubTarget(5_000, range) { it == 6_000L })
+        assertEquals(7_000L, nextWarmScrubTarget(5_000, range) { it == 6_000L })
         assertNull(nextWarmScrubTarget(5_000, range) { it < 66_000 })
         assertEquals(24, scrubCacheLimit(128L * 1024 * 1024))
         assertEquals(120, scrubCacheLimit(1L shl 30))

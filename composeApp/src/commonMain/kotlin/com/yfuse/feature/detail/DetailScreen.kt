@@ -194,40 +194,7 @@ internal fun detailWatchKeys(
 /** The selected visual target puts the glass summary over the lower third of the hero. */
 @Composable
 fun DetailScreen(component: DetailComponent) {
-    val rawState by component.store.states.collectAsState(component.store.state)
-    val series = rawState.detail?.let { if (it.type.equals("Series", true)) it.id else it.seriesId }
-    val spoiler =
-        rememberSpoilerChoice(
-            rawState.server?.id ?: component.serverId,
-            series,
-            rawState.detail?.airingCalendarTmdbId(),
-        )
-    var revealed by remember(spoiler) { mutableStateOf<String?>(null) }
-    val state =
-        remember(rawState, spoiler.enabled, revealed) {
-            if (!spoiler.enabled) {
-                rawState
-            } else {
-                rawState.copy(
-                    detail =
-                        rawState.detail?.let { detail ->
-                            if (detail.type.equals("Episode", true) && !detail.played && revealed != detail.id) {
-                                detail.copy(
-                                    title = detail.seriesName ?: HIDDEN_EPISODE,
-                                    overview = null,
-                                    backdropTags = emptyList(),
-                                    backdropTag = null,
-                                    posterTag = null,
-                                    trickplay = null,
-                                )
-                            } else {
-                                detail
-                            }
-                        },
-                    episodes = rawState.episodes.map { if (it.id == revealed) it else it.withoutSpoilers() },
-                )
-            }
-        }
+    val state by component.store.states.collectAsState(component.store.state)
     val playbackSelection by PlaybackSelection.state.collectAsState()
     val palette = LocalPalette.current
     val detail = rememberRatedDetail(state.detail, state.server?.id)
@@ -278,7 +245,8 @@ fun DetailScreen(component: DetailComponent) {
     var resolvedHeroUrl by remember(heroIdentity, artworkDetail?.posterTag, artworkDetail?.backdropTag) {
         mutableStateOf<String?>(null)
     }
-    val artworkColorUrl = resolvedHeroUrl
+    // Start sampling with metadata; do not wait for the full-size hero to decode.
+    val artworkColorUrl = resolvedHeroUrl ?: posterUrl
     val artworkFallback = remember(heroIdentity) { detailArtworkFallbackColor(heroIdentity) }
     val detailAccentState =
         rememberAnimatedArtworkAccent(
@@ -286,6 +254,7 @@ fun DetailScreen(component: DetailComponent) {
             fallback = artworkFallback,
             darkTheme = palette.isDark,
             identity = heroIdentity,
+            durationMillis = Motion.QUICK,
         )
     // The settled accent. Sections and overlays take it as it is and recompose once when the
     // artwork's colour arrives; following the 500ms blend recomposed every one of them on every
@@ -607,7 +576,7 @@ fun DetailScreen(component: DetailComponent) {
                     }
                         ?: com.yfuse.core.designsystem.DarkPalette.background
                 }
-            val detailSurfaceState = rememberAnimatedColorState(detailSurface, Motion.ACCENT)
+            val detailSurfaceState = rememberAnimatedColorState(detailSurface, Motion.QUICK)
             val detailPlayColor =
                 remember(detailAccent, detailSurface, sampledDetailPageColor) {
                     val tint = if (sampledDetailPageColor == null) Color(0xFF9AA9BB) else detailAccent
@@ -833,11 +802,6 @@ fun DetailScreen(component: DetailComponent) {
                                         state.episodes.isNotEmpty() ||
                                         state.seasons.size > 1
                                     ) {
-                                        if (series != null) {
-                                            motionItem(key = "spoilers") {
-                                                SpoilerOptions(spoiler, rawState.episodes, revealed) { revealed = it }
-                                            }
-                                        }
                                         motionItem(key = "episodes") {
                                             Box(Modifier.zoomBackAnchor(allEpisodesSource)) {
                                                 EpisodeSection(
@@ -1306,14 +1270,7 @@ fun DetailScreen(component: DetailComponent) {
                 if (airingCalendarOpen && detail != null) {
                     SeriesAiringCalendarDialog(
                         title = detail.title,
-                        days =
-                            if (spoiler.enabled) {
-                                com.yfuse.feature.calendar.protectCalendarDays(airingCalendarDays) {
-                                    true
-                                }
-                            } else {
-                                airingCalendarDays
-                            },
+                        days = airingCalendarDays,
                         loading = airingCalendarLoading,
                         error = airingCalendarError,
                         // The card frames a poster; the backdrop only stands in for a missing one.

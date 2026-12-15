@@ -44,6 +44,7 @@ internal fun trickplayRegion(
 internal data class ScrubPreviewImage(
     val bitmap: ImageBitmap,
     val exact: Boolean,
+    val samplePositionMs: Long? = null,
 )
 
 @Composable

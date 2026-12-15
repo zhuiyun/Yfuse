@@ -1,6 +1,5 @@
 package com.yfuse.feature.player
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -216,34 +215,17 @@ internal fun Modifier.traceSeekRail(): Modifier {
     return onGloballyPositioned { bounds = it.boundsInWindow() }
 }
 
-/** Crossfade only the first exact frame of the gesture. Subsequent targets render immediately. */
+/** Draw every decoded frame at full opacity; moving between targets never restarts a reveal. */
 @Composable
 internal fun ScrubPreviewPicture(
     sample: ScrubPreviewImage?,
     time: String,
 ) {
-    val reduced = LocalAccessibilityOptions.current.reduceMotion
-    val firstReveal = remember { Animatable(0.2f) }
-    var revealStarted by remember { mutableStateOf(false) }
-    var revealed by remember { mutableStateOf(false) }
-    val firstExact = sample?.exact == true
-    SideEffect {
-        if (firstExact) revealStarted = true
-    }
-    LaunchedEffect(revealStarted, reduced) {
-        if (!revealStarted || revealed) return@LaunchedEffect
-        if (!reduced) firstReveal.animateTo(1f, Motion.tween(SCRUB_FIRST_FRAME_FADE_MS))
-        revealed = true
-    }
     if (sample == null) return
     Image(
         sample.bitmap,
         "$time 预览",
-        Modifier.fillMaxSize().graphicsLayer {
-            alpha = if (firstExact && !revealed && !reduced) firstReveal.value else 1f
-        },
-        contentScale = ContentScale.Crop,
+        Modifier.fillMaxSize(),
+        contentScale = ContentScale.Fit,
     )
 }
-
-private const val SCRUB_FIRST_FRAME_FADE_MS = 100

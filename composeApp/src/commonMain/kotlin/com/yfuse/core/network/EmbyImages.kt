@@ -167,7 +167,18 @@ object EmbyImages {
         detail: MediaDetail,
         maxHeight: Int = 600,
         accessToken: String? = null,
-    ): String? = primary(baseUrl, detail.posterItemId, detail.posterTag, maxHeight, accessToken)
+    ): String? {
+        if (detail.posterTag.plexArtworkPath() != null ||
+            (baseUrl.isBlank() && detail.posterTag.isPublicArtworkUrl())
+        ) {
+            return primary(baseUrl, detail.posterItemId, detail.posterTag, maxHeight, accessToken)
+        }
+        // Older persisted details may still identify an episode still as the poster.
+        val seriesId = detail.seriesId?.takeIf { detail.type in setOf("Episode", "Season") && it.isNotBlank() }
+        val posterId = seriesId ?: detail.posterItemId
+        val tag = detail.posterTag.takeIf { posterId == detail.posterItemId }
+        return primary(baseUrl, posterId, tag, maxHeight, accessToken)
+    }
 
     fun backdrop(
         baseUrl: String,

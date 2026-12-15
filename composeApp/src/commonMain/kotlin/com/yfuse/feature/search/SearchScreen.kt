@@ -209,8 +209,7 @@ private fun SearchHomeScreen(
     val playlistOwner = currentPlaylistStore()
     val playlistEditor = remember(playlistOwner) { SmartPlaylistEditorState() }
     val sharer = rememberPosterCardSharer()
-    val unmasked by component.store.states.collectAsState(component.store.state)
-    val state = spoilerSafeResults(unmasked)
+    val state by component.store.states.collectAsState(component.store.state)
     val access by component.access.collectAsState()
     val fileSources by component.fileSources.sources.collectAsState()
     val fileLaunch by component.fileSources.launch.collectAsState()

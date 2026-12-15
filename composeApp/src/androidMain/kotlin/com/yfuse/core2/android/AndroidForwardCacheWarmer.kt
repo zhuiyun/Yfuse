@@ -20,6 +20,7 @@ internal class AndroidForwardCacheWarmer(
     private var running = false
     private var closed = false
     private var retryAfterNs = 0L
+    private var windowRevision = 0L
     private var activeIndex = -1L
     private var activeTransport: YMediaTransport? = null
 
@@ -30,6 +31,7 @@ internal class AndroidForwardCacheWarmer(
         val abandoned =
             synchronized(lock) {
                 if (closed) return
+                if (firstBlock != start || endExclusive != end) windowRevision++
                 val continuous = firstBlock in start..end && endExclusive > firstBlock
                 cursor = if (!continuous) firstBlock else maxOf(cursor, firstBlock)
                 // Normal forward playback can overtake a moving disk request. Let it finish;
@@ -39,19 +41,28 @@ internal class AndroidForwardCacheWarmer(
                 activeTransport?.takeIf { activeIndex !in start until end }
             }
         abandoned?.let { runCatching { runBlocking { it.close() } } }
-        synchronized(lock) {
-            if (!running && cursor < end && canWarm() && System.nanoTime() >= retryAfterNs) {
-                running = true
-                try {
-                    executor.execute(::warm)
-                } catch (_: java.util.concurrent.RejectedExecutionException) {
-                    running = false
-                }
+        synchronized(lock) { scheduleLocked() }
+    }
+
+    private fun scheduleLocked() {
+        if (!closed &&
+            !running &&
+            cursor < end &&
+            canWarm() &&
+            cache.canAcceptWrite &&
+            System.nanoTime() >= retryAfterNs
+        ) {
+            running = true
+            try {
+                executor.execute(::warm)
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                running = false
             }
         }
     }
 
     private fun warm() {
+        val revision = synchronized(lock) { windowRevision }
         try {
             while (canWarm() && cache.canAcceptWrite) {
                 val index =
@@ -69,7 +80,7 @@ internal class AndroidForwardCacheWarmer(
                         }
                         val (bytes, length) =
                             load(index, transport) {
-                                synchronized(lock) { closed || index !in start until end }
+                                !canWarm() || synchronized(lock) { closed || index !in start until end }
                             }
                         // Ignore completions for an abandoned seek window.
                         synchronized(lock) {
@@ -86,10 +97,19 @@ internal class AndroidForwardCacheWarmer(
                 }
                 synchronized(lock) { if (cursor == index) cursor++ }
             }
+        } catch (_: java.util.concurrent.CancellationException) {
+            // A seek or foreground starvation is not a network failure.
         } catch (_: Exception) {
-            synchronized(lock) { retryAfterNs = System.nanoTime() + 2_000_000_000L }
+            synchronized(lock) {
+                if (windowRevision == revision && canWarm()) retryAfterNs = System.nanoTime() + 2_000_000_000L
+            }
         } finally {
-            synchronized(lock) { running = false }
+            synchronized(lock) {
+                running = false
+                // A seek can publish a new window while the old request is being cancelled.
+                // Admit that window atomically instead of waiting for another playback tick.
+                if (windowRevision != revision) scheduleLocked()
+            }
         }
     }
 

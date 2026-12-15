@@ -47,7 +47,28 @@ internal fun nextWarmScrubTarget(
     if (range == null || positionMs !in range.startMs until range.endMs || range.endMs - positionMs < 8_000L) {
         return null
     }
-    val first = (positionMs / 2_000L + 1) * 2_000L
+    val first = (positionMs / SCRUB_FRAME_INTERVAL_MS + 1) * SCRUB_FRAME_INTERVAL_MS
     val end = minOf(range.endMs - 1_000L, first + 58_000L)
-    return (first..end step 2_000L).firstOrNull { !alreadyCached(it) }
+    return (first..end step SCRUB_FRAME_INTERVAL_MS).firstOrNull { !alreadyCached(it) }
+}
+
+/** A brief adjacent sample bridges decoder latency, but cannot cross cache holes or media sessions. */
+internal fun <T : Any> heldScrubSample(
+    positionMs: Long,
+    sample: Pair<Long, T>?,
+    range: YBufferedRange?,
+    localFile: Boolean,
+): Pair<Long, T>? {
+    val value = sample ?: return null
+    if (kotlin.math.abs(positionMs - value.first) > 2_000L) return null
+    if (!localFile &&
+        (
+            range == null ||
+                positionMs !in range.startMs until range.endMs ||
+                value.first !in range.startMs until range.endMs
+        )
+    ) {
+        return null
+    }
+    return value
 }

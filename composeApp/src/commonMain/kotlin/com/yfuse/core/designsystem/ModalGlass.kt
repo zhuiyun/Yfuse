@@ -83,7 +83,7 @@ internal fun PageGlassMenu(
 ) {
     val page = LocalPalette.current
     val dark = LocalGlassAppearance.current ?: page.isDark
-    val material = glassMaterialsFor(dark)
+    val material = glassMaterialsFor(dark).copy(scrim = 0f)
     val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
     val colors = rememberPopupPalette(material, page, dark, opaque)
     val source =
@@ -101,8 +101,10 @@ internal fun PageGlassMenu(
             progress = progress,
         )
     val surface = modifier.then(reveal).paintGlassPanel(shape, backdrop, material, dark, opaque)
-    SurfaceContentTheme(colors) {
-        Column(surface.then(inside), content = content)
+    CompositionLocalProvider(LocalMutedGlass provides true, LocalGlassAppearance provides dark) {
+        SurfaceContentTheme(colors) {
+            Column(surface.then(inside), content = content)
+        }
     }
 }
 
@@ -117,7 +119,7 @@ internal fun rememberPopupPalette(
     remember(material, page, dark, opaque) {
         val theme = if (dark) DarkPalette else LightPalette
         val background = theme.copy(background = page.background)
-        if (opaque) material.contentPalette(background, true) else material.copy(scrim = 0f).contentPalette(background)
+        material.contentPalette(background, opaque)
     }
 
 @Composable
@@ -131,23 +133,7 @@ private fun Modifier.paintGlassPanel(
     // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
     // the text colour is always chosen against the surface that is actually painted.
     val body = material.panelBody(dark, opaque)
-    val detailed =
-        !opaque &&
-            !LocalMotionBudget.current.reduced &&
-            !frostedGlass() &&
-            !LocalAccessibilityOptions.current.increaseContrast &&
-            !calmMotion()
-    val optics =
-        if (detailed) {
-            material.copy(
-                blur = (material.blur * 1.12f).coerceAtMost(26f),
-                refraction = (material.refraction * 1.32f).coerceAtMost(8f),
-                rim = (material.rim + 0.065f).coerceAtMost(1f),
-                prism = maxOf(0.12f, material.prism),
-            )
-        } else {
-            material
-        }
+    val optics = material
     // Low-haze, low-opacity recipes (e.g. Lens / Clear / Prism) let high-contrast artwork pass
     // straight through behind modal copy. A gentle theme-matched readability wash stabilizes text
     // legibility over busy posters without muddying the refractive rim.
@@ -214,10 +200,10 @@ private fun Modifier.paintGlassPanel(
             },
         ).background(
             Brush.linearGradient(
-                0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.065f else 0.14f),
+                0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.04f),
                 0.32f to Color.Transparent,
                 0.82f to Color.Transparent,
-                1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.05f),
+                1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.012f else 0.018f),
             ),
         ).glassMaterialFinish(optics, dark, opaque)
         // The body and bevel gradients above are smooth by construction, which is exactly the

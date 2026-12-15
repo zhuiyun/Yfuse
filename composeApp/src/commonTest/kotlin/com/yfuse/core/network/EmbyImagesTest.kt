@@ -1,5 +1,7 @@
 package com.yfuse.core.network
 
+import com.yfuse.core.data.dto.BaseItemDto
+import com.yfuse.core.data.dto.toMediaDetail
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.Person
@@ -43,6 +45,47 @@ class EmbyImagesTest {
             resumePositionTicks = null,
             people = emptyList(),
         )
+
+    @Test
+    fun historyEpisodeWithPersistedStillUsesTheSeriesPoster() {
+        val stale =
+            detail.copy(
+                id = "episode",
+                type = "Episode",
+                seriesId = "series1",
+                posterItemId = "episode",
+                posterTag = "still",
+            )
+        val url = EmbyImages.poster("http://emby", stale, accessToken = "t")
+        assertNotNull(url)
+        assertTrue("/Items/series1/Images/Primary?" in url)
+        assertFalse("tag=still" in url)
+        assertTrue("api_key=t" in url)
+        val resolved = stale.copy(posterItemId = "series1", posterTag = "series-tag")
+        assertTrue("tag=series-tag" in EmbyImages.poster("http://emby", resolved).orEmpty())
+    }
+
+    @Test
+    fun historyPosterNormalizationPreservesPlexAndPublicArtwork() {
+        val episode = detail.copy(id = "episode", type = "Episode", seriesId = "series", posterItemId = "episode")
+        val plex =
+            EmbyImages.poster(
+                "http://plex:32400",
+                episode.copy(posterTag = "plex:/library/metadata/series/thumb/1"),
+            )
+        assertTrue("/photo/:/transcode?" in plex.orEmpty())
+        assertFalse("/Items/" in plex.orEmpty())
+        val publicPoster = "https://image.tmdb.org/t/p/w500/poster.jpg"
+        assertEquals(publicPoster, EmbyImages.poster("", episode.copy(posterTag = publicPoster)))
+        val fallback =
+            BaseItemDto(
+                Id = "episode",
+                Type = "Episode",
+                SeriesId = "series",
+                ImageTags = mapOf("Primary" to "plex:/library/metadata/season/thumb/1"),
+            ).toMediaDetail()
+        assertTrue("/photo/:/transcode?" in EmbyImages.poster("http://plex:32400", fallback).orEmpty())
+    }
 
     /**
      * The blank-artwork bug this pins: a server that requires authentication answers 401

@@ -9,6 +9,31 @@ import kotlin.test.assertTrue
 
 class SurfaceContrastTest {
     @Test
+    fun translucent_modal_ink_survives_backing_opposite_to_the_app_theme() {
+        for (palette in listOf(LightPalette, DarkPalette)) {
+            val material = glassMaterialsFor(palette.isDark).copy(scrim = 0f)
+            val content = material.contentPalette(palette)
+            for (backing in listOf(Color.Black, Color.White, Color(0xFF808080))) {
+                val body = material.panelBody(palette.isDark, false).compositeOver(backing)
+                val bevel = Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.04f).compositeOver(body)
+                val inner = modalControlFill(content.card2, content).compositeOver(bevel)
+                for (surface in listOf(body, bevel, inner)) {
+                    for (ink in listOf(
+                        content.text,
+                        content.body,
+                        content.sub,
+                        content.sub2,
+                        content.hint,
+                        content.error,
+                    )) {
+                        assertTrue(artworkPageContrastRatio(ink, surface) >= 4.5f, "$palette / $backing / $ink")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun emphasis_is_readable_on_actual_artwork_surfaces_and_its_own_fill() {
         val surfaces =
             listOf(
