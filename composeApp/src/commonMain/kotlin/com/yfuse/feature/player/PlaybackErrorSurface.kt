@@ -41,6 +41,7 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassButtonEmphasis
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.glass
@@ -302,7 +303,7 @@ private fun PlaybackErrorActionPill(
     val focus = rememberTouchTargetFocus(AppShapes.pill)
     val visuals =
         com.yfuse.core.designsystem.resolveGlassButtonVisuals(
-            if (primary) com.yfuse.core.designsystem.GlassButtonEmphasis.Primary else com.yfuse.core.designsystem.GlassButtonEmphasis.Neutral,
+            if (primary) GlassButtonEmphasis.Primary else GlassButtonEmphasis.Neutral,
             DarkPalette,
             com.yfuse.core.designsystem.LocalAccentColors.current,
         )
