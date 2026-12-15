@@ -82,8 +82,10 @@ internal fun systemNavigationContentInset(systemNavigationInset: Dp): Dp = syste
 /** Keep the last item clear of the transient activity capsule above the compact dock. */
 @Composable
 internal fun rootListBottomInset(): Dp =
-    if (LocalDockSpaceReserved.current) {
-        0.dp
-    } else {
-        maxOf(floatingNavigationContentInset(), LocalToastBottomInset.current ?: 0.dp)
-    }
+    rootListBottomInset(LocalDockSpaceReserved.current, floatingNavigationContentInset(), LocalToastBottomInset.current)
+
+internal fun rootListBottomInset(
+    dockSpaceReserved: Boolean,
+    dockInset: Dp,
+    activityInset: Dp?,
+): Dp = if (dockSpaceReserved) 0.dp else maxOf(dockInset, activityInset ?: 0.dp)

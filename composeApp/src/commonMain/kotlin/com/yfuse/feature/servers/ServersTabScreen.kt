@@ -193,11 +193,17 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         remember(state.servers, health, lastWatched, listFilter, state.defaultServerId) {
             filterAndSortServers(state.servers, health, lastWatched, listFilter, state.defaultServerId)
         }
+    // Entering the page with a restored filter must preserve its scroll anchor.
+    var previousFilter by remember(component) { mutableStateOf(listFilter) }
     LaunchedEffect(listFilter) {
-        if (listFilter != ServerListFilter() || gridState.firstVisibleItemIndex > 0) gridState.requestScrollToItem(0)
+        if (previousFilter != listFilter) {
+            previousFilter = listFilter
+            gridState.requestScrollToItem(0)
+        }
     }
-    LaunchedEffect(state.initialized, state.servers) {
+    LaunchedEffect(state.initialized, state.servers.isEmpty()) {
         if (state.initialized && state.servers.isEmpty()) {
+            filterVisible = false
             component.setAccountFilter(null)
             component.setLatencyFilter(ServerLatencyFilter.All)
         }

@@ -8,6 +8,18 @@ import kotlin.test.assertTrue
 
 class FloatingNavigationInsetsTest {
     @Test
+    fun last_item_clears_a_tall_dock_and_capsule_without_double_counting_the_wide_shell() {
+        val dock = dockHeight(captionLine = 30.dp)
+        val normal = floatingNavigationContentInset(48.dp, dock)
+        val expanded = floatingNavigationToastInset(48.dp, dock, capsule = 68.dp)
+        assertTrue(expanded > normal)
+        assertEquals(normal, rootListBottomInset(false, normal, null))
+        assertEquals(normal, rootListBottomInset(false, normal, 20.dp))
+        assertEquals(expanded, rootListBottomInset(false, normal, expanded))
+        assertEquals(0.dp, rootListBottomInset(true, normal, expanded))
+    }
+
+    @Test
     fun floating_dock_clearance_tracks_the_system_navigation_inset() {
         val gestureInset = 24.dp
         val threeButtonInset = 48.dp
