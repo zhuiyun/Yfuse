@@ -90,11 +90,14 @@ internal fun TvLibraryHomeScreen(
     val arrival = Modifier.contentHandoff(waiting)
 
     if (server == null) {
+        val access by component.access.collectAsState()
         TvEmptyState(
             title = "还没有媒体服务器",
-            description = "从左侧进入服务器，连接 Emby、Jellyfin 或 Plex。",
-            actionLabel = "返回导航",
-            onAction = { navigationRequester.requestFocus() },
+            description = if (access.canManageServers) "连接 Emby、Jellyfin 或 Plex 后即可浏览媒体库。" else "请由家长关联服务器。",
+            actionLabel = if (access.canManageServers) "添加服务器" else "返回导航",
+            onAction = {
+                if (access.canManageServers) component.onAddServer() else navigationRequester.requestFocus()
+            },
             focusScope = "library:empty",
             focusMemory = focusMemory,
             focusRequester = contentRequester,

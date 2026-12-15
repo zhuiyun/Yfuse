@@ -183,6 +183,7 @@ class RootComponent(
             themePreferences = themePreferences,
             // Choosing a server is never the goal in itself — it is choosing what 库 will show.
             onOpenLibrary = { selectTab(Tab.Browse) },
+            onReturnToSearch = { selectTab(Tab.Search) },
         )
 
     /**
@@ -199,7 +200,14 @@ class RootComponent(
             registry = registry,
             history = searchHistory,
             dependencies = dependencies,
-            onOpenServerSettings = { selectTab(Tab.Servers) },
+            onOpenServerSettings = {
+                selectTab(Tab.Servers)
+                if (registry.data.value.servers
+                        .isEmpty()
+                ) {
+                    servers.openAddServer(fromSearch = true)
+                }
+            },
             tmdb = tmdb,
             onPersonPageLeft = ::returnFromPersonPage,
         )
@@ -212,6 +220,7 @@ class RootComponent(
             themePreferences = themePreferences,
             onEnterWatchRoom = ::enterWatchRoom,
             onOpenServers = { selectTab(Tab.Servers) },
+            onOpenLibrary = { selectTab(Tab.Browse) },
             dependencies = dependencies,
             onOpenPersonalMedia = { media ->
                 val serverId = media.serverId?.takeIf { registry.serverById(it) != null }

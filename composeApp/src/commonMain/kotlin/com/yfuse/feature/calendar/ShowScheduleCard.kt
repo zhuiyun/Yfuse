@@ -126,7 +126,6 @@ private val ScheduleDayRadius = 13.dp
 private val ScheduleDayShape = RoundedCornerShape(ScheduleDayRadius)
 private val ScheduleTodayDot = 8.dp
 private val ScheduleReminderMinutes = listOf(10, 30, 60, 120, 360)
-private val ScheduleWeekdays = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
 
 /** How long a follow change may take to reach the store before the card shows the truth again. */
 private const val FOLLOW_SETTLE_MS = 3_000L
@@ -230,7 +229,7 @@ internal fun ShowScheduleDialog(
         }
     }
 
-    // 取消追更 clears the title's reminders with it, so it is done first and given 5 秒撤销; the
+    // 取消追剧 clears the title's reminders with it, so it is done first and given 5 秒撤销; the
     // follow goes once the window closes, or with the card.
     var pendingUnfollow by remember { mutableStateOf(false) }
     // The follow state last asked for, shown until the store reports it: a second tap meanwhile
@@ -754,7 +753,7 @@ private fun ScheduleWeekdayRow() {
             .padding(horizontal = Dimens.space.md)
             .padding(bottom = Dimens.space.xs),
     ) {
-        ScheduleWeekdays.forEach { weekday ->
+        calendarWeekdays.forEach { weekday ->
             Text(
                 weekday,
                 style = AppTypography.caption.regular,
@@ -1282,7 +1281,7 @@ private fun ScheduleUndoNotice(onUndo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "已取消追更，更新提醒一并关闭",
+            "已取消追剧，更新提醒一并关闭",
             style = AppTypography.caption.medium,
             color = palette.sub,
             maxLines = 2,
@@ -1294,7 +1293,7 @@ private fun ScheduleUndoNotice(onUndo: () -> Unit) {
             color = accent.accent,
             modifier =
                 Modifier
-                    .pressable(haptic = HapticSignal.Confirm, onClickLabel = "撤销取消追更", onClick = onUndo)
+                    .pressable(haptic = HapticSignal.Confirm, onClickLabel = "撤销取消追剧", onClick = onUndo)
                     .touchTarget()
                     .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
         )
@@ -1464,7 +1463,7 @@ private fun ScheduleActionBar(
                             sheen = visuals.sheen,
                         ).pressable(
                             focusShape = AppShapes.pill,
-                            onClickLabel = if (followed) "取消追更" else "加入追更",
+                            onClickLabel = if (followed) "取消追剧" else "加入追剧",
                             haptic = HapticSignal.Confirm,
                             onClick = onFollow,
                         ).heightIn(min = 48.dp)
@@ -1479,7 +1478,7 @@ private fun ScheduleActionBar(
                         modifier = Modifier.size(21.dp),
                     )
                     Spacer(Modifier.width(Dimens.space.sm))
-                    Text(if (followed) "已加入追更" else "加入追更", style = AppTypography.body.strong, color = palette.text)
+                    Text(if (followed) "已追剧" else "加入追剧", style = AppTypography.body.strong, color = palette.text)
                 }
             } else {
                 Spacer(Modifier.weight(1f))

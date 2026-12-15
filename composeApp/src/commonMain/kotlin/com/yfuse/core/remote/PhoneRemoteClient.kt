@@ -147,7 +147,7 @@ class PhoneRemoteClient(
                         RemoteTokenRefresh.Expired -> Unit
                     }
                 }
-                _state.value = PhoneRemoteState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false)
+                _state.value = PhoneRemoteState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false)
                 return
             }
             drops++

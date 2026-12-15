@@ -342,7 +342,7 @@ private fun PersonalCenterPage(
                                 title = "清单、历史与追剧",
                                 status =
                                     when {
-                                        !state.signedIn -> "登录鱼服账号后同步"
+                                        !state.signedIn -> "登录 Yfuse 账号后同步"
                                         library.syncing -> "正在同步个人内容…"
                                         library.error != null -> "同步未完成，可重试"
                                         library.pendingSync -> "有本机更改待同步"
@@ -363,7 +363,7 @@ private fun PersonalCenterPage(
                                 title = "跨设备播放进度",
                                 status =
                                     when {
-                                        !state.signedIn -> "登录鱼服账号后同步"
+                                        !state.signedIn -> "登录 Yfuse 账号后同步"
                                         playbackState.syncing -> "正在同步播放进度…"
                                         playbackState.error != null -> "同步未完成，可重试"
                                         playbackState.pendingCount > 0 -> "待上传 ${playbackState.pendingCount} 项"

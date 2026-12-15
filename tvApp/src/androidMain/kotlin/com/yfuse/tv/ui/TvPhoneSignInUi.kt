@@ -200,7 +200,7 @@ private fun TvPhoneSignInWaiting() {
     val television = remember { deviceModel().take(TELEVISION_NAME_CHARS) }
     TvPhoneSignInStatusLine("等待手机…", waiting = true)
     Text(
-        "在登录了同一鱼服账号的手机上打开「我的 → 设备接力」，选择「登录服务器到 $television」，" +
+        "在登录了同一 Yfuse 账号的手机上打开「我的 → 设备接力」，选择「登录服务器到 $television」，" +
             "再选一台 Emby 或 Jellyfin 服务器。",
         color = TvOnSurface,
         fontSize = TvType.body,

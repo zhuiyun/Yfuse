@@ -108,14 +108,16 @@ private fun FileSourceFormDialog(
             Column(Modifier.fillMaxWidth().glass(AppShapes.card, palette.card2, palette.border)) {
                 ServerFormRow(label = "类型", divider = false, labelBottomPadding = 6.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FileSourceKind.entries.chunked(3).forEach { kinds ->
+                        val shortLabels = FileSourceKind.entries.filterNot { it == FileSourceKind.Alist }
+                        val rows = shortLabels.chunked(3) + listOf(listOf(FileSourceKind.Alist))
+                        rows.forEach { kinds ->
                             Row(
                                 modifier = Modifier.selectableGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 kinds.forEach { kind ->
                                     ServerProtocolSegment(
-                                        label = kind.segmentLabel,
+                                        label = kind.label,
                                         selected = draft.kind == kind,
                                         modifier = Modifier.weight(1f),
                                     ) { controller.editDraft { it.copy(kind = kind) } }
@@ -279,17 +281,6 @@ private fun FileSourceDraft.withPastedAddressFields(): FileSourceDraft =
     } else {
         this
     }
-
-private val FileSourceKind.segmentLabel: String
-    get() =
-        when (this) {
-            FileSourceKind.WebDav -> "WebDAV"
-            FileSourceKind.Smb -> "SMB"
-            FileSourceKind.Alist -> "Alist"
-            FileSourceKind.Ftp -> "FTP"
-            FileSourceKind.Pan123 -> "123云盘"
-            FileSourceKind.Baidu -> "百度"
-        }
 
 private val FileSourceKind.pathPlaceholder: String
     get() =

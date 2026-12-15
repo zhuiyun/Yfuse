@@ -28,6 +28,7 @@ class ProfileTabComponent(
     /** Switches to the 服务器 tab, which owns the list this page used to embed. */
     private val onOpenServers: () -> Unit,
     private val dependencies: AppDependencies,
+    private val onOpenLibrary: () -> Unit = {},
     private val onOpenPersonalMedia: (com.yfuse.core.personal.PersonalMediaRef) -> Unit = {},
 ) : ComponentContext by componentContext {
     private val navigation = StackNavigation<Config>()
@@ -92,6 +93,7 @@ class ProfileTabComponent(
                         onEnterWatchRoom = onEnterWatchRoom,
                         onOpenServers = onOpenServers,
                         dependencies = dependencies,
+                        onOpenLibrary = onOpenLibrary,
                         onOpenPersonalMedia = onOpenPersonalMedia,
                     ),
                 )

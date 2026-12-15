@@ -2,7 +2,9 @@ package com.yfuse.feature.detail
 
 import com.yfuse.core.model.Episode
 import com.yfuse.core.model.MediaDetail
+import com.yfuse.core.model.MediaRating
 import com.yfuse.core.model.Person
+import com.yfuse.core.model.RatingSource
 import com.yfuse.core.model.Season
 import com.yfuse.core.model.TmdbDetail
 import com.yfuse.core.network.TmdbImages
@@ -23,6 +25,7 @@ internal fun TmdbDetail.catalogDetail(context: WidgetSourceContext): MediaDetail
         runtimeMinutes = runtimeMinutes,
         officialRating = null,
         communityRating = item.rating,
+        ratings = listOfNotNull(item.rating?.let { MediaRating(RatingSource.Tmdb, it) }),
         posterItemId = context.playbackIdentity(item).mediaKey,
         posterTag = TmdbImages.poster(item.posterPath ?: context.media.poster),
         backdropItemId = context.playbackIdentity(item).mediaKey,

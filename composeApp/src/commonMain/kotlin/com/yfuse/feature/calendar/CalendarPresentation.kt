@@ -28,13 +28,11 @@ import com.yfuse.core.util.isoWeekdayLabel
 import com.yfuse.core.util.shiftIsoDate
 import com.yfuse.core.designsystem.ThemeText as Text
 
-internal fun currentWeekStart(today: String): String {
-    val weekdayIndex =
-        listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-            .indexOf(isoWeekdayLabel(today))
-            .coerceAtLeast(0)
-    return shiftIsoDate(today, -weekdayIndex)
-}
+internal val calendarWeekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+internal fun calendarWeekdayIndex(date: String): Int = calendarWeekdays.indexOf(isoWeekdayLabel(date)).coerceAtLeast(0)
+
+internal fun currentWeekStart(today: String): String = shiftIsoDate(today, -calendarWeekdayIndex(today))
 
 internal fun calendarWeekDays(
     days: List<CalendarDay>,
@@ -319,10 +317,7 @@ internal fun calendarWeeklyStats(
     days: List<CalendarDay>,
     today: String,
 ): Map<String, CalendarWeekStats> {
-    val weekdayIndex =
-        listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-            .indexOf(isoWeekdayLabel(today))
-            .coerceAtLeast(0)
+    val weekdayIndex = calendarWeekdayIndex(today)
     return days
         .flatMap(CalendarDay::entries)
         .filter { entry ->

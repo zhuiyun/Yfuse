@@ -320,6 +320,15 @@ class SearchHomeComponent(
     }
     val access get() = personal.policy
 
+    fun recoverSearch() {
+        when (store.state.recovery(access.value.canManageServers)) {
+            SearchRecovery.AddServer -> onOpenServerSettings()
+            SearchRecovery.ExitPlaylist -> store.accept(SearchIntent.ExitPlaylist)
+            SearchRecovery.ClearFilters -> store.accept(SearchIntent.ClearFilters)
+            SearchRecovery.Retry -> store.accept(SearchIntent.Retry)
+        }
+    }
+
     /** Shares the same fresh-link and sidecar preparation path as the file browser. */
     val fileSources: com.yfuse.feature.filesource.FileSourcesController by lazy {
         val koin =

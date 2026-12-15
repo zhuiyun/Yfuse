@@ -132,10 +132,15 @@ private fun downloadKeyLabel(status: DownloadStatus?): String =
         DownloadStatus.Queued, DownloadStatus.WaitingForWifi, DownloadStatus.Downloading -> "下载中"
     }
 
-/**
- * [detailActionKeys] for the page as [state] has it. [downloads] are this device's copies from the
- * server 播放 is on, by item id; 播放's target is a file once it lists a version of one.
- */
+/** Only offer the file picker while resolving a server file or once one is available. */
+internal val DetailState.canOfferDownload: Boolean
+    get() =
+        when {
+            playServer != null && playTarget?.versions?.isNotEmpty() == true -> true
+            catalogPlayback -> false
+            else -> loading || selectionLoading || sourcesLoading || episodesLoading
+        }
+
 internal fun detailPageActionKeys(
     state: DetailState,
     downloads: Map<String, OfflineMedia>,
@@ -160,11 +165,7 @@ internal fun detailPageActionKeys(
             watchLater = state.watchLater,
             watchLaterMutating = state.watchLaterMutating,
             played = detail.played,
-            downloadable =
-                target
-                    ?.takeIf { state.playServer != null && !state.selectionLoading }
-                    ?.versions
-                    ?.isNotEmpty(),
+            downloadable = state.canOfferDownload,
             download = target?.let { downloads[it.id]?.status },
         ),
         onToggleFavorite = { accept(DetailIntent.ToggleFavorite) },

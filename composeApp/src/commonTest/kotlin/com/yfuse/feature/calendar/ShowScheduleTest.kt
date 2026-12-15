@@ -30,28 +30,32 @@ class ShowScheduleTest {
     }
 
     @Test
-    fun a_month_is_laid_out_in_weeks_that_start_on_sunday() {
+    fun month_and_week_views_both_start_on_monday() {
         val october = scheduleMonthWeeks(ScheduleMonth(2026, 10))
 
         assertEquals(5, october.size)
-        // 2026-10-01 is a Thursday: four days of September lead the first week.
+        // 2026-10-01 falls in the Thursday column.
         assertEquals(
-            listOf(null, null, null, null, "2026-10-01", "2026-10-02", "2026-10-03"),
+            listOf(null, null, null, "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"),
             october.first(),
         )
-        assertEquals("2026-10-31", october.last()[6])
+        assertEquals("2026-10-31", october.last()[5])
         assertTrue(october.all { it.size == 7 })
 
-        // A month that starts on a Sunday and fills four weeks exactly.
+        // Sunday starts in the last column. A Monday can start a four-week February.
         val february = scheduleMonthWeeks(ScheduleMonth(2026, 2))
-        assertEquals(4, february.size)
-        assertEquals("2026-02-01", february.first().first())
-        assertEquals("2026-02-28", february.last().last())
+        assertEquals(5, february.size)
+        assertEquals("2026-02-01", february.first().last())
+        assertEquals("2026-02-28", february.last()[5])
+        val monday = scheduleMonthWeeks(ScheduleMonth(2027, 2))
+        assertEquals(4, monday.size)
+        assertEquals("2027-02-01", monday.first().first())
 
         // December runs into January without borrowing its days.
         val december = scheduleMonthWeeks(ScheduleMonth(2026, 12))
-        assertEquals("2026-12-31", december.last()[4])
-        assertEquals(listOf(null, null), december.last().takeLast(2))
+        assertEquals("2026-12-15", december[2][1])
+        assertEquals("2026-12-31", december.last()[3])
+        assertEquals(listOf(null, null, null), december.last().takeLast(3))
     }
 
     @Test

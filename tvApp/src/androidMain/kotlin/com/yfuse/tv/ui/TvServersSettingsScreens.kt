@@ -184,9 +184,17 @@ internal fun TvServersScreen(
         if (state.servers.isEmpty()) {
             TvEmptyState(
                 title = "连接你的媒体服务器",
-                description = "支持 Emby、Jellyfin 和 Plex，登录后即可在电视上直链播放。",
-                actionLabel = "添加服务器",
-                onAction = { store.accept(ServersIntent.OpenAddDialog) },
+                description = if (access.canManageServers) "支持 Emby、Jellyfin 和 Plex，登录后即可在电视上直链播放。" else "请由家长关联服务器。",
+                actionLabel = if (access.canManageServers) "添加服务器" else "返回导航",
+                onAction = {
+                    if (access.canManageServers) {
+                        store.accept(
+                            ServersIntent.OpenAddDialog,
+                        )
+                    } else {
+                        navigationRequester.requestFocus()
+                    }
+                },
                 focusScope = "servers:empty",
                 focusMemory = focusMemory,
                 focusRequester = contentRequester,
@@ -416,10 +424,13 @@ private fun TvServerDialog(
                         selectable = true,
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("连接协议", color = TvOnSurfaceMuted, fontSize = TvType.body)
                 TvActionButton(
                     label = if (state.form.https) "HTTPS" else "HTTP",
                     stableId = "server-dialog:protocol",
-                    focusScope = "server-dialog:provider",
+                    focusScope = "server-dialog:protocol",
                     focusMemory = focusMemory,
                     onClick = { sendIntent(ServersIntent.ProtocolChanged(!state.form.https)) },
                     modifier = Modifier.width(136.dp),

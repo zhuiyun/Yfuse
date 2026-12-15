@@ -30,7 +30,7 @@ class ConnectedMediaScreen {
         session.changed = { => revision++; onPlayingChanged(session.route == 2) }
         query = session.draftQuery
         session.restore()
-        if (mode != 2 && session.route == 0 && session.items.isEmpty()) { session.load(query) }
+        if (mode != 2 && session.route == 0 && session.items.isEmpty()) { session.refresh() }
         session.changed()
     }
     func aboutToDisappear(): Unit { session.leave(); onPlayingChanged(false) }
@@ -55,7 +55,7 @@ class ConnectedMediaScreen {
                                 Text(if (session.route == 1) { "正在读取可用版本…" } else if (mode == 2) { "正在连接服务器…" } else { "正在更新媒体列表…" }).fontColor(Color(DesignTokens.darkText))
                             }
                             if (!session.loading && !session.error.isEmpty() && session.ready && mode != 2 && session.route == 0 && !session.registry.servers.isEmpty()) {
-                                GlassAction("重新加载", { => session.load(query) })
+                                GlassAction("重新加载", { => session.refresh() })
                             }
                             if (session.route == 1) {
                                 GlassAction(if (mode == 3) { "返回搜索结果" } else { "返回媒体库" }, { => session.back() })
@@ -73,7 +73,7 @@ class ConnectedMediaScreen {
                                         .onChange({ value => query = value; session.draftQuery = value })
                                     Row {
                                         Button("搜索").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).enabled(!session.loading).onClick({ => session.load(query) })
-                                        Button("刷新当前结果").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.load(query) })
+                                        Button("刷新当前结果").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.refresh() })
                                     }
                                     ForEach(session.items.toArray(), { item: MediaItemModel =>
                                         Button(item.title + " · " + item.subtitle).backgroundColor(Color(DesignTokens.glassPanel)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusMedium).width(100.percent)

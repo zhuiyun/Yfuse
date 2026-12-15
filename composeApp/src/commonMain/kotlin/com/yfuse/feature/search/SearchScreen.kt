@@ -239,6 +239,12 @@ private fun SearchHomeScreen(
     val fieldFocusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+
+    fun submitSearch() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        store.accept(SearchIntent.Submit)
+    }
     val routeVisible = LocalRouteVisible.current
     val awaitingFirstResults = state.loading && state.groups.isEmpty()
     // Both waits are earned and then held, on the clock every loader shares: a server that
@@ -348,7 +354,7 @@ private fun SearchHomeScreen(
                     SearchField(
                         query = state.query,
                         onQueryChange = { store.accept(SearchIntent.QueryChanged(it)) },
-                        onSubmit = { store.accept(SearchIntent.Submit) },
+                        onSubmit = ::submitSearch,
                         onClear = { store.accept(SearchIntent.Clear) },
                         focusRequester = fieldFocusRequester,
                         selectRequest = focusRequest,
@@ -480,8 +486,9 @@ private fun SearchHomeScreen(
                     state.error != null ->
                         motionItem(key = "search-results-error") {
                             ErrorState(
-                                message = state.error!!,
-                                onRetry = { store.accept(SearchIntent.Retry) },
+                                message = state.errorMessage(access.canManageServers),
+                                retryLabel = state.recovery(access.canManageServers).label,
+                                onRetry = component::recoverSearch,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -623,7 +630,10 @@ private fun SearchHomeScreen(
                         title = if (state.recent.isEmpty()) "试试搜索" else "搜索记录",
                         terms = state.recent.ifEmpty { suggestedTerms },
                         canEdit = state.recent.isNotEmpty(),
-                        onSelect = { store.accept(SearchIntent.QueryChanged(it)) },
+                        onSelect = {
+                            store.accept(SearchIntent.QueryChanged(it))
+                            submitSearch()
+                        },
                         onForget = { store.accept(SearchIntent.ForgetRecent(it)) },
                         onClearAll = { store.accept(SearchIntent.ClearRecent) },
                     )

@@ -765,7 +765,7 @@ private fun TvDetailHero(
                 if (detail.type.equals("Series", ignoreCase = true)) {
                     item(key = "airing-calendar") {
                         TvActionButton(
-                            label = "追更日历",
+                            label = "追剧日历",
                             stableId = "detail:${detail.id}:calendar",
                             focusScope = "detail:${detail.id}:hero",
                             focusMemory = focusMemory,

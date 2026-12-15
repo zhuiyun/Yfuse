@@ -53,6 +53,35 @@ class SearchStoreTest {
     }
 
     @Test
+    fun addingTheFirstServerRestoresTheSubmittedSearch() =
+        runTest {
+            val registry = testRegistry()
+            val searched = mutableListOf<String>()
+            val people = mutableListOf<String>()
+            val repo =
+                testRepo(dispatcher) { request ->
+                    val calls = if (request.url.encodedPath.endsWith("/Persons")) people else searched
+                    request.url.parameters["SearchTerm"]?.let(calls::add)
+                    json("""{"Items":[]}""")
+                }
+            val store = SearchStoreFactory(DefaultStoreFactory(), repo, registry).create()
+            try {
+                store.accept(SearchIntent.QueryChanged("沙丘"))
+                store.accept(SearchIntent.Submit)
+                advanceUntilIdle()
+                assertEquals(SearchRecovery.AddServer, store.state.recovery(canManageServers = true))
+                assertEquals(SearchRecovery.Retry, store.state.recovery(canManageServers = false))
+                registry.addOrUpdate(SavedServer("a", "http://one", "A", "u", "u", "tok"))
+                advanceUntilIdle()
+                assertEquals(listOf("沙丘"), searched)
+                assertEquals(listOf("沙丘"), people)
+                assertNull(store.state.error)
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun file_source_scope_keeps_queries_local_and_reenabling_servers_runs_current_query() =
         runTest {
             val registry = testRegistry().apply { addOrUpdate(SavedServer("a", "http://one", "A", "u", "u", "tok")) }
@@ -670,6 +699,7 @@ class SearchStoreTest {
                 advanceUntilIdle()
                 // Servers exist; what is missing is the one the playlist named.
                 assertTrue("片单" in store.state.error.orEmpty())
+                assertEquals(SearchRecovery.ExitPlaylist, store.state.recovery(canManageServers = true))
 
                 store.accept(SearchIntent.QueryChanged("沙丘"))
                 store.accept(SearchIntent.Submit)

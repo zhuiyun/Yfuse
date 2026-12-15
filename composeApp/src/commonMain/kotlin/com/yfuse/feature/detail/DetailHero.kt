@@ -74,7 +74,6 @@ import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LiftMenu
-import com.yfuse.core.designsystem.LightPalette
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
@@ -611,25 +610,10 @@ private object TopBarKeyFocusShape : Shape {
 
 // ---------------------------------------------------------------- information sheet
 
-/**
- * 片名 — centred on the artwork's lower edge, with no plate under it.
- *
- * What this replaces: a poster thumbnail and a glass card lifted 16dp over the backdrop.
- * Between them they covered the lower quarter of artwork that is only 40% of the screen
- * tall, to restate a poster the user had just tapped and a title the top bar already
- * carries. Dropping the plate gave the backdrop its height back; riding on the artwork
- * rather than under it means the block costs the picture nothing at all — the artwork now
- * continues beneath 播放 and ends after the primary action.
- *
- * Which is also why the inks here are fixed rather than from the palette: this copy is on
- * a photograph in both themes. The caller keeps the artwork clean behind it — see the
- * `start` on [heroPanelBrush] — so nothing here ever sits half on artwork and half on
- * page, where no single ink would work.
- */
+/** A local scrim follows the measured caption, even when larger type changes its height. */
 @Composable
 internal fun TitleBlock(
     detail: MediaDetail,
-    overviewInk: Color,
     title: String,
     version: MediaVersion?,
     modifier: Modifier = Modifier,
@@ -639,25 +623,38 @@ internal fun TitleBlock(
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
-    val palette = LocalPalette.current
-    val darkArtwork = palette.isDark || palette.background.luminance() < 0.55f
-    val primaryInk = if (darkArtwork) ArtworkInk else LightPalette.text
-    val subInk = if (darkArtwork) ArtworkInkSub else LightArtworkInkSub
-    val faintInk = if (darkArtwork) ArtworkInkFaint else LightArtworkInkFaint
-    val captionShadow = if (darkArtwork) HeroTextShadow else HeroLightTextShadow
+    val primaryInk = ArtworkInk
+    val subInk = ArtworkInkSub
+    val captionShadow = HeroTextShadow
     val accent = LocalAccentColors.current.accent
-    // Keep the title in the artwork's palette. Both gradient stops remain readable on the
-    // supporting page even for near-white posters and saturated accent overrides.
     val titleBrush =
-        remember(accent, primaryInk, palette.background) {
-            val ink = readableSurfaceInk(primaryInk, palette.background, 7f)
-            val tint = readableSurfaceInk(lerp(ink, accent, 0.22f), palette.background, 4.5f)
-            Brush.horizontalGradient(listOf(ink, tint))
+        remember(accent) {
+            val tint = readableSurfaceInk(lerp(ArtworkInk, accent, 0.18f), Color(0xFF525252), 4.5f)
+            Brush.horizontalGradient(listOf(ArtworkInk, tint))
         }
     val arrival = rememberOneTakeArrival(detail.id)
     var row = 0
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val inset = Dimens.pageHorizontal.toPx()
+                val fade = 64.dp.toPx()
+                val ink = Color.Black.copy(alpha = 0.70f)
+                drawRect(
+                    brush =
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            (fade / (size.height + fade * 2)) to ink,
+                            (1f - fade / (size.height + fade * 2)) to ink,
+                            1f to Color.Transparent,
+                            startY = -fade,
+                            endY = size.height + fade,
+                        ),
+                    topLeft = Offset(-inset, -fade),
+                    size = Size(size.width + inset * 2, size.height + fade * 2),
+                )
+            }.padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         com.yfuse.core.designsystem.CinemaClearLogoOrTitle(
@@ -673,7 +670,7 @@ internal fun TitleBlock(
             Spacer(Modifier.height(6.dp))
             RatingBadges(
                 ratings = platformRatings,
-                onArtwork = darkArtwork,
+                onArtwork = true,
                 centered = true,
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
@@ -725,7 +722,7 @@ internal fun TitleBlock(
         }
         detail.overview?.takeIf { it.isNotBlank() }?.let { overview ->
             Spacer(Modifier.height(8.dp))
-            HeroOverview(overview, overviewInk, onReadOverview)
+            HeroOverview(overview, subInk, onReadOverview)
         }
     }
 }
@@ -783,21 +780,8 @@ internal fun primaryActionContentColor(accent: Color): Color {
     return if (whiteContrast >= blackContrast) Color.White else Color.Black
 }
 
-/**
- * Adaptive inks for detail hero text sitting directly over artwork without a dark caption band.
- * Soft contrast-matched text shadows keep copy legible across bright skies and dark scenes alike.
- */
 private val ArtworkInk = Color.White
 private val ArtworkInkSub = Color.White.copy(alpha = 0.92f)
-private val ArtworkInkFaint = Color.White.copy(alpha = 0.84f)
-private val LightArtworkInkSub = Color(0xFF28303E)
-private val LightArtworkInkFaint = Color(0xFF3A4454)
-private val HeroLightTextShadow =
-    androidx.compose.ui.graphics.Shadow(
-        color = Color.White.copy(alpha = 0.72f),
-        offset = Offset(0f, 1f),
-        blurRadius = 12f,
-    )
 
 /** Headline technical badges surfaced in the Hero title block; Dolby Vision and Atmos take priority. */
 private val HeroCoreSpecBadges =

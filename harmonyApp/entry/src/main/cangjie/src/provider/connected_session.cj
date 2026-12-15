@@ -99,6 +99,7 @@ public class ConnectedMediaSession {
             }
         })
     }
+    public func refresh(): Unit { if (!loading) { load(query) } }
     public func more(): Unit { if (!loading && hasMore) { load(query, append: true) } }
     public func open(item: MediaItemModel): Unit {
         if (!ready) { return }

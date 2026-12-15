@@ -47,7 +47,7 @@ internal enum class SourceChoice(
     Server("添加服务器", "连接 Emby、Jellyfin 或 Plex"),
     Iptv("IPTV · 电视直播", "M3U 订阅、频道分组和收藏", "IPTV"),
     Wifi("Wi-Fi 导入视频", "从同一局域网的浏览器传到本机", "Wi-Fi 导入"),
-    Share("添加文件来源", "通过 WebDAV、SMB、Alist 或 OpenList 访问 NAS 与网盘", "NAS / 网盘"),
+    Share("添加文件来源", "通过 WebDAV、SMB、FTP、Alist / OpenList 或云盘接入", "NAS / 网盘"),
 }
 
 /** Called for adult profiles with no saved servers or shares. Read local state only. */
@@ -97,10 +97,22 @@ internal fun SourceShortcuts(choose: (SourceChoice) -> Unit) {
 }
 
 @Composable
-internal fun SourceOptions(choose: (SourceChoice) -> Unit) {
+internal fun SourceOptions(
+    choose: (SourceChoice) -> Unit,
+    wide: Boolean = false,
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-        SourceChoice.entries.forEach { option ->
-            OverlayActionRow(label = option.title, description = option.detail, onClick = { choose(option) })
+        SourceChoice.entries.chunked(if (wide) 2 else 1).forEach { options ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
+                options.forEach { option ->
+                    OverlayActionRow(
+                        label = option.title,
+                        description = option.detail,
+                        modifier = Modifier.weight(1f),
+                        onClick = { choose(option) },
+                    )
+                }
+            }
         }
     }
 }

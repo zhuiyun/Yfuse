@@ -178,7 +178,7 @@ class PhoneRemoteClientTest {
             client.connect("tv-session")
             runCurrent()
             assertEquals(
-                PhoneRemoteState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false),
+                PhoneRemoteState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false),
                 client.state.value,
             )
             assertEquals(0, relay.connects)
@@ -202,7 +202,7 @@ class PhoneRemoteClientTest {
                 runCurrent()
                 val expected =
                     if (status == HttpStatusCode.Unauthorized) {
-                        PhoneRemoteState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false)
+                        PhoneRemoteState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false)
                     } else {
                         PhoneRemoteState.Failed("登录服务暂时不可用，请重试")
                     }

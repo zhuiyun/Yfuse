@@ -81,6 +81,15 @@ internal fun TvSearchHomeScreen(
 ) {
     val state by component.store.states.collectAsState(component.store.state)
     val store = component.store
+    val access by component.access.collectAsState()
+    var focusSubmittedError by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    fun submitSearch() {
+        focusSubmittedError = true
+        keyboard?.hide()
+        store.accept(SearchIntent.Submit)
+    }
     var managingRecent by remember { mutableStateOf(false) }
     var confirmingClear by remember(managingRecent, state.recent, state.query) { mutableStateOf(false) }
     var pendingForget by remember(managingRecent, state.recent, state.query) { mutableStateOf<String?>(null) }
@@ -135,6 +144,14 @@ internal fun TvSearchHomeScreen(
             .flatMap { group ->
                 group.items.map { TvSearchResult(group.serverId, group.serverName, it) }
             }.distinctBy { it.serverId to it.item.id }
+    androidx.compose.runtime.LaunchedEffect(focusSubmittedError, state.error, state.loading) {
+        if (focusSubmittedError && !state.loading) {
+            if (state.error != null && results.isEmpty()) {
+                focusMemory.requestFocus("search:error", "search:error:empty-action")
+            }
+            focusSubmittedError = false
+        }
+    }
     val resultScope = "search:results:${state.searchedQuery}"
     val resultCandidates =
         results.mapIndexed { index, hit ->
@@ -191,7 +208,7 @@ internal fun TvSearchHomeScreen(
         TvSearchField(
             query = state.query,
             onQueryChange = { store.accept(SearchIntent.QueryChanged(it)) },
-            onSubmit = { store.accept(SearchIntent.Submit) },
+            onSubmit = ::submitSearch,
             focusRequester = contentRequester,
             navigationRequester = navigationRequester,
             // The field is not a focus-memory target: say it has focus, or results arriving while
@@ -239,11 +256,12 @@ internal fun TvSearchHomeScreen(
             state.error != null && results.isEmpty() ->
                 TvEmptyState(
                     title = "搜索失败",
-                    description = state.error.orEmpty(),
-                    actionLabel = "重试",
-                    onAction = { store.accept(SearchIntent.Retry) },
+                    description = state.errorMessage(access.canManageServers),
+                    actionLabel = state.recovery(access.canManageServers).label,
+                    onAction = component::recoverSearch,
                     focusScope = "search:error",
                     focusMemory = focusMemory,
+                    navigationRequester = navigationRequester,
                 )
             !state.hasSearched -> {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -299,7 +317,7 @@ internal fun TvSearchHomeScreen(
                                             pendingForget = term
                                         } else {
                                             store.accept(SearchIntent.QueryChanged(term))
-                                            store.accept(SearchIntent.Submit)
+                                            submitSearch()
                                         }
                                     },
                                     modifier = Modifier.width(if (managingRecent) 186.dp else 150.dp),
@@ -334,7 +352,7 @@ internal fun TvSearchHomeScreen(
                                     focusMemory = focusMemory,
                                     onClick = {
                                         store.accept(SearchIntent.QueryChanged(term))
-                                        store.accept(SearchIntent.Submit)
+                                        submitSearch()
                                     },
                                     modifier = Modifier.width(150.dp),
                                     navigationRequester = navigationRequester,

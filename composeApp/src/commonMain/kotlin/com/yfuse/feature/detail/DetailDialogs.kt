@@ -228,7 +228,7 @@ internal fun DetailDownloadSheet(
                 onClose = onClose,
             )
             Text(
-                if (waiting) "正在确认版本和文件，准备好后可选择画质与字幕" else "当前没有可下载的文件，请返回详情切换版本或片源。",
+                if (waiting) "正在确认版本和文件，准备好后可选择画质与字幕" else "当前片源没有可下载的文件。",
                 color = LocalPalette.current.sub,
             )
             com.yfuse.core.designsystem

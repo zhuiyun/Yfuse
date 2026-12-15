@@ -12,10 +12,14 @@ class DetailMoreLiftMenuTest {
         watchLater: Boolean = false,
         watchTogether: (() -> Unit)? = {},
         seasonDownload: String? = null,
+        serverActions: Boolean = true,
+        downloadAvailable: Boolean = true,
         events: MutableList<String> = mutableListOf(),
     ) = detailMoreLiftMenu(
         title = "深海回声",
         played = played,
+        serverActions = serverActions,
+        downloadAvailable = downloadAvailable,
         favoriteAvailable = favoriteAvailable,
         favorite = favorite,
         watchLater = watchLater,
@@ -28,6 +32,13 @@ class DetailMoreLiftMenuTest {
         seasonDownload = seasonDownload,
         onDownloadSeason = { events += "season" },
     )
+
+    @Test
+    fun catalogWithoutFilesKeepsOnlyAvailableActions() {
+        val built = menu(serverActions = false, downloadAvailable = false, watchTogether = null)
+        assertEquals(listOf("全部操作…"), built.actions.map { it.label })
+        assertEquals(1, built.sections.size)
+    }
 
     @Test
     fun theHeldMenuOffersTheEverydayActionsThenTheWholeSheet() {

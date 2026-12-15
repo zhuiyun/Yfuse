@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import com.yfuse.core.model.PlaybackMethod
+import com.yfuse.core.personal.PersonalMediaRef
 import com.yfuse.core.util.takeGraphemes
 import com.yfuse.core.util.withoutControlCharacters
 import io.ktor.http.decodeURLPart
@@ -267,6 +268,25 @@ fun externalPlaybackItem(
                 ?.lowercase()
                 ?.takeIf { it.matches(Regex("video/[a-z0-9.+*-]{1,80}")) },
     )
+
+// Only plain link entries can be restored this way. Widget and trailer ids have other prefixes.
+private val linkId = Regex("external-[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+
+internal val PersonalMediaRef.isStreamLink: Boolean
+    get() = serverId == null && widgetSource == null && serverItemId == mediaKey && linkId.matches(mediaKey)
+
+/** Reuse only the explicitly selected link's opaque identity, never the old request credentials. */
+internal fun ExternalStreamUrl.Accepted.playbackItem(previous: PersonalMediaRef? = null): PlayerMediaItem {
+    val item = externalPlaybackItem(url, externalStreamTitle(url))
+    if (previous == null || !previous.isStreamLink) return item
+    return item.copy(
+        id = previous.mediaKey,
+        watchKey = previous.mediaKey,
+        matchKeys = listOf(previous.mediaKey),
+        mediaType = previous.mediaType,
+        title = previous.title,
+    )
+}
 
 /**
  * True for an entry built by [externalPlaybackItem]. Legacy server-less web entries are still

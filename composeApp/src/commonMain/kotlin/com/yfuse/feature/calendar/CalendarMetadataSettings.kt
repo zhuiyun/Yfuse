@@ -2,24 +2,20 @@ package com.yfuse.feature.calendar
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.YfButton
 import com.yfuse.core.designsystem.YfButtonTone
 import com.yfuse.core.designsystem.YfFormField
@@ -35,24 +31,16 @@ internal fun CalendarMetadataSettings(component: CalendarComponent) {
     Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("排期数据源", style = AppTypography.body.strong, color = palette.text)
         Text("TMDB · 已启用", style = AppTypography.body.medium, color = palette.text)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("TheOtherDB", style = AppTypography.body.medium, color = palette.text)
-                Text("补充已公布的分集日期", style = AppTypography.caption.regular, color = palette.sub)
-            }
-            Switch(
-                modifier =
-                    Modifier.semantics {
-                        contentDescription = "TheOtherDB 排期"
-                    },
-                checked = todbEnabled,
-                onCheckedChange = {
-                    preferences.todbEnabled = it
-                    todbEnabled = it
-                    component.store.accept(CalendarIntent.Refresh)
-                },
-            )
-        }
+        SwitchRow(
+            title = "TheOtherDB 排期",
+            description = "补充已公布的分集日期",
+            checked = todbEnabled,
+            onChange = {
+                preferences.todbEnabled = it
+                todbEnabled = it
+                component.store.accept(CalendarIntent.Refresh)
+            },
+        )
         YfButton(
             label = if (tvdbConfigured) "TVDB · 管理配置" else "TVDB · 配置访问密钥",
             tone = YfButtonTone.Secondary,

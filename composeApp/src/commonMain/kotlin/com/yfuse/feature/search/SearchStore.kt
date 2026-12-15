@@ -97,6 +97,15 @@ data class PersonHit(
     val imageTag: String?,
 )
 
+enum class SearchRecovery(
+    val label: String,
+) {
+    AddServer("添加服务器"),
+    ExitPlaylist("退出片单"),
+    ClearFilters("重置筛选"),
+    Retry("重试"),
+}
+
 /** Immutable for the same reasons as [com.yfuse.feature.home.HomeState]. */
 @Immutable
 data class SearchState(
@@ -129,6 +138,22 @@ data class SearchState(
     val error: String? = null,
 ) {
     val hasSearched: Boolean get() = searchedQuery.isNotEmpty() || playlistName != null
+
+    fun recovery(canManageServers: Boolean): SearchRecovery =
+        when {
+            error == null -> SearchRecovery.Retry
+            serverOptions.isEmpty() && canManageServers -> SearchRecovery.AddServer
+            serverId != null && serverOptions.none { it.id == serverId } ->
+                if (playlistName != null) SearchRecovery.ExitPlaylist else SearchRecovery.ClearFilters
+            else -> SearchRecovery.Retry
+        }
+
+    fun errorMessage(canManageServers: Boolean): String =
+        if (serverOptions.isEmpty() && !canManageServers) {
+            "当前资料没有可用服务器，请由家长关联"
+        } else {
+            error.orEmpty()
+        }
 
     /**
      * The server whose 媒体库 and 风格 筛选 offers: the one picked there, or the only one there
@@ -482,7 +507,18 @@ class SearchStoreFactory(
                     cancelInFlight()
                     dispatch(SearchMsg.ProfileChanged(history?.load().orEmpty()))
                 }
-                is SearchAction.Servers -> syncServers(action.options)
+                is SearchAction.Servers -> {
+                    val previous = state()
+                    syncServers(action.options)
+                    if (previous.error != null &&
+                        previous.serverOptions.isEmpty() &&
+                        action.options.isNotEmpty() &&
+                        previous.query.trim() == previous.searchedQuery &&
+                        previous.hasSearched
+                    ) {
+                        search(previous.query)
+                    }
+                }
             }
         }
 
@@ -816,8 +852,9 @@ class SearchStoreFactory(
                 val message =
                     if (allServers.isEmpty()) {
                         "还没有可用的服务器，请先到「服务器」添加"
+                    } else if (state().playlistName == null) {
+                        "筛选的服务器已移除，请重置筛选"
                     } else {
-                        // Only a smart playlist names one server, and this one has since gone.
                         "片单指定的服务器已不在列表里，退出片单即可搜索全部服务器"
                     }
                 dispatch(SearchMsg.Failed(query, message))

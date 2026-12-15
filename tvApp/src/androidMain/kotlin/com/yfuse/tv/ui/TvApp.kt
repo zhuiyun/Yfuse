@@ -243,7 +243,15 @@ fun TvRoot(component: RootComponent) {
     }
 
     LaunchedEffect(Unit) {
-        navRequesters.getValue(activeTab).requestFocusWhenAttached()
+        val firstConnection =
+            activeTab == RootComponent.Tab.Servers &&
+                component.servers.store.state.servers
+                    .isEmpty()
+        if (firstConnection) {
+            contentRequesters.getValue(activeTab).requestFocusWhenAttached()
+        } else {
+            navRequesters.getValue(activeTab).requestFocusWhenAttached()
+        }
         component.dependencies.playbackReportingCoordinator.flushPending()
     }
 

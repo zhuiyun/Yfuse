@@ -73,7 +73,6 @@ import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
 import com.yfuse.core.designsystem.rememberAnimatedColorState
 import com.yfuse.core.designsystem.rememberArtworkPageColor
 import com.yfuse.core.designsystem.rememberBackdropState
-import com.yfuse.core.designsystem.resolveArtworkPagePalette
 import com.yfuse.core.designsystem.zoomBackAnchor
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.MediaDetail
@@ -465,6 +464,14 @@ fun DetailScreen(component: DetailComponent) {
             }?.tmdbId
             ?.takeIf { it > 0 }
             ?.toString()
+    val downloadAvailable = state.canOfferDownload
+    val catalogError =
+        component.catalog
+            ?.resources
+            ?.collectAsState()
+            ?.value
+            ?.error
+            ?.takeIf { state.catalogPlayback }
     val serverFavoriteAvailable =
         state.server != null &&
             state.playServer
@@ -613,10 +620,6 @@ fun DetailScreen(component: DetailComponent) {
                 artworkAccent = detailAccent,
             ) {
                 val pagePalette = LocalPalette.current
-                val overviewInk =
-                    remember(sampledDetailPageColor, pagePalette.text) {
-                        sampledDetailPageColor?.let { resolveArtworkPagePalette(it).text } ?: pagePalette.text
-                    }
 
                 // A different detail route must always start at its hero. Keying the state by the
                 // route item also prevents a newly opened title inheriting the previous title's offset.
@@ -758,7 +761,6 @@ fun DetailScreen(component: DetailComponent) {
                                         ) {
                                             TitleBlock(
                                                 detail = detail,
-                                                overviewInk = overviewInk,
                                                 title = displayTitle,
                                                 source = state.playSourceDetail?.source ?: detail.source,
                                                 onReadOverview = { overviewExpanded = true },
@@ -791,8 +793,13 @@ fun DetailScreen(component: DetailComponent) {
                                             AnimatedColorContent(detailPlayColorState) { detailPlayColor ->
                                                 DetailActionDock(
                                                     accent = detailPlayColor,
-                                                    label = if (state.playPositionTicks > 0L) "继续播放" else "播放",
-                                                    detailLine = playDetailLine,
+                                                    label =
+                                                        when {
+                                                            catalogError != null -> "重新查找片源"
+                                                            state.playPositionTicks > 0L -> "继续播放"
+                                                            else -> "播放"
+                                                        },
+                                                    detailLine = catalogError ?: playDetailLine,
                                                     resumeTimeLabel = formatResumePosition(state.playPositionTicks),
                                                     resolving = state.resolvingPlay,
                                                     canPlayFromStart = state.playPositionTicks > 0L,
@@ -895,7 +902,11 @@ fun DetailScreen(component: DetailComponent) {
                                             )
                                         }
                                     }
-                                    if (state.server != null || component.catalog != null) {
+                                    if (state.server != null ||
+                                        comparableSources.isNotEmpty() ||
+                                        state.sourcesLoading ||
+                                        state.sourcesError != null
+                                    ) {
                                         motionItem(key = "sources") {
                                             SourceSection(
                                                 sources = comparableSources,
@@ -1099,6 +1110,8 @@ fun DetailScreen(component: DetailComponent) {
                                     detailMoreLiftMenu(
                                         title = shown.title,
                                         played = shown.played,
+                                        serverActions = state.server != null,
+                                        downloadAvailable = downloadAvailable,
                                         favoriteAvailable = serverFavoriteAvailable,
                                         favorite = shown.isFavorite,
                                         watchLater = state.watchLater,
@@ -1176,6 +1189,8 @@ fun DetailScreen(component: DetailComponent) {
                         watchActive =
                             watchRoomAction(watchState, detailWatchKeys(shownDetail, seriesTmdbId)) ==
                                 WatchRoomAction.Share,
+                        serverActions = state.server != null,
+                        downloadAvailable = downloadAvailable,
                         serverFavoriteAvailable = serverFavoriteAvailable,
                         serverFavorite = shownDetail.isFavorite,
                         serverWatchLater = state.watchLater,

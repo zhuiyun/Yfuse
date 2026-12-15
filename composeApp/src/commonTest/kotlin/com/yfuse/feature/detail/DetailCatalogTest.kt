@@ -6,6 +6,10 @@ import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.resume
 import com.russhwolf.settings.MapSettings
 import com.yfuse.core.data.TmdbRepository
+import com.yfuse.core.model.RatingSource
+import com.yfuse.core.model.TmdbDetail
+import com.yfuse.core.model.TmdbItem
+import com.yfuse.core.model.displayRatings
 import com.yfuse.core.sync.playback.PlaybackMutationKind
 import com.yfuse.core.sync.playback.PlaybackSyncStore
 import com.yfuse.core.sync.playback.PlaybackSyncTrigger
@@ -48,6 +52,15 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DetailCatalogTest {
+    @Test
+    fun catalogRatingKeepsItsSourceAndHasNoServerDownload() {
+        val media = WidgetMedia("42", "剧集", type = "tmdb", mediaType = "tv", tmdbId = "42")
+        val item = TmdbItem(42, "剧集", null, null, null, null, "tv", 5.5)
+        val detail = TmdbDetail(item).catalogDetail(WidgetSourceContext("catalog", media))
+        assertEquals(RatingSource.Tmdb, detail.displayRatings().single().source)
+        assertFalse(DetailState(catalogPlayback = true, detail = detail, playTarget = detail).canOfferDownload)
+    }
+
     @Test fun aCatalogPreviewCannotBypassTheEpisodeStreamResolverAndEachPlayRefreshesTheUrl() =
         runTest {
             val fixture = fixture(videoUrl = "https://cdn.example/two-minute-bonus.mp4")

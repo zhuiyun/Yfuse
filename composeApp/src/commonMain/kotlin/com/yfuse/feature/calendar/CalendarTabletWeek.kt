@@ -49,11 +49,7 @@ internal fun TabletWeekCalendar(
     liftMenu: (CalendarDisplayEntry) -> LiftMenu,
 ) {
     val palette = LocalPalette.current
-    val weekdayIndex =
-        listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-            .indexOf(isoWeekdayLabel(today))
-            .coerceAtLeast(0)
-    val weekStart = shiftIsoDate(today, -weekdayIndex)
+    val weekStart = currentWeekStart(today)
     val byDate = remember(days) { days.associateBy(CalendarDay::date) }
     val week =
         remember(days, today) {

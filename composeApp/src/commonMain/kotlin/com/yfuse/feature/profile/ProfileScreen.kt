@@ -139,8 +139,6 @@ import com.yfuse.core.offline.OfflineMedia
 import com.yfuse.core.offline.offlinePlaybackUri
 import com.yfuse.feature.player.PlayerLauncher
 import com.yfuse.feature.player.PlayerMediaItem
-import com.yfuse.feature.player.externalPlaybackItem
-import com.yfuse.feature.player.externalStreamTitle
 import com.yfuse.feature.player.speedLabel
 import com.yfuse.feature.watch.WatchTogetherSettingsIntent
 import kotlinx.coroutines.launch
@@ -364,8 +362,6 @@ fun ProfileScreen(component: ProfileComponent) {
         offlineToPlay = offlineItems.firstOrNull { it.id == id && it.playable && personal.canAccessServer(it.serverId) }
     }
     var openLinkDialog by remember { mutableStateOf(false) }
-    var linkLaunchError by remember { mutableStateOf<String?>(null) }
-    var linkToPlay by remember { mutableStateOf<PlayerMediaItem?>(null) }
     val palette = LocalPalette.current
     val mainListState = rememberLazyListState()
     val rootBottomContentInset = floatingNavigationContentInset()
@@ -435,7 +431,7 @@ fun ProfileScreen(component: ProfileComponent) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
-                                "设置",
+                                "我的与设置",
                                 style = AppTypography.display.medium,
                                 color = LocalPalette.current.text,
                                 modifier = Modifier.semantics { heading() },
@@ -572,7 +568,6 @@ fun ProfileScreen(component: ProfileComponent) {
                                         if (personalPolicy.child) "儿童资料不可用" else "",
                                         embedded = true,
                                         onClick = {
-                                            linkLaunchError = null
                                             openLinkDialog = true
                                         },
                                         icon = AppIcons.SettingsLink,
@@ -822,6 +817,7 @@ fun ProfileScreen(component: ProfileComponent) {
                         ProfilePage.Downloads ->
                             DownloadsScreen(
                                 onBack = component::closePage,
+                                onBrowse = component.onOpenLibrary,
                                 manager = component.offlineMedia,
                                 onPlay = { offlineToPlay = it },
                             )
@@ -873,7 +869,11 @@ fun ProfileScreen(component: ProfileComponent) {
                         ProfilePage.Trakt ->
                             (entry.instance as? ProfileComponent.Child.Trakt)?.let { traktPage ->
                                 com.yfuse.feature.trakt
-                                    .TraktSettingsScreen(traktPage.store, component::closePage)
+                                    .TraktSettingsScreen(
+                                        traktPage.store,
+                                        onBack = component::closePage,
+                                        onOpenAccount = { component.openPage(ProfilePage.Account) },
+                                    )
                             }
 
                         ProfilePage.Root -> settingsIndex()
@@ -932,37 +932,8 @@ fun ProfileScreen(component: ProfileComponent) {
             )
         }
 
-        // 打开链接: the entry has no server behind it, so nothing library-side is added to the
-        // request. A failed launch leaves it set; the next address replaces it and launches again.
-        linkToPlay?.let { item ->
-            PlayerLauncher(
-                items = listOf(item),
-                startIndex = 0,
-                startPositionMs = 0L,
-                onLaunched = {
-                    linkToPlay = null
-                    openLinkDialog = false
-                },
-                onLaunchFailure = {
-                    linkToPlay = null
-                    linkLaunchError = "播放器未能打开，请重试。"
-                },
-            )
-        }
-        if (openLinkDialog) {
-            OpenStreamLinkDialog(
-                opening = linkToPlay != null,
-                launchError = linkLaunchError,
-                clearError = { linkLaunchError = null },
-                onOpen = { url ->
-                    linkLaunchError = null
-                    linkToPlay = externalPlaybackItem(url = url, title = externalStreamTitle(url))
-                },
-                onDismiss = {
-                    linkToPlay = null
-                    openLinkDialog = false
-                },
-            )
+        if (openLinkDialog && !personalPolicy.child) {
+            OpenStreamLinkDialog(onDismiss = { openLinkDialog = false })
         }
 
         // 一起看's two dialogs open from its page and work through that page's store.

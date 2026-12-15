@@ -41,8 +41,7 @@ class DetailScreen {
                     })
                     Text("重新请求所选片源后播放；需要额外请求头或跨域认证的片源将显示错误。").fontColor(Color(DesignTokens.darkSecondary))
                 }
-                Button("收藏 / 剧集列表 · 暂不可用").enabled(false)
-                Text("尚未接入收藏写入和按季枚举，请返回媒体库选择具体单集。").fontColor(Color(DesignTokens.darkSecondary))
+                Text("暂不支持收藏和分季浏览，请在媒体库选择单集。").fontColor(Color(DesignTokens.darkSecondary))
             } else {
                 Text(if (loading) { "正在加载媒体详情…" } else { "尚未选择媒体" }).fontColor(Color(DesignTokens.darkText))
                 Text("从已连接服务器的媒体库或搜索结果打开真实条目。").fontColor(Color(DesignTokens.darkSecondary))
@@ -87,7 +86,7 @@ class AccountSettingsScreen {
             Text("账户与同步").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
             Text("播放进度可保存到本机并上报当前媒体服务器；跨设备加密账户同步尚未接入。").fontColor(Color(DesignTokens.darkSecondary))
             AccentAction("管理已连接的服务器账户", onOpenServers)
-            Button("云端登录 / 导出 / 删除账户 · 暂不可用").enabled(false)
+            Text("云端登录、导出与删除账号暂不可用。").fontColor(Color(DesignTokens.darkSecondary))
             GlassAction("设备会话说明", onOpenSessions)
         }.padding(18).width(100.percent)
     }
@@ -105,6 +104,5 @@ func FeatureUnavailable(title: String, reason: String) {
     Column {
         Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
         Text(reason).fontColor(Color(DesignTokens.darkSecondary))
-        Button("暂不可用").enabled(false).backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkSecondary))
     }.padding(18).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusMedium)
 }

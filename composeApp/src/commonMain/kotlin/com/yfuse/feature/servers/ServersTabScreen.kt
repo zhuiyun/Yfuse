@@ -249,6 +249,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rows = layout == ServerLayout.List || largeText || maxWidth < 344.dp * density.fontScale.coerceAtLeast(1f)
+        val wideGuide = maxWidth >= 720.dp && !largeText
         val gutter = serverPageInset(maxWidth, rows, Dimens.pageHorizontal)
         val gridColumns =
             when {
@@ -375,7 +376,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         }
                         if (canManage) {
                             motionItem(key = "source-choices", span = { GridItemSpan(maxLineSpan) }) {
-                                if (showGuide) SourceOptions(choose) else SourceShortcuts(choose)
+                                if (showGuide) SourceOptions(choose, wide = wideGuide) else SourceShortcuts(choose)
                             }
                             if (hasShares) {
                                 motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {
@@ -405,7 +406,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         ServersHeader(
             hasServers = hasServers,
             onAdd =
-                if (canManage) {
+                if (canManage && !showGuide) {
                     { panel = SourcePanel.Add }
                 } else {
                     null

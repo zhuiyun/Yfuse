@@ -17,9 +17,15 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayButtonRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.YfFormField
+import com.yfuse.core.personal.PersonalEntry
+import com.yfuse.feature.history.historyPositionLabel
 import com.yfuse.feature.player.ExternalStreamUrl
 import com.yfuse.feature.player.MAX_EXTERNAL_STREAM_URL_CHARS
+import com.yfuse.feature.player.PlayerLauncher
+import com.yfuse.feature.player.PlayerMediaItem
+import com.yfuse.feature.player.isStreamLink
 import com.yfuse.feature.player.parseExternalStreamUrl
+import com.yfuse.feature.player.playbackItem
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
@@ -31,13 +37,30 @@ import com.yfuse.core.designsystem.ThemeText as Text
  */
 @Composable
 internal fun OpenStreamLinkDialog(
-    opening: Boolean,
-    launchError: String?,
-    clearError: () -> Unit,
-    onOpen: (String) -> Unit,
+    history: PersonalEntry? = null,
     onDismiss: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf("") }
+    val previous = history?.takeIf { it.media.isStreamLink }
+    val position = previous?.takeUnless { it.completed }?.positionMs?.coerceAtLeast(0L) ?: 0L
+    var pending by remember(previous?.identity) { mutableStateOf<PlayerMediaItem?>(null) }
+    var launchError by remember(previous?.identity) { mutableStateOf<String?>(null) }
+    val opening = pending != null
+    pending?.let { item ->
+        PlayerLauncher(
+            items = listOf(item),
+            startIndex = 0,
+            startPositionMs = position,
+            onLaunched = {
+                pending = null
+                onDismiss()
+            },
+            onLaunchFailure = {
+                pending = null
+                launchError = "播放器未能打开，请重试。"
+            },
+        )
+    }
+    var draft by remember(previous?.identity) { mutableStateOf("") }
     val verdict = remember(draft) { parseExternalStreamUrl(draft) }
     val rejection = (verdict as? ExternalStreamUrl.Rejected)?.reason?.takeIf { draft.isNotBlank() }
 
@@ -45,8 +68,13 @@ internal fun OpenStreamLinkDialog(
     GlassDialog(onDismiss = onDismiss) {
         val palette = LocalPalette.current
         OverlayHeader(
-            title = "打开链接",
-            subtitle = "粘贴 http:// 或 https:// 视频地址，直接用播放器打开。",
+            title = if (previous == null) "打开链接" else "重新输入链接",
+            subtitle =
+                if (previous == null) {
+                    "粘贴 http:// 或 https:// 视频地址，直接用播放器打开。"
+                } else {
+                    "请确认链接指向「${previous.media.title}」同一视频。原地址未保存。"
+                },
             onClose = onDismiss,
         )
         YfFormField(
@@ -54,7 +82,7 @@ internal fun OpenStreamLinkDialog(
             onValueChange = { value ->
                 // One character over the limit is kept, so an over-long paste is refused with a
                 // reason rather than silently cut into a different address.
-                clearError()
+                launchError = null
                 draft =
                     value
                         .replace("\r", "")
@@ -79,11 +107,15 @@ internal fun OpenStreamLinkDialog(
                     "正在打开…"
                 } else if (launchError != null) {
                     "重试播放"
+                } else if (previous != null) {
+                    if (position > 0) "从 ${historyPositionLabel(position)} 继续" else "重新播放"
                 } else {
                     "播放"
                 },
             onDismiss = onDismiss,
-            onConfirm = { (verdict as? ExternalStreamUrl.Accepted)?.let { onOpen(it.url) } },
+            onConfirm = {
+                pending = (verdict as? ExternalStreamUrl.Accepted)?.playbackItem(previous?.media)
+            },
             confirmEnabled = !opening && verdict is ExternalStreamUrl.Accepted,
         )
     }

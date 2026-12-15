@@ -54,6 +54,7 @@ class ServersTabComponent(
     private val themePreferences: ThemePreferences,
     /** Where a newly chosen server is meant to take the user. */
     val onOpenLibrary: () -> Unit,
+    private val onReturnToSearch: () -> Unit = onOpenLibrary,
 ) : ComponentContext by componentContext {
     /** Adding, editing, choosing the default and removing all live in this one store. */
     val store =
@@ -106,9 +107,11 @@ class ServersTabComponent(
         )
     }
 
-    /** Arriving from 库's empty page: the add form, open — unless this profile cannot add one. */
-    fun openAddServer() {
-        if (personal.policy.value.canManageServers) store.accept(ServersIntent.OpenAddDialog)
+    /** Connect the missing source without losing the page that requested it. */
+    fun openAddServer(fromSearch: Boolean = false) {
+        if (personal.policy.value.canManageServers) {
+            store.accept(if (fromSearch) ServersIntent.OpenAddFromSearch else ServersIntent.OpenAddDialog)
+        }
     }
 
     /**
@@ -379,7 +382,10 @@ class ServersTabComponent(
                 if (label !is ServersLabel.ServerAdded) return@onEach
                 // A lapsed sign-in interrupted opening that server; finish what the tap asked for.
                 label.signedInAgain?.let { store.accept(ServersIntent.SelectDefault(it)) }
-                if (label.first || label.signedInAgain != null) onOpenLibrary()
+                when {
+                    label.fromSearch -> onReturnToSearch()
+                    label.first || label.signedInAgain != null -> onOpenLibrary()
+                }
             }.launchIn(scope)
         lifecycle.doOnPause { refreshController.suppressFeedback() }
         lifecycle.doOnDestroy { store.dispose() }

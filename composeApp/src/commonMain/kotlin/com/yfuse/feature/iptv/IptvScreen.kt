@@ -63,6 +63,7 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +107,10 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
             result.fold(onSuccess = { text ->
                 perform {
                     selectedId = repository.add(name.ifBlank { "本地 M3U" }, text = text)
+                    if (url.isBlank()) {
+                        name = ""
+                        confirmDiscard = false
+                    }
                     group = null
                     favoritesOnly = false
                     message = "已导入本地频道"
@@ -132,8 +137,18 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                 }
         }
     var showSubscriptionsTab by remember(subscriptions.isEmpty()) { mutableStateOf(subscriptions.isEmpty()) }
-    GlassDialog(onDismiss = onDismiss, scrollable = false) {
-        OverlayHeader(title = "IPTV · 电视直播", subtitle = "刷新失败可继续使用上次的频道列表", onClose = onDismiss)
+
+    fun canClose(): Boolean {
+        if (name.isBlank() && url.isBlank()) return true
+        confirmDiscard = true
+        return false
+    }
+    GlassDialog(onDismiss = onDismiss, scrollable = false, confirmDismiss = ::canClose) {
+        OverlayHeader(
+            title = "IPTV · 电视直播",
+            subtitle = "刷新失败可继续使用上次的频道列表",
+            onClose = { if (canClose()) onDismiss() },
+        )
         Row(
             Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -204,6 +219,7 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                                     favoritesOnly = false
                                     name = ""
                                     url = ""
+                                    confirmDiscard = false
                                     message = "订阅已添加"
                                     showSubscriptionsTab = false
                                 }
@@ -367,6 +383,21 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = "放弃更改？",
+            message = "已填写的订阅信息还没有保存。",
+            confirmLabel = "放弃",
+            dismissLabel = "继续编辑",
+            destructive = true,
+            emphasizeDismiss = true,
+            onConfirm = {
+                confirmDiscard = false
+                onDismiss()
+            },
+            onDismiss = { confirmDiscard = false },
+        )
     }
     removing?.let { subscription ->
         ConfirmDialog(

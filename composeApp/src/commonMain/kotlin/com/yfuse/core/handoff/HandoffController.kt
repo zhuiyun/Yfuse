@@ -71,7 +71,7 @@ data class HandoffUiState(
     val connectionLabel: String
         get() =
             when {
-                !signedIn -> "请先登录鱼服账号"
+                !signedIn -> "请先登录 Yfuse 账号"
                 online -> "已连接"
                 connectionError != null -> "账号已登录，接力服务未连接"
                 else -> "账号已登录，正在连接接力服务"
