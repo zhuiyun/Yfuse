@@ -2,6 +2,7 @@ package com.yfuse.feature.history
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -341,14 +342,26 @@ class HistoryToolbarInstrumentedTest {
         clickable: Boolean = false,
     ): AccessibilityNodeInfo {
         val deadline = SystemClock.uptimeMillis() + 8000L
+        val automation = instrumentation.uiAutomation
+        val visibleLabels = mutableSetOf<String>()
         while (SystemClock.uptimeMillis() < deadline) {
+            // Replacing a lazy row with the grid invalidates virtual children. The service can
+            // keep the previous button descriptions even after the new frame is on screen.
+            if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
+            visibleLabels.clear()
             val queue = ArrayDeque<AccessibilityNodeInfo>()
-            instrumentation.uiAutomation.rootInActiveWindow?.let(queue::addLast)
+            automation.rootInActiveWindow?.let(queue::addLast)
             while (queue.isNotEmpty()) {
                 val node = queue.removeFirst()
+                if (Build.VERSION.SDK_INT < 34 && !node.refresh()) continue
+                if (node.isVisibleToUser) node.contentDescription?.let { visibleLabels.add(it.toString()) }
                 if (node.isVisibleToUser &&
                     (
                         node.contentDescription?.toString() == label ||
+                            node.actionList.any {
+                                it.id == AccessibilityNodeInfo.ACTION_CLICK &&
+                                    it.label?.toString() == label
+                            } ||
                             node.text
                                 ?.toString()
                                 ?.lineSequence()
@@ -365,7 +378,7 @@ class HistoryToolbarInstrumentedTest {
             SystemClock.sleep(50)
         }
         capture("missing-action")
-        throw AssertionError("Missing action $label")
+        throw AssertionError("Missing action $label. Visible descriptions $visibleLabels")
     }
 
     private fun capture(name: String) {
