@@ -545,6 +545,8 @@ class SeriesCalendarLoadingTest {
                     )
                 assertTrue(repository.calendar(today = "2026-08-25", forceRefresh = true).getOrThrow().isNotEmpty())
                 assertTrue(repository.homeCalendar(today = "2026-08-25", forceRefresh = true).getOrThrow().isNotEmpty())
+                assertTrue(repository.followedCalendar(today = "2026-08-25").getOrThrow().isEmpty())
+                follows.setReminder(272938, CalendarReminderMode.AtBroadcast)
                 assertTrue(repository.followedCalendar(today = "2026-08-25").getOrThrow().isNotEmpty())
                 assertTrue(
                     repository

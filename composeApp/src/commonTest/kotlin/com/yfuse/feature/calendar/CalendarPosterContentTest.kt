@@ -13,14 +13,11 @@ import kotlin.test.assertTrue
 
 class CalendarPosterContentTest {
     @Test
-    fun filtering_selects_the_first_future_update_but_all_keeps_the_date_chosen_by_the_user() {
-        val days = listOf(CalendarDay("2026-11-05", listOf(entry)))
-        assertEquals(
-            "2026-11-05",
-            calendarDateAfterFiltering(days, "2026-11-04", "2026-11-04", CalendarFilter.Upcoming),
-        )
-        assertEquals("2026-11-03", calendarDateAfterFiltering(days, "2026-11-04", "2026-11-03", CalendarFilter.All))
-        assertEquals("2026-11-04", calendarDateAfterFiltering(days, "2026-11-04", "2026-11-05", CalendarFilter.Today))
+    fun switching_categories_keeps_an_available_date_or_uses_the_next_broadcast() {
+        val days = listOf(CalendarDay("2026-11-05", listOf(entry)), CalendarDay("2026-11-06", listOf(entry)))
+        assertEquals("2026-11-05", calendarDateAfterFiltering(days, "2026-11-04", "2026-11-04"))
+        assertEquals("2026-11-06", calendarDateAfterFiltering(days, "2026-11-04", "2026-11-06"))
+        assertEquals("2026-11-06", calendarDateAfterFiltering(days, "2026-11-07", "2026-11-07"))
     }
 
     @Test

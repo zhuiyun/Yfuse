@@ -10,9 +10,9 @@ function receiver() {
   const messages = [];
   const overlay = { hidden: true };
   const profile = { videoCodec: 'dvhe.05.06', audioCodec: 'ec-3', dolbyVision: true, dolbyAtmos: true };
-  const mediaFor = (revision) => ({
+  const mediaFor = (revision, queueIndex = 0) => ({
     contentId: 'https://example.invalid/movie-' + revision + '.mp4',
-    customData: { yfuseRevision: revision, yfuseProfile: profile },
+    customData: { yfuseRevision: revision, yfuseQueueIndex: queueIndex, yfuseProfile: profile },
   });
   let media = mediaFor(1);
   const player = {
@@ -52,14 +52,14 @@ function receiver() {
     messages, emit, overlay, mediaFor,
     loadRequest: (request) => interceptors.get('LOAD')(request),
     receipt: () => messages.filter((message) => message.type === 'output.receipt').at(-1),
-    load(revision, intercept = true) {
-      media = mediaFor(revision);
+    load(revision, intercept = true, queueIndex = 0) {
+      media = mediaFor(revision, queueIndex);
       if (intercept) interceptors.get('LOAD')({ media });
     },
-    status(revision, hdrType = 'DV') {
+    status(revision, hdrType = 'DV', queueIndex = 0) {
       emit('MEDIA_STATUS', { mediaStatus: {
         playerState: 'PLAYING', videoInfo: { hdrType },
-        ...(revision == null ? {} : { media: mediaFor(revision) }),
+        ...(revision == null ? {} : { media: mediaFor(revision, queueIndex) }),
       } });
     },
   };
@@ -110,6 +110,22 @@ test('automatic queue advance is scoped even without a LOAD interceptor callback
   assert.equal(app.receipt().playbackConfirmed, false);
   assert.equal(app.receipt().dolbyVisionOutput, false);
   assert.equal(app.receipt().dolbyAtmosOutput, false);
+});
+
+test('a late status or error from the previous queue item cannot update the current one', () => {
+  const app = receiver();
+  app.status(1);
+  app.load(1, false, 1);
+  app.emit('PLAYING');
+  assert.equal(app.receipt().playbackConfirmed, false);
+  assert.equal(app.receipt().queueIndex, 1);
+  app.status(1, 'HDR10', 1);
+  app.status(1, 'DV', 0);
+  app.emit('ERROR', { media: app.mediaFor(1, 0) });
+  assert.equal(app.overlay.hidden, true);
+  assert.equal(app.receipt().playbackConfirmed, true);
+  assert.equal(app.receipt().dolbyVisionOutput, false);
+  assert.equal(app.receipt().queueIndex, 1);
 });
 
 test('reloading the same revision clears previous playback evidence', () => {

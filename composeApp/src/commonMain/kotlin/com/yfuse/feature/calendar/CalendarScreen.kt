@@ -5,10 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -57,11 +52,9 @@ import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
-import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberDisclosureProgress
-import com.yfuse.core.designsystem.solidGlass
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.model.CalendarEntry
@@ -109,28 +102,53 @@ fun CalendarScreen(component: CalendarComponent) {
             }
             mask
         }
+    val followedSeries by component.followStore.followed.collectAsState()
     val state =
-        remember(original, restrict) {
+        remember(original, restrict, followedSeries) {
+            val tracked = followedSeries.mapTo(hashSetOf(), FollowedSeries::tmdbId)
+
+            fun display(days: List<CalendarDay>) =
+                protectCalendarDays(days, restrict).map { day ->
+                    day.copy(
+                        entries =
+                            day.entries.map { entry ->
+                                val followed = entry.episode.showTmdbId in tracked
+                                if (entry.followed == followed) entry else entry.copy(followed = followed)
+                            },
+                    )
+                }
+            val current = display(original.days)
             original.copy(
-                days = protectCalendarDays(original.days, restrict),
-                confirmedDays = protectCalendarDays(original.confirmedDays, restrict),
+                days = current,
+                confirmedDays =
+                    if (original.days ===
+                        original.confirmedDays
+                    ) {
+                        current
+                    } else {
+                        display(original.confirmedDays)
+                    },
             )
         }
-    val followedSeries by component.followStore.followed.collectAsState()
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val days = state.visibleDays
-    val dayDates = remember(days) { days.map(CalendarDay::date) }
     var selectedDate by rememberSaveable(state.today) { mutableStateOf(state.today) }
-    LaunchedEffect(state.filter, state.platform, state.contentFilter, dayDates, state.loading) {
-        if (state.loading && dayDates.isEmpty()) return@LaunchedEffect
-        selectedDate = calendarDateAfterFiltering(days, state.today, selectedDate, state.filter)
+    var pickedDate by rememberSaveable(state.today, state.filter) { mutableStateOf(false) }
+    val dayDates = remember(days) { days.map(CalendarDay::date) }
+    LaunchedEffect(state.filter, dayDates, state.refreshing) {
+        if (!state.refreshing && !pickedDate) {
+            selectedDate = calendarDateAfterFiltering(days, state.today, selectedDate)
+        }
     }
     val bottomContentInset = systemNavigationContentInset()
     val share = rememberShareHandler()
-    var scheduleChanges by remember(state.loading, state.days) {
-        mutableStateOf(component.scheduleChanges())
-    }
+    var changesRevision by remember { mutableStateOf(0) }
+    val scheduleChanges =
+        remember(days, state.refreshing, changesRevision) {
+            val ids = days.flatMap(CalendarDay::entries).mapTo(hashSetOf()) { it.episode.showTmdbId }
+            component.scheduleChanges().filter { it.tmdbId in ids }
+        }
     var changesExpanded by rememberSaveable { mutableStateOf(false) }
     var dialogEntry by remember { mutableStateOf<CalendarEntry?>(null) }
     var dialogSeriesDays by remember { mutableStateOf<List<CalendarDay>?>(null) }
@@ -140,8 +158,6 @@ fun CalendarScreen(component: CalendarComponent) {
     // later, it wrote its show's schedule under the next show's sheet, which found nothing of its
     // own there and vanished.
     var dialogRefresh by remember { mutableStateOf<Job?>(null) }
-    var filtersExpanded by remember { mutableStateOf(false) }
-    var weekBoardEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(dialogEntry?.episode?.titleKey) {
         dialogRefresh?.cancel()
@@ -170,8 +186,9 @@ fun CalendarScreen(component: CalendarComponent) {
                 dialogEntry = null
                 dialogSeriesDays = null
             }
-            filtersExpanded -> filtersExpanded = false
             changesExpanded -> changesExpanded = false
+            state.section == CalendarSection.Settings ->
+                component.store.accept(CalendarIntent.SelectSection(CalendarSection.Tracking))
             state.section != CalendarSection.Schedule ->
                 component.store.accept(CalendarIntent.SelectSection(CalendarSection.Schedule))
             else -> component.onBack()
@@ -180,7 +197,6 @@ fun CalendarScreen(component: CalendarComponent) {
     PlatformBackHandler(
         enabled =
             dialogEntry != null ||
-                filtersExpanded ||
                 changesExpanded ||
                 state.section != CalendarSection.Schedule,
         onBack = handleBack,
@@ -191,9 +207,7 @@ fun CalendarScreen(component: CalendarComponent) {
     // for the hero remain white on this light full-screen page.
     StatusBarIconStyle(darkIcons = !palette.isDark)
 
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val canUseWeekBoard = maxWidth >= com.yfuse.core.designsystem.WindowWidthBreakpoints.expanded
-        val showWeekBoard = canUseWeekBoard && weekBoardEnabled
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // Light, frameless header matching PlaybackHistory / SettingsPage instead of a heavy full-width glass pill.
             Row(
@@ -231,14 +245,18 @@ fun CalendarScreen(component: CalendarComponent) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "追剧日历",
+                        state.section.label,
                         style = AppTypography.section.strong,
                         color = palette.text,
                         textAlign = TextAlign.Start,
                     )
                     if (state.section == CalendarSection.Schedule) {
                         Text(
-                            "本机时区 · ${java.util.TimeZone.getDefault().id}",
+                            when {
+                                state.filter == CalendarFilter.Domestic -> "按本机时间显示"
+                                state.foreignChartRefreshFailed -> if (days.isEmpty()) "热榜暂时无法加载" else "热榜更新失败 · 保留已有排期"
+                                else -> "TMDB 播出热榜 · 含已追外剧"
+                            },
                             style = AppTypography.caption.regular,
                             color = palette.sub2,
                         )
@@ -249,81 +267,40 @@ fun CalendarScreen(component: CalendarComponent) {
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (state.section == CalendarSection.Schedule && canUseWeekBoard) {
+                    if (state.section != CalendarSection.Settings) {
+                        val target =
+                            if (state.section ==
+                                CalendarSection.Schedule
+                            ) {
+                                CalendarSection.Tracking
+                            } else {
+                                CalendarSection.Settings
+                            }
                         Text(
-                            if (weekBoardEnabled) "周看板" else "单日",
+                            target.label,
                             style = AppTypography.caption.strong,
-                            color = if (weekBoardEnabled) accent.accent else palette.text,
+                            color = accent.accent,
                             modifier =
                                 Modifier
                                     .pressableTarget(
                                         shape = AppShapes.pill,
                                         role = Role.Button,
-                                        onClickLabel = if (weekBoardEnabled) "切换单日视图" else "切换周看板视图",
-                                        onClick = { weekBoardEnabled = !weekBoardEnabled },
-                                    ).clip(AppShapes.pill)
-                                    .background(
-                                        if (weekBoardEnabled) {
-                                            accent.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
-                                        } else {
-                                            toolbarFill
+                                        onClickLabel = target.label,
+                                        onClick = {
+                                            changesExpanded = false
+                                            component.store.accept(CalendarIntent.SelectSection(target))
                                         },
-                                    ).heightIn(min = CalendarToolbarControlHeight)
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    ).clip(AppShapes.pill)
+                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
+                                    .heightIn(min = CalendarToolbarControlHeight)
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
                         )
-                    }
-                    if (state.section == CalendarSection.Schedule) {
-                        Row(
-                            Modifier
-                                .pressableTarget(
-                                    shape = AppShapes.pill,
-                                    role = Role.Button,
-                                    onClickLabel = if (filtersExpanded) "收起日历筛选" else "展开日历筛选",
-                                    onClick = { filtersExpanded = !filtersExpanded },
-                                ).clip(AppShapes.pill)
-                                .background(
-                                    if (filtersExpanded || state.filter != CalendarFilter.All) {
-                                        accent.accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
-                                    } else {
-                                        toolbarFill
-                                    },
-                                ).heightIn(min = CalendarToolbarControlHeight)
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(
-                                state.filter.label,
-                                style = AppTypography.caption.strong,
-                                color =
-                                    if (filtersExpanded ||
-                                        state.filter != CalendarFilter.All
-                                    ) {
-                                        accent.accent
-                                    } else {
-                                        palette.text
-                                    },
-                            )
-                            Icon(
-                                AppIcons.ChevronDown,
-                                contentDescription = null,
-                                tint =
-                                    if (filtersExpanded ||
-                                        state.filter != CalendarFilter.All
-                                    ) {
-                                        accent.accent
-                                    } else {
-                                        palette.sub
-                                    },
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
                     }
                     Box(
                         Modifier
                             .pressableTarget(
                                 CircleShape,
-                                enabled = !state.loading,
+                                enabled = !state.refreshing,
                                 onClickLabel = "刷新追剧日历",
                             ) { component.store.accept(CalendarIntent.Refresh) }
                             .size(CalendarToolbarControlHeight)
@@ -331,7 +308,7 @@ fun CalendarScreen(component: CalendarComponent) {
                             .background(toolbarFill),
                         contentAlignment = Alignment.Center,
                     ) {
-                        InlineLoadingContent(loading = state.loading, slotSize = 15.dp, color = accent.accent) {
+                        InlineLoadingContent(loading = state.refreshing, slotSize = 15.dp, color = accent.accent) {
                             Icon(
                                 AppIcons.Refresh,
                                 contentDescription = "刷新",
@@ -343,15 +320,20 @@ fun CalendarScreen(component: CalendarComponent) {
                 }
             }
 
-            CalendarSectionBar(
-                selected = state.section,
-                onSelect = { component.store.accept(CalendarIntent.SelectSection(it)) },
-            )
+            if (state.section == CalendarSection.Schedule) {
+                CalendarCategoryBar(
+                    selected = state.filter,
+                    onSelect = {
+                        changesExpanded = false
+                        component.store.accept(CalendarIntent.SelectFilter(it))
+                    },
+                )
+            }
             Spacer(Modifier.height(4.dp))
 
             Column(Modifier.fillMaxSize()) {
                 if (state.section == CalendarSection.Schedule) {
-                    if (state.error != null && days.isNotEmpty()) {
+                    if (state.refreshNotice != null) {
                         Text(
                             if (state.confirmedDays.isNotEmpty()) {
                                 "状态更新失败，正在显示上次结果 · 点击重试"
@@ -368,50 +350,6 @@ fun CalendarScreen(component: CalendarComponent) {
                                     })
                                     .touchTarget(),
                         )
-                    }
-                    if (scheduleChanges.isNotEmpty() && showWeekBoard) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = Dimens.pageHorizontal)
-                                .padding(top = 2.dp, bottom = 4.dp)
-                                .clip(AppShapes.thumb)
-                                .background(accent.accent.copy(alpha = if (palette.isDark) 0.14f else 0.08f))
-                                .pressable(
-                                    role = Role.Button,
-                                    onClickLabel =
-                                        if (changesExpanded) {
-                                            "收起排期调整"
-                                        } else {
-                                            "查看 ${scheduleChanges.size} 条排期调整"
-                                        },
-                                    onClick = { changesExpanded = !changesExpanded },
-                                ).padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                "${scheduleChanges.size} 条排期有调整",
-                                style = AppTypography.caption.medium,
-                                color = accent.accent,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    if (changesExpanded) "收起" else "查看",
-                                    style = AppTypography.caption.strong,
-                                    color = accent.accent,
-                                )
-                                Icon(
-                                    if (changesExpanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = accent.accent,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
                     }
                     DisclosureContent(
                         expanded = changesExpanded && scheduleChanges.isNotEmpty(),
@@ -443,84 +381,50 @@ fun CalendarScreen(component: CalendarComponent) {
                                     Modifier
                                         .align(Alignment.End)
                                         .pressable {
-                                            component.acknowledgeScheduleChanges()
-                                            scheduleChanges = emptyList()
+                                            component.acknowledgeScheduleChanges(scheduleChanges)
+                                            changesRevision++
                                             changesExpanded = false
                                         }.touchTarget(),
                             )
                         }
                     }
-                    val filterProgress = rememberDisclosureProgress(filtersExpanded)
-                    DisclosureContent(filtersExpanded, filterProgress) {
-                        LazyRow(
-                            modifier = Modifier.selectableGroup(),
-                            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(CalendarFilter.entries, key = { it.name }) { filter ->
-                                val active = filter == state.filter
-                                YfChip(
-                                    label = filter.label,
-                                    selected = active,
-                                    onClick = {
-                                        component.store.accept(CalendarIntent.SelectFilter(filter))
-                                        filtersExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-
                     SkeletonHandoff(
-                        loading = state.loading && days.isEmpty(),
+                        loading = (state.loading || state.refreshing) && days.isEmpty(),
                         modifier = Modifier.fillMaxSize(),
                         skeleton = { CalendarLoadingContent() },
                     ) {
                         when {
                             state.error != null && days.isEmpty() ->
                                 ErrorState(
-                                    message = state.error!!,
+                                    message = state.error,
+                                    animateEntrance = false,
                                     onRetry = { component.store.accept(CalendarIntent.Refresh) },
                                     modifier = Modifier.align(Alignment.Center),
                                 )
 
-                            state.filteredToNothing ->
-                                PageHint(
-                                    "这段时间「${state.filter.label}」没有更新",
-                                    Modifier.align(Alignment.Center),
-                                    actionLabel = "查看全部",
-                                    onAction = {
-                                        component.store.accept(CalendarIntent.ResetFilters)
-                                    },
-                                )
-
                             days.isEmpty() ->
                                 PageHint(
-                                    "这段时间没有查到在播剧集",
+                                    if (state.filter == CalendarFilter.Domestic) {
+                                        "近期暂无国产剧排期"
+                                    } else if (state.foreignChartRefreshFailed) {
+                                        "热榜暂时无法加载，近期没有可显示的已追外剧排期"
+                                    } else {
+                                        "近期暂无热门或已追外剧排期"
+                                    },
                                     Modifier.align(Alignment.Center),
-                                    actionLabel = "刷新",
+                                    actionLabel = "刷新排期",
+                                    animateEntrance = false,
                                     onAction = { component.store.accept(CalendarIntent.Refresh) },
                                 )
 
-                            showWeekBoard ->
-                                CalendarWeekBoard(
-                                    days = days,
-                                    today = state.today,
-                                    bottomContentInset = bottomContentInset,
-                                    onOpen = { entry -> dialogEntry = entry },
-                                )
-
                             else ->
-                                AdaptiveCalendarResults(
+                                CalendarPosterResults(
                                     days = days,
                                     today = state.today,
                                     selectedDate = selectedDate,
-                                    onSelectDate = { date ->
-                                        selectedDate = date
-                                        if (state.filter == CalendarFilter.Today && date != state.today) {
-                                            component.store.accept(CalendarIntent.SelectFilter(CalendarFilter.All))
-                                        }
+                                    onSelectDate = {
+                                        pickedDate = true
+                                        selectedDate = it
                                     },
                                     scheduleChangesCount = scheduleChanges.size,
                                     changesExpanded = changesExpanded,
@@ -560,7 +464,8 @@ fun CalendarScreen(component: CalendarComponent) {
                         followedSeries = followedSeries,
                         component = component,
                         bottomContentInset = bottomContentInset,
-                        onExportCalendar = { share.shareCalendar(component.exportCalendar(state.days)) },
+                        onOpenCalendar = { dialogEntry = it },
+                        onExportCalendar = { share.shareCalendar(component.exportCalendar(state.visibleDays)) },
                         onExportDiagnostics = {
                             share.shareText(component.diagnosticReport(state.days))
                         },
@@ -615,125 +520,13 @@ fun CalendarScreen(component: CalendarComponent) {
 }
 
 @Composable
-private fun CalendarWeekBoard(
-    days: List<CalendarDay>,
-    today: String,
-    bottomContentInset: androidx.compose.ui.unit.Dp,
-    onOpen: (CalendarEntry) -> Unit,
-) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current.accent
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The board only opens on an expanded window, and a day column is 240dp because that is
-        // what its entries are readable at. A wider window divides what it has between the days
-        // instead of leaving the extra width empty beside them; a window that cannot afford 240dp
-        // a day keeps 240dp and scrolls, which is what it did before.
-        val available = maxWidth - Dimens.pageHorizontal * 2 - 12.dp * (days.size - 1).coerceAtLeast(0)
-        val dayWidth = (available / days.size.coerceAtLeast(1)).coerceIn(240.dp, 320.dp)
-        LazyRow(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                PaddingValues(
-                    start = Dimens.pageHorizontal,
-                    end = Dimens.pageHorizontal,
-                    top = 4.dp,
-                    bottom = bottomContentInset + 16.dp,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(days, key = { it.date }) { day ->
-                val isToday = day.date == today
-                Column(
-                    Modifier
-                        .width(dayWidth)
-                        .fillMaxHeight()
-                        .clip(AppShapes.card)
-                        .solidGlass(
-                            shape = AppShapes.card,
-                            fill = palette.card,
-                            border = if (isToday) accent.copy(alpha = 0.6f) else palette.border,
-                        ).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (isToday) "今天 · ${day.date.takeLast(5)}" else day.date.takeLast(5),
-                            style = AppTypography.body.strong,
-                            color = if (isToday) accent else palette.text,
-                        )
-                        Text(
-                            "${day.entries.size} 部",
-                            style = AppTypography.caption.medium,
-                            color = palette.sub2,
-                        )
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        day.entries.forEach { entry ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(AppShapes.thumb)
-                                    .background(palette.text.copy(alpha = if (palette.isDark) 0.07f else 0.04f))
-                                    .border(
-                                        1.dp,
-                                        if (entry.followed) {
-                                            accent.copy(
-                                                alpha = 0.45f,
-                                            )
-                                        } else {
-                                            palette.border.copy(alpha = 0.4f)
-                                        },
-                                        AppShapes.thumb,
-                                    ).pressable(
-                                        haptic = HapticSignal.Select,
-                                        focusShape = AppShapes.thumb,
-                                        onClick = { onOpen(entry) },
-                                    ).padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    entry.episode.showTitle.ifBlank { entry.episode.episodeTitle.orEmpty() },
-                                    style = AppTypography.caption.strong,
-                                    color = palette.text,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    listOfNotNull(
-                                        entry.episode.episodeNumber
-                                            .takeIf { it > 0 }
-                                            ?.let { "第 $it 集" },
-                                        if (entry.followed) "已追" else null,
-                                    ).joinToString(" · ").ifBlank { entry.episode.episodeTitle.orEmpty() },
-                                    style = AppTypography.caption.regular,
-                                    color = if (entry.followed) accent else palette.sub,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarSectionBar(
-    selected: CalendarSection,
-    onSelect: (CalendarSection) -> Unit,
+private fun CalendarCategoryBar(
+    selected: CalendarFilter,
+    onSelect: (CalendarFilter) -> Unit,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val entries = CalendarSection.entries
+    val entries = CalendarFilter.entries
     Row(
         modifier =
             Modifier
@@ -792,6 +585,7 @@ private fun CalendarAuxiliaryPane(
     followedSeries: List<FollowedSeries>,
     component: CalendarComponent,
     bottomContentInset: androidx.compose.ui.unit.Dp,
+    onOpenCalendar: (CalendarEntry) -> Unit,
     onExportCalendar: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
@@ -800,13 +594,8 @@ private fun CalendarAuxiliaryPane(
         CalendarSection.Tracking ->
             CalendarTrackingPane(
                 followedSeries = followedSeries,
-                calendarDays = state.confirmedDays.ifEmpty { state.days },
-                component = component,
-                bottomContentInset = bottomContentInset,
-            )
-        CalendarSection.Resources ->
-            CalendarResourcesPane(
-                days = state.confirmedDays.ifEmpty { state.days },
+                onOpenCalendar = onOpenCalendar,
+                calendarDays = state.days,
                 component = component,
                 bottomContentInset = bottomContentInset,
             )

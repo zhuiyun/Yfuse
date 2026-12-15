@@ -4,8 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,9 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -62,10 +64,31 @@ fun WatchReactionOverlay(
     insetEnd: Dp = DefaultInsetEnd,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) {
-        reactions.forEach { burst ->
-            key(burst.id) {
-                ReactionBubble(burst = burst, insetEnd = insetEnd, onFinished = onFinished)
+    if (reactions.isEmpty()) return
+    val stationary = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val end = if (maxWidth - insetEnd >= 80.dp) insetEnd else DefaultInsetEnd
+        val bottom = minOf(150.dp, maxHeight / 3f)
+        val anchor = Modifier.align(Alignment.BottomEnd).padding(end = end, bottom = bottom)
+        if (stationary) {
+            val rowHeight = with(LocalDensity.current) { 32.sp.toDp() } + 18.dp
+            val limit = ((maxHeight - bottom) / rowHeight).toInt().coerceIn(1, 3)
+            // Retire overflow immediately, otherwise an old reaction can reappear as a new one expires.
+            LaunchedEffect(reactions, limit) {
+                reactions.dropLast(limit).forEach { onFinished(it.id) }
+            }
+            Column(
+                modifier = anchor,
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                reactions.takeLast(limit).forEach { burst ->
+                    key(burst.id) { ReactionBubble(burst, onFinished) }
+                }
+            }
+        } else {
+            reactions.forEach { burst ->
+                key(burst.id) { ReactionBubble(burst, onFinished, anchor) }
             }
         }
     }
@@ -75,10 +98,10 @@ fun WatchReactionOverlay(
 private val DefaultInsetEnd = 26.dp
 
 @Composable
-private fun BoxScope.ReactionBubble(
+private fun ReactionBubble(
     burst: WatchReactionBurst,
-    insetEnd: Dp,
     onFinished: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     // 静息 keeps the fade and nothing else: no rise, no overshoot, no sway or tilt.
@@ -96,9 +119,7 @@ private fun BoxScope.ReactionBubble(
     }
 
     Row(
-        Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = insetEnd, bottom = 150.dp)
+        modifier
             .graphicsLayer {
                 val progress = rise.value
                 when {

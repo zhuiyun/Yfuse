@@ -130,7 +130,7 @@ fun DeviceHandoffScreen(
                             Section(title = "在线设备") {
                                 SettingsCard {
                                     SettingRow(
-                                        if (state.signedIn) "连接状态" else "登录鱼服账号",
+                                        if (state.signedIn) "连接状态" else "登录 Yfuse 账号",
                                         if (state.signedIn) state.connectionLabel else "登录后可连接其他设备",
                                         modifier = Modifier.contentHandoff(state.connectionLabel),
                                         embedded = true,
@@ -208,7 +208,7 @@ fun DeviceHandoffScreen(
                         item {
                             Section(title = "使用说明") {
                                 ThemeText(
-                                    "两台设备需登录同一鱼服账号并保持在线。接收设备确认就绪后，本机才会暂停。",
+                                    "两台设备需登录同一 Yfuse 账号并保持在线。接收设备确认就绪后，本机才会暂停。",
                                     style = AppTypography.caption.regular,
                                     color = palette.sub2,
                                 )

@@ -19,7 +19,7 @@ class CalendarStateTest {
             CalendarState(
                 days = listOf(CalendarDay("2026-11-03", listOf(upcoming))),
                 today = "2026-11-04",
-                filter = CalendarFilter.Upcoming,
+                filter = CalendarFilter.Foreign,
             )
         assertEquals(listOf(upcoming), state.visibleDays.single().entries)
     }
@@ -64,24 +64,22 @@ class CalendarStateTest {
         CalendarState(
             loading = false,
             days = days.toList(),
-            // Indexing tests exercise the complete oldest-first window. Production defaults to
-            // Today, which intentionally collapses that window to one visible day.
-            filter = CalendarFilter.All,
+            filter = CalendarFilter.Foreign,
             today = "2026-08-01",
         )
 
     @Test
-    fun mine_keeps_only_shows_the_library_holds() {
+    fun domestic_does_not_include_foreign_series() {
         val subject =
             state(
                 CalendarDay(
                     "2026-08-01",
                     listOf(
-                        entry("跟的剧", "2026-08-01", seriesItemId = "series-1"),
+                        entry("跟的剧", "2026-08-01", origin = ShowOrigin.Domestic, seriesItemId = "series-1"),
                         entry("没跟的剧", "2026-08-01"),
                     ),
                 ),
-            ).copy(filter = CalendarFilter.Mine)
+            ).copy(filter = CalendarFilter.Domestic)
 
         val titles = subject.visibleDays.flatMap { it.entries }.map { it.episode.showTitle }
 
@@ -93,8 +91,8 @@ class CalendarStateTest {
         val subject =
             state(
                 CalendarDay("2026-07-31", listOf(entry("没跟的剧", "2026-07-31"))),
-                CalendarDay("2026-08-01", listOf(entry("跟的剧", "2026-08-01", seriesItemId = "s"))),
-            ).copy(filter = CalendarFilter.Mine)
+                CalendarDay("2026-08-01", listOf(entry("跟的剧", "2026-08-01", origin = ShowOrigin.Domestic))),
+            ).copy(filter = CalendarFilter.Domestic)
 
         assertEquals(listOf("2026-08-01"), subject.visibleDays.map { it.date })
     }
@@ -104,7 +102,7 @@ class CalendarStateTest {
         val nothingFollowed =
             state(
                 CalendarDay("2026-08-01", listOf(entry("没跟的剧", "2026-08-01"))),
-            ).copy(filter = CalendarFilter.Mine)
+            ).copy(filter = CalendarFilter.Domestic)
 
         assertTrue(nothingFollowed.filteredToNothing)
         // An empty schedule is a different message: nothing is airing, not nothing matched.
@@ -185,7 +183,7 @@ class CalendarStateTest {
     }
 
     @Test
-    fun platform_and_content_filters_are_applied_together() {
+    fun domestic_includes_all_platforms_and_excludes_movies() {
         fun scheduled(
             id: Int,
             platform: String,
@@ -220,20 +218,17 @@ class CalendarStateTest {
                             ),
                         ),
                     ),
-                filter = CalendarFilter.All,
-                platform = "平台A",
-                contentFilter = CalendarContentFilter.Series,
+                filter = CalendarFilter.Domestic,
                 today = "2026-08-25",
             )
 
         assertEquals(
-            listOf(1),
+            listOf(1, 3),
             subject.visibleDays
                 .single()
                 .entries
                 .map { it.episode.showTmdbId },
         )
-        assertEquals(listOf("平台A", "平台B"), subject.availablePlatforms)
     }
 
     @Test
@@ -287,6 +282,19 @@ class CalendarStateTest {
     }
 
     @Test
+    fun corrected_preview_moves_the_episode_and_preserves_resolved_inventory() {
+        val known = entry("已改期", "2026-08-26", status = LibraryStatus.Available)
+        val corrected = entry("已改期", "2026-08-27").copy(followed = true, availabilityStale = true)
+        val result =
+            mergeCalendarPreview(
+                listOf(CalendarDay("2026-08-26", listOf(known))),
+                listOf(CalendarDay("2026-08-27", listOf(corrected))),
+            )
+        assertEquals("2026-08-27", result.single().date)
+        assertEquals(known.copy(episode = corrected.episode, followed = true), result.single().entries.single())
+    }
+
+    @Test
     fun an_enrichment_timeout_keeps_an_available_preview_without_an_error_page() {
         val preview = listOf(CalendarDay("2026-08-26", listOf(entry("新剧", "2026-08-26"))))
         val result =
@@ -295,6 +303,7 @@ class CalendarStateTest {
 
         assertEquals(preview, result.days)
         assertEquals(null, result.error)
+        assertEquals("日历加载超时，请检查网络后重试", result.refreshNotice)
         assertFalse(result.loading)
     }
 

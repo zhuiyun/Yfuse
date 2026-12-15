@@ -4,8 +4,8 @@ import com.yfuse.core.model.SavedServer
 
 /**
  * The two per-item flags a browsing surface can flip. [ServerSyncManager] is the production
- * implementation and queues each write durably before trying the server, so a failure still
- * means "will reach the server later", never "was lost".
+ * implementation. Queued failures are retried. [UnqueuedFavoriteFailure] means a direct
+ * write failed with favorite sync disabled, so the caller should undo its optimistic change.
  */
 interface UserStateWriter {
     suspend fun setFavorite(

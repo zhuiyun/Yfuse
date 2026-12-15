@@ -13,6 +13,29 @@ import kotlin.test.assertTrue
 
 class LibraryCacheTest {
     @Test
+    fun profileCachesAreIsolatedEvenOnTheSameServerAndLegacyDataIsNotInherited() {
+        val cache = LibraryCache(MapSettings())
+        val first = cache.scopedTo("account.parent")
+        val second = cache.scopedTo("account.child")
+
+        fun snapshot(id: String) = HomeContent(resume = listOf(item(id)))
+        cache.write("server", snapshot("legacy"), 1L, "u")
+        assertNull(first.readSnapshot("server", "u"))
+        first.write("server", snapshot("parent"), 2L, "u")
+        assertNull(second.readSnapshot("server", "u"))
+        second.write("server", snapshot("child"), 3L, "u")
+        // A delayed write uses the original scope even after another profile has loaded.
+        first.write("server", snapshot("parent-updated"), 4L, "u")
+        assertEquals(snapshot("child"), second.readSnapshot("server", "u")?.content)
+        assertEquals(snapshot("parent-updated"), cache.scopedTo("account.parent").read("server"))
+        assertEquals(0, cache.clearOrphans(setOf("server")))
+        cache.clear("server")
+        assertNull(first.read("server"))
+        assertNull(second.read("server"))
+        assertNull(cache.read("server"))
+    }
+
+    @Test
     fun separated_cache_opens_lazily_and_does_not_write_general_preferences() {
         val general = MapSettings()
         val feeds = MapSettings()

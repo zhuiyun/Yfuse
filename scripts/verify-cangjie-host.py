@@ -71,7 +71,8 @@ def stage_sources(work: Path) -> Path:
 
 
 def run(command: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
+    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
 
 
 def new_report() -> dict:
@@ -102,6 +103,11 @@ def verify() -> dict:
     env = toolchain_env(home)
     stdx = os.environ.get("CANGJIE_STDX_PATH", "")
     stdx_args = ["--import-path", stdx] if stdx and Path(stdx).is_dir() else []
+    suites = dict(TEST_PACKAGES)
+    stdx_lib = Path(stdx) / "stdx"
+    if stdx_args and (stdx_lib / "libstdx.encoding.json.a").is_file():
+        suites["provider"] = ["provider", "storage", "network", "app", "data"]
+        report["plannedTestPackages"] = list(suites)
     version = run([cjc, "--version"], ROOT, env)
     if version.returncode != 0:
         report.update(status="failed", reason="Cangjie compiler version probe failed.")
@@ -134,7 +140,7 @@ def verify() -> dict:
             report["packages"].append(item)
 
         package_status = {item["package"]: item["status"] for item in report["packages"]}
-        for package, libs in TEST_PACKAGES.items():
+        for package, libs in suites.items():
             item = {"package": package, "status": "passed"}
             unavailable = [lib for lib in libs if package_status.get(lib) != "passed"]
             if unavailable:
@@ -144,7 +150,12 @@ def verify() -> dict:
                 continue
             binary = work / (f"{package}_test.exe" if os.name == "nt" else f"{package}_test")
             command = [cjc, "--test", "--package", package, "--import-path", str(out), "-L", str(out)]
-            command += [f"-l{lib}" for lib in libs] + ["-o", str(binary)]
+            command += [f"-l{lib}" for lib in libs]
+            if package == "provider":
+                command += [*stdx_args, "-L", str(stdx_lib), "-lstdx.encoding.url",
+                            "-lstdx.encoding.json", "-lstdx.encoding.jsonFFI", "-lstdx.encoding",
+                            "-lstdx.serialization.serialization", "-lstdx.serialization"]
+            command += ["-o", str(binary)]
             build = run(command, TEST_ROOT, env)
             if build.returncode != 0:
                 item.update(status="failed", reason="Test compilation failed")

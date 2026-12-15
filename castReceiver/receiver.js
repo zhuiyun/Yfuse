@@ -76,12 +76,10 @@
     const text = textManager && textManager.getActiveTracks && textManager.getActiveTracks();
     const queueManager = player.getQueueManager && player.getQueueManager();
     const queueItems = queueManager && queueManager.getItems && queueManager.getItems();
-    const media = player.getMediaInformation();
-    const customData = media && media.customData;
     return {
       type: 'session.state',
       revision: load.revision,
-      queueIndex: customData && Number(customData.yfuseQueueIndex),
+      queueIndex: load.queueIndex,
       queueSize: Array.isArray(queueItems) ? queueItems.length : null,
       activeAudioTrackId: audio ? audio.trackId : null,
       activeTextTrackIds: Array.isArray(text) ? text.map((track) => track.trackId) : [],
@@ -99,14 +97,20 @@
     const revision = customData && Number(customData.yfuseRevision);
     const profile = customData && customData.yfuseProfile;
     if (!Number.isSafeInteger(revision) || !profile) return null;
-    return { revision, profile };
+    const queueIndex = Number(customData.yfuseQueueIndex ?? 0);
+    if (!Number.isSafeInteger(queueIndex) || queueIndex < 0) return null;
+    return { revision, profile, queueIndex };
+  }
+
+  function matchesLoad(media, load) {
+    const data = media && media.customData;
+    return Boolean(data && Number(data.yfuseRevision) === load.revision &&
+      Number(data.yfuseQueueIndex ?? 0) === load.queueIndex);
   }
 
   function statusForLoad(load) {
     const media = latestMediaStatus && latestMediaStatus.media;
-    const customData = media && media.customData;
-    const revision = customData && Number(customData.yfuseRevision);
-    return Number.isSafeInteger(revision) && revision === load.revision ? latestMediaStatus : null;
+    return matchesLoad(media, load) ? latestMediaStatus : null;
   }
 
   function activeAtmosTrackConfirmed() {
@@ -142,6 +146,7 @@
     context.sendCustomMessage(namespace, undefined, {
       type: 'output.receipt',
       revision: load.revision,
+      queueIndex: load.queueIndex,
       playbackConfirmed: confirmed,
       dolbyVisionOutput:
         confirmed &&
@@ -188,11 +193,10 @@
     (event) => {
       const status = event.mediaStatus;
       const media = status && status.media;
-      const revision = media && media.customData && Number(media.customData.yfuseRevision);
       const load = currentLoadFacts();
       // Late events and sparse statuses cannot attest to the current load. Retain a previously
       // matched status, but never relabel an older media's evidence with the current revision.
-      if (load && Number.isSafeInteger(revision) && revision === load.revision) {
+      if (load && matchesLoad(media, load)) {
         latestMediaStatus = status;
       } else {
         sendSessionState(undefined);
@@ -233,7 +237,7 @@
       const failedMedia = event && event.media;
       const failedRevision = failedMedia && failedMedia.customData && failedMedia.customData.yfuseRevision;
       const load = currentLoadFacts();
-      if (failedRevision != null && load && Number(failedRevision) !== load.revision) return;
+      if (failedRevision != null && load && !matchesLoad(failedMedia, load)) return;
       latestMediaStatus = null;
       const code = event && event.detailedErrorCode;
       const label = 'Receiver 报告播放错误' + (code ? '（' + code + '）' : '');

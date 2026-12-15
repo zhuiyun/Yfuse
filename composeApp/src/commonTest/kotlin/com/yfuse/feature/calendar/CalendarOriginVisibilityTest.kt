@@ -10,11 +10,11 @@ import kotlin.test.assertEquals
 
 class CalendarOriginVisibilityTest {
     @Test
-    fun default_calendar_keeps_unfollowed_domestic_foreign_and_unknown_rows() {
+    fun calendar_opens_on_domestic_series_without_requiring_a_follow() {
         val state = mixedCalendar()
 
-        assertEquals(CalendarFilter.All, state.filter)
-        assertEquals(listOf("国产新剧", "国外新剧", "地区未确认"), state.visibleTitles())
+        assertEquals(CalendarFilter.Domestic, state.filter)
+        assertEquals(listOf("国产新剧"), state.visibleTitles())
     }
 
     @Test
@@ -23,8 +23,6 @@ class CalendarOriginVisibilityTest {
 
         assertEquals(listOf("国产新剧"), state.copy(filter = CalendarFilter.Domestic).visibleTitles())
         assertEquals(listOf("国外新剧"), state.copy(filter = CalendarFilter.Foreign).visibleTitles())
-        assertEquals(emptyList(), state.copy(filter = CalendarFilter.Mine).visibleTitles())
-        assertEquals(listOf("国产新剧", "国外新剧", "地区未确认"), state.copy(filter = CalendarFilter.All).visibleTitles())
     }
 
     private fun mixedCalendar() =

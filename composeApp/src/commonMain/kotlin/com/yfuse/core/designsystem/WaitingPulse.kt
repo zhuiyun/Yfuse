@@ -44,7 +44,7 @@ fun Modifier.waitingPulse(
     color: Color = LocalAccentColors.current.accent,
 ): Modifier {
     val accessibility = LocalAccessibilityOptions.current
-    val moving = LocalRouteVisible.current && !accessibility.reduceMotion && !accessibility.reduceTransparency
+    val moving = decorationAllowed() && !accessibility.opaqueGlass
     // The hold is for work that finished early, not for motion being switched off: under
     // reduced motion the pulse stops at once.
     val earned = rememberDelayedBusy(active) && moving

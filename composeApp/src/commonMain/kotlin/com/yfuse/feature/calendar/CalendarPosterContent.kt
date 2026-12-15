@@ -98,11 +98,9 @@ internal fun calendarDateAfterFiltering(
     days: List<CalendarDay>,
     today: String,
     selectedDate: String,
-    filter: CalendarFilter,
 ): String =
     when {
-        filter == CalendarFilter.Today -> today
-        filter == CalendarFilter.All || days.isEmpty() || days.any { it.date == selectedDate } -> selectedDate
+        days.isEmpty() || days.any { it.date == selectedDate } -> selectedDate
         else -> days.firstOrNull { it.date >= today }?.date ?: days.last().date
     }
 
@@ -143,7 +141,7 @@ internal fun CalendarPosterResults(
         }
     }
     val dateSummary =
-        remember(selectedDate, today, entries.size) {
+        remember(selectedDate, entries) {
             val month =
                 selectedDate
                     .substring(5, 7)
@@ -156,107 +154,144 @@ internal fun CalendarPosterResults(
                     .toIntOrNull()
                     ?.toString()
                     .orEmpty()
-            "${month}月${day}日 ${isoWeekdayLabel(selectedDate)} · ${entries.size}部"
+            "${month}月${day}日 ${isoWeekdayLabel(
+                selectedDate,
+            )} · ${entries.distinctBy { it.entry.episode.titleKey }.size}部"
         }
 
     Column(Modifier.fillMaxSize()) {
-        // Unified compact date + changes + week switcher bar (eliminates stacked date & changes rows).
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp),
         ) {
-            Text(
-                dateSummary,
-                style = AppTypography.body.strong,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (scheduleChangesCount > 0) {
+            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val minimumWidth = if (scheduleChangesCount > 0) 420.dp else 345.dp
+            val compact = maxWidth < minimumWidth * fontScale
+            Column(Modifier.fillMaxWidth()) {
+                if (compact) {
+                    Text(dateSummary, style = AppTypography.body.strong, color = palette.text)
+                }
                 Row(
-                    Modifier
-                        .pressableTarget(
-                            shape = AppShapes.pill,
-                            onClickLabel = if (changesExpanded) "收起排期调整" else "查看 $scheduleChangesCount 条排期调整",
-                            onClick = onToggleChanges,
-                        ).clip(AppShapes.pill)
-                        .background(accent.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 ) {
-                    Text(
-                        "${scheduleChangesCount}条调整",
-                        style = AppTypography.caption.medium,
-                        color = accent.accent,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        if (changesExpanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = accent.accent,
-                        modifier = Modifier.size(11.dp),
-                    )
-                }
-            }
-            if (selectedDate != today) {
-                Text(
-                    "今天",
-                    style = AppTypography.caption.strong,
-                    color = accent.accent,
-                    modifier =
-                        Modifier
-                            .pressableTarget(shape = AppShapes.pill, onClickLabel = "回到今天") { onSelectDate(today) }
-                            .clip(AppShapes.pill)
-                            .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Box(
-                    Modifier
-                        .pressableTarget(
-                            shape = CircleShape,
-                            enabled = week.first().date > firstWeek,
-                            onClickLabel = "上一周",
+                    if (!compact) {
+                        Text(
+                            dateSummary,
+                            style = AppTypography.body.strong,
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (scheduleChangesCount > 0) {
+                            Row(
+                                Modifier
+                                    .pressableTarget(
+                                        shape = AppShapes.pill,
+                                        onClickLabel =
+                                            if (changesExpanded) "收起排期调整" else "查看 $scheduleChangesCount 条排期调整",
+                                        onClick = onToggleChanges,
+                                    ).clip(AppShapes.pill)
+                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    "${scheduleChangesCount}条调整",
+                                    style = AppTypography.caption.medium,
+                                    color = accent.accent,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    if (changesExpanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = accent.accent,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                        }
+                        if (selectedDate != today) {
+                            Text(
+                                "今天",
+                                style = AppTypography.caption.strong,
+                                color = accent.accent,
+                                modifier =
+                                    Modifier
+                                        .pressableTarget(
+                                            shape = AppShapes.pill,
+                                            onClickLabel = "回到今天",
+                                        ) { onSelectDate(today) }
+                                        .clip(AppShapes.pill)
+                                        .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            onSelectDate(shiftIsoDate(selectedDate, -7))
-                        }.size(28.dp)
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.ChevronLeft,
-                        "上一周",
-                        tint = if (week.first().date > firstWeek) palette.sub else palette.hint.copy(alpha = 0.35f),
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Box(
-                    Modifier
-                        .pressableTarget(
-                            shape = CircleShape,
-                            enabled = week.first().date < lastWeek,
-                            onClickLabel = "下一周",
-                        ) {
-                            onSelectDate(shiftIsoDate(selectedDate, 7))
-                        }.size(28.dp)
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.ChevronRight,
-                        "下一周",
-                        tint = if (week.first().date < lastWeek) palette.sub else palette.hint.copy(alpha = 0.35f),
-                        modifier = Modifier.size(14.dp),
-                    )
+                            Box(
+                                Modifier
+                                    .pressableTarget(
+                                        shape = CircleShape,
+                                        enabled = week.first().date > firstWeek,
+                                        onClickLabel = "上一周",
+                                    ) {
+                                        onSelectDate(shiftIsoDate(selectedDate, -7))
+                                    }.size(28.dp)
+                                    .clip(CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    AppIcons.ChevronLeft,
+                                    "上一周",
+                                    tint =
+                                        if (week.first().date >
+                                            firstWeek
+                                        ) {
+                                            palette.sub
+                                        } else {
+                                            palette.hint.copy(alpha = 0.35f)
+                                        },
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .pressableTarget(
+                                        shape = CircleShape,
+                                        enabled = week.first().date < lastWeek,
+                                        onClickLabel = "下一周",
+                                    ) {
+                                        onSelectDate(shiftIsoDate(selectedDate, 7))
+                                    }.size(28.dp)
+                                    .clip(CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    AppIcons.ChevronRight,
+                                    "下一周",
+                                    tint =
+                                        if (week.first().date <
+                                            lastWeek
+                                        ) {
+                                            palette.sub
+                                        } else {
+                                            palette.hint.copy(alpha = 0.35f)
+                                        },
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -288,7 +323,7 @@ internal fun CalendarPosterResults(
                 .background(palette.border.copy(alpha = 0.6f)),
         )
         val dragOffset =
-            remember {
+            remember(selectedDate, minDate, maxDate, reduceMotion) {
                 androidx.compose.animation.core
                     .Animatable(0f)
             }
@@ -296,6 +331,7 @@ internal fun CalendarPosterResults(
         val calm =
             com.yfuse.core.designsystem
                 .calmMotion()
+        val dragEnabled = !reduceMotion && !calm
         AnimatedContent(
             targetState = selectedDate,
             modifier =
@@ -305,7 +341,7 @@ internal fun CalendarPosterResults(
                     .clipToBounds()
                     .graphicsLayer {
                         val dx = dragOffset.value
-                        if (dx != 0f && !reduceMotion) {
+                        if (dx != 0f && dragEnabled) {
                             translationX = dx
                             val dragRatio = (kotlin.math.abs(dx) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.35f)
                             val s = 1f - dragRatio * 0.06f
@@ -313,7 +349,7 @@ internal fun CalendarPosterResults(
                             scaleY = s
                             alpha = 1f - dragRatio * 0.35f
                         }
-                    }.pointerInput(selectedDate, minDate, maxDate, reduceMotion) {
+                    }.pointerInput(selectedDate, minDate, maxDate, dragEnabled) {
                         var accumulated = 0f
                         val thresholdPx = 72.dp.toPx()
                         val maxPullPx = 110.dp.toPx()
@@ -357,7 +393,7 @@ internal fun CalendarPosterResults(
                             },
                             onHorizontalDrag = { _, dragAmount ->
                                 accumulated += dragAmount
-                                if (!reduceMotion) {
+                                if (dragEnabled) {
                                     val atEdge =
                                         (accumulated < 0f && selectedDate >= maxDate) ||
                                             (accumulated > 0f && selectedDate <= minDate)
@@ -872,7 +908,7 @@ internal fun calendarPosterStatus(
     val rawTime = broadcastTimeLabel(entry.episode)
     val timeLabel =
         when {
-            rawTime != null -> if (isPastDate) rawTime.removePrefix("次日 ") else rawTime
+            rawTime != null -> rawTime
             isPastDate && entry.status != LibraryStatus.Unaired -> null
             else -> "时间待定"
         }

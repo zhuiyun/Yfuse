@@ -49,6 +49,7 @@ import com.yfuse.core.network.TmdbImages
 import com.yfuse.feature.calendar.CalendarComponent
 import com.yfuse.feature.calendar.CalendarFilter
 import com.yfuse.feature.calendar.CalendarIntent
+import com.yfuse.feature.calendar.CalendarState
 import com.yfuse.feature.home.TmdbInfoComponent
 import kotlinx.coroutines.launch
 
@@ -283,6 +284,31 @@ internal fun TvCalendarScreen(
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     var locatedDate by remember { mutableStateOf<String?>(null) }
     var jumping by remember { mutableStateOf(false) }
+    val follows by component.followStore.followed.collectAsState()
+    var confirmUnfollow by remember { mutableStateOf<Int?>(null) }
+
+    fun requestFollowChange(entry: CalendarEntry) {
+        if (component.followStore.isFollowing(entry.episode)) {
+            confirmUnfollow = entry.episode.showTmdbId
+        } else {
+            component.toggleFollow(entry)
+        }
+    }
+
+    follows.firstOrNull { it.tmdbId == confirmUnfollow }?.let { series ->
+        TvConfirmDialog(
+            title = "取消追剧？",
+            message = "取消后将移除《${series.title}》的追剧记录和提醒。",
+            confirmLabel = "取消追剧",
+            focusScope = "calendar:unfollow",
+            focusMemory = focusMemory,
+            onDismiss = { confirmUnfollow = null },
+            onConfirm = {
+                confirmUnfollow = null
+                component.unfollow(series.tmdbId)
+            },
+        )
+    }
 
     fun locate(
         index: Int,
@@ -344,14 +370,15 @@ internal fun TvCalendarScreen(
                         Text("追剧日历", color = TvOnSurface, fontSize = TvType.display, fontWeight = FontWeight.ExtraBold)
                     }
                     TvActionButton(
-                        label = "刷新",
+                        label = if (state.refreshing) "刷新中…" else "刷新",
                         stableId = "calendar:refresh",
                         focusScope = "calendar:header",
                         focusMemory = focusMemory,
-                        onClick = { store.accept(CalendarIntent.Refresh) },
-                        modifier = Modifier.width(125.dp),
+                        onClick = { if (!store.state.refreshing) store.accept(CalendarIntent.Refresh) },
+                        modifier = Modifier.width(155.dp),
                     )
                 }
+                tvCalendarNotice(state)?.let { Text(it, color = TvWarning, fontSize = TvType.caption) }
                 val todayIndex = nearestCalendarDayIndex(state.visibleDays, state.today, unwatched = false)
                 val unwatchedIndex = nearestCalendarDayIndex(state.visibleDays, state.today, unwatched = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -400,7 +427,10 @@ internal fun TvCalendarScreen(
             }
         }
         when {
-            state.loading && state.days.isEmpty() -> item(key = "calendar:loading") { TvLoadingState("正在更新追剧日历") }
+            (state.loading || state.refreshing) && state.visibleDays.isEmpty() ->
+                item(key = "calendar:loading") {
+                    TvLoadingState("正在更新追剧日历")
+                }
             state.error != null && state.days.isEmpty() ->
                 item(key = "calendar:error") {
                     TvEmptyState(
@@ -415,8 +445,10 @@ internal fun TvCalendarScreen(
             state.visibleDays.isEmpty() ->
                 item(key = "calendar:empty") {
                     TvEmptyState(
-                        title = "这个筛选下没有节目",
-                        description = "换一个日期或追剧筛选试试。",
+                        title = if (tvCalendarNotice(state) != null) "排期暂未更新" else "近期暂无${state.filter.label}排期",
+                        description = "可切换分类或重新获取排期。",
+                        actionLabel = "刷新排期",
+                        onAction = { if (!store.state.refreshing) store.accept(CalendarIntent.Refresh) },
                         focusScope = "calendar:empty",
                         focusMemory = focusMemory,
                     )
@@ -428,7 +460,14 @@ internal fun TvCalendarScreen(
                             title = if (day.date == state.today) "今天 · ${day.date}" else day.date,
                             sectionKey = "calendar:${day.date}",
                             modifier = Modifier.returnLocator(locatedDate == day.date),
-                            items = day.entries.map { it.toCalendarTvCard(component) },
+                            items =
+                                day.entries.map { entry ->
+                                    entry.toCalendarTvCard(
+                                        component,
+                                        follows.any { it.tmdbId == entry.episode.showTmdbId },
+                                        ::requestFollowChange,
+                                    )
+                                },
                             focusMemory = focusMemory,
                             navigationRequester = primaryRequester,
                         )
@@ -446,22 +485,35 @@ internal fun TvCalendarScreen(
  */
 internal fun tvCalendarCardId(entry: CalendarEntry): String = entry.episode.mediaKey
 
-private fun CalendarEntry.toCalendarTvCard(component: CalendarComponent): TvMediaCardModel {
+internal fun tvCalendarNotice(state: CalendarState): String? =
+    when {
+        state.refreshing -> null
+        state.refreshNotice != null -> "刷新失败，已保留上次排期"
+        state.filter == CalendarFilter.Foreign && state.foreignChartRefreshFailed ->
+            "热榜更新失败，仅显示已有排期和已追外剧"
+        else -> null
+    }
+
+private fun CalendarEntry.toCalendarTvCard(
+    component: CalendarComponent,
+    isFollowing: Boolean,
+    onFollowChange: (CalendarEntry) -> Unit,
+): TvMediaCardModel {
     val target = openItemId
     // The follow store throws on a show TMDB has not identified yet, so pressing one crashed.
-    val followable = episode.showTmdbId > 0
+    val followable = episode.canFollow
     val entry = this
     val openInLibrary: (() -> Unit)? = target?.let { itemId -> { component.onOpenItem(serverId, itemId) } }
     val follow: (() -> Unit)? =
         if (followable) {
-            { component.toggleFollow(entry) }
+            { onFollowChange(entry) }
         } else {
             null
         }
     return TvMediaCardModel(
         stableId = tvCalendarCardId(this),
         title = episode.showTitle,
-        subtitle = episode.episodeLabel,
+        subtitle = if (isFollowing) "已追剧 · ${episode.episodeLabel}" else episode.episodeLabel,
         imageUrl = posterUrls.firstOrNull(),
         imageFallbackUrls = posterUrls.drop(1) + TmdbImages.poster(episode.posterPath),
         serverId = serverId,
@@ -473,7 +525,7 @@ private fun CalendarEntry.toCalendarTvCard(component: CalendarComponent): TvMedi
                 LibraryStatus.Available -> "可观看"
                 LibraryStatus.InProgress -> "继续观看"
                 LibraryStatus.Watched -> "已看"
-                LibraryStatus.Unknown -> if (followed) "已追剧" else "发现"
+                LibraryStatus.Unknown -> if (isFollowing) null else "发现"
             },
         quickActions =
             if (openInLibrary == null && follow == null) {
@@ -486,7 +538,7 @@ private fun CalendarEntry.toCalendarTvCard(component: CalendarComponent): TvMedi
                         onOpenInLibrary = openInLibrary,
                         onFollow = follow,
                         // Asked as the panel opens: a press on the card may have toggled it since.
-                        following = component.followStore.isFollowing(episode.showTmdbId),
+                        following = component.followStore.isFollowing(episode),
                     )
                 }
             },
@@ -494,7 +546,7 @@ private fun CalendarEntry.toCalendarTvCard(component: CalendarComponent): TvMedi
             if (target != null) {
                 component.onOpenItem(serverId, target)
             } else if (followable) {
-                component.toggleFollow(this)
+                onFollowChange(entry)
             }
         },
     )
@@ -503,8 +555,7 @@ private fun CalendarEntry.toCalendarTvCard(component: CalendarComponent): TvMedi
 /**
  * 长按面板 on a 追剧 card: the phone's 追剧中心 menu as far as the television has the pages for it —
  * 在媒体库打开 once the library has the episode, else the show it belongs to, and 追剧, or 取消追剧
- * for a show already [following]. The phone leaves 取消追剧 to 追剧管理 and its 撤销; here a press on
- * a card the library lacks already toggles it. 播出日历 is a sheet only the phone has. The caller
+ * for a show already [following]. Both shortcuts require confirmation to remove a follow. The caller
  * offers no panel at all when neither row applies.
  */
 internal fun tvCalendarQuickActions(

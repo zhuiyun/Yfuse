@@ -19,6 +19,7 @@ import java.util.LinkedHashMap
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -50,6 +51,7 @@ internal class AndroidTransportMediaDataSource(
     private val representationSession: AndroidMediaRepresentationSession? = null,
     private val rangeReadClock: () -> Long = System::nanoTime,
     private val originBoundHeaderNames: Set<String> = emptySet(),
+    private val prefetchExecutor: ExecutorService = createTransportPrefetchExecutor(),
 ) : MediaDataSource(),
     BufferedScrubMedia.CachedSource {
     private val scrubLease = ScrubIndexLease(uri, headers, credentials, cacheIdentity)
@@ -139,7 +141,6 @@ internal class AndroidTransportMediaDataSource(
                         .coerceAtLeast(0L) / blockSize
                 ).toInt().coerceAtMost(MAX_TRANSPORT_PREFETCH_DEPTH_BLOCKS)
             }
-    private val prefetchExecutor = createTransportPrefetchExecutor()
     private val prefetchTransportLock = Any()
     private val bandwidthMeter = YAggregateBandwidthMeter()
     private var cachedBytes = 0L
@@ -393,11 +394,7 @@ internal class AndroidTransportMediaDataSource(
             writer?.put(readPosition, block, blockOffset, count, knownSize)
             readPosition += count
             if (!prefetchSuppressed) {
-                val approachingBoundary =
-                    blockSize > STARTUP_RANGE_BYTES &&
-                        readPosition - contiguousReadStart >= STARTUP_RANGE_BYTES &&
-                        offsetInBlock + count >= blockSize - STARTUP_RANGE_BYTES
-                schedulePrefetch(blockIndex + 1L, approachingBoundary)
+                schedulePrefetch(blockIndex + 1L, readPosition)
             }
             outputOffset += count
             remaining -= count
@@ -550,7 +547,9 @@ internal class AndroidTransportMediaDataSource(
                     } else {
                         // Keep the forward window filling while the foreground block is fetched.
                         // A cache miss must not throw away already useful read-ahead work.
-                        schedulePrefetch(blockIndex + 1L)
+                        // Promoting a queued read of the current block must keep its sequential
+                        // successor in the same window, even before the successor's first byte.
+                        schedulePrefetch(blockIndex + 1L, blockIndex * blockSize + requestedOffset)
                     }
                     loadBlockNow(blockIndex, budget, startupOffset, operation)
                 }
@@ -1118,7 +1117,7 @@ internal class AndroidTransportMediaDataSource(
 
     private fun schedulePrefetch(
         blockIndex: Long,
-        approachingSequentialBoundary: Boolean = false,
+        readPosition: Long = latestReadPosition,
     ) {
         if (prefetchSuppressed) return
         if (prefetchBackoff.isActive()) return
@@ -1145,6 +1144,10 @@ internal class AndroidTransportMediaDataSource(
             pool.corePoolSize = desiredConcurrency
         }
         val startupReadsOnly = prioritizeStartupReads && !window.playing
+        val approachingSequentialBoundary =
+            blockSize > STARTUP_RANGE_BYTES &&
+                readPosition - contiguousReadStart >= STARTUP_RANGE_BYTES &&
+                blockIndex * blockSize - readPosition in 0L..STARTUP_RANGE_BYTES.toLong()
         val activeDepth =
             when {
                 // A demuxer reading through a block can consume the next response progressively.

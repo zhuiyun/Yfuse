@@ -9,6 +9,7 @@ import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.model.MediaContainer
 import com.yfuse.core.sync.ServerSyncManager
+import com.yfuse.core.sync.playback.PlaybackSyncManager
 import org.koin.core.context.GlobalContext
 
 class LibraryGridComponent(
@@ -57,6 +58,9 @@ class LibraryGridComponent(
             directoryKind = directoryKind,
             userStateWriter = GlobalContext.get().get<ServerSyncManager>(),
             sortMemory = LibrarySortMemory(GlobalContext.get().get<Settings>()),
+            markLocalPlayed = { server, item, value ->
+                GlobalContext.get().get<PlaybackSyncManager>().markItemWatched(server.id, item, value)
+            },
         ).create()
 
     init {

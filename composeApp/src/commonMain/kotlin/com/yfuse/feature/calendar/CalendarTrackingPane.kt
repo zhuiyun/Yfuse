@@ -56,6 +56,7 @@ import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.CalendarDay
+import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.network.TmdbImages
 import kotlinx.coroutines.launch
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -72,6 +73,7 @@ import com.yfuse.core.designsystem.flatGlass as glass
 internal fun CalendarTrackingPane(
     followedSeries: List<FollowedSeries>,
     calendarDays: List<CalendarDay>,
+    onOpenCalendar: (CalendarEntry) -> Unit,
     component: CalendarComponent,
     bottomContentInset: androidx.compose.ui.unit.Dp,
 ) {
@@ -103,6 +105,7 @@ internal fun CalendarTrackingPane(
             calendarDays = calendarDays,
             component = component,
             bottomContentInset = bottomContentInset,
+            onOpenCalendar = onOpenCalendar,
             onUnfollow = ::unfollow,
         )
         key(unfollowToast) {
@@ -123,6 +126,7 @@ private fun CalendarTrackingList(
     calendarDays: List<CalendarDay>,
     component: CalendarComponent,
     bottomContentInset: androidx.compose.ui.unit.Dp,
+    onOpenCalendar: (CalendarEntry) -> Unit,
     onUnfollow: (FollowedSeries) -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -134,22 +138,26 @@ private fun CalendarTrackingList(
     var bulkExpanded by remember { mutableStateOf(false) }
     val inset = 12.dp
     val posterShape = AppShapes.card.inset(inset)
-    val schedulePosterUrls =
+    val entriesBySeries =
         remember(calendarDays) {
             calendarDays
-                .flatMap(CalendarDay::entries)
-                .filterNot { it.episode.isMovie }
+                .flatMap(
+                    CalendarDay::entries,
+                ).filterNot { it.episode.isMovie }
                 .groupBy { it.episode.showTmdbId }
-                .mapValues { (_, entries) ->
-                    entries
-                        .flatMap { entry ->
-                            listOf(
-                                TmdbImages.poster(entry.episode.posterPath, width = "w185"),
-                                TmdbImages.media(entry.episode.posterPath, width = "w185"),
-                            ) + entry.posterUrls
-                        }.filterNotNull()
-                        .distinct()
-                }
+        }
+    val schedulePosterUrls =
+        remember(entriesBySeries) {
+            entriesBySeries.mapValues { (_, entries) ->
+                entries
+                    .flatMap { entry ->
+                        listOf(
+                            TmdbImages.poster(entry.episode.posterPath, width = "w185"),
+                            TmdbImages.media(entry.episode.posterPath, width = "w185"),
+                        ) + entry.posterUrls
+                    }.filterNotNull()
+                    .distinct()
+            }
         }
 
     if (followedSeries.isEmpty()) {
@@ -179,7 +187,7 @@ private fun CalendarTrackingList(
                     Column(Modifier.weight(1f)) {
                         Text("已追 ${followedSeries.size} 部", style = AppTypography.section.strong, color = palette.text)
                         Text(
-                            "${followedSeries.count { it.reminderMode != CalendarReminderMode.Off }} 部已开启提醒",
+                            "${followedSeries.count { it.reminderMode != CalendarReminderMode.Off }} 部已设置提醒",
                             style = AppTypography.caption.regular,
                             color = palette.sub2,
                         )
@@ -196,6 +204,7 @@ private fun CalendarTrackingList(
                                 }.touchTarget(),
                     )
                 }
+                CalendarNotificationWarning()
                 DisclosureContent(bulkExpanded, rememberDisclosureProgress(bulkExpanded)) {
                     FlowRow(
                         Modifier
@@ -208,7 +217,7 @@ private fun CalendarTrackingList(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Text(
-                            "全部开启提醒",
+                            "开启手动追剧提醒",
                             style = AppTypography.caption.strong,
                             color = accent.accent,
                             modifier =
@@ -274,6 +283,7 @@ private fun CalendarTrackingList(
                         TmdbImages.poster(series.posterPath, width = "w185"),
                         TmdbImages.media(series.posterPath, width = "w185"),
                     ) + schedulePosterUrls[series.tmdbId].orEmpty()
+            val scheduled = entriesBySeries[series.tmdbId]?.firstOrNull()
             val openSeriesDetail =
                 sharedMediaOnClick(sharedKey, sourceShape = posterShape) {
                     seriesItemId?.let { component.onOpenItem(series.serverId, it) }
@@ -285,6 +295,8 @@ private fun CalendarTrackingList(
                     .then(
                         if (seriesItemId != null) {
                             Modifier.pressable(onClick = openSeriesDetail)
+                        } else if (scheduled != null) {
+                            Modifier.pressable(onClickLabel = "播出日历") { onOpenCalendar(scheduled) }
                         } else {
                             Modifier
                         },
@@ -313,12 +325,23 @@ private fun CalendarTrackingList(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        trackingReminderLabel(series),
+                        trackingReminderLabel(series) +
+                            broadcastReminderHint(series.reminderMode, entriesBySeries[series.tmdbId].orEmpty())
+                                ?.let { " · $it" }
+                                .orEmpty(),
                         style = AppTypography.caption.regular,
                         color = palette.sub2,
                     )
                     DisclosureContent(rowActionsExpanded, rememberDisclosureProgress(rowActionsExpanded)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (scheduled != null) {
+                                Text(
+                                    "播出日历",
+                                    style = AppTypography.caption.strong,
+                                    color = accent.accent,
+                                    modifier = Modifier.pressable { onOpenCalendar(scheduled) }.touchTarget(),
+                                )
+                            }
                             Text(
                                 if (refreshingTmdbId == series.tmdbId) "刷新中…" else "单剧刷新",
                                 style = AppTypography.caption.strong,

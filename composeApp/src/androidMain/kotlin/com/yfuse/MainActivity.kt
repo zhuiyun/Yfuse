@@ -46,6 +46,9 @@ import com.yfuse.core.performance.preferHighRefreshRateForUi
 import com.yfuse.core.security.ServerSessionRecovery
 import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.sync.WatchInvite
+import com.yfuse.feature.calendar.LocalCalendarNotificationSettings
+import com.yfuse.feature.calendar.calendarNotificationsAllowed
+import com.yfuse.feature.calendar.openCalendarNotificationSettings
 import com.yfuse.feature.calendar.scheduleCalendarReminderWork
 import com.yfuse.feature.player.PlaybackSourcePreloader
 import com.yfuse.feature.player.PlayerForegroundRegistry
@@ -68,6 +71,8 @@ class MainActivity : ComponentActivity() {
     private var rootBackFallback: RootBackFallback? = null
     private var jankMonitor: AppJankMonitor? = null
     private var calendarNotificationPermissionRequested = false
+    private val calendarNotifications = androidx.compose.runtime.mutableStateOf(false)
+    private val openCalendarSettings: () -> Unit = { openCalendarNotificationSettings(this) }
     private var downloadNotificationPermissionRequested = false
     private var exitConfirmationUntil = 0L
     private var exitConfirmationToast: Toast? = null
@@ -203,6 +208,7 @@ class MainActivity : ComponentActivity() {
 
         rootComponent = root
         if (rootBackFallback == null) rootBackFallback = RootBackFallback(this, root, ::resetExitConfirmation)
+        calendarNotifications.value = calendarNotificationsAllowed(this)
         observeCalendarNotificationPermission(koin.get())
         observeDownloadNotificationPermission(koin.get())
 
@@ -211,6 +217,8 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalAppUpdateManager provides updateManager,
                 LocalWindowPosture provides posture,
+                LocalCalendarNotificationSettings provides
+                    if (calendarNotifications.value) null else openCalendarSettings,
             ) {
                 AnimatedSplashApp(root) {
                     AppUpdateOverlay(updateManager, root)
@@ -419,6 +427,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val allowed = calendarNotificationsAllowed(this)
+        if (allowed && !calendarNotifications.value && rootComponent != null) {
+            scheduleCalendarReminderWork(this, GlobalContext.get().get(), androidx.work.ExistingWorkPolicy.REPLACE)
+        }
+        calendarNotifications.value = allowed
         preferHighRefreshRateForUi()
         if (::updateManager.isInitialized) updateManager.resumeInstall()
     }

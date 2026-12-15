@@ -191,12 +191,13 @@ private const val DETAIL_ROUTE = "detail"
 @Stable
 internal class TvUiFocusMemory {
     private val anchors = mutableStateMapOf<String, String>()
-    private val routeContexts = mutableMapOf<String, FocusContext>()
+    private val routeContexts = TvFocusCache<FocusContext>(64)
     val repository: FocusRepository = InMemoryFocusRepository()
     val requesterRegistry = TvFocusRequesterRegistry()
-    private val rowStates = mutableMapOf<String, LazyListState>()
     private val rowContents = mutableMapOf<String, Any>()
-    private val gridStates = mutableMapOf<String, LazyGridState>()
+    private val rowStates = TvFocusCache<LazyListState>(64) { rowContents.remove(it) }
+    private val gridStates = TvFocusCache<LazyGridState>(16)
+    private val anchorKeys = TvFocusCache<Unit>(128) { anchors.remove(it) }
 
     /**
      * Routes just entered whose saved focus has not been put back yet — see
@@ -212,6 +213,7 @@ internal class TvUiFocusMemory {
         serverId: String? = null,
         profileId: String? = null,
     ) {
+        anchorKeys[scope] = Unit
         anchors[scope] = stableId
         val route = tvFocusRoute(scope)
         routeContexts[route] = FocusContext(route, serverId, profileId)
@@ -221,6 +223,18 @@ internal class TvUiFocusMemory {
     }
 
     fun anchor(scope: String): String? = anchors[scope]
+
+    fun forgetDetail(route: String) {
+        val sections = rowStates.keys + anchors.keys
+        sections.filter { tvFocusRoute(it) == route }.forEach {
+            rowStates.remove(it)
+            rowContents.remove(it)
+            anchors.remove(it)
+            anchorKeys.remove(it)
+        }
+        routeContexts.remove(route)
+        repository.snapshot().filter { it.context.route == route }.forEach { repository.remove(it.context) }
+    }
 
     fun targetId(
         scope: String,
@@ -344,6 +358,18 @@ internal suspend fun LazyGridState.revealForRestore(
     if (info.visibleItemsInfo.none { it.index == index }) {
         val lead = TvFocusPivot.restoreLead(info.orientation, info.viewportSize, info.beforeContentPadding)
         scrollToItem(index, scrollOffset - lead)
+    }
+}
+
+/** Retain recent scroll positions without holding every historical search and opened title. */
+private class TvFocusCache<V>(
+    private val limit: Int,
+    private val evict: (String) -> Unit = {},
+) : LinkedHashMap<String, V>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean {
+        if (size <= limit) return false
+        eldest?.let { evict(it.key) }
+        return true
     }
 }
 

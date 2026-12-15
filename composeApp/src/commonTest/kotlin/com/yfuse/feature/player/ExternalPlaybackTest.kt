@@ -10,6 +10,25 @@ import kotlin.test.assertTrue
 
 class ExternalPlaybackTest {
     @Test
+    fun historyRecognizesPlainLinksWithoutPersistingTheAddress() {
+        val item = externalPlaybackItem("https://example.com/private.mp4?token=secret", "测试")
+        val media = item.personalMediaRef()
+        assertTrue(media.isStreamLink)
+        assertEquals("Video", media.mediaType)
+        assertFalse(media.toString().contains("secret"))
+        assertFalse(media.copy(serverId = "library").isStreamLink)
+        assertFalse(media.copy(serverItemId = "external-widget-1").isStreamLink)
+        assertFalse(trailerPlaybackItem("https://example.com/trailer", "预告").personalMediaRef().isStreamLink)
+        val replacement = assertIs<ExternalStreamUrl.Accepted>(parseExternalStreamUrl("https://example.com/new.mp4"))
+        val resumed = replacement.playbackItem(media)
+        assertEquals(media.identity, resumed.personalMediaRef().identity)
+        assertEquals(listOf(media.mediaKey), resumed.matchKeys)
+        assertEquals(replacement.url, resumed.url)
+        assertTrue(resumed.isExternalPlayback)
+        assertTrue(replacement.playbackItem(media.copy(serverId = "library")).id != media.mediaKey)
+    }
+
+    @Test
     fun links_into_this_device_or_the_lan_are_recognised_for_a_confirmation() {
         listOf(
             "http://127.0.0.1:9978/proxy/video.mp4",

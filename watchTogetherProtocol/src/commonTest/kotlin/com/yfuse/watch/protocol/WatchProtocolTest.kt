@@ -1,10 +1,22 @@
 package com.yfuse.watch.protocol
 
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WatchProtocolTest {
+    @Test
+    fun noMatchIsOptionalAndNeverChangesAnOlderRoundReset() {
+        assertTrue(WatchProtocol.CAPABILITY_LOBBY_NO_MATCH in WatchProtocol.SERVER_CAPABILITIES)
+        val legacy = """{"type":"playbackStatus","lobbyChoices":[],"lobbyRevision":4}"""
+        val reset = Json.decodeFromString<WatchWireMessage>(legacy)
+        assertFalse(reset.lobbyNoMatch)
+        assertFalse("lobbyNoMatch" in Json.encodeToString(reset))
+        val blank = reset.copy(lobbyNoMatch = true)
+        assertTrue(Json.decodeFromString<WatchWireMessage>(Json.encodeToString(blank)).lobbyNoMatch)
+    }
+
     @Test
     fun authenticated_v5_and_current_v6_wire_versions_are_supported() {
         assertTrue(WatchProtocol.isSupportedVersion(WatchProtocol.VERSION))

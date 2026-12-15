@@ -103,6 +103,7 @@ private class CalendarIngestionRuntime(
             CalendarIngestionHealth.registerShows(ingestionShows)
             val fallbackSchedules =
                 (existing?.schedules.orEmpty() + DEFAULT_CALENDAR_SCHEDULES)
+                    .filter(CalendarSeries::hasConsistentDates)
                     .distinctBy(CalendarSeries::tmdbId)
             val provisionalRevision = nextRevision(existing?.revision, today)
             val refreshedSchedules =
@@ -146,6 +147,7 @@ private class CalendarIngestionRuntime(
                 (refreshedSchedules + retainedSchedules)
                     .distinctBy(CalendarSeries::tmdbId)
                     .ifEmpty { existing?.schedules.orEmpty().map { it.copy(revision = provisionalRevision) } }
+                    .filter(CalendarSeries::hasConsistentDates)
             val supplemental = re0Feed.entries(config.re0, existing?.supplemental.orEmpty())
             if (schedules.isEmpty() && supplemental.isEmpty() && existing?.supplemental.isNullOrEmpty()) {
                 CalendarIngestionHealth.succeeded(changed = false, publishedShows = 0)
@@ -404,17 +406,17 @@ private class CalendarIngestionRuntime(
                 logCalendarRejection(show, "source-fetch")
                 return null
             }
-        var pageEpisodes = ChineseScheduleParser.parse(htmlToText(html), show.year, show.accessTier)
+        var page = CalendarAnnouncement.parse(html, show.year, show.accessTier)
         var extractedImages = extractCalendarImages(source.url, html)
         if (
-            pageEpisodes.isEmpty() &&
+            page.episodes.isEmpty() &&
             extractedImages.isEmpty() &&
             source.imageUrls.isEmpty() &&
             rawHtml != null
         ) {
             fetchRenderedText(source.url, config.pageRenderer)?.let { rendered ->
                 html = rendered
-                pageEpisodes = ChineseScheduleParser.parse(htmlToText(rendered), show.year, show.accessTier)
+                page = CalendarAnnouncement.parse(rendered, show.year, show.accessTier)
                 extractedImages = extractCalendarImages(source.url, rendered)
             }
         }
@@ -482,7 +484,7 @@ private class CalendarIngestionRuntime(
                 )
         }
         val ocrConsensus = ocrCaptures.isNotEmpty()
-        val combined = mergeWithoutConflict(listOf(pageEpisodes) + ocrCaptures.map(OcrConsensusCapture::episodes))
+        val combined = mergeWithoutConflict(listOf(page.episodes) + ocrCaptures.map(OcrConsensusCapture::episodes))
         if (combined == null) {
             logCalendarRejection(show, "source-ocr-conflict")
             return null
@@ -511,6 +513,7 @@ private class CalendarIngestionRuntime(
             capturedAt = capturedAt,
             contentHash = evidenceFingerprint,
             episodes = combined,
+            timesByDate = page.timesByDate,
             ocrConsensus = ocrConsensus,
             ocrAgreement = ocrCaptures.maxByOrNull { ocrConfidenceBonus(it.agreement) }?.agreement ?: OcrAgreement.None,
         )

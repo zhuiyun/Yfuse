@@ -2,8 +2,37 @@ package com.yfuse.watch
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class CalendarScheduleMergeTest {
+    @Test
+    fun reversed_dates_cannot_enter_a_new_publication_from_a_fragment_or_a_retained_snapshot() {
+        val first = CalendarEpisode(1, "2026-12-17")
+        val second = CalendarEpisode(2, "2026-12-04")
+        val previous = schedule(listOf(second))
+        val incoming = schedule(listOf(first)).copy(revision = "next")
+        assertEquals(previous.copy(revision = "next"), mergeCollectedCalendarSchedule(previous, incoming))
+        val invalid = schedule(listOf(first, second))
+        assertFalse(invalid.hasConsistentDates())
+        val corrected = schedule(listOf(CalendarEpisode(1, "2026-12-03")))
+        assertEquals(corrected, mergeCollectedCalendarSchedule(invalid, corrected))
+        assertTrue(schedule(listOf(second, CalendarEpisode(1, "2026-12-04"))).hasConsistentDates())
+        assertTrue(schedule(listOf(second, CalendarEpisode(5, "2026-12-11"))).hasConsistentDates())
+    }
+
+    @Test
+    fun one_precise_premiere_does_not_give_retained_future_episodes_a_clock() {
+        val previous = schedule(listOf(CalendarEpisode(4, "2026-09-23")))
+        val opening = calendarEpisodeWithClock(1, "2026-09-22", "18:00", "Asia/Shanghai")
+        val incoming = schedule(listOf(opening)).copy(airTime = "18:00", timeZoneId = "Asia/Shanghai")
+        val merged = mergeCollectedCalendarSchedule(previous, incoming)
+        assertEquals(null, merged.airTime)
+        assertEquals(null, merged.timeZoneId)
+        assertEquals(opening, merged.episodes.first())
+        assertEquals(CalendarEpisode(4, "2026-09-23"), merged.episodes.last())
+    }
+
     @Test
     fun a_daily_post_keeps_the_future_dates_from_the_complete_calendar() {
         val previous = schedule(listOf(CalendarEpisode(1, "2026-10-11"), CalendarEpisode(2, "2026-10-12")))

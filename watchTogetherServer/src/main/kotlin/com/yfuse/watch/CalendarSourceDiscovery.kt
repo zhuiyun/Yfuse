@@ -104,8 +104,7 @@ internal fun discoverCalendarShowsFromHtml(
                 title = candidate.title,
                 year = feed.year?.takeIf { it in 1900..2100 } ?: defaultYear,
                 seasonNumber = feed.seasonNumber,
-                airTime = feed.airTime,
-                timeZoneId = feed.timeZoneId,
+                // An archive-wide posting time is not evidence of this title's broadcast time.
                 platforms = feed.platforms,
                 accessTier = feed.accessTier,
                 sources =
@@ -214,8 +213,6 @@ internal fun discoverCandidateCalendarShowsFromHtml(
                 tmdbId = candidate.tmdbId,
                 posterPath = candidate.posterPath,
                 seasonNumber = feed.seasonNumber,
-                airTime = feed.airTime,
-                timeZoneId = feed.timeZoneId,
                 platforms = (feed.platforms + candidate.platforms).distinct(),
                 accessTier = candidate.accessTier.takeIf { it != "Unknown" } ?: feed.accessTier,
                 discoveryWeight = candidate.discoveryWeight,

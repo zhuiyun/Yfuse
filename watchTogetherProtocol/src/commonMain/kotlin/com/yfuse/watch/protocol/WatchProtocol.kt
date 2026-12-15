@@ -60,6 +60,8 @@ data class WatchWireMessage(
     val playlistIndex: Int? = null,
     val lobbyChoices: List<String>? = null,
     val lobbyRevision: Long? = null,
+    /** Empty choices normally request a fresh round. True explicitly submits a no-match ballot. */
+    val lobbyNoMatch: Boolean = false,
     val confirmSequence: Long? = null,
     val message: String? = null,
     val errorCode: String? = null,
@@ -225,6 +227,9 @@ object WatchProtocol {
     const val CAPABILITY_VERSION_RANGE = "protocolVersionRange"
     const val CAPABILITY_ROOM_PLAYLIST = "roomPlaylist"
 
+    /** Only peers that negotiate this capability can distinguish a no-match vote from a round reset. */
+    const val CAPABILITY_LOBBY_NO_MATCH = "lobbyNoMatch"
+
     /**
      * 手机遥控: the relay pairs a phone with a television of the same account and forwards keys and
      * text from the phone to the television. The `remote*` message types exist only under it.
@@ -295,6 +300,7 @@ object WatchProtocol {
             CAPABILITY_ACCOUNT_AUTH,
             CAPABILITY_VERSION_RANGE,
             CAPABILITY_ROOM_PLAYLIST,
+            CAPABILITY_LOBBY_NO_MATCH,
             CAPABILITY_REMOTE_CONTROL,
             CAPABILITY_REMOTE_PAIRING,
             CAPABILITY_REMOTE_SIGN_IN,

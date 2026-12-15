@@ -53,6 +53,35 @@ class SearchStoreTest {
     }
 
     @Test
+    fun addingTheFirstServerRestoresTheSubmittedSearch() =
+        runTest {
+            val registry = testRegistry()
+            val searched = mutableListOf<String>()
+            val people = mutableListOf<String>()
+            val repo =
+                testRepo(dispatcher) { request ->
+                    val calls = if (request.url.encodedPath.endsWith("/Persons")) people else searched
+                    request.url.parameters["SearchTerm"]?.let(calls::add)
+                    json("""{"Items":[]}""")
+                }
+            val store = SearchStoreFactory(DefaultStoreFactory(), repo, registry).create()
+            try {
+                store.accept(SearchIntent.QueryChanged("沙丘"))
+                store.accept(SearchIntent.Submit)
+                advanceUntilIdle()
+                assertEquals(SearchRecovery.AddServer, store.state.recovery(canManageServers = true))
+                assertEquals(SearchRecovery.Retry, store.state.recovery(canManageServers = false))
+                registry.addOrUpdate(SavedServer("a", "http://one", "A", "u", "u", "tok"))
+                advanceUntilIdle()
+                assertEquals(listOf("沙丘"), searched)
+                assertEquals(listOf("沙丘"), people)
+                assertNull(store.state.error)
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun file_source_scope_keeps_queries_local_and_reenabling_servers_runs_current_query() =
         runTest {
             val registry = testRegistry().apply { addOrUpdate(SavedServer("a", "http://one", "A", "u", "u", "tok")) }
@@ -492,6 +521,59 @@ class SearchStoreTest {
         }
 
     @Test
+    fun loadingAnotherPageKeepsCopiesMergedAcrossServers() =
+        runTest {
+            val registry =
+                testRegistry().apply {
+                    addOrUpdate(SavedServer("id1", "http://one:8096", "甲", "u1", "user", "tok"))
+                    addOrUpdate(SavedServer("id2", "http://two:8096", "乙", "u2", "user", "tok"))
+                }
+            val repo =
+                testRepo(dispatcher) { request ->
+                    if (!request.url.encodedPath.endsWith("/Items")) return@testRepo json("""{"Items":[]}""")
+                    val next = request.url.parameters["StartIndex"] == "1"
+                    val id =
+                        if (next) {
+                            "m3"
+                        } else if (request.url.host == "one") {
+                            "m1"
+                        } else {
+                            "m2"
+                        }
+                    val tmdb = if (next) "604" else "603"
+                    val year = if (next) 2003 else 1999
+                    json(
+                        """{"Items":[{"Id":"$id","Name":"黑客帝国","Type":"Movie",""" +
+                            """"ProductionYear":$year,"ProviderIds":{"Tmdb":"$tmdb"}}],"TotalRecordCount":2}""",
+                    )
+                }
+            val store =
+                SearchStoreFactory(
+                    DefaultStoreFactory(),
+                    repo,
+                    registry,
+                    playbackPreferences = PlaybackPreferences(MapSettings()),
+                ).create()
+            try {
+                store.accept(SearchIntent.QueryChanged("黑客帝国"))
+                store.accept(SearchIntent.Submit)
+                val first = store.states.first { it.hasSearched && !it.loading }
+                assertEquals(
+                    2,
+                    first.aggregated
+                        .single()
+                        .copies.size,
+                )
+                store.accept(SearchIntent.LoadMore("id1"))
+                val loaded = store.states.first { it.groups.any { group -> group.items.size == 2 } }
+                assertTrue(loaded.mergesServers)
+                assertEquals(listOf(1, 2), loaded.aggregated.map { it.copies.size }.sorted())
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun load_more_appends_the_next_server_page_without_duplicates() =
         runTest {
             val registry = testRegistry()
@@ -670,6 +752,7 @@ class SearchStoreTest {
                 advanceUntilIdle()
                 // Servers exist; what is missing is the one the playlist named.
                 assertTrue("片单" in store.state.error.orEmpty())
+                assertEquals(SearchRecovery.ExitPlaylist, store.state.recovery(canManageServers = true))
 
                 store.accept(SearchIntent.QueryChanged("沙丘"))
                 store.accept(SearchIntent.Submit)

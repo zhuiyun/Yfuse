@@ -154,6 +154,22 @@ class FileSourcesControllerTest {
         }
 
     @Test
+    fun movingIntoParentReloadsThatFolderWhenReturning() =
+        runTest(UnconfinedTestDispatcher()) {
+            val controller = controller()
+            val source = savedSource()
+            registry.save(source, password = "pw")
+            controller.open(source)
+            controller.openFolder("剧集")
+            var moved = false
+            controller.move(FileSourceEntry("S01E01.mkv", directory = false), "新名称.mkv") { moved = it }
+            assertTrue(moved)
+            controller.navigateUp()
+            assertIs<FolderListing.Loaded>(controller.browser.value?.listing)
+            assertEquals(2, client.listed.count { it.endsWith("@root") })
+        }
+
+    @Test
     fun folders_push_and_pop_and_the_root_closes_the_browser() =
         runTest(UnconfinedTestDispatcher()) {
             val controller = controller()
@@ -284,6 +300,16 @@ class FileSourcesControllerTest {
     }
 
     private class FakeClient : FileSourceClient {
+        override fun capabilities(source: FileSource) = setOf(com.yfuse.core.filesource.FileSourceCapability.Move)
+
+        override suspend fun move(
+            source: FileSource,
+            credentials: FileSourceCredentials,
+            from: List<String>,
+            to: List<String>,
+            directory: Boolean,
+        ) = Unit
+
         val listed = mutableListOf<String>()
         var failure: FileSourceFailure? = null
 

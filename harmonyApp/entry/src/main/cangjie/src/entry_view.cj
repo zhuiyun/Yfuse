@@ -65,6 +65,7 @@ class EntryView {
                 onPlayingChanged: { value => connectedPlaying = value })
         } else {
             ProfileScreen(
+                onOpenServers: () => { selectedTab = 2 },
                 onOpenDownloads: () => { profileRoute = 1 },
                 onOpenAccount: () => { profileRoute = 2 },
                 onOpenSessions: () => { sessionsFromAccount = false; profileRoute = 3 }

@@ -50,6 +50,8 @@ import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
 import com.yfuse.core.personal.PersonalEntry
+import com.yfuse.feature.player.isStreamLink
+import com.yfuse.feature.profile.OpenStreamLinkDialog
 import com.yfuse.feature.profile.SettingsPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -62,7 +64,6 @@ import com.yfuse.core.designsystem.ThemeText as Text
 fun PlaybackHistoryScreen(
     component: PlaybackHistoryComponent,
     rootTab: Boolean = false,
-    onExplore: (() -> Unit)? = null,
     contentEntries: (@Composable () -> Unit)? = null,
 ) {
     val personal by component.personal.state.collectAsState()
@@ -89,8 +90,22 @@ fun PlaybackHistoryScreen(
             ?.takeIf { it.token == scopeToken }
             ?.history
             .orEmpty()
+    val progressByItem =
+        remember(personal.history, servers, scopeToken, progressRevision) {
+            // Preserve the first match used for legacy aliases, once per profile snapshot.
+            val mediaKeys =
+                buildMap {
+                    personal.history.forEach { entry ->
+                        val itemId = entry.media.serverItemId ?: return@forEach
+                        val server = playbackHistoryServer(entry.media, servers.servers) ?: return@forEach
+                        val identity = server.id to itemId
+                        if (identity !in this) put(identity, entry.media.mediaKey)
+                    }
+                }
+            component.historyProgress(mediaKeys)
+        }
     val rows =
-        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressRevision) {
+        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressByItem) {
             val currentMetadata =
                 metadata
                     .filterKeys { it.scopeToken == scopeToken }
@@ -102,7 +117,7 @@ fun PlaybackHistoryScreen(
                 policy,
                 currentMetadata,
             ) { serverId, itemId ->
-                component.progressForItem(serverId, itemId)
+                progressByItem[serverId to itemId]
             }
         }
     val visible = LocalRouteVisible.current
@@ -110,6 +125,19 @@ fun PlaybackHistoryScreen(
         onDispose { component.updateVisibleRows(emptyList()) }
     }
     var notice by remember { mutableStateOf<String?>(null) }
+    var linkOpen by remember(scopeToken) { mutableStateOf(false) }
+    var linkEntry by remember(scopeToken) { mutableStateOf<PersonalEntry?>(null) }
+
+    fun openLink(entry: PersonalEntry?) {
+        if (component.personal.policy.value.child ||
+            (entry != null && entry.profileId != component.personal.activeProfileId)
+        ) {
+            notice = "当前资料无法打开此链接"
+            return
+        }
+        linkEntry = entry
+        linkOpen = true
+    }
     var gridView by rememberSaveable(scopeToken) { mutableStateOf(false) }
     var editMode by remember(scopeToken) { mutableStateOf(false) }
     var target by remember(scopeToken) { mutableStateOf<PlaybackHistoryRow?>(null) }
@@ -137,14 +165,8 @@ fun PlaybackHistoryScreen(
                     when (activeFilter) {
                         HistoryFilter.All -> true
                         HistoryFilter.InProgress -> row.inProgress
-                        HistoryFilter.Movie ->
-                            row.episodeLabel == null &&
-                                !row.entry.media.mediaType
-                                    .equals("tv", ignoreCase = true)
-                        HistoryFilter.Series ->
-                            row.episodeLabel != null ||
-                                row.entry.media.mediaType
-                                    .equals("tv", ignoreCase = true)
+                        HistoryFilter.Movie -> row.isMovie
+                        HistoryFilter.Series -> row.isSeries
                     }
                 val matchesQuery =
                     needle.isEmpty() ||
@@ -283,8 +305,8 @@ fun PlaybackHistoryScreen(
                     Box(Modifier.fillMaxWidth().padding(vertical = 72.dp), contentAlignment = Alignment.Center) {
                         PageHint(
                             "还没有播放记录，观看影片后会显示在这里",
-                            actionLabel = "探索影片",
-                            onAction = onExplore,
+                            actionLabel = if (rootTab && !policy.child) "打开链接" else null,
+                            onAction = if (rootTab && !policy.child) ({ openLink(null) }) else null,
                         )
                     }
                 }
@@ -329,6 +351,7 @@ fun PlaybackHistoryScreen(
                                     grid = true,
                                     onDelete = { target = row },
                                     onNotice = { notice = it },
+                                    onOpenLink = { openLink(row.entry) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -347,10 +370,20 @@ fun PlaybackHistoryScreen(
                             grid = false,
                             onDelete = { target = row },
                             onNotice = { notice = it },
+                            onOpenLink = { openLink(row.entry) },
                         )
                     }
                 }
             }
+        }
+        if (linkOpen && !policy.child && visible) {
+            OpenStreamLinkDialog(
+                history = linkEntry,
+                onDismiss = {
+                    linkOpen = false
+                    linkEntry = null
+                },
+            )
         }
         target?.let { row ->
             GlassDialog(onDismiss = { target = null }) {
@@ -428,6 +461,7 @@ private fun HistoryItem(
     grid: Boolean,
     onDelete: () -> Unit,
     onNotice: (String) -> Unit,
+    onOpenLink: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val key = component.metadataKey(row)
@@ -438,14 +472,21 @@ private fun HistoryItem(
     val loaded by rowMetadata.collectAsState(component.metadata.value.let { it[key] to it.containsKey(key) })
     val enriched = remember(row, loaded) { row.copy(metadata = loaded.first, metadataLoaded = loaded.second) }
     val sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) }
+    val link = row.entry.media.isStreamLink
     val play: (() -> Unit)? =
-        if (component.canContinue(row)) {
-            { if (!component.continuePlayback(row)) onNotice("请重新连接来源服务器") }
-        } else {
-            null
+        when {
+            link -> onOpenLink
+            component.canContinue(row) -> {
+                { if (!component.continuePlayback(row)) onNotice("请重新连接来源服务器") }
+            }
+            else -> null
         }
     val open: () -> Unit = {
-        if (!component.open(row)) onNotice("暂时无法打开详情，请先连接这条记录的来源服务器")
+        if (link) {
+            onOpenLink()
+        } else if (!component.open(row)) {
+            onNotice("暂时无法打开详情，请先连接这条记录的来源服务器")
+        }
     }
     Column(modifier) {
         if (grid) {
@@ -471,7 +512,9 @@ private fun HistoryItem(
                 onOpen = open,
             )
         }
-        if (featured) {
+        if (featured && link) {
+            GlassActionPill(label = "重新输入链接", onClick = onOpenLink)
+        } else if (featured) {
             HistoryResumeActions(component, row, play == null, grid, onNotice)
         }
     }
@@ -514,7 +557,9 @@ private fun HistoryResumeActions(
         verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
     ) {
         if (reconnect) {
-            GlassActionPill(label = "重新连接", onClick = { component.reconnect(row.server) })
+            if (media.serverId != null || row.server != null) {
+                GlassActionPill(label = "重新连接", onClick = { component.reconnect(row.server) })
+            }
             GlassActionPill(label = "查找片源", onClick = {
                 if (!component.open(row)) onNotice("暂无可确认的同一版本")
             })
@@ -524,6 +569,15 @@ private fun HistoryResumeActions(
         }
     }
 }
+
+internal val PlaybackHistoryRow.isMovie: Boolean
+    get() =
+        episodeLabel == null &&
+            !entry.media.isStreamLink &&
+            entry.media.mediaType.equals("movie", ignoreCase = true)
+
+internal val PlaybackHistoryRow.isSeries: Boolean
+    get() = episodeLabel != null || entry.media.mediaType.lowercase() in setOf("tv", "series", "episode")
 
 internal val PlaybackHistoryRow.inProgress: Boolean
     get() = !entry.completed && entry.positionMs > 0 && (durationMs <= 0 || entry.positionMs < durationMs)

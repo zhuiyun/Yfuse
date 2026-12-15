@@ -7,6 +7,19 @@ import kotlin.test.assertEquals
 
 class DownloadOrderingTest {
     @Test
+    fun byteProgressIsIndependentOfOrderingAndFiltering() {
+        val original = media("a", 1).copy(status = DownloadStatus.Downloading)
+        for (sort in DownloadSort.entries) {
+            val updated = original.copy(downloadedBytes = 78L, updatedAtEpochMs = 99L)
+            assertEquals(original.orderingKey(sort), updated.orderingKey(sort))
+            kotlin.test.assertNotEquals(
+                original.orderingKey(sort),
+                updated.copy(status = DownloadStatus.Completed).orderingKey(sort),
+            )
+        }
+    }
+
+    @Test
     fun newest_additions_stay_first_after_progress_and_state_changes() {
         val first = media("first", 1)
         val second = media("second", 2)

@@ -210,6 +210,6 @@ internal fun BoxScope.PlayerEndOfItemCards(
             transportActions.onDismissNextUp()
         },
         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = nextUpBottom),
-        autoAdvance = transport.autoNext,
+        autoAdvance = transport.automaticAdvanceAllowed,
     )
 }

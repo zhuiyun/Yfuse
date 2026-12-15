@@ -11,7 +11,14 @@ internal fun PlayerMediaItem.personalMediaRef(): PersonalMediaRef =
     PersonalMediaRef(
         mediaKey = watchKey,
         title = title.ifBlank { "未命名影片" }.take(com.yfuse.core.personal.MAX_PERSONAL_MEDIA_TITLE_CHARS),
-        mediaType = mediaType.ifBlank { if (seriesId != null) "Episode" else "Movie" },
+        mediaType =
+            mediaType.ifBlank {
+                when {
+                    seriesId != null -> "Episode"
+                    isExternalPlayback && widgetSource == null -> "Video"
+                    else -> "Movie"
+                }
+            },
         tmdbId =
             providerIds.entries
                 .firstOrNull { it.key.equals("tmdb", true) }

@@ -88,5 +88,6 @@ internal fun Room.removeMemberDevices(
         if (removing) moderatorKeys.remove(key)
         removing
     }
+    resetBallotsIfUnanimous()
     return removed
 }

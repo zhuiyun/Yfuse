@@ -590,8 +590,9 @@ class TraktRepository(
         }
         val generation = authorizationGeneration
         try {
-            val event = local.events.firstOrNull() ?: return
-            if (maxOf(event.nextAttemptAtEpochMs, nextWriteAtEpochMs) > now()) return
+            val currentTime = now()
+            if (nextWriteAtEpochMs > currentTime) return
+            val event = local.events.firstOrNull { it.nextAttemptAtEpochMs <= currentTime } ?: return
             if (now() - event.createdAtEpochMs > 15 * 60_000 &&
                 !(event.action == TraktPlaybackAction.Stop && event.progress > 80f)
             ) {
@@ -632,6 +633,12 @@ class TraktRepository(
                     return
                 }
                 ensureAuthorization(identity, generation)
+                val status = (failure as? TraktApiException)?.status
+                if (status == 400 || status == 404 || status == 410 || status == 422) {
+                    save(identity, local.copy(events = local.events.filterNot { it.id == event.id }))
+                    _state.update { it.copy(error = "Trakt 无法识别一条播放记录（$status），已跳过该条记录") }
+                    return
+                }
                 val seconds =
                     maxOf(
                         (failure as? TraktApiException)?.retryAfterSeconds ?: 0,
@@ -640,6 +647,9 @@ class TraktRepository(
                                 event.attempts.coerceAtMost(8)
                         ).coerceAtMost(900).toInt(),
                     )
+                if (status == 429 || status == 401 || status == 403) {
+                    nextWriteAtEpochMs = maxOf(nextWriteAtEpochMs, now() + seconds * 1_000L)
+                }
                 save(
                     identity,
                     local.copy(

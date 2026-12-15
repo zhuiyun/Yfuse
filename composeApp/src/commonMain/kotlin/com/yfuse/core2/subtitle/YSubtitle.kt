@@ -185,6 +185,16 @@ class YSubtitleTimeline(
 ) {
     private val ordered = cues.sortedWith(compareBy(YSubtitleCue::startUs, YSubtitleCue::endUs, YSubtitleCue::id))
 
+    // Prefix maxima let a seek skip expired runs while preserving long overlapping cues.
+    private val latestEnd =
+        LongArray(ordered.size).apply {
+            var end = Long.MIN_VALUE
+            ordered.forEachIndexed { index, cue ->
+                end = maxOf(end, cue.endUs)
+                this[index] = end
+            }
+        }
+
     val cues: List<YSubtitleCue> get() = ordered
 
     fun activeAt(
@@ -194,7 +204,14 @@ class YSubtitleTimeline(
         val subtitlePositionUs = playbackPositionUs - delayUs
         if (subtitlePositionUs < 0L || ordered.isEmpty()) return emptyList()
         val upperBound = ordered.firstIndexAfter(subtitlePositionUs)
-        return ordered.subList(0, upperBound).filter { cue -> subtitlePositionUs < cue.endUs }
+        var first = 0
+        var last = upperBound
+        while (first < last) {
+            val mid = (first + last) ushr 1
+            if (latestEnd[mid] <= subtitlePositionUs) first = mid + 1 else last = mid
+        }
+        if (first == upperBound) return emptyList()
+        return ordered.subList(first, upperBound).filter { cue -> subtitlePositionUs < cue.endUs }
     }
 }
 

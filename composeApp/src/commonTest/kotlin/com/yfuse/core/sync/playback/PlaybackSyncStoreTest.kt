@@ -11,6 +11,49 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlaybackSyncStoreTest {
+    @Test
+    fun olderCloudReceiptsCannotDiscardAMergedManualMarkOrRewindItsCursor() {
+        val settings = MapSettings()
+        val store = PlaybackSyncStore(settings)
+        val sent = store.markManual("tmdb:1", watched = false, serverId = "one", serverItemId = "local")
+        val other =
+            sent.document.copy(
+                state = sent.document.state.copy(serverId = "two", serverItemId = "remote", progressEpoch = 0L),
+            )
+        store.applyRemote(other, "entity", 12L)
+        val merged = store.pending().single()
+        assertTrue(merged.mutationId != sent.mutationId)
+        store.markUploaded("tmdb:1", emptyList(), entityKey = "entity", mutationId = sent.mutationId, cursor = 11L)
+        store.applyRemote(other, "entity", 10L)
+        val persisted = PlaybackSyncStore(settings).pending().single()
+        assertEquals(merged.mutationId, persisted.mutationId)
+        assertEquals(12L, persisted.remoteCursors["entity"])
+        assertFalse(persisted.document.state.played)
+        assertTrue(persisted.document.state.matchesSource("two", "remote"))
+    }
+
+    @Test
+    fun historyBatchMatchesIndividualResolutionAcrossAliasesAndServers() {
+        val store = PlaybackSyncStore(MapSettings())
+        store.markManual("tmdb:1", listOf("imdb:tt1"), true, "alpha", "1")
+        store.markManual("emby:2", watched = false, serverId = "beta", serverItemId = "2")
+        val keys =
+            mapOf(
+                ("alpha" to "1") to "legacy:1",
+                ("beta" to "3") to "imdb:tt1",
+                ("beta" to "2") to "emby:2",
+                ("gamma" to "2") to "emby:2",
+            )
+        val resolved = store.resolveHistoryStates(keys)
+        keys.forEach { (source, key) ->
+            val single =
+                store
+                    .resolveState(key, serverId = source.first, serverItemId = source.second)
+                    ?.copy(serverId = source.first, serverItemId = source.second)
+            assertEquals(single, resolved[source])
+        }
+    }
+
     private class CountingSettings(
         val backing: MapSettings = MapSettings(),
     ) : Settings by backing {

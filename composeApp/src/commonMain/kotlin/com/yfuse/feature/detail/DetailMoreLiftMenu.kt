@@ -34,6 +34,8 @@ internal fun detailMoreLiftMenu(
     onShare: (() -> Unit)? = null,
     seasonDownload: String? = null,
     onDownloadSeason: () -> Unit = {},
+    serverActions: Boolean = true,
+    downloadAvailable: Boolean = true,
 ): LiftMenu =
     LiftMenu(
         title = title,
@@ -41,18 +43,30 @@ internal fun detailMoreLiftMenu(
         anchored = true,
         sections =
             listOf(
-                listOf(playedLiftAction(played) { onTogglePlayed() }),
+                if (serverActions) listOf(playedLiftAction(played) { onTogglePlayed() }) else emptyList(),
+                if (serverActions) {
+                    listOfNotNull(
+                        if (favoriteAvailable) favoriteLiftAction(favorite) { onToggleFavorite() } else null,
+                        ItemAction(
+                            label = if (watchLater) "移出稍后看" else "稍后看",
+                            icon = if (watchLater) AppIcons.BookmarkFilled else AppIcons.Bookmark,
+                            onSelect = onToggleWatchLater,
+                        ),
+                    )
+                } else {
+                    emptyList()
+                },
                 listOfNotNull(
-                    if (favoriteAvailable) favoriteLiftAction(favorite) { onToggleFavorite() } else null,
-                    ItemAction(
-                        label = if (watchLater) "移出稍后看" else "稍后看",
-                        icon = if (watchLater) AppIcons.BookmarkFilled else AppIcons.Bookmark,
-                        onSelect = onToggleWatchLater,
-                    ),
-                ),
-                listOfNotNull(
-                    ItemAction(label = "下载…", icon = AppIcons.Download, onSelect = onDownload),
-                    seasonDownload?.let {
+                    if (downloadAvailable) {
+                        ItemAction(
+                            label = "下载…",
+                            icon = AppIcons.Download,
+                            onSelect = onDownload,
+                        )
+                    } else {
+                        null
+                    },
+                    seasonDownload?.takeIf { downloadAvailable }?.let {
                         ItemAction(label = "下载$it…", icon = AppIcons.Download, onSelect = onDownloadSeason)
                     },
                     onWatchTogether?.let {
@@ -61,7 +75,7 @@ internal fun detailMoreLiftMenu(
                     onShare?.let(::shareLiftAction),
                 ),
                 listOf(ItemAction(label = "全部操作…", icon = AppIcons.More, onSelect = onAllActions)),
-            ),
+            ).filter { it.isNotEmpty() },
     )
 
 /** [posterShareCard] with the poster this page already shows. */

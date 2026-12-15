@@ -8,6 +8,8 @@ import com.yfuse.core.model.LibraryResolution
 import com.yfuse.core.model.LibrarySort
 import com.yfuse.core.model.MediaContainerKind
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.sync.UnqueuedFavoriteFailure
+import com.yfuse.core.sync.UserStateWriter
 import com.yfuse.feature.json
 import com.yfuse.feature.testRegistry
 import com.yfuse.feature.testRepo
@@ -31,6 +33,52 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LibraryGridStoreTest {
+    @Test
+    fun playedIsMirroredLocallyWhileUnqueuedFavoriteFailureRollsBack() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = mutableListOf<Pair<String, Boolean>>()
+            val writer =
+                object : UserStateWriter by UserStateWriter.Silent {
+                    override suspend fun setFavorite(
+                        server: SavedServer,
+                        itemId: String,
+                        title: String,
+                        value: Boolean,
+                    ): Result<Unit> = Result.failure(UnqueuedFavoriteFailure(IllegalStateException("Offline")))
+                }
+            val store =
+                LibraryGridStoreFactory(
+                    DefaultStoreFactory(),
+                    gridRepo(dispatcher) { json(page(0, 1, 1)) },
+                    registry(),
+                    "lib1",
+                    mainContext = dispatcher,
+                    userStateWriter = writer,
+                    markLocalPlayed = { _, item, value -> local.add(item.id to value) },
+                ).create()
+            try {
+                advanceUntilIdle()
+                store.accept(GridIntent.SetPlayed("m0", true))
+                store.accept(GridIntent.SetFavorite("m0", true))
+                advanceUntilIdle()
+                assertEquals(listOf("m0" to true), local)
+                assertTrue(
+                    store.state.items
+                        .single()
+                        .played,
+                )
+                assertFalse(
+                    store.state.items
+                        .single()
+                        .isFavorite,
+                )
+                assertEquals("收藏修改失败，请重试", store.state.actionMessage)
+            } finally {
+                store.dispose()
+            }
+        }
+
     @Test
     fun favoriteCopiesDeduplicateAcrossPagesWithoutRepeatingTheServerOffset() =
         runTest {
@@ -396,6 +444,11 @@ class LibraryGridStoreTest {
             assertTrue(recovered.unplayedOnly)
             assertEquals(null, recovered.error)
             assertEquals(2, unplayedAttempts)
+
+            store.accept(GridIntent.ClearFilters)
+            advanceUntilIdle()
+            assertFalse(store.state.unplayedOnly)
+            assertEquals(2, store.state.items.size)
             store.dispose()
             advanceUntilIdle()
         }

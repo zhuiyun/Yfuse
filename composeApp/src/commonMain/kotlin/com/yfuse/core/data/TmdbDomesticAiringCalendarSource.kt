@@ -41,12 +41,13 @@ fun interface DomesticAiringScheduleLookup {
     ): DomesticAiringScheduleResult
 }
 
-/** Foreground-only CN discovery: two pages, eight series, one current season per series. */
+/** Foreground-only CN discovery, bounded by the shared deadline and three concurrent requests. */
 class TmdbDomesticAiringCalendarSource(
     private val client: HttpClient,
     private val nowEpochMs: () -> Long = ::currentEpochMillis,
     private val totalBudgetMillis: Long = 8_000L,
     private val requestTimeoutMillis: Long = 3_000L,
+    private val coveredSeries: (String, String) -> Set<Int> = { _, _ -> emptySet() },
 ) : DomesticAiringScheduleLookup {
     private data class Cached(
         val result: DomesticAiringScheduleResult,
@@ -103,15 +104,19 @@ class TmdbDomesticAiringCalendarSource(
     ) = coroutineScope {
         val airing = async { candidates(from, to, premieres = false, progress) }
         val premieres = async { candidates(from, to, premieres = true, progress) }
-        val newest = premieres.await()
-        val ongoing = airing.await()
+        val known = coveredSeries(from, to)
+
+        fun prioritized(rows: List<TmdbItemDto>) =
+            rows.filter { it.id > 0 }.distinctBy { it.id }.sortedBy { it.id in known }
+        val newest = prioritized(premieres.await())
+        val ongoing = prioritized(airing.await())
         val candidates =
             buildList {
                 repeat(maxOf(newest.size, ongoing.size)) { index ->
                     newest.getOrNull(index)?.let(::add)
                     ongoing.getOrNull(index)?.let(::add)
                 }
-            }.filter { it.id > 0 }.distinctBy { it.id }.take(8)
+            }.distinctBy { it.id }.sortedBy { it.id in known }.take(16)
         candidates
             .map { candidate ->
                 async { loadSeries(candidate, from, to, progress) }
@@ -228,6 +233,7 @@ class TmdbDomesticAiringCalendarSource(
             episodeTitle = name?.takeIf(String::isNotBlank),
             airDate = date,
             origin = ShowOrigin.Domestic,
+            seriesEnded = show.ended,
             scheduleAuthority = AiringScheduleAuthority.Tmdb,
             scheduleProvider = "TMDB",
             sourceUrl = "https://www.themoviedb.org/tv/${show.id}/season/$season/episode/$episode",

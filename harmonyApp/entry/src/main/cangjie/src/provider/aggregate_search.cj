@@ -16,6 +16,7 @@ public class AggregateSearchResult {
 public class AggregateSearchRepository {
     private let media: MediaRepository
     private var generation: UInt64 = 0
+    private var remaining: Int64 = 0
     public init(media: MediaRepository) { this.media = media }
 
     public func search(
@@ -32,7 +33,7 @@ public class AggregateSearchRepository {
         }
         let groups = ArrayList<SearchResultGroup>()
         let failures = HashMap<String, ApiFailure>()
-        var remaining = servers.size
+        remaining = servers.size
         for (server in servers) {
             media.search(server, query, 0, limitPerServer, { result =>
                 if (current == generation) {

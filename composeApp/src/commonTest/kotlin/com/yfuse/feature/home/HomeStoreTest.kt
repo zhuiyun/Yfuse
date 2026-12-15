@@ -59,6 +59,30 @@ import kotlin.test.assertTrue
 
 class HomeStoreTest {
     @Test
+    fun recommendationFallbackRejectsOtherTypesAndConflictingProviderIds() {
+        val movie =
+            com.yfuse.core.model.MediaItem(
+                "m",
+                CACHED_ITEM.title,
+                null,
+                "Movie",
+                "m",
+                null,
+                null,
+                null,
+                null,
+                year = 2026,
+            )
+        val series = movie.copy(id = "s", type = "Series")
+        val mismatch = movie.copy(id = "different", providerIds = mapOf("Tmdb" to "43"))
+        val exact = movie.copy(id = "exact", providerIds = mapOf("Tmdb" to "42"))
+        assertNull(CACHED_ITEM.matchRecommendation(listOf(series, mismatch)))
+        assertEquals(movie, CACHED_ITEM.matchRecommendation(listOf(series, movie)))
+        assertEquals(series, CACHED_ITEM.copy(mediaType = "tv").matchRecommendation(listOf(movie, series)))
+        assertEquals(exact, CACHED_ITEM.matchRecommendation(listOf(movie, mismatch, exact)))
+    }
+
+    @Test
     fun daily_refresh_rotates_cached_content_and_fetches_once_without_loading_servers() =
         runTest(scheduler) {
             var date = "2026-10-26"
@@ -764,6 +788,42 @@ class HomeStoreTest {
             "Old entries outside the visible bound must not trigger an old-content notice",
         )
     }
+
+    @Test
+    fun failedFavoriteLookupIsNotAnEmptyLibraryAndLeavesResolvingState() =
+        runTest(scheduler) {
+            val registry =
+                testRegistry().apply {
+                    addOrUpdate(SavedServer("one", "http://one", "One", "u", "User", "token"))
+                }
+            val store =
+                HomeStoreFactory(
+                    storeFactory = DefaultStoreFactory(),
+                    tmdb = unavailableTmdb(),
+                    emby =
+                        testRepo(dispatcher = UnconfinedTestDispatcher(testScheduler)) { request ->
+                            if (request.url.parameters["AnyProviderIdEquals"] != null ||
+                                request.url.parameters["SearchTerm"] != null
+                            ) {
+                                throw IOException("Offline")
+                            }
+                            homeRoutes(request)
+                        },
+                    registry = registry,
+                    cache = TmdbHomeCache(MapSettings()),
+                    cacheDispatcher = UnconfinedTestDispatcher(testScheduler),
+                ).create()
+            try {
+                advanceUntilIdle()
+                store.accept(HomeIntent.Favorite(CACHED_ITEM))
+                advanceUntilIdle()
+                assertFalse(store.state.resolving)
+                val message = assertNotNull(store.state.actionMessage)
+                assertFalse(message.contains("没有此资源"))
+            } finally {
+                store.dispose()
+            }
+        }
 
     @Test
     fun matched_recommendation_opens_emby_detail() =

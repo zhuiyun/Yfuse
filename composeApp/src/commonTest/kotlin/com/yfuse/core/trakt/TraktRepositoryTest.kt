@@ -43,6 +43,24 @@ class TraktRepositoryTest {
         }
 
     @Test
+    fun waitingStopDoesNotBlockAnotherPlaybackAndInvalidEventsAreSkipped() =
+        runTest {
+            val fixture = fixture()
+            fixture.connect()
+            fixture.repository.setScrobbling(true)
+            fixture.api.failure = TraktApiException(500, 0)
+            fixture.record(TraktPlaybackAction.Stop)
+            runCurrent()
+            advanceTimeBy(1_001)
+            fixture.api.failure = TraktApiException(422, 0)
+            fixture.repository.recordPlayback(media, "other", TraktPlaybackAction.Start, 1_000, 100_000)
+            runCurrent()
+            assertEquals(listOf(TraktPlaybackAction.Stop, TraktPlaybackAction.Start), fixture.api.writes)
+            assertEquals(1, fixture.repository.state.value.pending)
+            fixture.repository.close()
+        }
+
+    @Test
     fun retryAfterCannotBeBypassedAndCompletedOfflineEventIsRetained() =
         runTest {
             val fixture = fixture()

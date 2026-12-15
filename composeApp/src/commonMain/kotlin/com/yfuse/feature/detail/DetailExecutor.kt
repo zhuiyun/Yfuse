@@ -21,6 +21,7 @@ import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.SourceInfo
 import com.yfuse.core.network.toUserMessage
 import com.yfuse.core.sync.ServerSyncManager
+import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.watchKey
 import com.yfuse.core.util.LatestWins
 import kotlinx.coroutines.CancellationException
@@ -1360,9 +1361,7 @@ internal class DetailExecutor(
         val target = !detail.isFavorite
         val sync = syncManager
         val request = favoriteWrite.outdate()
-        // Optimistic: the heart flips at once. The sync manager queues the write before it
-        // tries the server, so a failure here still ends with the shown state being the one
-        // that will reach the server; only the message differs.
+        // Optimistic updates stand only when the write succeeded or is queued for retry.
         dispatch(DetailMsg.FavoriteChanged(server.id, detail.id, target))
         scope.launch {
             sync
@@ -1373,7 +1372,12 @@ internal class DetailExecutor(
                     }
                 }.onFailure {
                     if (request.isCurrent && isVisibleSource(server.id, detail.id)) {
-                        dispatch(DetailMsg.ActionMessage("服务器暂不可用，收藏操作已排队同步"))
+                        if (it is UnqueuedFavoriteFailure) {
+                            dispatch(DetailMsg.FavoriteChanged(server.id, detail.id, detail.isFavorite))
+                            dispatch(DetailMsg.ActionMessage("收藏修改失败，请重试"))
+                        } else {
+                            dispatch(DetailMsg.ActionMessage("服务器暂不可用，收藏操作已排队同步"))
+                        }
                     }
                 }
         }

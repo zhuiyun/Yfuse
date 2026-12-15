@@ -4,7 +4,9 @@ import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +54,24 @@ import kotlin.math.cos
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
+/** A constrained landscape pane can scroll to the action. Lazy parents own unbounded scrolling. */
+@Composable
+private fun PageStateBody(
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val compact = maxWidth < 340.dp || maxHeight < 260.dp * LocalDensity.current.fontScale
+        val scrolling = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(
+            scrolling.padding(if (compact) Dimens.space.md else Dimens.space.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) Dimens.space.sm else Dimens.space.md),
+            content = content,
+        )
+    }
+}
+
 @Composable
 fun ErrorState(
     message: String,
@@ -60,11 +83,7 @@ fun ErrorState(
 ) {
     val palette = LocalPalette.current
     val entrance = rememberEntranceReveal(animateEntrance)
-    Column(
-        modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    PageStateBody(modifier) {
         Box(
             Modifier
                 .size(56.dp)
@@ -112,11 +131,7 @@ fun PageHint(
     // Icon, then words, then the way out: the same staggered arrival as loaded content, so
     // an empty page still feels like it arrived rather than like nothing happened.
     val entrance = rememberEntranceReveal(animateEntrance)
-    Column(
-        modifier.padding(Dimens.space.xxl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.space.md),
-    ) {
+    PageStateBody(modifier) {
         if (icon != null) {
             Box(
                 Modifier
@@ -142,13 +157,15 @@ fun PageHint(
                 modifier = entrance.item(1).widthIn(max = 480.dp),
             )
         }
-        Text(
-            text,
-            style = AppTypography.body.reading,
-            color = palette.sub,
-            textAlign = TextAlign.Center,
-            modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).widthIn(max = 480.dp).liveStatus(),
-        )
+        if (text.isNotBlank()) {
+            Text(
+                text,
+                style = AppTypography.body.reading,
+                color = palette.sub,
+                textAlign = TextAlign.Center,
+                modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).widthIn(max = 480.dp).liveStatus(),
+            )
+        }
         if (actionContent != null) {
             Box(entrance.item(if (title.isNullOrBlank()) 2 else 3)) {
                 actionContent()
@@ -174,6 +191,7 @@ private fun AccentChipButton(
         label,
         style = AppTypography.body.strong,
         color = ink,
+        textAlign = TextAlign.Center,
         modifier =
             Modifier
                 .pressableTarget(AppShapes.pill, onClick = onClick)

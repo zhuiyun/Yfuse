@@ -1,12 +1,9 @@
 package com.yfuse.feature.calendar
 
-import com.yfuse.core.model.AiringEpisode
+import com.yfuse.core.data.broadcastEpochMillis
 import com.yfuse.core.model.CalendarDay
-import com.yfuse.core.model.ShowOrigin
 import com.yfuse.core.util.currentEpochMillis
-import com.yfuse.core.util.scheduledEpochMillis
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -39,7 +36,7 @@ internal fun buildCalendarIcs(days: List<CalendarDay>): String {
                     // A corrected date updates this event, and distinct title-only shows never share a zero id.
                     add("UID:${escape(episode.mediaKey)}@yfuse")
                     add("DTSTAMP:$timestamp")
-                    val instant = episode.calendarExportInstant()
+                    val instant = episode.broadcastEpochMillis()?.let(Instant::ofEpochMilli)
                     add(
                         if (instant != null) {
                             "DTSTART:${icsUtcTime.format(instant)}"
@@ -65,16 +62,6 @@ internal fun buildCalendarIcs(days: List<CalendarDay>): String {
             add("END:VCALENDAR")
         }
     return buildString { lines.forEach { appendCalendarLine(it) } }
-}
-
-/** UTC avoids exporting a TZID without the VTIMEZONE definition required by RFC 5545. */
-private fun AiringEpisode.calendarExportInstant(): Instant? {
-    if (origin == ShowOrigin.Foreign || scheduleProvider == "RE0") {
-        releaseAtUtc?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }?.let { return it }
-    }
-    val time = airTime ?: return null
-    val zone = timeZoneId ?: return null
-    return scheduledEpochMillis(airDate, time, zone)?.let(Instant::ofEpochMilli)
 }
 
 /** Fold at 75 UTF-8 octets while keeping each code point whole; continuation space counts too. */

@@ -54,6 +54,7 @@ class ServersTabComponent(
     private val themePreferences: ThemePreferences,
     /** Where a newly chosen server is meant to take the user. */
     val onOpenLibrary: () -> Unit,
+    private val onReturnToSearch: () -> Unit = onOpenLibrary,
 ) : ComponentContext by componentContext {
     /** Adding, editing, choosing the default and removing all live in this one store. */
     val store =
@@ -106,9 +107,11 @@ class ServersTabComponent(
         )
     }
 
-    /** Arriving from 库's empty page: the add form, open — unless this profile cannot add one. */
-    fun openAddServer() {
-        if (personal.policy.value.canManageServers) store.accept(ServersIntent.OpenAddDialog)
+    /** Connect the missing source without losing the page that requested it. */
+    fun openAddServer(fromSearch: Boolean = false) {
+        if (personal.policy.value.canManageServers) {
+            store.accept(if (fromSearch) ServersIntent.OpenAddFromSearch else ServersIntent.OpenAddDialog)
+        }
     }
 
     /**
@@ -119,6 +122,43 @@ class ServersTabComponent(
         if (personal.policy.value.canManageServers) {
             store.accept(ServersIntent.EditServer(server, reauthenticate = true))
         }
+    }
+
+    /** Both the dock and the server list must check the live registry before navigating. */
+    fun openCheckedServer(
+        id: String,
+        onOffline: (SavedServer) -> Unit,
+        onSignIn: () -> Unit = {},
+        onReady: () -> Unit = onOpenLibrary,
+    ) {
+        val server =
+            registry.data.value.servers
+                .firstOrNull { it.id == id }
+        if (server == null) {
+            store.accept(ServersIntent.ShowNotice("服务器已移除或当前资料无权访问"))
+            return
+        }
+        when (health.health.value[id]?.status) {
+            com.yfuse.core.data.ServerHealthStatus.AuthRequired -> {
+                if (access.value.canManageServers) {
+                    onSignIn()
+                    reauthenticate(server)
+                } else {
+                    store.accept(ServersIntent.ShowNotice("服务器需要重新登录，请联系管理员"))
+                }
+                return
+            }
+            com.yfuse.core.data.ServerHealthStatus.Offline -> {
+                if (registry.defaultServer?.id != id) {
+                    refreshHealth(server)
+                    onOffline(server)
+                    return
+                }
+            }
+            else -> Unit
+        }
+        if (registry.defaultServer?.id != id) store.accept(ServersIntent.SelectDefault(id))
+        if (registry.defaultServer?.id == id) onReady()
     }
 
     /** Grid or list; see [ServerLayout]. */
@@ -379,7 +419,10 @@ class ServersTabComponent(
                 if (label !is ServersLabel.ServerAdded) return@onEach
                 // A lapsed sign-in interrupted opening that server; finish what the tap asked for.
                 label.signedInAgain?.let { store.accept(ServersIntent.SelectDefault(it)) }
-                if (label.first || label.signedInAgain != null) onOpenLibrary()
+                when {
+                    label.fromSearch -> onReturnToSearch()
+                    label.first || label.signedInAgain != null -> onOpenLibrary()
+                }
             }.launchIn(scope)
         lifecycle.doOnPause { refreshController.suppressFeedback() }
         lifecycle.doOnDestroy { store.dispose() }

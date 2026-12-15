@@ -3,6 +3,14 @@ package com.yfuse.core2.android
 import com.yfuse.core2.api.YMediaItem
 import kotlin.reflect.KProperty
 
+/** A pause issued while the end notification is queued wins before the worker changes media. */
+internal fun mayAdvanceEndedItem(
+    autoNext: Boolean,
+    pauseAtEnd: Boolean,
+    requestedPlay: Boolean,
+    pendingPlay: Boolean?,
+): Boolean = autoNext && !pauseAtEnd && (pendingPlay ?: requestedPlay)
+
 /** The playing media keeps its identity when an asynchronously loaded catalog inserts past episodes. */
 internal class AndroidQueueCursor(
     initialItemId: String,

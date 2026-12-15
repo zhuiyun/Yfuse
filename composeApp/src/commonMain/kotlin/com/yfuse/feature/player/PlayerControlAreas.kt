@@ -32,6 +32,7 @@ internal data class PlayerTransportState(
     val resumedFromMs: Long? = null,
     /** 自动播放下一集, as the engine was built with it: off, nothing counts down to the next item. */
     val autoNext: Boolean = true,
+    val automaticAdvanceAllowed: Boolean = autoNext,
     val trickplay: TrickplayStoryboard? = null,
     /** The file's named chapters: the progress bar is divided at them and the preview names them. */
     val chapters: List<PlaybackChapter> = emptyList(),

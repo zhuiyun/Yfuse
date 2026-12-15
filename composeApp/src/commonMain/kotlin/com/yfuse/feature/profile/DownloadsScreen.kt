@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -90,7 +91,6 @@ import com.yfuse.core.designsystem.Section
 import com.yfuse.core.designsystem.SelectionAction
 import com.yfuse.core.designsystem.SelectionActionBar
 import com.yfuse.core.designsystem.SelectionMark
-import com.yfuse.core.designsystem.SettingIconTile
 import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SettingSegmentControl
 import com.yfuse.core.designsystem.SettingTint
@@ -222,6 +222,7 @@ internal fun downloadsStillLeaving(
 @Composable
 internal fun DownloadsScreen(
     onBack: () -> Unit,
+    onBrowse: () -> Unit,
     manager: OfflineMediaManager,
     onPlay: (OfflineMedia) -> Unit,
 ) {
@@ -272,7 +273,7 @@ internal fun DownloadsScreen(
     // Its own flag rather than "anything selected": 多选 opens on an empty selection now, and
     // the mode has to survive having nothing ticked in it.
     var selecting by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selected by remember(token, filter) { mutableStateOf<Set<String>>(emptySet()) }
     // 长按拖选 (5.4), as 管理进度 has it: a finger held on a row turns 多选 on with that row ticked,
     // and moved up or down without lifting ticks every row it passes.
     val listState = rememberLazyListState()
@@ -292,13 +293,19 @@ internal fun DownloadsScreen(
     }
     var confirmClearRules by remember { mutableStateOf(false) }
 
+    val ordering = remember(items, sort) { items.map { it.orderingKey(sort) } }
+    val shownIds = remember(ordering, filter, sort) { filterAndSortDownloads(items, filter, sort).map { it.id } }
     val shown =
-        remember(items, filter, sort) {
-            filterAndSortDownloads(items, filter, sort)
+        remember(items, shownIds) {
+            val byId = items.associateBy { it.id }
+            shownIds.mapNotNull(byId::get)
         }
-    val selectedItems = items.filter { it.id in selected }
-
-    var confirmBatch by remember(token) { mutableStateOf<List<OfflineMedia>>(emptyList()) }
+    val selectedItems = shown.filter { it.id in selected }
+    var confirmBatch by remember(token, filter) { mutableStateOf<List<OfflineMedia>>(emptyList()) }
+    LaunchedEffect(shownIds) {
+        selected = selected.intersect(shownIds.toSet())
+        if (confirmBatch.any { it.id !in selected }) confirmBatch = emptyList()
+    }
 
     fun removeSelected() {
         if (selectedItems.size > 1) {
@@ -311,9 +318,8 @@ internal fun DownloadsScreen(
 
     // The last download gone leaves nothing to select, and no 完成 on the page to leave by.
     LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) endSelection() }
-    val shownIds = remember(shown) { shown.map { it.id } }
     val allShownSelected = selected.coversAll(shownIds)
-    val summary = remember(items) { summarizeOfflineQueue(items) }
+    val summary = remember(ordering) { summarizeOfflineQueue(items) }
     val canPauseAll = summary.active > 0
     val canResumeAll = summary.paused > 0 || summary.failed > 0
 
@@ -348,9 +354,9 @@ internal fun DownloadsScreen(
                             .padding(start = SettingsBackInset, end = Dimens.pageHorizontal),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SettingsBackButton(onBack)
+                        SettingsBackButton(onBack = { if (selecting) endSelection() else onBack() })
                         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                            Text("下载中心", style = AppTypography.section.strong, color = palette.text)
+                            Text("下载与离线库", style = AppTypography.section.strong, color = palette.text)
                             // One line, and only what is true. The header used to carry six counters
                             // over two wrapped lines, which on an empty queue was five zeros and a
                             // "0 B 离线文件" — the page opened by telling the reader nothing, at length.
@@ -749,24 +755,37 @@ internal fun DownloadsScreen(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
                         )
                     }
+                } else if (shown.isEmpty() && indexStatus == OfflineIndexStatus.Loading) {
+                    motionItem {
+                        com.yfuse.core.designsystem.PageLoadingSkeleton(
+                            modifier = Modifier.semantics { contentDescription = "正在读取下载记录" },
+                            rows = 3,
+                            horizontalPadding = 0.dp,
+                        )
+                    }
                 } else if (shown.isEmpty()) {
                     motionItem {
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 52.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            SettingIconTile(AppIcons.Download, SettingTint.downloads, size = 42.dp)
-                            Spacer(Modifier.height(10.dp))
-                            Text(
+                        val emptyLibrary = items.isEmpty()
+                        com.yfuse.core.designsystem.PageHint(
+                            title =
                                 when {
-                                    indexStatus == OfflineIndexStatus.Loading -> "正在读取下载记录…"
-                                    items.isEmpty() -> "暂无下载任务\n打开影片详情，点“下载”保存到本机"
+                                    emptyLibrary -> "暂无下载任务"
                                     else -> "当前筛选没有任务"
                                 },
-                                style = AppTypography.body.regular,
-                                color = palette.hint,
-                            )
-                        }
+                            text =
+                                when {
+                                    emptyLibrary -> "打开影片详情，点“下载”保存到本机"
+                                    else -> "重置筛选可查看全部下载任务"
+                                },
+                            icon = AppIcons.Download,
+                            actionLabel =
+                                when {
+                                    emptyLibrary -> "浏览媒体库"
+                                    else -> "重置筛选"
+                                },
+                            onAction = if (emptyLibrary) onBrowse else ({ filter = DownloadFilter.All }),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 52.dp),
+                        )
                     }
                 } else {
                     motionItems(shown, key = { it.id }, contentType = { "download-task" }) { item ->
@@ -850,7 +869,8 @@ internal fun DownloadsScreen(
                 confirmLabel = "删除",
                 destructive = true,
                 onConfirm = {
-                    remove(confirmBatch.mapTo(linkedSetOf()) { it.id })
+                    val ids = confirmBatch.mapTo(linkedSetOf()) { it.id }
+                    if (selectedItems.map { it.id }.toSet() == ids) remove(ids)
                     confirmBatch = emptyList()
                     endSelection()
                 },

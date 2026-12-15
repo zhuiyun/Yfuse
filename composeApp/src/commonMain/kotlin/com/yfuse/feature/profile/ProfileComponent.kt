@@ -46,6 +46,7 @@ class ProfileComponent(
     /** Switches to the 服务器 tab, which owns the list this page used to embed. */
     val onOpenServers: () -> Unit,
     val dependencies: AppDependencies,
+    val onOpenLibrary: () -> Unit = {},
     val onOpenPersonalMedia: (com.yfuse.core.personal.PersonalMediaRef) -> Unit = {},
 ) : ComponentContext by componentContext {
     val repository by lazy {

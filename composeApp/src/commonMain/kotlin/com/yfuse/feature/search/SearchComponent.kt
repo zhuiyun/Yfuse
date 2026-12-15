@@ -169,7 +169,9 @@ class SearchComponent(
             stack.value.items
                 .firstOrNull()
                 ?.instance as? Child.Home
-        )?.component?.store?.let { store ->
+        )?.component?.let { component ->
+            component.flags.clear()
+            val store = component.store
             store.accept(SearchIntent.Clear)
             // ✕ leaves what 筛选 holds; the next profile does not inherit the last one's servers,
             // libraries and watch state.
@@ -320,6 +322,15 @@ class SearchHomeComponent(
     }
     val access get() = personal.policy
 
+    fun recoverSearch() {
+        when (store.state.recovery(access.value.canManageServers)) {
+            SearchRecovery.AddServer -> onOpenServerSettings()
+            SearchRecovery.ExitPlaylist -> store.accept(SearchIntent.ExitPlaylist)
+            SearchRecovery.ClearFilters -> store.accept(SearchIntent.ClearFilters)
+            SearchRecovery.Retry -> store.accept(SearchIntent.Retry)
+        }
+    }
+
     /** Shares the same fresh-link and sidecar preparation path as the file browser. */
     val fileSources: com.yfuse.feature.filesource.FileSourcesController by lazy {
         val koin =
@@ -347,6 +358,10 @@ class SearchHomeComponent(
             scope = componentScope(lifecycle),
             writer = dependencies.serverSyncManager,
             serverById = registry::serverById,
+            playbackSync =
+                org.koin.core.context.GlobalContext
+                    .get()
+                    .get<com.yfuse.core.sync.playback.PlaybackSyncManager>(),
         )
 
     fun serverBaseUrl(serverId: String): String = registry.serverById(serverId)?.baseUrl.orEmpty()

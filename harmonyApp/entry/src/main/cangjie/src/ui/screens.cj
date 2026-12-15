@@ -125,6 +125,7 @@ class SearchScreen {
 @Component
 class ProfileScreen {
     var onOpenDownloads: () -> Unit = { => }
+    var onOpenServers: () -> Unit = { => }
     var onOpenAccount: () -> Unit = { => }
     var onOpenSessions: () -> Unit = { => }
 
@@ -134,8 +135,9 @@ class ProfileScreen {
             Text("在服务器页管理媒体账号。播放进度保存在本机，并可上报媒体服务器。").fontColor(Color(DesignTokens.darkSecondary))
             Text("应用账户同步、设备会话和离线下载暂不可用。").fontColor(Color(DesignTokens.darkSecondary))
             Text("快捷入口").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
+            AccentAction("管理媒体服务器", onOpenServers)
             Row {
-                AccentAction("账户与服务器", onOpenAccount)
+                GlassAction("账号说明", onOpenAccount)
                 GlassAction("会话说明", onOpenSessions)
                 GlassAction("下载说明", onOpenDownloads)
             }.width(100.percent)

@@ -129,6 +129,7 @@ internal fun rememberPlayerSkipController(
     playbackGate: WatchGatedPlayback,
     watchGuest: Boolean,
     online: OnlineSkipMarkers = OnlineSkipMarkers(),
+    allowAutoAdvance: Boolean = true,
 ): PlayerSkipController {
     val playbackState by remember(playback) { derivedStateOf { playback.value.runtimeProjection() } }
     val timesBySeries by preferences.bySeries.collectAsState()
@@ -256,7 +257,10 @@ internal fun rememberPlayerSkipController(
     val latestOccurrence by rememberUpdatedState(occurrence)
     val latestPlaybackReady by rememberUpdatedState(playbackReady)
     val latestMode by rememberUpdatedState(mode)
-    val latestWatchGuest by rememberUpdatedState(watchGuest)
+    val automaticBlocked =
+        watchGuest ||
+            (activeSegment?.type == PlaybackSegmentType.Credits && playbackState.hasNext && !allowAutoAdvance)
+    val latestAutomaticBlocked by rememberUpdatedState(automaticBlocked)
     val latestSkipSegment by rememberUpdatedState(skipSegment)
 
     // Once an intro/credits occurrence has armed, transient transport buffering must not disarm it.
@@ -266,7 +270,7 @@ internal fun rememberPlayerSkipController(
     LaunchedEffect(
         occurrence,
         mode,
-        watchGuest,
+        automaticBlocked,
         playbackReady,
         creditsEnteredFromPlayback,
         settled.value,
@@ -274,7 +278,7 @@ internal fun rememberPlayerSkipController(
         if (
             occurrence == null ||
             mode != SkipMode.Auto ||
-            watchGuest ||
+            automaticBlocked ||
             occurrence in settled.value
         ) {
             armedOccurrence = null
@@ -298,7 +302,7 @@ internal fun rememberPlayerSkipController(
     // recreate the timer.
     LaunchedEffect(armedOccurrence) {
         val armed = armedOccurrence
-        if (armed == null) {
+        if (armed == null || latestAutomaticBlocked || latestMode != SkipMode.Auto || latestOccurrence != armed) {
             countdownSeconds = null
             return@LaunchedEffect
         }
@@ -322,7 +326,7 @@ internal fun rememberPlayerSkipController(
             if (
                 latestOccurrence != armed ||
                 latestMode != SkipMode.Auto ||
-                latestWatchGuest ||
+                latestAutomaticBlocked ||
                 armed in settled.value
             ) {
                 countdownSeconds = null
@@ -335,6 +339,13 @@ internal fun rememberPlayerSkipController(
             }
             delay(AUTO_SKIP_COUNTDOWN_TICK_MS)
             if (!latestPlaybackReady) continue
+            if (latestAutomaticBlocked ||
+                latestMode != SkipMode.Auto ||
+                latestOccurrence != armed ||
+                armed in settled.value
+            ) {
+                return@LaunchedEffect
+            }
             remainingMs = (remainingMs - AUTO_SKIP_COUNTDOWN_TICK_MS).coerceAtLeast(0L)
             if (remainingMs > 0L) {
                 countdownSeconds =
@@ -355,7 +366,7 @@ internal fun rememberPlayerSkipController(
                 segments = segments,
                 durationMs = playbackState.durationMs,
                 mode = mode,
-                cancelled = creditsPreloadCancelled,
+                cancelled = creditsPreloadCancelled || !allowAutoAdvance,
                 watchGuest = watchGuest,
             ),
         state =

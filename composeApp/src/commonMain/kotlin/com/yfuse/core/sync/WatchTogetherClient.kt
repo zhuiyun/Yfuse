@@ -1320,6 +1320,12 @@ class WatchTogetherClient internal constructor(
         }
     }
 
+    fun voteNoMatch(revision: Long) {
+        if (_state.value.participants.any { it.isSelf && it.lobbyVoted == false }) {
+            sendPlaybackStatus(ballot = emptyList(), noMatchRevision = revision)
+        }
+    }
+
     fun confirmVersion(sequence: Long) {
         if (_state.value.participants.any { it.lobbyVoted != null }) sendPlaybackStatus(null, sequence)
     }
@@ -1327,9 +1333,11 @@ class WatchTogetherClient internal constructor(
     private fun sendPlaybackStatus(
         ballot: List<String>? = null,
         confirmed: Long? = null,
+        noMatchRevision: Long? = null,
     ) {
         val state = _state.value
         if (!state.connected || state.reconnecting) return
+        if (noMatchRevision != null && !roomPlaylist.state.value.canSubmitNoMatch(noMatchRevision)) return
         val message =
             synchronized(statusLock) {
                 val status = localPlaybackStatus
@@ -1337,7 +1345,8 @@ class WatchTogetherClient internal constructor(
                     WatchWireMessage(
                         type = "playbackStatus",
                         lobbyChoices = ballot,
-                        lobbyRevision = ballot?.let { roomPlaylist.state.value.revision },
+                        lobbyNoMatch = noMatchRevision != null,
+                        lobbyRevision = noMatchRevision ?: ballot?.let { roomPlaylist.state.value.revision },
                         confirmSequence = confirmed,
                         ready = status.ready,
                         buffering = status.buffering,

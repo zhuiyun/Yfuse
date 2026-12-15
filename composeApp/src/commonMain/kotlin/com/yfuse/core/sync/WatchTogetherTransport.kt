@@ -353,7 +353,11 @@ internal const val WATCH_REAUTH_RETRY_MS = 5_000L
 
 /** What the app tells the watch relay it understands, in its `hello`. */
 internal val WATCH_CLIENT_CAPABILITIES =
-    listOf(WatchProtocol.CAPABILITY_ROOM_REVISION, WatchProtocol.CAPABILITY_REAUTHENTICATE)
+    listOf(
+        WatchProtocol.CAPABILITY_ROOM_REVISION,
+        WatchProtocol.CAPABILITY_REAUTHENTICATE,
+        WatchProtocol.CAPABILITY_LOBBY_NO_MATCH,
+    )
 internal const val MAX_CHAT_HISTORY = 50
 internal const val WATCH_OUTGOING_QUEUE_CAPACITY = 64
 internal const val MAX_LIVE_REACTIONS = 12

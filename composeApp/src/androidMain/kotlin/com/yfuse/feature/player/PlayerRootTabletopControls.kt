@@ -54,8 +54,11 @@ internal fun PlayerRootTabletopControls(
     PlayerTabletopDeck(
         title = currentItem?.title.orEmpty(),
         playback = livePlayback,
+        interactionKey = controlOwner to playbackGate.locked,
+        canSeek = { gestures.contextKey == controlOwner && !playbackGate.locked },
         onBack = onBack,
-        onPlayPause = {
+        onPlayPause = playPause@{
+            if (gestures.contextKey != controlOwner) return@playPause
             if (castState.hasActiveSession) {
                 scope.launch {
                     if (

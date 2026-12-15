@@ -146,7 +146,7 @@ internal fun DanmakuSettingsScreen(
             }.minByOrNull { it.second }
 
     SettingsPage(
-        title = "弹幕",
+        title = "弹幕设置",
         subtitle = "弹幕源测速、显示样式与内容过滤",
         onBack = onBack,
     ) {
@@ -164,11 +164,12 @@ internal fun DanmakuSettingsScreen(
         motionItem(key = "danmaku-sources") {
             val palette = LocalPalette.current
             val accent = LocalAccentColors.current
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.pageHorizontal),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -206,19 +207,21 @@ internal fun DanmakuSettingsScreen(
                             )
                         }
                     }
-                    Text(
-                        if (sources.isEmpty()) "添加" else "管理",
-                        style = AppTypography.caption.strong,
-                        color = palette.sub,
-                        modifier =
-                            Modifier
-                                .pressableTarget(
-                                    AppShapes.pill,
-                                    onClickLabel = "管理弹幕来源",
-                                    onClick = onSources,
-                                ).glass(AppShapes.pill, palette.card2, palette.border)
-                                .padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
+                    if (sources.isNotEmpty()) {
+                        Text(
+                            "管理",
+                            style = AppTypography.caption.strong,
+                            color = palette.sub,
+                            modifier =
+                                Modifier
+                                    .pressableTarget(
+                                        AppShapes.pill,
+                                        onClickLabel = "管理弹幕来源",
+                                        onClick = onSources,
+                                    ).glass(AppShapes.pill, palette.card2, palette.border)
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                        )
+                    }
                 }
 
                 SettingsCard {

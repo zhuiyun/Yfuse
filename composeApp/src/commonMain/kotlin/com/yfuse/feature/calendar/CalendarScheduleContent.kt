@@ -5,10 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,12 +28,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.HapticSignal
-import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
@@ -44,11 +40,8 @@ import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.CalendarDay
-import com.yfuse.core.model.CalendarEntry
 import com.yfuse.core.util.isoWeekdayLabel
-import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Keep the calendar's header and day-row geometry while the first request is pending. */
@@ -85,177 +78,6 @@ internal fun CalendarLoadingContent() {
     }
 }
 
-@Composable
-internal fun CalendarWeekHeader(
-    days: List<CalendarDay>,
-    today: String,
-    displayDate: String,
-    filter: CalendarFilter,
-    filtersExpanded: Boolean,
-    error: String?,
-    hasConfirmedData: Boolean,
-    changesCount: Int,
-    changesExpanded: Boolean,
-    onToggleChanges: () -> Unit,
-    onToggleFilters: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
-    val weekShowCount =
-        remember(days, displayDate) {
-            calendarWeekDays(days, displayDate)
-                .flatMap(CalendarDay::entries)
-                .distinctBy { it.episode.titleKey }
-                .size
-        }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimens.pageHorizontal, vertical = 2.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .then(
-                        if (changesCount > 0) {
-                            Modifier.pressable(
-                                role = Role.Button,
-                                onClickLabel = if (changesExpanded) "收起排期调整" else "查看 $changesCount 条排期调整",
-                                onClick = onToggleChanges,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ).padding(vertical = Dimens.space.sm),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    "${displayDate
-                        .substring(
-                            5,
-                            7,
-                        ).toIntOrNull() ?: ""}月${displayDate.takeLast(2).toIntOrNull() ?: ""}日",
-                    style = AppTypography.section.strong,
-                    color = palette.text,
-                )
-                Text(
-                    "${isoWeekdayLabel(displayDate)} · ${dayLabel(displayDate, today)} · 该周 $weekShowCount 部",
-                    style = AppTypography.caption.regular,
-                    color = palette.sub,
-                )
-                if (changesCount > 0) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            "$changesCount 条排期调整",
-                            style = AppTypography.caption.regular,
-                            color = palette.sub2,
-                        )
-                        Icon(
-                            if (changesExpanded) AppIcons.ChevronDown else AppIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = palette.sub2,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                }
-            }
-            Row(
-                Modifier
-                    .pressable(
-                        onClickLabel = if (filtersExpanded) "收起日历筛选" else "展开日历筛选",
-                        onClick = onToggleFilters,
-                    ).heightIn(min = 48.dp)
-                    .padding(horizontal = Dimens.space.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    filter.label,
-                    style = AppTypography.caption.strong,
-                    color = accent.accent,
-                )
-                Icon(
-                    AppIcons.ChevronDown,
-                    contentDescription = null,
-                    tint = accent.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        if (error != null && days.isNotEmpty()) {
-            Spacer(Modifier.height(5.dp))
-            Text(
-                if (hasConfirmedData) {
-                    "状态更新失败，正在显示上次结果 · 点击重试"
-                } else {
-                    "媒体库状态待确认 · 点击重试"
-                },
-                style = AppTypography.caption.medium,
-                color = palette.error,
-                modifier =
-                    Modifier
-                        .pressable(onClickLabel = "重新加载追剧日历", onClick = onRetry)
-                        .touchTarget(),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun AdaptiveCalendarResults(
-    days: List<CalendarDay>,
-    today: String,
-    selectedDate: String,
-    onSelectDate: (String) -> Unit,
-    scheduleChangesCount: Int = 0,
-    changesExpanded: Boolean = false,
-    onToggleChanges: () -> Unit = {},
-    bottomContentInset: androidx.compose.ui.unit.Dp,
-    onOpen: (CalendarEntry) -> Unit,
-    onPlay: (CalendarEntry) -> Unit,
-    onFollow: (CalendarEntry) -> Unit,
-    backdrop: suspend (CalendarEntry) -> String?,
-    liftMenu: (CalendarDisplayEntry) -> LiftMenu,
-) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 900.dp) {
-            TabletWeekCalendar(
-                days = days,
-                today = today,
-                bottomContentInset = bottomContentInset,
-                onOpen = onOpen,
-                liftMenu = liftMenu,
-            )
-        } else {
-            CalendarPosterResults(
-                days = days,
-                today = today,
-                selectedDate = selectedDate,
-                onSelectDate = onSelectDate,
-                scheduleChangesCount = scheduleChangesCount,
-                changesExpanded = changesExpanded,
-                onToggleChanges = onToggleChanges,
-                bottomContentInset = bottomContentInset,
-                onOpen = onOpen,
-                onPlay = onPlay,
-                onFollow = onFollow,
-                backdrop = backdrop,
-                liftMenu = liftMenu,
-            )
-        }
-    }
-}
-
 /** Single-row lightweight 7-day strip: zero subcomposition, never wraps into 2 rows, shows dot indicators. */
 @Composable
 internal fun CalendarWeekNavigator(
@@ -269,10 +91,6 @@ internal fun CalendarWeekNavigator(
     val selectionStyle =
         com.yfuse.core.designsystem
             .rememberGlassSelectionStyle()
-    val anyTrackedInWeek =
-        remember(days) {
-            days.any { d -> d.entries.any { it.followed || it.inLibrary || it.canOpenCalendarPlayback() } }
-        }
     Row(
         Modifier
             .fillMaxWidth()
@@ -364,7 +182,6 @@ internal fun CalendarWeekNavigator(
                         .background(
                             when {
                                 !hasEntries -> androidx.compose.ui.graphics.Color.Transparent
-                                anyTrackedInWeek && !hasTracked -> androidx.compose.ui.graphics.Color.Transparent
                                 hasTracked -> accent.accent
                                 active -> accent.accent.copy(alpha = 0.75f)
                                 else -> palette.sub2.copy(alpha = 0.32f)

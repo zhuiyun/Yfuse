@@ -58,7 +58,7 @@ class CalendarComponent(
     val onPlayItem: (serverId: String?, itemId: String) -> Unit = onOpenItem,
 ) : ComponentContext by componentContext {
     private val scope = componentScope(lifecycle)
-    val store = CalendarStoreFactory(storeFactory, repository, followStore).create()
+    val store = CalendarStoreFactory(storeFactory, repository).create()
     val metadataPreferences get() = repository.metadataSources?.preferences
 
     suspend fun featuredBackdrop(entry: CalendarEntry): String? =
@@ -129,9 +129,6 @@ class CalendarComponent(
         }
     }
 
-    suspend fun enrichResourceDetails(days: List<CalendarDay>): Result<List<CalendarDay>> =
-        repository.enrichResourceDetails(days)
-
     fun exportCalendar(days: List<CalendarDay>): String = buildCalendarIcs(days)
 
     fun scheduleChanges(): List<OfficialScheduleChange> = repository.scheduleChanges()
@@ -154,8 +151,8 @@ class CalendarComponent(
 
     suspend fun resolvedTrackingPosterUrls(series: FollowedSeries): List<String> = repository.trackingPosterUrls(series)
 
-    fun acknowledgeScheduleChanges() {
-        repository.acknowledgeScheduleChanges()
+    fun acknowledgeScheduleChanges(changes: List<OfficialScheduleChange>) {
+        repository.acknowledgeScheduleChanges(changes)
     }
 
     init {

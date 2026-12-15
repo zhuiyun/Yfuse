@@ -175,7 +175,7 @@ internal fun RefinedBottomBar(
     /** An upright phone window: the transport and the keys stack, 选集 first. */
     compact: Boolean = false,
     speedUnavailableReason: String? = null,
-    showEndsAt: Boolean = true,
+    showTimeline: Boolean = true,
     pictureTargetMs: () -> Long? = { null },
     picturePreview: @Composable () -> Unit = {},
 ) {
@@ -223,7 +223,7 @@ internal fun RefinedBottomBar(
         playKeyModifier = playKeyModifier,
         compact = compact,
         speedUnavailableReason = speedUnavailableReason,
-        showEndsAt = showEndsAt,
+        showTimeline = showTimeline,
         pictureTargetMs = pictureTargetMs,
         picturePreview = picturePreview,
     )
@@ -268,7 +268,7 @@ private fun RefinedBottomBarContent(
     playKeyModifier: Modifier = Modifier,
     compact: Boolean = false,
     speedUnavailableReason: String? = null,
-    showEndsAt: Boolean = true,
+    showTimeline: Boolean,
     pictureTargetMs: () -> Long? = { null },
     picturePreview: @Composable () -> Unit = {},
 ) {
@@ -373,212 +373,221 @@ private fun RefinedBottomBarContent(
             .windowInsetsPadding(cutout)
             .padding(top = 10.dp, bottom = 16.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
-                RefinedTimeText(durationMs) { shownPositionMs().coerceAtLeast(0L) / 1_000L }
-            }
-            Column(Modifier.weight(1f)) {
-                if (!scrubbing.value) {
-                    Box(SeekPreviewOverlay) { picturePreview() }
+        // Keep transport buttons in place, but remove the covered rail and its touch targets.
+        if (!showTimeline) {
+            Spacer(Modifier.height(44.dp))
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                    RefinedTimeText(durationMs) { shownPositionMs().coerceAtLeast(0L) / 1_000L }
                 }
-                val preview = trickplay
-                val chapters = remember(progressMarkers) { progressMarkers.chapterMarkers() }
-                val filmstripFrames =
-                    remember(preview, durationMs) {
-                        preview
-                            ?.takeIf { durationMs > 0L }
-                            ?.let { SeekFilmstripFrames(it, durationMs) }
-                            ?.takeIf { it.count > 1 }
+                Column(Modifier.weight(1f)) {
+                    if (!scrubbing.value) {
+                        Box(SeekPreviewOverlay) { picturePreview() }
                     }
-                var hoverFraction by remember { mutableStateOf<Float?>(null) }
-                val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
-                TrackMotion(MotionAction.Seek, scrubbing.value)
-                if (preview == null && scrubbing.value) {
-                    UnavailableSeekPreview(shownPositionMs(), "timeline", gestureTrace = railTrace)
-                }
-                AnimatedVisibility(
-                    visible = scrubbing.value || activeHoverFraction != null,
-                    modifier = SeekPreviewOverlay,
-                    enter =
-                        if (reduceMotion) {
-                            EnterTransition.None
-                        } else {
-                            fadeIn(tween(Motion.QUICK, easing = Motion.Curve)) +
-                                // Expand above the fixed rail as the finger moves up.
-                                expandVertically(Motion.settle(), expandFrom = Alignment.Bottom, clip = false)
-                        },
-                    exit =
-                        if (reduceMotion) {
-                            ExitTransition.None
-                        } else {
-                            fadeOut(tween(Motion.QUICK, easing = Motion.Curve)) +
-                                shrinkVertically(
-                                    tween(Motion.QUICK, easing = Motion.Curve),
-                                    shrinkTowards = Alignment.Bottom,
-                                    clip = false,
-                                )
-                        },
-                ) {
-                    val activePreview = preview
-                    if (activePreview == null) {
-                        val target = activeHoverFraction?.let { scrubPositionMs(it, durationMs) } ?: shownPositionMs()
-                        RailAnchoredPreview(
-                            target,
-                            durationMs,
-                            Modifier.offset { IntOffset(0, -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx())) },
-                        ) { anchor ->
-                            SeekPositionCard(
+                    val preview = trickplay
+                    val chapters = remember(progressMarkers) { progressMarkers.chapterMarkers() }
+                    val filmstripFrames =
+                        remember(preview, durationMs) {
+                            preview
+                                ?.takeIf { durationMs > 0L }
+                                ?.let { SeekFilmstripFrames(it, durationMs) }
+                                ?.takeIf { it.count > 1 }
+                        }
+                    var hoverFraction by remember { mutableStateOf<Float?>(null) }
+                    val activeHoverFraction = hoverFraction.takeUnless { scrubbing.value }
+                    TrackMotion(MotionAction.Seek, scrubbing.value)
+                    if (preview == null && scrubbing.value) {
+                        UnavailableSeekPreview(shownPositionMs(), "timeline", gestureTrace = railTrace)
+                    }
+                    AnimatedVisibility(
+                        visible = scrubbing.value || activeHoverFraction != null,
+                        modifier = SeekPreviewOverlay,
+                        enter =
+                            if (reduceMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(tween(Motion.QUICK, easing = Motion.Curve)) +
+                                    // Expand above the fixed rail as the finger moves up.
+                                    expandVertically(Motion.settle(), expandFrom = Alignment.Bottom, clip = false)
+                            },
+                        exit =
+                            if (reduceMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(tween(Motion.QUICK, easing = Motion.Curve)) +
+                                    shrinkVertically(
+                                        tween(Motion.QUICK, easing = Motion.Curve),
+                                        shrinkTowards = Alignment.Bottom,
+                                        clip = false,
+                                    )
+                            },
+                    ) {
+                        val activePreview = preview
+                        if (activePreview == null) {
+                            val target =
+                                activeHoverFraction?.let { scrubPositionMs(it, durationMs) } ?: shownPositionMs()
+                            RailAnchoredPreview(
                                 target,
                                 durationMs,
-                                chapterNameAt(chapters, target),
-                                chapterLine = chapters.isNotEmpty(),
-                                fine = activeHoverFraction == null && scrubUi.tier == SeekScrubTier.Fine,
-                                modifier = anchor,
-                            )
-                        }
-                    } else {
-                        val previewHeight = trickplayPreviewHeight(activePreview, chapterLine = chapters.isNotEmpty())
-                        BoxWithConstraints(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(previewHeight),
-                        ) {
-                            // The still follows the finger, so the card is placed rather than
-                            // laid out again on every sample of it: sideways with the thumb, and up
-                            // with the finger, which would otherwise cover it in the finer tiers.
-                            val trackWidthPx = constraints.maxWidth
-                            val tier = scrubUi.tier
-                            val scrubFadeMs = if (reduceMotion) 0 else Motion.QUICK
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible =
-                                    filmstripFrames == null ||
-                                        tier != SeekScrubTier.Filmstrip ||
-                                        activeHoverFraction != null,
-                                enter = fadeIn(Motion.tween(scrubFadeMs)),
-                                exit = fadeOut(Motion.tween(scrubFadeMs)),
-                                label = "seek-preview-card",
-                            ) {
-                                // Read 60fps scrub position (or desktop/tablet mouse hover fraction)
-                                // only inside the preview slot.
-                                val previewPositionMs =
-                                    activeHoverFraction?.let { (it * durationMs).toLong().coerceIn(0L, durationMs) }
-                                        ?: shownPositionMs()
-                                val previewFraction = activeHoverFraction ?: shownFraction.value
-                                TrickplayPreview(
-                                    storyboard = activePreview,
-                                    gestureTrace = railTrace.takeIf { activeHoverFraction == null },
-                                    input = if (activeHoverFraction == null) "timeline" else "hover",
-                                    positionMs = previewPositionMs,
-                                    chapter = chapterNameAt(chapters, previewPositionMs),
+                                Modifier.offset { IntOffset(0, -scrubUi.previewLiftPx(SeekPreviewMaxLift.toPx())) },
+                            ) { anchor ->
+                                SeekPositionCard(
+                                    target,
+                                    durationMs,
+                                    chapterNameAt(chapters, target),
                                     chapterLine = chapters.isNotEmpty(),
-                                    timeSuffix =
-                                        SEEK_FINE_LABEL.takeIf {
-                                            activeHoverFraction == null &&
-                                                tier == SeekScrubTier.Fine
-                                        },
-                                    modifier =
-                                        Modifier.previewAnchor(trackWidthPx, TrickplayPreviewWidth, previewFraction),
+                                    fine = activeHoverFraction == null && scrubUi.tier == SeekScrubTier.Fine,
+                                    modifier = anchor,
                                 )
                             }
-                            // 胶片条 takes the card's place once the finger is high enough, centred
-                            // on the thumb and stepping a frame at a time under it.
-                            if (filmstripFrames != null) {
-                                val slots =
-                                    with(LocalDensity.current) {
-                                        filmstripSlots(
-                                            availablePx = trackWidthPx.toFloat(),
-                                            framePx = SeekFilmstripFrameWidth.toPx(),
-                                            gapPx = SeekFilmstripGap.toPx(),
-                                            paddingPx = SeekFilmstripPadding.toPx(),
-                                        )
-                                    }
+                        } else {
+                            val previewHeight =
+                                trickplayPreviewHeight(activePreview, chapterLine = chapters.isNotEmpty())
+                            BoxWithConstraints(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(previewHeight),
+                            ) {
+                                // The still follows the finger, so the card is placed rather than
+                                // laid out again on every sample of it: sideways with the thumb, and up
+                                // with the finger, which would otherwise cover it in the finer tiers.
+                                val trackWidthPx = constraints.maxWidth
+                                val tier = scrubUi.tier
+                                val scrubFadeMs = if (reduceMotion) 0 else Motion.QUICK
                                 androidx.compose.animation.AnimatedVisibility(
-                                    visible = tier == SeekScrubTier.Filmstrip,
-                                    enter = fadeIn(Motion.tween(if (reduceMotion) 0 else Motion.QUICK)),
-                                    exit = fadeOut(Motion.tween(if (reduceMotion) 0 else Motion.QUICK)),
-                                    modifier = Modifier.align(Alignment.BottomStart),
+                                    visible =
+                                        filmstripFrames == null ||
+                                            tier != SeekScrubTier.Filmstrip ||
+                                            activeHoverFraction != null,
+                                    enter = fadeIn(Motion.tween(scrubFadeMs)),
+                                    exit = fadeOut(Motion.tween(scrubFadeMs)),
+                                    label = "seek-preview-card",
                                 ) {
-                                    SeekFilmstrip(
+                                    // Read 60fps scrub position (or desktop/tablet mouse hover fraction)
+                                    // only inside the preview slot.
+                                    val previewPositionMs =
+                                        activeHoverFraction?.let { (it * durationMs).toLong().coerceIn(0L, durationMs) }
+                                            ?: shownPositionMs()
+                                    val previewFraction = activeHoverFraction ?: shownFraction.value
+                                    TrickplayPreview(
                                         storyboard = activePreview,
-                                        frames = filmstripFrames,
-                                        trace = railTrace,
-                                        selected = scrubUi.frame,
-                                        slots = slots,
+                                        gestureTrace = railTrace.takeIf { activeHoverFraction == null },
+                                        input = if (activeHoverFraction == null) "timeline" else "hover",
+                                        positionMs = previewPositionMs,
+                                        chapter = chapterNameAt(chapters, previewPositionMs),
+                                        chapterLine = chapters.isNotEmpty(),
+                                        timeSuffix =
+                                            SEEK_FINE_LABEL.takeIf {
+                                                activeHoverFraction == null &&
+                                                    tier == SeekScrubTier.Fine
+                                            },
                                         modifier =
                                             Modifier.previewAnchor(
                                                 trackWidthPx,
-                                                filmstripWidth(slots),
-                                                shownFraction.value,
+                                                TrickplayPreviewWidth,
+                                                previewFraction,
                                             ),
                                     )
+                                }
+                                // 胶片条 takes the card's place once the finger is high enough, centred
+                                // on the thumb and stepping a frame at a time under it.
+                                if (filmstripFrames != null) {
+                                    val slots =
+                                        with(LocalDensity.current) {
+                                            filmstripSlots(
+                                                availablePx = trackWidthPx.toFloat(),
+                                                framePx = SeekFilmstripFrameWidth.toPx(),
+                                                gapPx = SeekFilmstripGap.toPx(),
+                                                paddingPx = SeekFilmstripPadding.toPx(),
+                                            )
+                                        }
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = tier == SeekScrubTier.Filmstrip,
+                                        enter = fadeIn(Motion.tween(if (reduceMotion) 0 else Motion.QUICK)),
+                                        exit = fadeOut(Motion.tween(if (reduceMotion) 0 else Motion.QUICK)),
+                                        modifier = Modifier.align(Alignment.BottomStart),
+                                    ) {
+                                        SeekFilmstrip(
+                                            storyboard = activePreview,
+                                            frames = filmstripFrames,
+                                            trace = railTrace,
+                                            selected = scrubUi.frame,
+                                            slots = slots,
+                                            modifier =
+                                                Modifier.previewAnchor(
+                                                    trackWidthPx,
+                                                    filmstripWidth(slots),
+                                                    shownFraction.value,
+                                                ),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                    StandardSeekBar(
+                        fraction = shownFraction,
+                        bufferedFraction = bufferedFraction,
+                        bufferedRanges = { timeline.value.bufferSnapshot.ranges },
+                        positionMs = shownPositionMs,
+                        durationMs = durationMs,
+                        progressMarkers = progressMarkers,
+                        accent = progressAccent,
+                        onPress = onScrub,
+                        enabled = !seekLocked && durationMs > 0L,
+                        trickplay = trickplay,
+                        scrub = scrubUi,
+                        onHoverFractionChanged = { hoverFraction = it },
+                        heat = danmakuHeat,
+                        onScrubTo = {
+                            if (railTrace == null || pendingSeek != null) {
+                                railTrace?.finish("superseded")
+                                railTrace =
+                                    SeekPreviewTrace(
+                                        "timeline",
+                                        scrubPositionMs(it, timeline.value.durationMs),
+                                        timeline.value.positionMs,
+                                    ).also { trace ->
+                                        trace.start()
+                                    }
+                            }
+                            scrubbed.value = it
+                            if (pendingSeek != null) pendingSeek = null
+                            if (cancelledFrom != null) cancelledFrom = null
+                            releasing.value = null
+                            onScrub()
+                        },
+                        onCommit = {
+                            // Stays on the committed fraction; the effect above lets go of it once
+                            // the engine reports its way there.
+                            scrubbed.value = it
+                            pendingSeek = it
+                            railTrace?.inputEnded("finger_released")
+                            onSeek(scrubPositionMs(it, timeline.value.durationMs))
+                            onScrubEnd()
+                        },
+                        onCancel = {
+                            // Handed to the release animation in the same breath, so the thumb never
+                            // shows the playhead's position for the frame in between.
+                            releasing.value = scrubbed.value
+                            cancelledFrom = scrubbed.value
+                            railTrace?.finish("gesture_cancelled")
+                            railTrace = null
+                            scrubbed.value = null
+                            onScrubEnd()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                StandardSeekBar(
-                    fraction = shownFraction,
-                    bufferedFraction = bufferedFraction,
-                    bufferedRanges = { timeline.value.bufferSnapshot.ranges },
-                    positionMs = shownPositionMs,
-                    durationMs = durationMs,
-                    progressMarkers = progressMarkers,
-                    accent = progressAccent,
-                    onPress = onScrub,
-                    enabled = !seekLocked && durationMs > 0L,
-                    trickplay = trickplay,
-                    scrub = scrubUi,
-                    onHoverFractionChanged = { hoverFraction = it },
-                    heat = danmakuHeat,
-                    onScrubTo = {
-                        if (railTrace == null || pendingSeek != null) {
-                            railTrace?.finish("superseded")
-                            railTrace =
-                                SeekPreviewTrace(
-                                    "timeline",
-                                    scrubPositionMs(it, timeline.value.durationMs),
-                                    timeline.value.positionMs,
-                                ).also { trace ->
-                                    trace.start()
-                                }
-                        }
-                        scrubbed.value = it
-                        if (pendingSeek != null) pendingSeek = null
-                        if (cancelledFrom != null) cancelledFrom = null
-                        releasing.value = null
-                        onScrub()
-                    },
-                    onCommit = {
-                        // Stays on the committed fraction; the effect above lets go of it once
-                        // the engine reports its way there.
-                        scrubbed.value = it
-                        pendingSeek = it
-                        railTrace?.inputEnded("finger_released")
-                        onSeek(scrubPositionMs(it, timeline.value.durationMs))
-                        onScrubEnd()
-                    },
-                    onCancel = {
-                        // Handed to the release animation in the same breath, so the thumb never
-                        // shows the playhead's position for the frame in between.
-                        releasing.value = scrubbed.value
-                        cancelledFrom = scrubbed.value
-                        railTrace?.finish("gesture_cancelled")
-                        railTrace = null
-                        scrubbed.value = null
-                        onScrubEnd()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
-                RefinedTimeText(durationMs) { durationMs.coerceAtLeast(0L) / 1_000L }
-                // The changing wall-clock label must not participate in the rail's measurement.
-                // Anchor its right edge to the duration's safe margin and allow it to extend left.
-                if (showEndsAt) {
+                Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                    RefinedTimeText(durationMs) { durationMs.coerceAtLeast(0L) / 1_000L }
+                    // The changing wall-clock label must not participate in the rail's measurement.
+                    // Anchor its right edge to the duration's safe margin and allow it to extend left.
                     Box(Modifier.matchParentSize().offset(y = (-6).dp), contentAlignment = Alignment.TopEnd) {
                         PlaybackEndsAt(
                             positionMs = shownPositionMs,

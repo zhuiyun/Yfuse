@@ -6,6 +6,7 @@ import com.yfuse.core2.demux.YTrackId
 import com.yfuse.core2.subtitle.YAssSubtitleSource
 import com.yfuse.core2.subtitle.YSubtitleCue
 import com.yfuse.core2.subtitle.YSubtitlePayload
+import com.yfuse.core2.subtitle.YSubtitleTimeline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.Closeable
@@ -77,7 +78,7 @@ internal class AndroidAssSubtitleRenderer(
     },
 ) : Closeable {
     private data class Request(
-        val cues: List<YSubtitleCue>,
+        val sources: Set<SourceClock>,
         val visibleCues: List<YSubtitleCue>,
         val timelineGeneration: Long,
         val positionUs: Long,
@@ -105,6 +106,19 @@ internal class AndroidAssSubtitleRenderer(
         val offsetUs: Long,
     )
 
+    private fun YSubtitleCue.sourceClock() =
+        SourceClock((payload as YSubtitlePayload.AssEvent).source, sourceTimeOffsetUs)
+
+    // Cue snapshots are immutable. The surface already knows the visible cues. Other
+    // callers need an index only if they don't provide that selection.
+    private class CueIndex(
+        val cues: List<YSubtitleCue>,
+        val sources: Set<SourceClock>,
+    ) {
+        val timeline by lazy { YSubtitleTimeline(cues) }
+    }
+
+    @Volatile private var index: CueIndex? = null
     private val gate = Any()
     private val executor =
         Executors.newSingleThreadExecutor {
@@ -130,14 +144,35 @@ internal class AndroidAssSubtitleRenderer(
         height: Int = 0,
         styleOverrides: List<String> = emptyList(),
         timelineGeneration: Long = 0L,
+        activeCues: List<YSubtitleCue>? = null,
     ) {
+        // Neither indexing a replacement track nor resolving a seek holds the render queue lock.
+        val snapshot =
+            index?.takeIf { it.cues === cues }
+                ?: CueIndex(
+                    cues,
+                    cues.mapNotNullTo(linkedSetOf()) { cue ->
+                        if (cue.payload is YSubtitlePayload.AssEvent) cue.sourceClock() else null
+                    },
+                )
+        val sources = snapshot.sources
+        val visibleCues =
+            if (sources.isEmpty()) {
+                emptyList()
+            } else {
+                (
+                    activeCues ?: snapshot.timeline.activeAt(
+                        positionUs,
+                    )
+                ).filter { it.payload is YSubtitlePayload.AssEvent }
+            }
         synchronized(gate) {
             if (closed) return
-            val assCues = cues.filter { it.payload is YSubtitlePayload.AssEvent }
-            val visibleCues = assCues.filter { positionUs >= it.startUs && positionUs < it.endUs }
+            index = snapshot
             val previous = lastSubmitted
+            if (sources.isEmpty() && previous?.sources.isNullOrEmpty()) return
             val invalidated =
-                assCues.isEmpty() ||
+                sources.isEmpty() ||
                     previous != null &&
                     (
                         timelineGeneration != previous.timelineGeneration ||
@@ -147,15 +182,14 @@ internal class AndroidAssSubtitleRenderer(
                             width != previous.width ||
                             height != previous.height ||
                             styleOverrides != previous.styleOverrides ||
-                            assCues.firstOrNull()?.let { (it.payload as YSubtitlePayload.AssEvent).source } !==
-                            previous.cues.firstOrNull()?.let { (it.payload as YSubtitlePayload.AssEvent).source }
+                            sources != previous.sources
                     )
             if (invalidated) {
                 generation++
                 output.value = emptyList()
             }
             val request =
-                Request(assCues, visibleCues, timelineGeneration, positionUs, width, height, styleOverrides, generation)
+                Request(sources, visibleCues, timelineGeneration, positionUs, width, height, styleOverrides, generation)
             lastSubmitted = request
             pending = request
             schedule()
@@ -167,6 +201,8 @@ internal class AndroidAssSubtitleRenderer(
             if (closed) return
             closed = true
             pending = null
+            lastSubmitted = null
+            index = null
             output.value = emptyList()
             schedule()
         }
@@ -222,12 +258,9 @@ internal class AndroidAssSubtitleRenderer(
     }
 
     private fun render(request: Request): List<YSubtitlePayload.BitmapArgb> {
-        val groups =
-            request.cues.groupBy {
-                SourceClock((it.payload as YSubtitlePayload.AssEvent).source, it.sourceTimeOffsetUs)
-            }
-        tracks.keys.filter { it !in groups }.forEach { source -> tracks.remove(source)?.let(::releaseTrack) }
-        return groups.flatMap { (clock, cues) ->
+        val groups = request.visibleCues.groupBy { it.sourceClock() }
+        tracks.keys.filter { it !in request.sources }.forEach { source -> tracks.remove(source)?.let(::releaseTrack) }
+        return request.sources.flatMap { clock ->
             val source = clock.source
             var track = tracks[clock]
             if (track != null) {
@@ -242,7 +275,7 @@ internal class AndroidAssSubtitleRenderer(
                 }
             }
             val active = track ?: openTrack(source, request).also { tracks[clock] = it }
-            val visible = cues.filter { request.positionUs >= it.startUs && request.positionUs < it.endUs }
+            val visible = groups[clock].orEmpty()
             if (visible != active.cues) {
                 active.cues = visible
                 active.revision++

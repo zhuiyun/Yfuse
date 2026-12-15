@@ -257,8 +257,8 @@ private fun Throwable.asSignInFailure(): RemoteSignInState.Failed =
         this is BackendUnavailableException -> RemoteSignInState.Failed(message.orEmpty(), retryable = false)
         this is RemoteControlRefusedException ->
             RemoteSignInState.Failed(message ?: "无法把登录发送到电视", retryable = supported)
-        this is AccountRequiredForWatchException -> RemoteSignInState.Failed("请先登录鱼服账号", retryable = false)
+        this is AccountRequiredForWatchException -> RemoteSignInState.Failed("请先登录 Yfuse 账号", retryable = false)
         isWatchAuthenticationFailure() ->
-            RemoteSignInState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false)
+            RemoteSignInState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false)
         else -> RemoteSignInState.Failed("无法连接电视，请检查网络后重试")
     }

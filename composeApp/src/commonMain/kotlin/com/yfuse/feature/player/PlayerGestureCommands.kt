@@ -77,11 +77,12 @@ internal class PlayerGestureCommands(
         owner: Any,
         committed: Boolean = false,
     ) {
-        if (owner != contextKey) return
+        // Bind to the owner that began this gesture. The receiver can change between state reads.
+        if (owner !is ContextKey || owner != contextKey) return
         seekRequests.trySend(
             SeekRequest(
                 positionMs.coerceAtLeast(0L),
-                ContextKey(currentContext(), revision),
+                owner,
                 committed,
                 pendingGeneration,
             ),

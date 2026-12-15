@@ -249,6 +249,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rows = layout == ServerLayout.List || largeText || maxWidth < 344.dp * density.fontScale.coerceAtLeast(1f)
+        val wideGuide = maxWidth >= 720.dp && !largeText
         val gutter = serverPageInset(maxWidth, rows, Dimens.pageHorizontal)
         val gridColumns =
             when {
@@ -339,19 +340,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 lastWatchedLabel = formatWatchedAgo(lastWatched[server.id], nowEpochMs),
                                 signInOnClick = signIn,
                                 onClick = {
-                                    if (signIn) {
-                                        component.reauthenticate(server)
-                                    } else if (server.id != state.defaultServerId &&
-                                        health[server.id]?.status == ServerHealthStatus.Offline
-                                    ) {
-                                        component.refreshHealth(server)
-                                        actionsFor = server
-                                    } else {
-                                        if (server.id != state.defaultServerId) {
-                                            component.store.accept(ServersIntent.SelectDefault(server.id))
-                                        }
-                                        component.onOpenLibrary()
-                                    }
+                                    component.openCheckedServer(server.id, onOffline = { actionsFor = it })
                                 },
                                 onMore = { actionsFor = server },
                                 modifier = cardMotion,
@@ -375,7 +364,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         }
                         if (canManage) {
                             motionItem(key = "source-choices", span = { GridItemSpan(maxLineSpan) }) {
-                                if (showGuide) SourceOptions(choose) else SourceShortcuts(choose)
+                                if (showGuide) SourceOptions(choose, wide = wideGuide) else SourceShortcuts(choose)
                             }
                             if (hasShares) {
                                 motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {
@@ -405,7 +394,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         ServersHeader(
             hasServers = hasServers,
             onAdd =
-                if (canManage) {
+                if (canManage && !showGuide) {
                     { panel = SourcePanel.Add }
                 } else {
                     null
@@ -449,11 +438,8 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             canManage = canManage,
             health = health[server.id],
             onOpenLibrary = {
-                if (server.id != state.defaultServerId) {
-                    component.store.accept(ServersIntent.SelectDefault(server.id))
-                }
                 actionsFor = null
-                component.onOpenLibrary()
+                component.openCheckedServer(server.id, onOffline = { actionsFor = it })
             },
             onRefresh = {
                 component.refreshHealth(server)

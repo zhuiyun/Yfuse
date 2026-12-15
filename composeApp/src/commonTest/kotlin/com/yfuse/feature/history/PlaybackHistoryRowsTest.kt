@@ -189,6 +189,19 @@ class PlaybackHistoryRowsTest {
     )
 
     @Test
+    fun aLegacyLinkIsNotAMovieAndAWholeSeriesIsNotAMovie() {
+        val key = "external-01234567-89ab-4cde-abcd-123456789abc"
+        val link = PersonalMediaRef(key, "测试", "Movie", serverItemId = key)
+        val row = PlaybackHistoryRow(episode(key, key, 10).copy(media = link), null, null)
+        assertTrue(row.inProgress)
+        assertTrue(!row.isMovie && !row.isSeries)
+        val series = row.copy(entry = row.entry.copy(media = PersonalMediaRef("tmdb:1", "剧集", "Series")))
+        assertTrue(series.isSeries && !series.isMovie)
+        val movie = row.copy(entry = row.entry.copy(media = PersonalMediaRef("tmdb:2", "电影", "Movie")))
+        assertTrue(movie.isMovie && !movie.isSeries)
+    }
+
+    @Test
     fun differentSeasonsAndServersCollapseToTheLatestExactEpisodeAndProgress() {
         val old = episode("tmdb:7/s1e1", "old", 10).copy(completed = true)
         val latest = episode("tmdb:7/s2e3", "latest", 30, "second")

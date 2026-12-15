@@ -678,8 +678,13 @@ class DetailBackNavigationInstrumentedTest {
                                     contentKey = { it },
                                     isDetail = { it != "library" },
                                     onBack = {
-                                        probe.pops.incrementAndGet()
+                                        val previous = probe.routes.lastOrNull()
+                                        val count = probe.pops.incrementAndGet()
                                         if (probe.routes.size > 1) probe.routes.removeAt(probe.routes.lastIndex)
+                                        Log.i(
+                                            "DetailBackInput",
+                                            "pop=$count from=$previous stack=${probe.routes.toList()}",
+                                        )
                                     },
                                 ) { route ->
                                     // Observe the actual entry, where visibility is read during
@@ -909,6 +914,7 @@ class DetailBackNavigationInstrumentedTest {
         val y = height * 0.5f
         // UiAutomation waits for WM animations before injecting DOWN. Sampling downTime first
         // would count that wait as a long press and make System UI reject the first MOVE.
+        Log.i("DetailBackInput", "Awaiting system transitions before swipe right=$fromRight cancel=$cancel")
         awaitSystemTransitionsIdle()
         val down = SystemClock.uptimeMillis()
         injectPointer(MotionEvent.ACTION_DOWN, start, y, down)
@@ -943,7 +949,8 @@ class DetailBackNavigationInstrumentedTest {
                     .takeWhile { it.isNotBlank() }
                     .joinToString("\n")
             throw AssertionError(
-                "${failure.message}; last WMShell snapshot: ${section.ifEmpty { observed }.take(4_000)}",
+                "System transition check failed before touch injection. ${failure.message} " +
+                    "Last WMShell snapshot: ${section.ifEmpty { observed }.take(4_000)}",
                 failure,
             )
         }
@@ -1120,8 +1127,18 @@ class DetailBackNavigationInstrumentedTest {
         expected: String,
         probe: NavigationProbe,
     ) {
-        awaitCondition("Navigation stack did not compose $expected (observed ${probe.composedTop.get()})") {
-            probe.composedTop.get() == expected
+        try {
+            awaitCondition("Navigation stack did not compose $expected") {
+                probe.composedTop.get() == expected
+            }
+        } catch (failure: AssertionError) {
+            // Sample at timeout. Before the wait the previous detail is normally still visible.
+            throw AssertionError(
+                "${failure.message} observed=${probe.composedTop.get()} pops=${probe.pops.get()} " +
+                    "rootPops=${probe.rootPops.get()} rootBacks=${probe.rootBacks.get()} " +
+                    "transition=${probe.transitionDetails.get()}",
+                failure,
+            )
         }
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }

@@ -18,10 +18,13 @@ import com.yfuse.core.data.SkipSegmentPreferences
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.data.UserAgentPreferences
 import com.yfuse.core.data.WatchTogetherPreferences
+import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.security.TestSecureStore
 import com.yfuse.core.security.VaultCrypto
 import com.yfuse.core.sync.ServerSyncManager
+import com.yfuse.core.sync.UserStateWriter
+import com.yfuse.feature.library.LiftFlagWriter
 import com.yfuse.watch.protocol.PlaybackMissingEntity
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -61,6 +64,46 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaybackSyncManagerTest {
+    @Test
+    fun posterMarkPersistsBeforeTheNetworkAndReopensWithCurrentProgress() =
+        runTest {
+            val fixture = fixture(enabled = MutableStateFlow(false))
+            try {
+                val poster =
+                    MediaItem(
+                        "item",
+                        "Film",
+                        null,
+                        "Movie",
+                        "item",
+                        null,
+                        null,
+                        null,
+                        45.0,
+                        resumePositionTicks = 450_000_000L,
+                        providerIds = mapOf("Tmdb" to "1"),
+                    )
+                val flags = LiftFlagWriter(this, UserStateWriter.Silent, { SERVER }, fixture.manager)
+                flags.setPlayed(SERVER.id, poster, true)
+                val persisted = PlaybackSyncStore(fixture.settings).stateForServerItem(SERVER.id, poster.id)
+                assertTrue(assertNotNull(persisted).played)
+                assertTrue(flags.current(SERVER.id, poster).played)
+                assertNull(flags.current(SERVER.id, poster).resumePositionTicks)
+                flags.setPlayed(SERVER.id, poster, false)
+                val reset = PlaybackSyncStore(fixture.settings).stateForServerItem(SERVER.id, poster.id)
+                assertFalse(assertNotNull(reset).played)
+                assertNull(flags.current(SERVER.id, poster).resumePositionTicks)
+                fixture.manager.markItemWatched(SERVER.id, poster, true)
+                assertTrue(flags.current(SERVER.id, poster.copy(title = "New")).played)
+                assertEquals("New", flags.current(SERVER.id, poster.copy(title = "New")).title)
+                flags.clear()
+                runCurrent()
+                assertNull(flags.message.value)
+            } finally {
+                fixture.close()
+            }
+        }
+
     @Test
     fun an_evicted_cloud_entity_is_retried_as_a_cas_creation() =
         runTest {

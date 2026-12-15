@@ -87,6 +87,8 @@ internal fun DetailMoreActionsDialog(
     watchAvailable: Boolean,
     watchActive: Boolean,
     /** Whether this server kind keeps favourites at all. */
+    serverActions: Boolean,
+    downloadAvailable: Boolean,
     serverFavoriteAvailable: Boolean,
     serverFavorite: Boolean,
     serverWatchLater: Boolean,
@@ -114,32 +116,36 @@ internal fun DetailMoreActionsDialog(
         }
     val quickActions =
         buildList {
-            add(
-                DetailQuickAction(
-                    icon = AppIcons.Download,
-                    label = "下载到本地",
-                    color = LocalAccentColors.current.accent,
-                    onClick = onDownload,
-                ),
-            )
+            if (downloadAvailable) {
+                add(
+                    DetailQuickAction(
+                        icon = AppIcons.Download,
+                        label = "下载到本地",
+                        color = LocalAccentColors.current.accent,
+                        onClick = onDownload,
+                    ),
+                )
+            }
             if (isSeries) {
                 add(
                     DetailQuickAction(
                         icon = AppIcons.WatchCalendar,
-                        label = "追更日历",
+                        label = "追剧日历",
                         color = LocalAccentColors.current.accent,
                         onClick = onCalendar,
                     ),
                 )
             }
-            add(
-                DetailQuickAction(
-                    icon = AppIcons.Check,
-                    label = if (played) "标记未看" else "标记已看",
-                    color = LocalAccentColors.current.accent,
-                    onClick = onTogglePlayed,
-                ),
-            )
+            if (serverActions) {
+                add(
+                    DetailQuickAction(
+                        icon = AppIcons.Check,
+                        label = if (played) "标记未看" else "标记已看",
+                        color = LocalAccentColors.current.accent,
+                        onClick = onTogglePlayed,
+                    ),
+                )
+            }
             if (onShare != null) {
                 add(
                     DetailQuickAction(
@@ -193,11 +199,12 @@ internal fun DetailMoreActionsDialog(
                         onClick = overlayAction(onWatchTogether),
                     )
                 }
-                DetailQuickActionStrip(actions = quickActions)
+                if (quickActions.isNotEmpty()) DetailQuickActionStrip(actions = quickActions)
 
                 Spacer(Modifier.height(2.dp))
                 DetailMoreSectionLabel(label = "收藏", color = LocalAccentColors.current.accent)
                 DetailCollectionActions(
+                    serverActions = serverActions,
                     serverFavoriteAvailable = serverFavoriteAvailable,
                     serverFavorite = serverFavorite,
                     serverWatchLater = serverWatchLater,
@@ -207,24 +214,27 @@ internal fun DetailMoreActionsDialog(
                     onToggleServerWatchLater = onToggleServerWatchLater,
                 )
 
-                Spacer(Modifier.height(2.dp))
-                var manage by remember { mutableStateOf(false) }
-                TextButton(onClick = { manage = !manage }) {
-                    Text(if (manage) "收起管理操作" else "管理与编辑", color = palette.sub)
-                }
-                if (manage) {
-                    // Each of these closes the sheet, several to open another: the sheet leaves first, so
-                    // the next panel rises over the page instead of replacing this one in a single frame.
-                    DetailManagementActions(
-                        isSeries = isSeries,
-                        followed = followed,
-                        isPlex = isPlex,
-                        onToggleFollow = overlayAction(onToggleFollow),
-                        onOrganization = overlayAction(onOrganization),
-                        onRefresh = overlayAction(onRefresh),
-                        onAnalyze = overlayAction(onAnalyze),
-                        onEditMetadata = overlayAction(onEditMetadata),
-                    )
+                if (serverActions || isSeries) {
+                    Spacer(Modifier.height(2.dp))
+                    var manage by remember { mutableStateOf(false) }
+                    TextButton(onClick = { manage = !manage }) {
+                        Text(if (manage) "收起管理操作" else "管理与编辑", color = palette.sub)
+                    }
+                    if (manage) {
+                        // Each of these closes the sheet, several to open another: the sheet leaves first, so
+                        // the next panel rises over the page instead of replacing this one in a single frame.
+                        DetailManagementActions(
+                            serverActions = serverActions,
+                            isSeries = isSeries,
+                            followed = followed,
+                            isPlex = isPlex,
+                            onToggleFollow = overlayAction(onToggleFollow),
+                            onOrganization = overlayAction(onOrganization),
+                            onRefresh = overlayAction(onRefresh),
+                            onAnalyze = overlayAction(onAnalyze),
+                            onEditMetadata = overlayAction(onEditMetadata),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -421,7 +431,7 @@ private fun DetailQuickActionStrip(actions: List<DetailQuickAction>) {
     }
 }
 
-/** Every quick action closes the sheet; 下载 and 追更日历 open the next panel once it has left. */
+/** Every quick action closes the sheet; 下载 and 追剧日历 open the next panel once it has left. */
 @Composable
 private fun RowScope.DetailQuickActionItem(action: DetailQuickAction) {
     val palette = LocalPalette.current
@@ -471,6 +481,7 @@ private fun DetailQuickActionDivider() {
  */
 @Composable
 private fun DetailCollectionActions(
+    serverActions: Boolean,
     serverFavoriteAvailable: Boolean,
     serverFavorite: Boolean,
     serverWatchLater: Boolean,
@@ -496,16 +507,18 @@ private fun DetailCollectionActions(
             )
             DetailManagementDivider()
         }
-        DetailManagementRow(
-            icon = if (serverWatchLater) AppIcons.Check else AppIcons.Bookmark,
-            label = "服务器稍后看",
-            description = if (serverWatchLaterMutating) "正在同步到服务器…" else "加入当前服务器的稍后观看",
-            color = LocalAccentColors.current.accent,
-            checked = serverWatchLater,
-            onClick = { if (!serverWatchLaterMutating) onToggleServerWatchLater() },
-        )
+        if (serverActions) {
+            DetailManagementRow(
+                icon = if (serverWatchLater) AppIcons.Check else AppIcons.Bookmark,
+                label = "服务器稍后看",
+                description = if (serverWatchLaterMutating) "正在同步到服务器…" else "加入当前服务器的稍后观看",
+                color = LocalAccentColors.current.accent,
+                checked = serverWatchLater,
+                onClick = { if (!serverWatchLaterMutating) onToggleServerWatchLater() },
+            )
+        }
         personalLists?.let { lists ->
-            DetailManagementDivider()
+            if (serverActions) DetailManagementDivider()
             DetailManagementRow(
                 icon = if (lists.favorite) AppIcons.HeartFilled else AppIcons.Heart,
                 label = "收藏到个人清单",
@@ -532,6 +545,7 @@ private fun DetailCollectionActions(
 
 @Composable
 private fun DetailManagementActions(
+    serverActions: Boolean,
     isSeries: Boolean,
     followed: Boolean,
     isPlex: Boolean,
@@ -552,7 +566,7 @@ private fun DetailManagementActions(
         if (isSeries) {
             DetailManagementRow(
                 icon = AppIcons.Bell,
-                label = if (followed) "已加入追更" else "加入追更",
+                label = if (followed) "已追剧" else "加入追剧",
                 description = if (followed) "追剧中心优先显示并接收更新提醒" else "关注排期和新集入库",
                 color = LocalAccentColors.current.accent,
                 checked = followed,
@@ -561,6 +575,7 @@ private fun DetailManagementActions(
             needsDivider = true
         }
 
+        if (!serverActions) return@Column
         if (needsDivider) DetailManagementDivider()
         DetailManagementRow(
             icon = AppIcons.Grid,

@@ -44,8 +44,10 @@ actual fun isoDateDaysBefore(
  */
 actual fun currentClockTime(): String {
     val context = androidAppContext
-    val pattern = if (context == null || DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-    return LocalTime.now().format(DateTimeFormatter.ofPattern(pattern))
+    val use24Hour = context == null || DateFormat.is24HourFormat(context)
+    val localMillis = LocalTime.now().toSecondOfDay() * 1_000L
+    return com.yfuse.feature.player
+        .wallClockLabel(localMillis, use24Hour)
 }
 
 /**

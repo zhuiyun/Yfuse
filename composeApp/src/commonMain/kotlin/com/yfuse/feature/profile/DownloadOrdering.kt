@@ -21,6 +21,27 @@ enum class DownloadSort(
     Size("大小"),
 }
 
+internal data class DownloadOrderingKey(
+    val id: String,
+    val status: DownloadStatus,
+    val order: Long,
+    val name: String?,
+    val size: Long?,
+    val completedBytes: Long,
+    val retryScheduled: Boolean,
+)
+
+internal fun OfflineMedia.orderingKey(sort: DownloadSort) =
+    DownloadOrderingKey(
+        id,
+        status,
+        addedOrder,
+        title.takeIf { sort == DownloadSort.Name },
+        totalBytes.takeIf { sort == DownloadSort.Size },
+        if (status == DownloadStatus.Completed) downloadedBytes else 0L,
+        status == DownloadStatus.Queued && nextRetryAt > 0L,
+    )
+
 internal fun filterAndSortDownloads(
     items: List<OfflineMedia>,
     filter: DownloadFilter,
@@ -44,10 +65,12 @@ internal fun filterAndSortDownloads(
         }.let { values ->
             when (sort) {
                 DownloadSort.Added -> values.sortedWith(offlineAddedComparator)
-                DownloadSort.Name ->
+                DownloadSort.Name -> {
+                    val names = values.associate { it.id to it.title.lowercase() }
                     values.sortedWith(
-                        compareBy<OfflineMedia> { it.title.lowercase() }.then(offlineAddedComparator),
+                        compareBy<OfflineMedia> { names[it.id] }.then(offlineAddedComparator),
                     )
+                }
                 DownloadSort.Size ->
                     values.sortedWith(
                         compareByDescending<OfflineMedia> {

@@ -16,7 +16,7 @@ import kotlin.math.abs
 
 /*
  * The 播出日历 card's arithmetic, kept apart from its drawing: which months a title's schedule
- * covers, how one of them is laid out from Sunday, which neighbouring days share one brush stroke,
+ * covers, how one of them is laid out from Monday, which neighbouring days share one brush stroke,
  * and what a day says under its date. The detail page's 播出日历 and the one 追剧日历 opens for a
  * show are the same card, so they read all of it from here.
  */
@@ -63,14 +63,13 @@ internal fun scheduleMonths(dates: Collection<String>): List<ScheduleMonth> =
     dates.mapNotNull(::scheduleMonthOf).distinct().sorted()
 
 /**
- * [month] the way the card draws it: weeks that start on Sunday, seven cells each, holding the ISO
+ * [month] uses the same Monday-first order as the week view. Each cell holds the ISO
  * date of every day of the month and null where a week runs into a neighbouring month.
  */
 internal fun scheduleMonthWeeks(month: ScheduleMonth): List<List<String?>> {
     val first = isoEpochDay(month.firstDate) ?: return emptyList()
     val next = isoEpochDay(month.next.firstDate) ?: return emptyList()
-    // 1970-01-01 was a Thursday, four days after a Sunday.
-    val leading = (first + 4).mod(7)
+    val leading = calendarWeekdayIndex(month.firstDate)
     val days = (next - first).toInt()
     val cells: List<String?> = List(leading) { null } + List(days) { day -> isoDate(month.year, month.month, day + 1) }
     return cells.chunked(7).map { week -> week + List(7 - week.size) { null } }

@@ -52,13 +52,17 @@ internal class PlaybackSourceSwitchCoordinator {
         currentContext: () -> PlaybackSourceSwitchContext,
         cleanup: suspend () -> Boolean,
     ): PlaybackSourceSwitchPreparation {
+        fun stillCurrent(): Boolean {
+            if (request.generation != generation) return false
+            val current = currentContext()
+            return request.context == current && request.context.engineIdentity === current.engineIdentity
+        }
+
+        // A superseded request must not stop the current encoder, even if cleanup has not started yet.
+        if (!stillCurrent()) return PlaybackSourceSwitchPreparation.Superseded
         val succeeded = cleanup()
-        val current = currentContext()
         return when {
-            request.generation != generation ||
-                request.context != current ||
-                request.context.engineIdentity !== current.engineIdentity ->
-                PlaybackSourceSwitchPreparation.Superseded
+            !stillCurrent() -> PlaybackSourceSwitchPreparation.Superseded
             succeeded -> PlaybackSourceSwitchPreparation.Ready
             else -> PlaybackSourceSwitchPreparation.CleanupRejected
         }

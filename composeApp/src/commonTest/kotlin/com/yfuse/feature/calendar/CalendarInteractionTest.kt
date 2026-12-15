@@ -33,29 +33,31 @@ import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CalendarInteractionTest {
     @Test
-    fun show_all_clears_combined_filters_and_persists_the_reset() =
+    fun switching_categories_and_visiting_management_preserves_the_selected_schedule() =
         withCalendar {
+            follows.follow(FollowedSeries(show.episode.showTmdbId, show.episode.showTitle))
             val days = listOf(CalendarDay(show.episode.airDate, listOf(show)))
             component.store.accept(CalendarIntent.ApplySeriesRefresh(show.episode.showTmdbId, days))
-            component.store.accept(CalendarIntent.SelectFilter(CalendarFilter.Mine))
-            component.store.accept(CalendarIntent.SelectPlatform("其他平台"))
-            component.store.accept(CalendarIntent.SelectContent(CalendarContentFilter.Movies))
-            assertTrue(component.store.state.filteredToNothing)
-
-            component.store.accept(CalendarIntent.ResetFilters)
-
+            assertEquals(CalendarFilter.Domestic, component.store.state.filter)
+            assertTrue(
+                component.store.state.visibleDays
+                    .isEmpty(),
+            )
+            component.store.accept(CalendarIntent.SelectFilter(CalendarFilter.Foreign))
+            component.store.accept(CalendarIntent.SelectSection(CalendarSection.Tracking))
+            component.store.accept(CalendarIntent.SelectSection(CalendarSection.Schedule))
+            assertEquals(CalendarFilter.Foreign, component.store.state.filter)
             assertEquals(days, component.store.state.visibleDays)
-            assertEquals(CalendarFilter.All, component.store.state.filter)
-            assertNull(component.store.state.platform)
-            assertEquals(CalendarContentFilter.All, component.store.state.contentFilter)
-            val restored = CalendarFollowStore(settings)
-            assertNull(restored.savedPlatformFilter())
-            assertEquals(CalendarContentFilter.All.name, restored.savedContentFilter())
+            component.unfollow(show.episode.showTmdbId)
+            component.store.accept(CalendarIntent.ApplySeriesRefresh(show.episode.showTmdbId, days))
+            assertTrue(
+                component.store.state.visibleDays
+                    .isEmpty(),
+            )
         }
 
     @Test
@@ -94,7 +96,7 @@ class CalendarInteractionTest {
         }
 
     private class Fixture {
-        val settings = MapSettings()
+        val settings = MapSettings().apply { putString("calendar.filter.content.v1", "Movies") }
         val client = HttpClient(MockEngine { error("No media server configured") })
         val lifecycle = LifecycleRegistry()
         val follows = CalendarFollowStore(settings)

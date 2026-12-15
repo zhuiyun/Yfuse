@@ -320,8 +320,10 @@ class FileSourcesController(
     fun navigateToDepth(depth: Int) {
         val current = _browser.value ?: return
         if (depth !in 0 until current.path.size) return
+        val path = current.path.take(depth)
         cancelPlayback()
-        _browser.value = current.copy(path = current.path.take(depth), preparing = null)
+        _browser.value = current.copy(path = path, preparing = null)
+        if (path !in current.folders) load(path)
     }
 
     /** Up one folder; out of the browser from its root. */
@@ -330,8 +332,7 @@ class FileSourcesController(
         if (browser.path.isEmpty()) {
             closeBrowser()
         } else {
-            cancelPlayback()
-            _browser.value = browser.copy(path = browser.path.dropLast(1), preparing = null)
+            navigateToDepth(browser.path.lastIndex)
         }
     }
 
@@ -389,8 +390,25 @@ class FileSourcesController(
                 client.move(browser.source, credentials(browser.source), from, to, entry.directory)
                 scans.forget(browser.source.id)
                 if (_browser.value?.source?.id == browser.source.id) {
-                    _browser.update { it?.copy(folders = emptyMap()) }
-                    refresh()
+                    val parents = setOf(browser.path, to.dropLast(1))
+
+                    fun affected(path: List<String>): Boolean =
+                        path in parents ||
+                            (entry.directory && (path.take(from.size) == from || path.take(to.size) == to))
+                    folderJobs.keys.filter(::affected).forEach { folderJobs.remove(it)?.cancel() }
+                    _browser.update { current ->
+                        current?.copy(
+                            path =
+                                if (entry.directory && current.path.take(from.size) == from) {
+                                    to + current.path.drop(from.size)
+                                } else {
+                                    current.path
+                                },
+                            folders = current.folders.filterKeys { !affected(it) },
+                            refreshing = current.refreshing.filterNotTo(mutableSetOf(), ::affected),
+                        )
+                    }
+                    _browser.value?.let { if (it.path !in it.folders) load(it.path) }
                 }
                 onComplete(true)
                 showNotice("已移动，片库索引需重新扫描")

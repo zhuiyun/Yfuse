@@ -336,6 +336,19 @@ private fun SignedOutAccountCard(
     }
 }
 
+private enum class AccountOperation {
+    Profile,
+    Password,
+    Upgrade,
+    Export,
+    Logout,
+    Upload,
+    Download,
+    Clear,
+    Invite,
+    Delete,
+}
+
 @Composable
 private fun SignedInAccountCard(
     account: AccountRepository,
@@ -349,7 +362,8 @@ private fun SignedInAccountCard(
     val user = state.session.user
     var nickname by rememberSaveable(user.id) { mutableStateOf(user.nickname) }
     var avatarId by rememberSaveable(user.id) { mutableStateOf(user.avatarId) }
-    var busy by remember { mutableStateOf(false) }
+    var operation by remember(user.id) { mutableStateOf<AccountOperation?>(null) }
+    val busy = operation != null
     var localError by remember { mutableStateOf<String?>(null) }
     var showPasswordForm by remember { mutableStateOf(false) }
     var currentPassword by remember { mutableStateOf("") }
@@ -359,12 +373,6 @@ private fun SignedInAccountCard(
     var confirmUpload by remember { mutableStateOf(false) }
     var partial by remember(state.session.user.id) { mutableStateOf<AccountRepository.PartialRestore?>(null) }
     var confirmDownload by remember { mutableStateOf(false) }
-    // Which of the two is running, so the button that was pressed carries the spinner and
-    // the other merely dims. `busy` alone disabled the whole form at once, which recoloured
-    // every control on the card for the length of a fast request — the other half of the
-    // flashing.
-    var uploading by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
     var sessionCount by remember(user.id) { mutableStateOf<Int?>(null) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
@@ -373,7 +381,6 @@ private fun SignedInAccountCard(
     // Invite plaintext is intentionally not saveable and is discarded as soon as its dialog
     // closes. The service cannot show the same code again.
     var issuedInvite by remember { mutableStateOf<IssuedInviteCode?>(null) }
-    var inviteBusy by remember { mutableStateOf(false) }
     val share = rememberShareHandler()
     val personal = remember { GlobalContext.get().get<PersonalLibraryRepository>() }
 
@@ -429,19 +436,19 @@ private fun SignedInAccountCard(
             YfButton(
                 label = "保存资料",
                 onClick = {
-                    busy = true
+                    operation = AccountOperation.Profile
                     localError = null
                     scope.launch {
                         account
                             .updateProfile(nickname, avatarId)
                             .onSuccess { onNotice("资料已保存") }
                             .onFailure { localError = "保存失败，请检查输入和网络后重试" }
-                        busy = false
+                        operation = null
                     }
                 },
                 modifier = actionModifier,
                 enabled = !busy && !state.syncing && nickname.isNotBlank(),
-                loading = busy && !state.syncing && !uploading && !downloading,
+                loading = operation == AccountOperation.Profile,
             )
             YfButton(
                 label = if (showPasswordForm) "收起密码" else "修改密码",
@@ -535,7 +542,7 @@ private fun SignedInAccountCard(
                         if (newPassword != confirmPassword) {
                             passwordFormError = "两次输入的新密码不一致"
                         } else {
-                            busy = true
+                            operation = AccountOperation.Password
                             passwordFormError = null
                             localError = null
                             val currentSecret = currentPassword.toCharArray()
@@ -549,7 +556,7 @@ private fun SignedInAccountCard(
                                     passwordFormError = "修改失败，请核对当前密码和新密码要求"
                                 }
                                 if (result.isSuccess) showPasswordForm = false
-                                busy = false
+                                operation = null
                             }
                         }
                     },
@@ -559,7 +566,7 @@ private fun SignedInAccountCard(
                             currentPassword.isNotEmpty() &&
                             newPassword.length >= MIN_PASSWORD_LENGTH &&
                             confirmPassword.length >= MIN_PASSWORD_LENGTH,
-                    loading = busy,
+                    loading = operation == AccountOperation.Password,
                 )
             }
         }
@@ -576,18 +583,18 @@ private fun SignedInAccountCard(
                 title = "注册邀请",
                 supporting = "生成一次性邀请码，明文仅显示一次",
                 trailingLabel = "生成",
-                loading = inviteBusy,
-                enabled = !busy && !state.syncing && !inviteBusy,
+                loading = operation == AccountOperation.Invite,
+                enabled = !busy && !state.syncing,
                 showChevron = false,
                 onClick = {
-                    inviteBusy = true
+                    operation = AccountOperation.Invite
                     localError = null
                     scope.launch {
                         account
                             .issueInvite()
                             .onSuccess { issuedInvite = it }
                             .onFailure { localError = "生成邀请码失败" }
-                        inviteBusy = false
+                        operation = null
                     }
                 },
             )
@@ -625,7 +632,7 @@ private fun SignedInAccountCard(
                     YfButton(
                         label = "确认升级并退出其他设备",
                         onClick = {
-                            busy = true
+                            operation = AccountOperation.Upgrade
                             localError = null
                             val secret = upgradePassword.toCharArray()
                             upgradePassword = ""
@@ -636,12 +643,12 @@ private fun SignedInAccountCard(
                                         showUpgradeForm = false
                                         onNotice("账号已升级为更安全的登录方式")
                                     }.onFailure { localError = "升级失败" }
-                                busy = false
+                                operation = null
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && upgradePassword.isNotEmpty(),
-                        loading = busy,
+                        loading = operation == AccountOperation.Upgrade,
                     )
                 }
             }
@@ -665,15 +672,15 @@ private fun SignedInAccountCard(
             title = "安全导出账号数据",
             supporting = "不包含密码或登录令牌",
             enabled = !busy,
-            loading = busy && !state.syncing && !uploading && !downloading,
+            loading = operation == AccountOperation.Export,
             onClick = {
-                busy = true
+                operation = AccountOperation.Export
                 scope.launch {
                     account
                         .exportAccount()
                         .onSuccess(share::shareText)
                         .onFailure { localError = "导出失败" }
-                    busy = false
+                    operation = null
                 }
             },
         )
@@ -719,7 +726,7 @@ private fun SignedInAccountCard(
                 modifier = actionModifier,
                 tone = OverlayButtonTone.Primary,
                 enabled = !busy && !state.syncing,
-                loading = uploading,
+                loading = operation == AccountOperation.Upload,
             )
             OverlayButton(
                 label = "恢复云端",
@@ -727,7 +734,7 @@ private fun SignedInAccountCard(
                 modifier = actionModifier,
                 tone = OverlayButtonTone.Primary,
                 enabled = !busy && !state.syncing && state.cloudHasData,
-                loading = downloading,
+                loading = operation == AccountOperation.Download,
             )
             OverlayButton(
                 // Clearing the cloud copy keeps its own destructive action and confirmation.
@@ -736,6 +743,7 @@ private fun SignedInAccountCard(
                 modifier = actionModifier,
                 tone = OverlayButtonTone.Destructive,
                 enabled = !busy && !state.syncing && state.cloudHasData,
+                loading = operation == AccountOperation.Clear,
             )
         }
     }
@@ -750,7 +758,7 @@ private fun SignedInAccountCard(
             title = "退出 Yfuse 账号",
             destructive = true,
             enabled = !busy && !state.syncing,
-            loading = busy,
+            loading = operation == AccountOperation.Logout,
             dense = true,
             onClick = {
                 if (!personal.policy.value.canManageServers) {
@@ -771,11 +779,11 @@ private fun SignedInAccountCard(
             destructive = true,
             onConfirm = {
                 confirmLogout = false
-                busy = true
+                operation = AccountOperation.Logout
                 onNotice("已退出 Yfuse 账号")
                 scope.launch {
                     account.logout()
-                    busy = false
+                    operation = null
                 }
             },
             onDismiss = { confirmLogout = false },
@@ -791,14 +799,12 @@ private fun SignedInAccountCard(
             confirmLabel = "上传",
             onConfirm = {
                 confirmUpload = false
-                busy = true
-                uploading = true
+                operation = AccountOperation.Upload
                 localError = null
                 scope.launch {
                     // Failures already surface through the repository's status message.
                     account.uploadNow()
-                    uploading = false
-                    busy = false
+                    operation = null
                 }
             },
             onDismiss = { confirmUpload = false },
@@ -815,8 +821,7 @@ private fun SignedInAccountCard(
             confirmLabel = "恢复",
             onConfirm = {
                 confirmDownload = false
-                busy = true
-                downloading = true
+                operation = AccountOperation.Download
                 localError = null
                 scope.launch {
                     val consent = partial
@@ -826,8 +831,7 @@ private fun SignedInAccountCard(
                         partial = problem
                         confirmDownload = true
                     }
-                    downloading = false
-                    busy = false
+                    operation = null
                 }
             },
             onDismiss = {
@@ -848,12 +852,12 @@ private fun SignedInAccountCard(
             destructive = true,
             onConfirm = {
                 confirmClearRemote = false
-                busy = true
+                operation = AccountOperation.Clear
                 localError = null
                 scope.launch {
                     val result = account.clearRemoteSync()
                     result.exceptionOrNull()?.let { localError = "清空失败" }
-                    busy = false
+                    operation = null
                 }
             },
             onDismiss = { confirmClearRemote = false },
@@ -877,7 +881,7 @@ private fun SignedInAccountCard(
             )
             Spacer(Modifier.height(Dimens.space.md))
             var deletePasswordVisible by remember { mutableStateOf(false) }
-            var deletingAccount by remember { mutableStateOf(false) }
+            val deletingAccount = operation == AccountOperation.Delete
             var deleteError by remember { mutableStateOf<String?>(null) }
             YfFormField(
                 value = deletePassword,
@@ -920,18 +924,18 @@ private fun SignedInAccountCard(
                     tone = YfButtonTone.Destructive,
                     modifier = Modifier.weight(1f),
                     enabled = !deletingAccount && deletePassword.isNotEmpty(),
-                    loading = deletingAccount,
+                    loading = operation == AccountOperation.Delete,
                     onClick = {
                         val password = deletePassword.toCharArray()
                         deletePassword = ""
-                        deletingAccount = true
+                        operation = AccountOperation.Delete
                         deleteError = null
                         scope.launch {
                             account
                                 .deleteAccount(password)
                                 .onSuccess { confirmDeleteAccount = false }
                                 .onFailure { deleteError = "账号删除失败" }
-                            deletingAccount = false
+                            operation = null
                         }
                     },
                 )

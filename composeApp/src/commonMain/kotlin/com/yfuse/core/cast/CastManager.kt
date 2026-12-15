@@ -132,6 +132,20 @@ data class CastState(
                 status != CastPlaybackStatus.Disconnected
 }
 
+/** The receiver can report Ended before the local queue mirror has selected that item. */
+internal fun CastState.endedOnItem(localIndex: Int): Boolean =
+    hasActiveSession && status == CastPlaybackStatus.Ended && (queueSize <= 1 || currentQueueIndex == localIndex)
+
+internal fun CastState.shouldTrimQueue(
+    allowAutoAdvance: Boolean,
+    localIndex: Int,
+): Boolean =
+    !allowAutoAdvance &&
+        hasActiveSession &&
+        currentQueueIndex == localIndex &&
+        currentQueueIndex + 1 < queueSize &&
+        status != CastPlaybackStatus.Ended
+
 interface CastManager {
     val state: StateFlow<CastState>
 
@@ -167,6 +181,12 @@ interface CastManager {
     suspend fun queueNext(): Boolean
 
     suspend fun queuePrevious(): Boolean
+
+    /** Keep the current and earlier entries. A manual next can still load from the phone queue. */
+    suspend fun stopAfterCurrentItem(
+        revision: Long,
+        index: Int,
+    ): Boolean = false
 
     /** True only when the receiver acknowledged stop (or no session remained). */
     suspend fun stop(): Boolean
@@ -271,8 +291,9 @@ internal fun CastState.withReceiverOutputReceipt(
     dolbyVisionOutput: Boolean,
     dolbyAtmosOutput: Boolean,
     detail: String,
+    queueIndex: Int = 0,
 ): CastState {
-    if (revision != sessionRevision || termination != null) return this
+    if (revision != sessionRevision || queueIndex != currentQueueIndex || termination != null) return this
     return copy(
         outputEvidence =
             CastOutputEvidence(

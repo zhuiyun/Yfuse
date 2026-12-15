@@ -87,8 +87,6 @@ import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OfficialNavDisplay
-import com.yfuse.core.designsystem.OrbProgress
-import com.yfuse.core.designsystem.OrbProgressDefaults
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.RatingBadges
@@ -239,6 +237,12 @@ private fun SearchHomeScreen(
     val fieldFocusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+
+    fun submitSearch() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        store.accept(SearchIntent.Submit)
+    }
     val routeVisible = LocalRouteVisible.current
     val awaitingFirstResults = state.loading && state.groups.isEmpty()
     // Both waits are earned and then held, on the clock every loader shares: a server that
@@ -348,7 +352,7 @@ private fun SearchHomeScreen(
                     SearchField(
                         query = state.query,
                         onQueryChange = { store.accept(SearchIntent.QueryChanged(it)) },
-                        onSubmit = { store.accept(SearchIntent.Submit) },
+                        onSubmit = ::submitSearch,
                         onClear = { store.accept(SearchIntent.Clear) },
                         focusRequester = fieldFocusRequester,
                         selectRequest = focusRequest,
@@ -480,8 +484,9 @@ private fun SearchHomeScreen(
                     state.error != null ->
                         motionItem(key = "search-results-error") {
                             ErrorState(
-                                message = state.error!!,
-                                onRetry = { store.accept(SearchIntent.Retry) },
+                                message = state.errorMessage(access.canManageServers),
+                                retryLabel = state.recovery(access.canManageServers).label,
+                                onRetry = component::recoverSearch,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -513,7 +518,7 @@ private fun SearchHomeScreen(
                             }
                         }
 
-                    state.aggregated.isNotEmpty() ->
+                    state.aggregated.isNotEmpty() -> {
                         motionItemsIndexed(
                             items = visibleAggregated,
                             key = { _, group -> group.identity },
@@ -551,6 +556,20 @@ private fun SearchHomeScreen(
                                         .then(resultHandoff.item(index + 1, key = group.identity)),
                             )
                         }
+                        if (!state.loading) {
+                            state.groups
+                                .filter { it.canLoadMore || it.loadingMore || it.loadMoreError != null }
+                                .forEach { group ->
+                                    motionItem(key = "aggregate-more-${group.serverId}") {
+                                        Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
+                                            ServerLoadMore(group, showServer = true) {
+                                                store.accept(SearchIntent.LoadMore(group.serverId))
+                                            }
+                                        }
+                                    }
+                                }
+                        }
+                    }
 
                     else ->
                         motionItemsIndexed(
@@ -623,7 +642,10 @@ private fun SearchHomeScreen(
                         title = if (state.recent.isEmpty()) "试试搜索" else "搜索记录",
                         terms = state.recent.ifEmpty { suggestedTerms },
                         canEdit = state.recent.isNotEmpty(),
-                        onSelect = { store.accept(SearchIntent.QueryChanged(it)) },
+                        onSelect = {
+                            store.accept(SearchIntent.QueryChanged(it))
+                            submitSearch()
+                        },
                         onForget = { store.accept(SearchIntent.ForgetRecent(it)) },
                         onClearAll = { store.accept(SearchIntent.ClearRecent) },
                     )
@@ -1229,6 +1251,7 @@ private fun ServerGroup(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
+                Modifier.weight(1f).padding(end = Dimens.space.sm),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1238,7 +1261,13 @@ private fun ServerGroup(
                         .clip(CircleShape)
                         .background(if (group.error == null) Brand.Online else Brand.Offline),
                 )
-                Text(group.serverName, style = AppTypography.body.strong, color = palette.text)
+                Text(
+                    group.serverName,
+                    style = AppTypography.body.strong,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Text(
                 if (group.error == null) {
@@ -1298,36 +1327,7 @@ private fun ServerGroup(
                 )
             }
         }
-        if (group.canLoadMore || group.loadingMore || group.loadMoreError != null) {
-            val accent = LocalAccentColors.current
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressableTarget(
-                        AppShapes.chip,
-                        enabled = !group.loadingMore,
-                        onClickLabel = if (group.loadMoreError == null) "加载更多结果" else "重试加载更多",
-                        onClick = onLoadMore,
-                    ).glass(AppShapes.chip, palette.card2, palette.border)
-                    .padding(horizontal = Dimens.space.lg, vertical = 9.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (group.loadingMore) {
-                    OrbProgress(size = OrbProgressDefaults.Inline, contentDescription = null)
-                    Spacer(Modifier.width(Dimens.space.sm))
-                }
-                Text(
-                    when {
-                        group.loadingMore -> "正在加载更多…"
-                        group.loadMoreError != null -> "加载失败，点击重试"
-                        else -> "加载更多（还剩 ${group.totalCount - group.items.size} 部）"
-                    },
-                    style = AppTypography.caption.strong,
-                    color = if (group.loadMoreError == null) accent.accent else palette.sub,
-                )
-            }
-        }
+        ServerLoadMore(group, showServer = false, onLoadMore = onLoadMore)
     }
 }
 

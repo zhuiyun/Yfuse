@@ -216,6 +216,9 @@ class ServerRegistry(
     /** Only the encrypted account snapshot may bypass the browsing projection. */
     fun allDataForSync(): ServersData = _data.value
 
+    /** Cache maintenance needs canonical ids only. Hidden servers still belong to the device. */
+    internal fun storedServerIds(): Set<String> = _data.value.servers.mapTo(mutableSetOf()) { it.id }
+
     private fun projectVisible(value: ServersData): ServersData {
         val policy = personal?.policy?.value ?: return value
         val servers = value.servers.filter { policy.allowsServer(it.id) }

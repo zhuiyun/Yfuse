@@ -846,29 +846,29 @@ internal fun PlayerRoot(
         val latestCastStateForSleep by rememberUpdatedState(castState)
 
         fun pauseForSleepTimer(message: String) {
-            latestPlayerForSleep.pause()
+            val room = watchTogether.state.value
+            // A member's local timer must never pause everybody else or be undone on the next sync.
+            val leaveRoom = (room.connected || room.reconnecting) && !room.isHost
+            if (leaveRoom) watchTogether.leave()
+            if (!playbackGate.pause()) latestPlayerForSleep.pause()
             val pauseCast = latestCastStateForSleep.hasActiveSession
             sleepTimer.finish()
             if (pauseCast) scope.launch { castManager.pause() }
-            PlayerNotices.show(message)
+            PlayerNotices.show(if (leaveRoom) "定时结束，已退出一起看并暂停本机" else message)
         }
 
         // The item whose next-up card was dismissed. The card only hid itself before; the engine
         // still advanced ten seconds later, which is the opposite of what 取消 promised.
-        var nextUpDismissedItemId by remember { mutableStateOf<String?>(null) }
         val currentQueueItemId = activeItems.getOrNull(state.currentIndex)?.id
-        LaunchedEffect(
-            backendExtensions,
-            sleepTimer.option,
-            nextUpDismissedItemId,
-            currentQueueItemId,
-            autoNextSetting,
-        ) {
-            backendExtensions.setPauseAtEndOfCurrentItem(
-                !autoNextSetting ||
-                    sleepTimer.option == SleepTimerOption.EndOfEpisode ||
-                    (nextUpDismissedItemId != null && nextUpDismissedItemId == currentQueueItemId),
+        var nextUpDismissedItemId by remember(currentQueueItemId, state.currentIndex) { mutableStateOf<String?>(null) }
+        val allowAutoAdvance =
+            canAutomaticallyAdvance(
+                autoNextSetting,
+                sleepTimer.option,
+                nextUpDismissedItemId != null && nextUpDismissedItemId == currentQueueItemId,
             )
+        LaunchedEffect(backendExtensions, allowAutoAdvance, currentQueueItemId) {
+            backendExtensions.setPauseAtEndOfCurrentItem(!allowAutoAdvance)
         }
         PlayerSleepTimerEffects(
             sleepTimer = sleepTimer,
@@ -1029,6 +1029,7 @@ internal fun PlayerRoot(
                 preferences = skipSegmentPreferences,
                 playbackGate = playbackGate,
                 watchGuest = watchState.connected && !watchState.canControl,
+                allowAutoAdvance = allowAutoAdvance && !castAuthoritative,
                 online = skipSources.online,
             )
         // 起播预热 governs the next episode too; a skipped intro moves where it will start.
@@ -1044,7 +1045,8 @@ internal fun PlayerRoot(
             player,
             currentItem?.id,
             skip.nextItemBoundaryMs,
-            autoNextSetting,
+            allowAutoAdvance,
+            castAuthoritative,
             watchState.connected,
             watchState.canControl,
             sourcePreheat,
@@ -1055,7 +1057,8 @@ internal fun PlayerRoot(
                     itemId = id,
                     transitionPositionMs = skip.nextItemBoundaryMs,
                     enabled =
-                        autoNextSetting &&
+                        allowAutoAdvance &&
+                            !castAuthoritative &&
                             !(watchState.connected && !watchState.canControl) &&
                             sourcePreheat != SourcePreheatMode.Off,
                     allowMeteredNetwork = sourcePreheat == SourcePreheatMode.WifiAndMobile,
@@ -1413,43 +1416,16 @@ internal fun PlayerRoot(
                 cast = quickCast.pick,
             )
 
-        var autoAdvancedCastRevision by remember { mutableStateOf<Long?>(null) }
-        LaunchedEffect(
-            castState.status,
-            castState.sessionRevision,
-            localState.currentIndex,
-            autoNextSetting,
-            sleepTimer.option,
-            sleepTimer.endIndex,
-            sleepTimer.endSessionRevision,
-        ) {
-            if (
-                sleepTimer.option == SleepTimerOption.EndOfEpisode &&
-                shouldCompleteCastEndOfEpisodeTimer(
-                    armedIndex = sleepTimer.endIndex,
-                    armedSessionRevision = sleepTimer.endSessionRevision,
-                    currentIndex = localState.currentIndex,
-                    currentSessionRevision = castState.sessionRevision,
-                    castEnded = castState.status == CastPlaybackStatus.Ended,
-                )
-            ) {
-                autoAdvancedCastRevision = castState.sessionRevision
-                pauseForSleepTimer("本集已结束，投屏已暂停")
-                return@LaunchedEffect
-            }
-            if (
-                !autoNextSetting ||
-                castState.status != CastPlaybackStatus.Ended ||
-                autoAdvancedCastRevision == castState.sessionRevision
-            ) {
-                return@LaunchedEffect
-            }
-            val deviceId = castState.activeDeviceId ?: return@LaunchedEffect
-            val next = localState.currentIndex + 1
-            if (next !in activeItems.indices) return@LaunchedEffect
-            autoAdvancedCastRevision = castState.sessionRevision
-            loadCastItem(deviceId, next, 0L)
-        }
+        CastQueueCompletionEffects(
+            castManager = castManager,
+            castState = castState,
+            currentIndex = localState.currentIndex,
+            items = activeItems,
+            allowAutoAdvance = allowAutoAdvance,
+            sleepTimer = sleepTimer,
+            pauseForSleepTimer = ::pauseForSleepTimer,
+            loadCastItem = ::loadCastItem,
+        )
 
         val videoSurface: @Composable (@Composable (PlayerAmbientBinding) -> Unit) -> Unit =
             { controls ->

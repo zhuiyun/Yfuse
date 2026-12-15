@@ -185,8 +185,13 @@ class OfficialAiringScheduleCatalog(
                 runCatching { json.decodeFromString<List<OfficialScheduleChange>>(raw) }.getOrNull()
             }.orEmpty()
 
-    fun acknowledgeChanges() {
-        settings.remove(KEY_CHANGES)
+    fun acknowledgeChanges(changes: List<OfficialScheduleChange>) {
+        val remaining = recentChanges() - changes.toSet()
+        if (remaining.isEmpty()) {
+            settings.remove(KEY_CHANGES)
+        } else {
+            settings.putString(KEY_CHANGES, json.encodeToString(remaining))
+        }
     }
 
     private fun detectScheduleChanges(
@@ -334,6 +339,14 @@ class OfficialAiringScheduleCatalog(
             },
         )
         require(schedule.episodes.distinctBy(OfficialEpisodeSlot::episodeNumber).size == schedule.episodes.size)
+        // Legacy feeds could interpret an update count as an episode number. Reject just the
+        // contradictory season so other verified shows and independent metadata remain usable.
+        if (schedule.origin == ShowOrigin.Domestic) {
+            val slots = schedule.episodes.sortedBy(OfficialEpisodeSlot::episodeNumber)
+            require((1 until slots.size).all { slots[it - 1].airDate <= slots[it].airDate }) {
+                "Domestic episode dates are out of sequence"
+            }
+        }
         require(
             schedule.episodes.all {
                 it.airDate.matches(DATE_PATTERN) &&

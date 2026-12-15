@@ -222,6 +222,7 @@ internal fun PlayerRootControls(
                 episodes = remember(activeItems) { activeItems.toEpisodeCards() },
                 resumedFromMs = initialResumeNoticeMs,
                 autoNext = autoNext,
+                automaticAdvanceAllowed = canAutomaticallyAdvance(autoNext, sleepTimer.option, dismissed = false),
                 trickplay = currentTrickplay,
                 chapters = currentItem?.chapters.orEmpty().ifEmpty { state.chapters },
                 skip = skip.state,

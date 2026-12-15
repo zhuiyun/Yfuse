@@ -7,6 +7,7 @@ import com.yfuse.core.data.CalendarLocalStore
 import com.yfuse.core.data.CalendarMetadataPreferences
 import com.yfuse.core.data.CalendarMetadataRepository
 import com.yfuse.core.data.OfficialAiringScheduleCatalog
+import com.yfuse.core.data.PopularForeignCalendar
 import com.yfuse.core.data.SeriesAiringScheduleFallback
 import com.yfuse.core.data.TmdbDomesticAiringCalendarSource
 import com.yfuse.core.data.TmdbRepository
@@ -63,7 +64,17 @@ internal fun calendarModule(calendarLocalStore: CalendarLocalStore): Module =
                 serverHealth = get(),
                 supplementalSchedules = get(),
                 metadataSources = get(),
-                domesticSchedules = TmdbDomesticAiringCalendarSource(get(named("tmdb-http"))),
+                domesticSchedules =
+                    TmdbDomesticAiringCalendarSource(
+                        get(named("tmdb-http")),
+                        coveredSeries = { from, to ->
+                            get<OfficialAiringScheduleCatalog>()
+                                .between(from, to)
+                                .filterNot { it.isMovie }
+                                .mapTo(hashSetOf()) { it.showTmdbId }
+                        },
+                    ),
+                foreignChart = PopularForeignCalendar(get(named("tmdb-http")), get()),
             )
         }
     }

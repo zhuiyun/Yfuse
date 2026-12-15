@@ -165,7 +165,7 @@ internal fun PlaybackSettingsScreen(
     onDefaultSpeed: () -> Unit,
 ) {
     SettingsPage(
-        title = "播放",
+        title = "播放设置",
         subtitle = "播放行为、性能与兼容性",
         onBack = onBack,
     ) {

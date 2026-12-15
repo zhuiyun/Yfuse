@@ -28,9 +28,9 @@ class ConnectedMediaScreen {
 
     func aboutToAppear(): Unit {
         session.changed = { => revision++; onPlayingChanged(session.route == 2) }
-        query = session.draftQuery
         session.restore()
-        if (mode != 2 && session.route == 0 && session.items.isEmpty()) { session.load(query) }
+        query = session.draftQuery
+        if (mode != 2 && session.route == 0 && session.items.isEmpty()) { session.refresh() }
         session.changed()
     }
     func aboutToDisappear(): Unit { session.leave(); onPlayingChanged(false) }
@@ -55,25 +55,38 @@ class ConnectedMediaScreen {
                                 Text(if (session.route == 1) { "正在读取可用版本…" } else if (mode == 2) { "正在连接服务器…" } else { "正在更新媒体列表…" }).fontColor(Color(DesignTokens.darkText))
                             }
                             if (!session.loading && !session.error.isEmpty() && session.ready && mode != 2 && session.route == 0 && !session.registry.servers.isEmpty()) {
-                                GlassAction("重新加载", { => session.load(query) })
+                                GlassAction("重新加载", { => session.refresh() })
                             }
                             if (session.route == 1) {
                                 GlassAction(if (mode == 3) { "返回搜索结果" } else { "返回媒体库" }, { => session.back() })
+                                if (!session.loading && session.detailFailed) {
+                                    GlassAction("重新读取详情与片源", { => session.retryDetail() })
+                                }
                                 DetailScreen(detail: session.selected, sources: session.sources, loading: session.loading,
+                                    resumeMs: session.resumeMs,
                                     onPlay: { => session.play() },
                                     onPlaySource: { id => session.play(selectedSourceId: id) })
                             } else {
                                 if (mode == 2 || session.registry.servers.isEmpty()) { LoginForm() }
                                 ForEach(session.registry.servers.toArray(), { server: SavedServer =>
                                     Button(server.serverName + " · " + server.userName).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
-                                        .onClick({ => session.chooseServer(server) })
+                                        .onClick({ => session.chooseServer(server); query = session.draftQuery })
                                 })
                                 if (mode != 2) {
                                     TextInput(text: query, placeholder: "搜索当前服务器").backgroundColor(Color(DesignTokens.darkSurface)).borderRadius(DesignTokens.radiusMedium).fontColor(Color(DesignTokens.darkText)).placeholderColor(Color(DesignTokens.darkSecondary))
                                         .onChange({ value => query = value; session.draftQuery = value })
                                     Row {
                                         Button("搜索").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).enabled(!session.loading).onClick({ => session.load(query) })
-                                        Button("刷新当前结果").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.load(query) })
+                                        Button("刷新当前结果").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.refresh() })
+                                    }
+                                    if (session.pages.hasPrevious()) {
+                                        Button("上一页").backgroundColor(Color(DesignTokens.glassControl))
+                                            .fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
+                                            .enabled(!session.loading).onClick({ => session.previous() })
+                                    }
+                                    if (!session.items.isEmpty()) {
+                                        Text("第 ${session.pages.start + 1}–${session.pages.start + session.items.size} 项")
+                                            .fontColor(Color(DesignTokens.darkSecondary))
                                     }
                                     ForEach(session.items.toArray(), { item: MediaItemModel =>
                                         Button(item.title + " · " + item.subtitle).backgroundColor(Color(DesignTokens.glassPanel)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusMedium).width(100.percent)
@@ -81,7 +94,7 @@ class ConnectedMediaScreen {
                                     })
                                     if (!session.loading && session.error.isEmpty() && session.items.isEmpty()) { Text("暂无媒体，请选择服务器或调整搜索词").fontColor(Color(DesignTokens.darkText)) }
                                     if (session.hasMore) {
-                                        Button("加载更多").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.more() })
+                                        Button("下一页").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).enabled(!session.loading).onClick({ => session.more() })
                                     }
                                 }
                             }

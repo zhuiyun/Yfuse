@@ -34,6 +34,27 @@ class OfficialAiringScheduleCatalogTest {
         )
 
     @Test
+    fun acknowledging_one_category_preserves_unseen_changes() {
+        val settings = MapSettings()
+        val client = HttpClient(MockEngine { error("No network expected") })
+        try {
+            val local = OfficialAiringScheduleCatalog(client, settings)
+            val first = OfficialScheduleChange(10, "国产剧", "改期", "1", 1L)
+            val second = OfficialScheduleChange(20, "外剧", "加更", "1", 1L)
+            settings.putString(
+                "calendar.official.changes.v1",
+                Json.encodeToString(ListSerializer(OfficialScheduleChange.serializer()), listOf(first, second)),
+            )
+            local.acknowledgeChanges(listOf(first))
+            assertEquals(listOf(second), local.recentChanges())
+            local.acknowledgeChanges(listOf(second))
+            assertTrue(local.recentChanges().isEmpty())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun live_action_schedule_matches_the_revised_official_member_calendar() {
         val episodes = catalog.series(272938, "fallback").orEmpty()
 
@@ -332,6 +353,20 @@ class OfficialAiringScheduleCatalogTest {
         assertTrue(calendarRevisionIsAtLeast("2026-08-23-r10", "2026-08-23-r2"))
         assertTrue(calendarRevisionIsAtLeast("2026-08-24-r1", "2026-08-23-r99"))
         assertFalse(calendarRevisionIsAtLeast("2026-08-23-r1", "2026-08-23-r2"))
+    }
+
+    @Test
+    fun a_reversed_domestic_season_does_not_hide_same_day_drops_or_other_shows() {
+        fun slot(
+            number: Int,
+            date: String,
+        ) = OfficialAiringScheduleCatalog.OfficialEpisodeSlot(number, date)
+        val first = slot(1, "2026-12-04")
+        val second = slot(2, "2026-12-04")
+        val reversed = publishedSchedule(1).copy(episodes = listOf(slot(1, "2026-12-17"), second))
+        val simultaneous = publishedSchedule(2).copy(episodes = listOf(second, first))
+        val verified = catalog.validate(OfficialSchedulePayload(listOf(reversed, simultaneous)), PUBLISHED_REVISION)
+        assertEquals(listOf(simultaneous), verified)
     }
 
     @Test

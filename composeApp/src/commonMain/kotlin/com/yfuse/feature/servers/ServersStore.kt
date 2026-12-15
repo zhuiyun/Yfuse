@@ -181,6 +181,7 @@ data class ServersState(
     val servers: List<SavedServer> = emptyList(),
     val defaultServerId: String? = null,
     val dialogVisible: Boolean = false,
+    val fromSearch: Boolean = false,
     val form: LoginForm = LoginForm(),
     val scanning: Boolean = false,
     val scanError: String? = null,
@@ -210,6 +211,8 @@ data class ServersState(
 
 sealed interface ServersIntent {
     data object OpenAddDialog : ServersIntent
+
+    data object OpenAddFromSearch : ServersIntent
 
     data object DismissDialog : ServersIntent
 
@@ -332,6 +335,7 @@ sealed interface ServersLabel {
     data class ServerAdded(
         val first: Boolean,
         val signedInAgain: String? = null,
+        val fromSearch: Boolean = false,
     ) : ServersLabel
 
     /**
@@ -356,7 +360,9 @@ private sealed interface Msg {
         val defaultId: String?,
     ) : Msg
 
-    data object DialogOpen : Msg
+    data class DialogOpen(
+        val fromSearch: Boolean,
+    ) : Msg
 
     data object DialogClose : Msg
 
@@ -525,9 +531,9 @@ class ServersStoreFactory(
 
         override fun executeIntent(intent: ServersIntent) {
             when (intent) {
-                ServersIntent.OpenAddDialog -> {
+                ServersIntent.OpenAddDialog, ServersIntent.OpenAddFromSearch -> {
                     cancelDialogJobs()
-                    dispatch(Msg.DialogOpen)
+                    dispatch(Msg.DialogOpen(fromSearch = intent == ServersIntent.OpenAddFromSearch))
                 }
                 ServersIntent.DismissDialog -> {
                     cancelDialogJobs()
@@ -1131,6 +1137,7 @@ class ServersStoreFactory(
         ) {
             // Read before SubmitDone resets it.
             val signedInAgain = state().reauthenticating
+            val fromSearch = state().fromSearch
             onAuthenticated(savedServer.id)
             cancelDialogJobs()
             dispatch(Msg.SubmitDone(savedServer.serverName))
@@ -1138,6 +1145,7 @@ class ServersStoreFactory(
                 ServersLabel.ServerAdded(
                     first = firstServer,
                     signedInAgain = savedServer.id.takeIf { signedInAgain },
+                    fromSearch = fromSearch,
                 ),
             )
         }
@@ -1250,9 +1258,10 @@ class ServersStoreFactory(
         override fun ServersState.reduce(msg: Msg): ServersState =
             when (msg) {
                 is Msg.Data -> copy(initialized = true, servers = msg.servers, defaultServerId = msg.defaultId)
-                Msg.DialogOpen ->
+                is Msg.DialogOpen ->
                     copy(
                         dialogVisible = true,
+                        fromSearch = msg.fromSearch,
                         form = LoginForm(),
                         editingServerId = null,
                         scanning = false,
@@ -1267,6 +1276,7 @@ class ServersStoreFactory(
                 Msg.DialogClose ->
                     copy(
                         dialogVisible = false,
+                        fromSearch = false,
                         form = LoginForm(),
                         editingServerId = null,
                         scanning = false,
@@ -1291,6 +1301,7 @@ class ServersStoreFactory(
                     val https = parsed.https ?: true
                     copy(
                         dialogVisible = true,
+                        fromSearch = false,
                         editingServerId = msg.server.id,
                         scanning = false,
                         discovered = emptyList(),
@@ -1447,6 +1458,7 @@ class ServersStoreFactory(
                 is Msg.SubmitDone ->
                     copy(
                         dialogVisible = false,
+                        fromSearch = false,
                         form = LoginForm(),
                         // Read before the copy clears it: an edit and a first login close the
                         // same form and are otherwise indistinguishable afterwards. The name says

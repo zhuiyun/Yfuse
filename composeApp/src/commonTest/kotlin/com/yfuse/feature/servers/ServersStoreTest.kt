@@ -101,6 +101,34 @@ class ServersStoreTest {
         }
 
     @Test
+    fun searchOriginIsScopedToOneAddDialog() =
+        runTest {
+            val store = store(testRegistry()) { req -> authRoutes(req) }
+            try {
+                store.accept(ServersIntent.OpenAddFromSearch)
+                assertTrue(store.state.fromSearch)
+                store.accept(ServersIntent.DismissDialog)
+                store.accept(ServersIntent.OpenAddDialog)
+                assertFalse(store.state.fromSearch)
+                store.accept(ServersIntent.DismissDialog)
+                store.accept(ServersIntent.OpenAddFromSearch)
+                store.accept(ServersIntent.ProtocolChanged(https = false))
+                store.accept(ServersIntent.HostChanged("192.168.1.8"))
+                store.accept(ServersIntent.PortChanged("8096"))
+                store.accept(ServersIntent.UsernameChanged("test"))
+                store.accept(ServersIntent.PasswordChanged("test"))
+                store.labels.test {
+                    store.accept(ServersIntent.Submit)
+                    assertEquals(ServersLabel.ServerAdded(first = true, fromSearch = true), awaitItem())
+                    cancelAndConsumeRemainingEvents()
+                }
+                assertFalse(store.state.fromSearch)
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun submit_uses_custom_server_name() =
         runTest {
             val registry = testRegistry()

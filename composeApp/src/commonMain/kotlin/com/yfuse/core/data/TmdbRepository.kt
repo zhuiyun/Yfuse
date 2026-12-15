@@ -92,7 +92,11 @@ internal data class TmdbShowScheduleDto(
     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
     @SerialName("next_episode_to_air") val nextEpisode: TmdbEpisodeStubDto? = null,
     @SerialName("last_episode_to_air") val lastEpisode: TmdbEpisodeStubDto? = null,
-)
+    val status: String? = null,
+) {
+    val ended: Boolean
+        get() = nextEpisode == null && (status == "Ended" || status == "Canceled")
+}
 
 /** `/tv/{id}/season/{n}` — every episode of one season, with its broadcast date. */
 @Serializable
@@ -577,6 +581,7 @@ class TmdbRepository(
                     // A season payload omits the season number on its episodes; it is the
                     // season that was requested.
                     fallbackSeason = currentSeason,
+                    seriesEnded = dto.ended,
                 )
             }.filter { it.airDate in fromDate..toDate }
 
@@ -815,16 +820,7 @@ class TmdbRepository(
                     .body<TmdbShowScheduleDto>()
             val title = show.name?.takeIf(String::isNotBlank) ?: fallbackTitle.takeIf(String::isNotBlank)
             requireNotNull(title) { "TMDB series title is missing" }
-            val origin =
-                if (
-                    "CN" in show.originCountries ||
-                    show.originalLanguage.equals("zh", ignoreCase = true) ||
-                    show.originalLanguage.equals("yue", ignoreCase = true)
-                ) {
-                    ShowOrigin.Domestic
-                } else {
-                    ShowOrigin.Foreign
-                }
+            val origin = metadataOrigin(show.originCountries)
             val seasonNumbers =
                 listOfNotNull(
                     show.lastEpisode?.seasonNumber,
@@ -856,6 +852,7 @@ class TmdbRepository(
                         posterPath = show.posterPath,
                         origin = origin,
                         fallbackSeason = seasonNumber,
+                        seriesEnded = show.ended,
                     )
                 }
 
@@ -989,6 +986,7 @@ class TmdbRepository(
         posterPath: String?,
         origin: ShowOrigin,
         fallbackSeason: Int? = null,
+        seriesEnded: Boolean = false,
     ): AiringEpisode? {
         val date = airDate?.takeIf { it.isNotBlank() } ?: return null
         val season = seasonNumber ?: fallbackSeason ?: return null
@@ -1003,6 +1001,7 @@ class TmdbRepository(
             episodeTitle = name?.takeIf { it.isNotBlank() },
             airDate = date,
             origin = origin,
+            seriesEnded = seriesEnded,
         )
     }
 

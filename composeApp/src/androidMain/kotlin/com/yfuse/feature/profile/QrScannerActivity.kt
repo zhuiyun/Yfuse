@@ -139,16 +139,20 @@ class QrScannerActivity : ComponentActivity() {
             actionText("从相册识别") {
                 galleryPicker.launch(arrayOf("image/*"))
             }
+        val stacked = resources.configuration.fontScale >= 1.3f || resources.configuration.screenWidthDp < 360
         val actions =
             LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                this.addView(this@QrScannerActivity.torch, LinearLayout.LayoutParams(0, 48.dp, 1f))
-                this.addView(gallery, LinearLayout.LayoutParams(0, 48.dp, 1f))
-                this.addView(
-                    actionText("返回手动输入") { finish() },
-                    LinearLayout.LayoutParams(0, 48.dp, 1f),
-                )
+                listOf(this@QrScannerActivity.torch, gallery, actionText("返回手动输入") { finish() }).forEach { button ->
+                    val params =
+                        if (stacked) {
+                            LinearLayout.LayoutParams(-1, -2)
+                        } else {
+                            LinearLayout.LayoutParams(0, -2, 1f)
+                        }
+                    addView(button, params)
+                }
             }
         val bottom =
             LinearLayout(this).apply {
@@ -156,8 +160,9 @@ class QrScannerActivity : ComponentActivity() {
                 gravity = Gravity.CENTER
                 setPadding(18.dp, 12.dp, 18.dp, 20.dp)
                 setBackgroundColor(0x88000000.toInt())
-                this.addView(this@QrScannerActivity.hint, LinearLayout.LayoutParams(-1, 54.dp))
-                this.addView(actions, LinearLayout.LayoutParams(-1, 48.dp))
+                this@QrScannerActivity.hint.minimumHeight = 54.dp
+                this.addView(this@QrScannerActivity.hint, LinearLayout.LayoutParams(-1, -2))
+                this.addView(actions, LinearLayout.LayoutParams(-1, -2))
             }
         val root =
             FrameLayout(this).apply {
@@ -196,6 +201,7 @@ class QrScannerActivity : ComponentActivity() {
         text = label
         setTextColor(Color.WHITE)
         textSize = 14f
+        minimumHeight = 48.dp
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true

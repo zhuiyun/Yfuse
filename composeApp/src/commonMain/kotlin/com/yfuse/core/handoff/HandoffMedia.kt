@@ -130,7 +130,7 @@ class HandoffVaultCipher(
         }
 
     private fun <T> withKey(block: (String, ByteArray) -> T): T {
-        val owner = (account.state.value as? AccountState.SignedIn)?.session?.user?.id ?: error("请先登录鱼服账号")
+        val owner = (account.state.value as? AccountState.SignedIn)?.session?.user?.id ?: error("请先登录 Yfuse 账号")
         require(secureStore.get("vault_user_id")?.decodeToString() == owner) { "账号加密资料尚未就绪" }
         val key = secureStore.get("vault_key") ?: error("账号加密资料尚未就绪")
         return try {

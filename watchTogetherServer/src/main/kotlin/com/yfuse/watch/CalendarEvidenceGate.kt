@@ -21,7 +21,7 @@ internal object CalendarEvidenceGate {
                 if (previous != null && previous != date) return null
             }
         }
-        if (coordinates.isEmpty()) return null
+        if (coordinates.isEmpty() || !coordinates.inBroadcastOrder()) return null
 
         val sourceKinds = sources.map { it.source.type }.toSet()
         val officialSourceCount = sources.map { it.source.url }.distinct().size
@@ -91,13 +91,25 @@ internal object CalendarEvidenceGate {
 
         if (evidence.size > MAX_EVIDENCE_PER_SERIES) return null
 
+        // Keep each reported clock bound to its date. Conflicting clocks leave that date untimed.
+        // A per-show configuration is a fallback only when there is no announcement for the date.
+        val clocks =
+            coordinates.values.distinct().associateWith { date ->
+                val announced = sources.flatMap { it.timesByDate[date].orEmpty() }.distinct()
+                if (announced.isEmpty()) {
+                    show.airTime?.let { time -> show.timeZoneId?.let { time to it } }
+                } else {
+                    announced.singleOrNull()?.let { it to "Asia/Shanghai" }
+                }
+            }
+        val commonClock = clocks.values.distinct().singleOrNull()
         return CalendarSeries(
             tmdbId = identity.tmdbId,
             title = identity.title.ifBlank { show.title },
             seasonNumber = show.seasonNumber,
             posterPath = identity.posterPath ?: show.posterPath,
-            airTime = show.airTime,
-            timeZoneId = show.timeZoneId,
+            airTime = commonClock?.first,
+            timeZoneId = commonClock?.second,
             platforms = show.platforms.distinct(),
             accessTier = show.accessTier,
             sourceUrl = sources.maxBy { it.capturedAt }.source.url,
@@ -109,7 +121,10 @@ internal object CalendarEvidenceGate {
             episodes =
                 coordinates.entries
                     .sortedBy(Map.Entry<Int, String>::key)
-                    .map { CalendarEpisode(it.key, it.value) },
+                    .map { (number, date) ->
+                        val clock = clocks[date]
+                        calendarEpisodeWithClock(number, date, clock?.first, clock?.second)
+                    },
         )
     }
 }

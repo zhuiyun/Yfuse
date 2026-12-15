@@ -8,6 +8,14 @@ import kotlin.test.assertTrue
 
 class WatchPlaybackPolicyTest {
     @Test
+    fun pausedSeekRetriesOnceThenWarnsUnlessThePlayerHasLanded() {
+        assertEquals(PausedSeekAction.Seek, pausedSeekAction(NUDGE_THRESHOLD_MS, 0))
+        assertEquals(PausedSeekAction.Seek, pausedSeekAction(-500L, 1))
+        assertEquals(PausedSeekAction.Warn, pausedSeekAction(500L, 2))
+        assertEquals(PausedSeekAction.Aligned, pausedSeekAction(NUDGE_THRESHOLD_MS - 1L, 2))
+    }
+
+    @Test
     fun initial_autoplay_buffering_is_not_published_as_a_room_pause() {
         assertFalse(watchTimelinePaused(playbackRequested = true, ended = false))
         assertTrue(watchTimelinePaused(playbackRequested = false, ended = false))

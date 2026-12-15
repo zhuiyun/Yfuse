@@ -142,6 +142,39 @@ class AndroidAssSubtitleRendererTest {
     }
 
     @Test
+    fun a_frame_with_known_active_cues_does_not_scan_the_track_again() {
+        val backend = SteppedAssBackend()
+        val pool = PlaybackMemoryPool(96L * 1024 * 1024)
+        val renderer = AndroidAssSubtitleRenderer(backend) { pool.acquire(PlaybackBufferKind.Subtitle, it) }
+        val active = assCues()
+        var reads = 0
+        val track =
+            object : AbstractList<YSubtitleCue>() {
+                override val size = 4096
+
+                override fun get(index: Int): YSubtitleCue {
+                    reads++
+                    return active.single()
+                }
+            }
+        try {
+            renderer.submit(track, 1_000_000, activeCues = active)
+            backend.awaitStarted(0)
+            val initialReads = reads
+            repeat(60) { frame ->
+                renderer.submit(track, 1_000_000L + frame * 16_000L, activeCues = active)
+            }
+            backend.release(0)
+            backend.awaitStarted(1)
+            assertEquals(initialReads, reads)
+        } finally {
+            backend.releaseAll()
+            renderer.close()
+            backend.awaitClosed()
+        }
+    }
+
+    @Test
     fun continuous_faster_clock_input_does_not_starve_completed_frames() {
         val backend = SteppedAssBackend()
         val pool = PlaybackMemoryPool(96L * 1024 * 1024)

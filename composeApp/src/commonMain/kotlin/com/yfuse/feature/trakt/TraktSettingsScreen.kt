@@ -51,6 +51,7 @@ import java.util.Locale
 fun TraktSettingsScreen(
     store: Store<TraktSettingsIntent, TraktSettingsState, Nothing>,
     onBack: () -> Unit,
+    onOpenAccount: (() -> Unit)? = null,
 ) {
     val settings by store.states.collectAsState(store.state)
     val state = settings.trakt
@@ -86,7 +87,7 @@ fun TraktSettingsScreen(
                     SettingRow(
                         "连接状态",
                         when {
-                            !state.signedIn -> "请先登录鱼服账号"
+                            !state.signedIn -> "请先登录 Yfuse 账号"
                             state.connected -> "已连接当前家庭资料"
                             state.busy -> "正在处理…"
                             else -> "未连接"
@@ -95,11 +96,27 @@ fun TraktSettingsScreen(
                         icon = AppIcons.User,
                         iconTint = accent.accent,
                     )
-                    if (!state.connected && state.challenge == null) {
+                    if (!state.signedIn && onOpenAccount != null) {
+                        SettingsDivider()
+                        SettingRow(
+                            "登录 Yfuse 账号",
+                            "登录后返回此页连接 Trakt",
+                            embedded = true,
+                            icon = AppIcons.User,
+                            iconTint = accent.accent,
+                            onClick = onOpenAccount,
+                        )
+                    } else if (state.signedIn && !state.connected && state.challenge == null) {
                         SettingsDivider()
                         SettingRow(
                             "连接 Trakt",
-                            "打开授权",
+                            if (settings.canConnect) {
+                                "打开授权"
+                            } else if (state.busy) {
+                                "正在处理…"
+                            } else {
+                                "暂时无法授权"
+                            },
                             embedded = true,
                             icon = AppIcons.Refresh,
                             iconTint = accent.accent,
@@ -116,7 +133,9 @@ fun TraktSettingsScreen(
                                 },
                         )
                     }
-                    if (state.configuration?.let { !it.deviceAvailable && !it.oauthAvailable } == true) {
+                    if (state.signedIn &&
+                        state.configuration?.let { !it.deviceAvailable && !it.oauthAvailable } == true
+                    ) {
                         SettingsDivider()
                         SettingRow(
                             "接入状态",

@@ -37,6 +37,23 @@ class PlayerGestureCommandsTest {
     private val delivered = mutableListOf<Long>()
 
     @Test
+    fun a_receiver_change_during_commit_cannot_relabel_the_previous_gesture() =
+        runTest {
+            val local = PlaybackInteractionContext(engine = Any(), itemId = "e1")
+            val receiver = local.copy(casting = true, castDeviceId = "tv", castRevision = 2L)
+            var samples = 0
+            val moving = PlayerGestureCommands { if (++samples <= 2) local else receiver }
+            val owner = moving.contextKey
+            moving.seek(48_000L, owner, committed = true)
+            backgroundScope.launch { moving.deliverSeeks { delivered += it } }
+            runCurrent()
+            assertTrue(delivered.isEmpty())
+            moving.seek(5_000L, moving.contextKey, committed = true)
+            runCurrent()
+            assertEquals(listOf(5_000L), delivered)
+        }
+
+    @Test
     fun releasedDragReplacesPendingProposalImmediatelyAndOnlyOnce() =
         runTest {
             deliver()

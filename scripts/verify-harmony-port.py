@@ -191,19 +191,24 @@ def check_scaffold() -> None:
 
 
 def check_native_core() -> None:
-    compiler = shutil.which("g++") or shutil.which("clang++")
-    if compiler is None:
+    windows = sys.platform == "win32"
+    zig = shutil.which("zig") if windows else None
+    compiler = zig or shutil.which("g++") or shutil.which("clang++")
+    if not compiler:
+        if windows:
+            raise CheckBlocked("No Windows C++ compiler; put Zig, g++ or clang++ on PATH")
         raise CheckBlocked("No host C++ compiler; install g++ or clang++ for portable YCore checks")
+    driver = [compiler, "c++"] if zig else [compiler]
     with tempfile.TemporaryDirectory(prefix="yfuse-ycore-") as temp:
-        executable = Path(temp) / "ycore_test"
+        executable = Path(temp) / ("ycore_test.exe" if windows else "ycore_test")
         command = [
-            compiler,
+            *driver,
             "-std=c++17",
             "-Wall",
             "-Wextra",
             "-Wpedantic",
             "-Werror",
-            "-fPIC",
+            "-DYCORE_BUILDING_LIBRARY=1" if windows else "-fPIC",
             "-I",
             str(ROOT / "ycore-native/include"),
             str(ROOT / "ycore-native/src/ycore.cpp"),
@@ -218,7 +223,7 @@ def check_native_core() -> None:
 
         # Again under AddressSanitizer and UndefinedBehaviorSanitizer where the compiler has them,
         # so a use after free or an overflow in the coordinator fails here rather than on a device.
-        sanitized = Path(temp) / "ycore_test_sanitized"
+        sanitized = Path(temp) / ("ycore_test_sanitized.exe" if windows else "ycore_test_sanitized")
         sanitize_flags = [
             "-O1",
             "-g",
@@ -227,7 +232,7 @@ def check_native_core() -> None:
             "-fno-sanitize-recover=all",
         ]
         sanitized_build = subprocess.run(
-            [compiler, *sanitize_flags, *command[1:-1], str(sanitized)],
+            [*driver, *sanitize_flags, *command[len(driver):-1], str(sanitized)],
             capture_output=True,
             text=True,
         )
@@ -237,16 +242,15 @@ def check_native_core() -> None:
         else:
             print("[harmony] sanitizers unavailable; YCore ABI tests ran without them")
 
-        shared_library = Path(temp) / "libycore.so"
+        shared_library = Path(temp) / ("ycore.dll" if windows else "libycore.so")
         shared_command = [
-            compiler,
+            *driver,
             "-std=c++17",
             "-Wall",
             "-Wextra",
             "-Wpedantic",
             "-Werror",
-            "-fPIC",
-            "-fvisibility=hidden",
+            *([] if windows else ["-fPIC", "-fvisibility=hidden"]),
             "-DYCORE_BUILDING_LIBRARY=1",
             "-shared",
             "-I",
@@ -258,15 +262,19 @@ def check_native_core() -> None:
             str(shared_library),
         ]
         subprocess.run(shared_command, check=True)
-        symbol_tool = shutil.which("nm")
+        symbol_name = "llvm-readobj" if windows else "nm"
+        symbol_tool = shutil.which(symbol_name)
         if symbol_tool is None:
-            raise CheckBlocked("nm is required to verify the YCore shared-library ABI")
+            raise CheckBlocked(f"{symbol_name} is required to verify the YCore shared-library ABI")
+        symbol_flags = ["--coff-exports"] if windows else ["-D", "--defined-only"]
         symbols = subprocess.run(
-            [symbol_tool, "-D", "--defined-only", str(shared_library)],
+            [symbol_tool, *symbol_flags, str(shared_library)],
             check=True,
             capture_output=True,
             text=True,
         ).stdout
+        if windows:
+            symbols = set(re.findall(r"^\s*Name:\s+(\S+)", symbols, re.MULTILINE))
         required_symbols = {
             "ycore_session_create",
             "ycore_session_open_values",

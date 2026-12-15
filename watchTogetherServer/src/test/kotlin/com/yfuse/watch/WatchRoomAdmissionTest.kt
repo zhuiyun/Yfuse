@@ -1,5 +1,7 @@
 package com.yfuse.watch
 
+import com.yfuse.watch.protocol.WatchWireMessage
+import com.yfuse.watch.protocol.WatchWirePlaylistEntry
 import io.ktor.websocket.WebSocketSession
 import java.lang.reflect.Proxy
 import kotlin.test.Test
@@ -10,6 +12,45 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WatchRoomAdmissionTest {
+    @Test
+    fun noMatchIsAVoteAndRemovingTheLastHoldoutStartsANewRound() {
+        val room =
+            Room(
+                code = "ABC234",
+                creatorIp = "127.0.0.1",
+                creatorAccountUserId = "host-account",
+                hostId = "host",
+                hostCapabilityDigest = ByteArray(32),
+                timeline = Timeline("tmdb:351", 0L, 0L),
+                playlist = mutableListOf(WatchWirePlaylistEntry("A", "tmdb:351", "电影")),
+            )
+        val host = room.addDevice("host", "host-account")
+        host.authorizedHostEpoch = room.hostEpoch
+        val guest = room.addDevice("guest", "guest-account", lobbyNoMatchSupported = true)
+        val leave = room.addDevice("leave", "leaving-account")
+        val reset = WatchWireMessage(type = "status", lobbyRevision = room.playlistRevision, lobbyChoices = emptyList())
+        val vote = reset.copy(lobbyChoices = listOf("A"))
+        assertFalse(room.lobbyUpdate(leave, reset.copy(lobbyNoMatch = true), ready = true))
+        assertNull(leave.ballotRevision)
+        assertFalse(leave.wantsNewRound)
+        assertFalse(room.lobbyUpdate(guest, reset, ready = true))
+        assertFalse(room.lobbyUpdate(guest, vote.copy(lobbyNoMatch = true), ready = true))
+        assertTrue(room.lobbyUpdate(guest, reset.copy(lobbyNoMatch = true), ready = true))
+        assertEquals(room.playlistRevision, guest.ballotRevision)
+        assertTrue(guest.ballot.isEmpty())
+        assertFalse(guest.wantsNewRound)
+        assertTrue(room.lobbyUpdate(host, vote, ready = true))
+        assertTrue(room.lobbyUpdate(leave, vote, ready = true))
+        assertTrue(room.lobbyUpdate(host, reset, ready = true))
+        assertTrue(room.lobbyUpdate(guest, reset, ready = true))
+        assertTrue(host.wantsNewRound)
+        assertNotNull(room.removeMemberDevices(host, leave, maxRemovalRecords = 256))
+        assertTrue(
+            room.participants.values.all { it.ballotRevision == null && it.ballot.isEmpty() && !it.wantsNewRound },
+        )
+        assertTrue(room.lobbyUpdate(guest, vote, ready = true))
+    }
+
     @Test
     fun removing_an_account_clears_offline_moderator_roles_before_client_ids_can_be_reused() {
         val room =
@@ -70,6 +111,7 @@ class WatchRoomAdmissionTest {
         accountUserId: String,
         online: Boolean = true,
         moderator: Boolean = false,
+        lobbyNoMatchSupported: Boolean = false,
     ): Participant {
         val member = newMembership(code, clientId, accountUserId).first
         memberships[member.key] = member
@@ -81,6 +123,7 @@ class WatchRoomAdmissionTest {
                 session = unusedSession,
                 sessionGeneration = member.sessionGeneration,
                 accountUserId = accountUserId,
+                lobbyNoMatchSupported = lobbyNoMatchSupported,
             )
         if (online) participants[clientId] = participant
         if (moderator) moderatorKeys.add(member.key)

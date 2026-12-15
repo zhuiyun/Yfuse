@@ -86,7 +86,7 @@ class HandoffControllerTest {
             assertFalse(controller.state.value.signedIn)
             assertFalse(controller.state.value.online)
             assertNull(controller.state.value.connectionError)
-            assertEquals("请先登录鱼服账号", controller.state.value.connectionLabel)
+            assertEquals("请先登录 Yfuse 账号", controller.state.value.connectionLabel)
             controller.close()
         }
 

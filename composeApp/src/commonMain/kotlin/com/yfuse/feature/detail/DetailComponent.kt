@@ -142,6 +142,7 @@ class DetailComponent(
             scope = componentScope(lifecycle),
             writer = dependencies.serverSyncManager,
             serverById = registry::serverById,
+            playbackSync = playbackSync,
         )
 
     /**

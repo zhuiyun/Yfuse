@@ -92,7 +92,7 @@ internal fun TvDetailMoreDialog(
 
             if (isSeries) {
                 TvSettingRow(
-                    title = "追更日历",
+                    title = "追剧日历",
                     value = "",
                     stableId = "more:calendar",
                     focusMemory = focusMemory,
@@ -103,7 +103,7 @@ internal fun TvDetailMoreDialog(
                     focusRequester = firstRequester,
                 )
                 TvSettingRow(
-                    title = if (isFollowed) "取消追更" else "加入追更",
+                    title = if (isFollowed) "取消追剧" else "加入追剧",
                     value = "",
                     stableId = "more:follow",
                     focusMemory = focusMemory,
@@ -114,13 +114,13 @@ internal fun TvDetailMoreDialog(
                                 .toggleSeriesFollow(detail)
                                 .fold(
                                     onSuccess = { following ->
-                                        status = if (following) "已加入追更" else "已取消追更"
+                                        status = if (following) "已追剧" else "已取消追剧"
                                     },
                                     onFailure = {
                                         if (it is CalendarIdentityAmbiguousException) {
                                             openCalendar()
                                         } else {
-                                            status = "追更设置失败：${it.message ?: "请重试"}"
+                                            status = "追剧设置失败：${it.message ?: "请重试"}"
                                         }
                                     },
                                 )
@@ -129,7 +129,7 @@ internal fun TvDetailMoreDialog(
                     },
                     icon = AppIcons.Bell,
                     focusScope = focusScope,
-                    subtitle = "更新时出现在追更日历里",
+                    subtitle = "更新时出现在追剧日历里",
                     enabled = !busy,
                 )
                 TvSettingRow(
@@ -353,7 +353,7 @@ internal fun TvAiringCalendarDialog(
             Modifier.fillMaxWidth().tvFocusScope(trapFocus = true),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("追更日历", color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.ExtraBold)
+            Text("追剧日历", color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.ExtraBold)
             Text(detail.title, color = TvOnSurfaceMuted, fontSize = TvType.caption)
 
             if (candidates.isNotEmpty()) {
@@ -432,7 +432,7 @@ internal fun TvAiringCalendarDialog(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TvActionButton(
-                    label = if (isFollowed) "取消追更" else "加入追更",
+                    label = if (isFollowed) "取消追剧" else "加入追剧",
                     stableId = "airing:follow",
                     focusScope = focusScope,
                     focusMemory = focusMemory,
@@ -442,7 +442,7 @@ internal fun TvAiringCalendarDialog(
                         scope.launch {
                             component.toggleSeriesFollow(detail).onFailure {
                                 if (it is CalendarIdentityAmbiguousException) candidates = it.candidates
-                                error = it.toUserMessage("追更设置失败，请重试")
+                                error = it.toUserMessage("追剧设置失败，请重试")
                             }
                             busy = false
                         }

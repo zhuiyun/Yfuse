@@ -70,6 +70,26 @@ class PhoneRemoteClientTest {
         }
 
     @Test
+    fun confirmFlushesTheLatestInputExactlyOnceBeforeTheKey() =
+        runTest {
+            val relay = FakeRelay()
+            val client = client(relay, backgroundScope)
+            client.connect("tv-session")
+            val socket = relay.sessions.receive()
+            socket.sent.receive()
+            socket.push(joined)
+            client.state.first { it == PhoneRemoteState.Connected }
+            client.updateText("新片")
+            assertTrue(client.sendKey(RemoteControlKey.Center))
+            assertEquals("新片", socket.sent.receive().text)
+            assertEquals("remoteKey", socket.sent.receive().type)
+            advanceTimeBy(REMOTE_TEXT_DEBOUNCE_MS * 2)
+            runCurrent()
+            assertTrue(socket.sent.tryReceive().isFailure)
+            client.close()
+        }
+
+    @Test
     fun a_dropped_socket_rejoins_and_sends_the_field_again() =
         runTest {
             val relay = FakeRelay()
@@ -178,7 +198,7 @@ class PhoneRemoteClientTest {
             client.connect("tv-session")
             runCurrent()
             assertEquals(
-                PhoneRemoteState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false),
+                PhoneRemoteState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false),
                 client.state.value,
             )
             assertEquals(0, relay.connects)
@@ -202,7 +222,7 @@ class PhoneRemoteClientTest {
                 runCurrent()
                 val expected =
                     if (status == HttpStatusCode.Unauthorized) {
-                        PhoneRemoteState.Failed("登录状态已失效，请重新登录鱼服账号", retryable = false)
+                        PhoneRemoteState.Failed("登录状态已失效，请重新登录 Yfuse 账号", retryable = false)
                     } else {
                         PhoneRemoteState.Failed("登录服务暂时不可用，请重试")
                     }
