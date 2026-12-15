@@ -9,7 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import coil3.BitmapImage
@@ -61,6 +63,29 @@ actual fun rememberArtworkPageColor(
 }
 
 @Composable
+actual fun rememberArtworkRegionInk(
+    url: String?,
+    targetAspectRatio: Float,
+    region: Rect,
+): Color? {
+    // Quantize layout measurements; a subpixel change must not decode or resample the image.
+    fun bucket(value: Float): Float = (value.coerceIn(0f, 1f) * 64f).roundToInt() / 64f
+    val area = Rect(bucket(region.left), bucket(region.top), bucket(region.right), bucket(region.bottom))
+
+    @SuppressLint("RememberReturnType")
+    val key: ArtworkColorKey? =
+        remember<ArtworkColorKey?>(url, targetAspectRatio, area) {
+            url?.takeIf(String::isNotBlank)?.takeIf { area.width > 0f && area.height > 0f }?.let {
+                ArtworkColorKey(it, ArtworkColorSample.RegionInk, targetAspectRatio, region = area)
+            }
+        }
+    val extracted = rememberExtractedArtworkColor(key)
+    var retained by remember(url) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(extracted) { if (extracted != null) retained = extracted }
+    return (extracted ?: retained)?.let { Color(it) }
+}
+
+@Composable
 private fun rememberExtractedArtworkColor(key: ArtworkColorKey?): Int? {
     val context = LocalContext.current.applicationContext
     val visible = LocalRouteVisible.current
@@ -101,6 +126,7 @@ private suspend fun extractArtworkColor(
             bitmap?.let {
                 when (key.sample) {
                     ArtworkColorSample.Dominant -> it.dominantArtworkColor()
+                    ArtworkColorSample.RegionInk -> it.artworkRegionInk(key.aspectRatio, key.region)
                     ArtworkColorSample.PageFade ->
                         it.weightedArtworkPageColor(key.aspectRatio, key.fadeFraction) {
                             extractionContext.ensureActive()
@@ -130,7 +156,7 @@ internal fun Bitmap.dominantArtworkColor(): Int? {
             val hsl = swatch.hsl
             val population = swatch.population.toFloat() / largestPopulation
             val usefulLightness = 1f - kotlin.math.abs(hsl[2] - 0.52f)
-            hsl[1] * 0.55f + population * 0.30f + usefulLightness * 0.15f
+            hsl[1] * 0.20f + population * 0.65f + usefulLightness * 0.15f
         }?.rgb ?: palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: palette.mutedSwatch?.rgb
 }
 
@@ -260,4 +286,27 @@ private fun Double.linearToSrgb(): Int {
     val linear = coerceIn(0.0, 1.0)
     val encoded = if (linear <= 0.0031308) linear * 12.92 else 1.055 * linear.pow(1.0 / 2.4) - 0.055
     return (encoded * 255.0).roundToInt().coerceIn(0, 255)
+}
+
+/** Score real text backing pixels, not the saturated title/logo elsewhere in the poster. */
+internal fun Bitmap.artworkRegionInk(
+    targetAspectRatio: Float,
+    region: Rect,
+): Int {
+    val crop = centerCrop(targetAspectRatio)
+    var blackScore = 0.0
+    var whiteScore = 0.0
+    repeat(24) { row ->
+        repeat(48) { column ->
+            val u = region.left + region.width * (column + 0.5f) / 48f
+            val v = region.top + region.height * (row + 0.5f) / 24f
+            val x = (crop.left + (crop.right - crop.left) * u).toInt().coerceIn(0, width - 1)
+            val y = (crop.top + (crop.bottom - crop.top) * v).toInt().coerceIn(0, height - 1)
+            val light = Color(getPixel(x, y)).luminance()
+            // Log contrast prevents a few white/black pixels overwhelming the surrounding text field.
+            blackScore += kotlin.math.ln(((light + 0.05f) / 0.05f).toDouble())
+            whiteScore += kotlin.math.ln((1.05f / (light + 0.05f)).toDouble())
+        }
+    }
+    return if (blackScore >= whiteScore) AndroidColor.BLACK else AndroidColor.WHITE
 }

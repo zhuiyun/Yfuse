@@ -280,13 +280,14 @@ internal fun HeroOverview(
     text: String,
     ink: Color,
     onRead: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val anchor = rememberDialogControlAnchor()
     var truncated by remember(text) { mutableStateOf(false) }
     var showingMore by rememberSaveable(text) { mutableStateOf(false) }
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
     Column(
-        Modifier
+        modifier
             .dialogControlAnchor(anchor)
             .animateContentSize(Motion.settle(still))
             .pressable(

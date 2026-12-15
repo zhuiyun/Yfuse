@@ -154,7 +154,15 @@ private fun reducedTransparencyBorder(
 internal fun resolveGlassMaterialBorder(
     requested: Color?,
     palette: Palette,
-): Color? = requested
+): Color? =
+    requested?.let {
+        // Neutral white catches the edge, while saturated selection/error outlines retain their meaning.
+        if (minOf(it.red, it.green, it.blue) > 0.88f) {
+            it.copy(alpha = minOf(it.alpha, if (palette.isDark) 0.24f else 0.32f))
+        } else {
+            it
+        }
+    }
 
 internal data class FrostedMaterialTones(
     val top: Color,
@@ -189,7 +197,7 @@ internal fun resolveFrostedMaterialTones(
     val source = fill.copy(alpha = 1f)
     val mist = tonesFor(pale).mist
     val depth = tonesFor(pale).depth
-    val mistAmount = (if (pale) 0.55f else 0.46f) * resolvedDensity
+    val mistAmount = (if (pale) 0.16f else 0.12f) * resolvedDensity
     val bodyAlpha =
         (fill.alpha * (0.68f + 0.32f * resolvedDensity))
             .coerceIn(0.18f, if (pale) 0.78f else 0.82f)
@@ -255,8 +263,8 @@ private fun liquidSurfaceBrush(
     val pale = fill.compositeOver(palette.background).luminance() >= 0.48f
     val depth = tonesFor(pale).liquidDepth
     val top =
-        lerp(fill, Color.White, (if (pale) 0.18f else 0.11f) * weight.liquidSheen).copy(
-            alpha = (fill.alpha + 0.055f * weight.liquidSheen).coerceAtMost(0.94f),
+        lerp(fill, Color.White, 0.035f * weight.liquidSheen).copy(
+            alpha = (fill.alpha + 0.015f * weight.liquidSheen).coerceAtMost(0.94f),
         )
     val bottom =
         lerp(fill, depth, (if (pale) 0.07f else 0.10f) * weight.liquidSheen).copy(
@@ -769,21 +777,21 @@ private fun liquidGlassBrushes(
         cssLinearGradient(
             GlassLight.DIRECTION,
             0f to
-                lerp(fill, Color.White, if (pale) 0.42f else 0.18f)
-                    .copy(alpha = (fill.alpha * 1.16f).coerceAtMost(1f)),
+                lerp(fill, Color.White, if (pale) 0.04f else 0.025f)
+                    .copy(alpha = (fill.alpha + 0.015f).coerceAtMost(1f)),
             0.46f to fill,
             1f to
-                lerp(fill, depth, if (pale) 0.18f else 0.34f)
+                lerp(fill, depth, if (pale) 0.04f else 0.06f)
                     .copy(alpha = (fill.alpha * 0.96f).coerceIn(0f, 1f)),
         )
     // Soft inner diffuse glow concentrated along the lit bevel + faint bounce from the far side.
     val gloss =
         cssLinearGradient(
             GlassLight.DIRECTION,
-            0f to Color.White.copy(alpha = (if (pale) 0.44f else 0.24f) * sheen),
-            0.26f to Color.White.copy(alpha = (if (pale) 0.10f else 0.05f) * sheen),
+            0f to Color.White.copy(alpha = (if (pale) 0.06f else 0.04f) * sheen),
+            0.26f to Color.White.copy(alpha = (if (pale) 0.012f else 0.008f) * sheen),
             0.78f to Color.Transparent,
-            1f to Color.White.copy(alpha = (if (pale) 0.16f else 0.09f) * sheen),
+            1f to Color.White.copy(alpha = (if (pale) 0.025f else 0.018f) * sheen),
         )
     return body to gloss
 }

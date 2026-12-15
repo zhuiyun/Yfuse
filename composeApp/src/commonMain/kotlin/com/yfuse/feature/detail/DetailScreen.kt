@@ -529,7 +529,7 @@ fun DetailScreen(component: DetailComponent) {
     ArtworkAccent(detailAccent) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
-            val preferredHeroHeight = maxHeight * if (maxWidth > maxHeight) 0.72f else 0.64f
+            val preferredHeroHeight = maxHeight * if (maxWidth > maxHeight) 0.72f else 0.74f
             // Lift the measured caption and the primary action over the artwork. The backdrop
             // continues 20dp below 播放, while the blend into the page still begins at the
             // artwork's physical lower edge.
@@ -579,7 +579,7 @@ fun DetailScreen(component: DetailComponent) {
             val detailSurfaceState = rememberAnimatedColorState(detailSurface, Motion.QUICK)
             val detailPlayColor =
                 remember(detailAccent, detailSurface, sampledDetailPageColor) {
-                    val tint = if (sampledDetailPageColor == null) Color(0xFF9AA9BB) else detailAccent
+                    val tint = sampledDetailPageColor ?: detailAccent
                     harmonizeDetailPlayButtonColor(tint, detailSurface, darkTheme = true)
                 }
 
@@ -636,7 +636,27 @@ fun DetailScreen(component: DetailComponent) {
                 // The skeleton's replacement rises into place in order: artwork, then the
                 // title sheet, then the synopsis. Already-loaded pages compose at rest.
 
-                StatusBarIconStyle(darkIcons = !pagePalette.isDark && (detail == null || barSolid))
+                val topArtworkInk =
+                    com.yfuse.core.designsystem.rememberArtworkRegionInk(
+                        artworkColorUrl,
+                        maxWidth.value / heroHeight.value,
+                        androidx.compose.ui.geometry.Rect(
+                            0f,
+                            0f,
+                            1f,
+                            (statusBarHeight.value / heroHeight.value).coerceIn(0.01f, 1f),
+                        ),
+                    )
+                StatusBarIconStyle(
+                    darkIcons =
+                        if (detail != null &&
+                            !barSolid
+                        ) {
+                            topArtworkInk == Color.Black
+                        } else {
+                            !pagePalette.isDark
+                        },
+                )
 
                 // The only opaque ground on the page. Hero, sheet and tail all reveal this exact colour.
                 Box(
@@ -731,18 +751,20 @@ fun DetailScreen(component: DetailComponent) {
                                             TitleBlock(
                                                 detail = detail,
                                                 title = displayTitle,
+                                                artworkUrl = artworkColorUrl,
+                                                artworkAspectRatio = maxWidth.value / heroHeight.value,
+                                                heroHeight = heroHeight,
+                                                captionTop =
+                                                    (
+                                                        (heroHeight - captionLift + SheetGap).value /
+                                                            heroHeight.value
+                                                    ).coerceIn(0f, 1f),
                                                 source = state.playSourceDetail?.source ?: detail.source,
                                                 onReadOverview = { overviewExpanded = true },
                                                 // A series has no file of its own, so its 杜比 facts belong to
                                                 // the episode 继续观看 would open — which is the copy the badge
                                                 // would be describing anyway.
                                                 version = selectedVersion ?: state.playTarget?.versions?.firstOrNull(),
-                                                logoUrl =
-                                                    EmbyImages.logo(
-                                                        baseUrl,
-                                                        detail.id,
-                                                        accessToken = accessToken,
-                                                    ),
                                                 modifier =
                                                     Modifier.onSizeChanged {
                                                         captionLift = with(density) { it.height.toDp() } +

@@ -15,6 +15,26 @@ import org.koin.dsl.module
  */
 internal fun discoveryModule(feedCacheSettings: () -> Settings): Module =
     module {
+        single(
+            org.koin.core.qualifier
+                .named("public-ratings-http"),
+        ) {
+            io.ktor.client.HttpClient(
+                com.yfuse.core.network
+                    .tmdbHttpEngine(),
+            ) {
+                expectSuccess = true
+                install(io.ktor.client.plugins.HttpTimeout) {
+                    requestTimeoutMillis = 3_000
+                    connectTimeoutMillis = 2_000
+                    socketTimeoutMillis = 3_000
+                }
+            }
+        } onClose { it?.close() }
+        single {
+            com.yfuse.core.data
+                .PlatformRatingsRepository(get(named("public-ratings-http")), get())
+        }
         single { TmdbRepository(get(named("tmdb-http"))) }
         single { TmdbHomeCache(lazy(feedCacheSettings)) }
         single { SearchHistory(get(), get()) }

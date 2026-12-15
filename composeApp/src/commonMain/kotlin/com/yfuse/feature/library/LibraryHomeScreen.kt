@@ -146,7 +146,6 @@ import com.yfuse.core.model.MediaContainer
 import com.yfuse.core.model.MediaContainerKind
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.displayRatings
-import com.yfuse.core.model.validRatings
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
@@ -832,40 +831,15 @@ private fun HeroCarousel(
     val openDetail = sharedMediaOnClick(detailKey, sourceShape = artworkShape, onClick = onClick)
     var resolvedArtworkUrl by remember(item.id, urls) { mutableStateOf<String?>(null) }
     val baseRatings = remember(item.id, item.ratings, item.communityRating, item.criticRating) { item.displayRatings() }
-    val tmdbId =
-        remember(item.id, item.providerIds) {
-            item.providerIds.entries
-                .firstOrNull { it.key.equals("tmdb", ignoreCase = true) }
-                ?.value
-                ?.toIntOrNull()
-                ?.takeIf { it > 0 }
-        }
-    var extraTmdbRating by remember(item.id, tmdbId) { mutableStateOf<com.yfuse.core.model.MediaRating?>(null) }
-    LaunchedEffect(item.id, tmdbId, current) {
-        if (!current || tmdbId == null) return@LaunchedEffect
-        if (baseRatings.any { it.source == com.yfuse.core.model.RatingSource.Tmdb }) return@LaunchedEffect
-        val mediaType =
-            when (item.type) {
-                "Movie" -> "movie"
-                "Series" -> "tv"
-                else -> return@LaunchedEffect
-            }
-        val repo =
-            runCatching {
-                org.koin.core.context.GlobalContext
-                    .get()
-                    .get<com.yfuse.core.data.TmdbRepository>()
-            }.getOrNull() ?: return@LaunchedEffect
-        extraTmdbRating =
-            kotlinx.coroutines.withTimeoutOrNull(4_000) {
-                repo.rating(mediaType, tmdbId).getOrNull()
-            }
-    }
     val slideRatings =
-        remember(baseRatings, extraTmdbRating) {
-            (baseRatings + listOfNotNull(extraTmdbRating)).validRatings()
-        }
-    val reserveRatingSlot = slideRatings.isNotEmpty() || tmdbId != null
+        com.yfuse.core.designsystem.rememberPlatformRatings(
+            sharedKey,
+            item.type,
+            item.providerIds,
+            baseRatings,
+            active = current,
+        )
+    val reserveRatingSlot = slideRatings.isNotEmpty() || item.providerIds.isNotEmpty()
     LaunchedEffect(current, resolvedArtworkUrl) {
         if (current) resolvedArtworkUrl?.let(onResolvedUrl)
     }
@@ -897,7 +871,7 @@ private fun HeroCarousel(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -999,6 +973,17 @@ private fun HeroCarousel(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = overview,
+                    style = AppTypography.synopsisPreview,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
             val series = item.type == "Series" || item.type == "Season"

@@ -11,14 +11,17 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
-internal enum class ArtworkColorSample { Dominant, PageFade }
+internal enum class ArtworkColorSample { Dominant, PageFade, RegionInk }
 
 internal data class ArtworkColorKey(
     val url: String,
     val sample: ArtworkColorSample,
     val aspectRatio: Float = 0f,
     val fadeFraction: Float = 0.25f,
-    val algorithmVersion: Int = 2,
+    val algorithmVersion: Int = 3,
+    val region: androidx.compose.ui.geometry.Rect =
+        androidx.compose.ui.geometry
+            .Rect(0f, 0f, 1f, 1f),
 )
 
 internal fun artworkPageColorKey(

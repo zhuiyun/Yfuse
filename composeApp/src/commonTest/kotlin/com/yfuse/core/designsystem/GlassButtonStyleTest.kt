@@ -60,14 +60,15 @@ class GlassButtonStyleTest {
     }
 
     @Test
-    fun light_action_edges_remain_highlights_for_every_emphasis_and_accent() {
+    fun light_action_edges_are_restrained_highlights_for_every_emphasis_and_accent() {
         for (color in listOf(Brand.Primary, Color.Black, Color.White, Color(0xFF351940), Color(0xFFFFD044))) {
             val accent = resolveAccentColors(color, dark = false)
             for (emphasis in GlassButtonEmphasis.entries) {
                 val visual = resolveGlassButtonVisuals(emphasis, LightPalette, accent)
                 val border = assertNotNull(visual.border)
                 val body = visual.fill.compositeOver(LightPalette.background)
-                assertTrue(border.compositeOver(body).luminance() >= 0.85f, "Light actions need luminous edges")
+                assertTrue(border.compositeOver(body).luminance() >= body.luminance(), "The edge must catch light")
+                assertTrue(border.alpha <= 0.32f, "A material edge must not become a white outline")
             }
         }
     }

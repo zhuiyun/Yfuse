@@ -34,14 +34,14 @@ enum class GlassMaterialPreset(
         id = "default",
         label = "经典玻璃",
         description = "清透雾面 · 斜向细亮边",
-        // Restore the translucent library-popover body shipped before the 2.9.4 opacity clamp.
-        blur = 18f,
-        saturation = 1.08f,
+        // Neutral diffusion transmits the artwork hue; the edge supplies the highlight.
+        blur = 26f,
+        saturation = 1.04f,
         refraction = 4f,
-        rim = 0.45f,
+        rim = 0.32f,
         lightOpacity = 0.50f,
         darkOpacity = 0.66f,
-        rimWidth = 0.75f,
+        rimWidth = 0.55f,
     ),
     ;
 
@@ -65,7 +65,7 @@ internal enum class GlassTints(
     private val lightStart: Long,
     private val lightEnd: Long,
 ) {
-    Classic(0xFF17222C, 0xFF878F9B, 0xFF878F9B, 0xFFF5F8FB),
+    Classic(0xFF202122, 0xFF92918E, 0xFF92918E, 0xFFF4F2EE),
     ;
 
     fun range(dark: Boolean): Pair<Color, Color> =
