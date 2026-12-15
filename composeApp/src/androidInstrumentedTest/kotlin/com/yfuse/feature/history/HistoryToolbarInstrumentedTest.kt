@@ -60,7 +60,7 @@ class HistoryToolbarInstrumentedTest {
                                 ) {
                                     SettingsPage(
                                         title = "观看",
-                                        subtitle = if (large) "大字号 · 82 部作品" else "82 部作品 · 最近观看优先",
+                                        subtitle = if (large) "82 部作品" else "82 部作品 · 最近观看优先",
                                         onBack = {},
                                         showBackButton = false,
                                         modifier = Modifier.width(if (large) 320.dp else 360.dp),
@@ -83,7 +83,7 @@ class HistoryToolbarInstrumentedTest {
                         }
                     }
                 }
-                awaitNode(if (large) "大字号 · 82 部作品" else "82 部作品 · 最近观看优先")
+                awaitNode(if (large) "82 部作品" else "82 部作品 · 最近观看优先")
                 val normal = bounds("搜索观看记录", "切换为宫格视图", "管理或删除播放记录")
                 assertTrue(minimum > 0)
                 normal.forEach {
@@ -99,10 +99,15 @@ class HistoryToolbarInstrumentedTest {
                 val shortcuts = bounds("发现", "追剧日历")
                 assertTrue(abs(shortcuts[0].height() - shortcuts[1].height()) <= 1)
                 assertTrue(!Rect.intersects(shortcuts[0], shortcuts[1]))
-                awaitNode("未看完")
+                val filters = bounds("全部", "未看完", "电影", "剧集")
+                assertTrue(filters.zipWithNext().all { (a, b) -> abs(a.width() - b.width()) <= 1 })
+                assertTrue(filters.all { it.width() >= minimum - 1 && it.height() >= minimum - 1 })
+                assertTrue(filters.first().left >= shortcuts.first().left - 1)
+                assertTrue(filters.last().right <= shortcuts.last().right + 1)
                 capture(if (large) "large" else "normal")
                 click("搜索观看记录")
                 click("切换为宫格视图")
+                click("未看完")
                 click("管理或删除播放记录")
                 assertEquals(normal, bounds("收起搜索", "切换为沉浸列表", "完成管理"))
                 capture(if (large) "large-active" else "active")

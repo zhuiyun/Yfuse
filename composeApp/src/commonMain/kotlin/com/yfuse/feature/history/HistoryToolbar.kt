@@ -104,21 +104,29 @@ internal fun HistoryFilterBar(
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)) {
         val measurer = rememberTextMeasurer()
         val labelWidth =
-            historyFilterLabels.maxOf {
-                measurer
-                    .measure(
-                        it,
-                        style = AppTypography.caption.strong,
-                    ).size.width
+            historyFilterLabels.maxOf { label ->
+                maxOf(
+                    measurer.measure(label, style = AppTypography.caption.strong).size.width,
+                    measurer.measure(label, style = AppTypography.caption.medium).size.width,
+                )
             }
-        // Allow for the segmented control's label padding, two end insets and three gaps.
-        val cellWidth = maxOf(MinTouchTarget, with(LocalDensity.current) { labelWidth.toDp() } + 24.dp)
-        val width = maxOf(maxWidth, cellWidth * historyFilterLabels.size + 12.dp)
+        // Keep enough space for the full label even if text and cell widths round differently.
+        val labelPadding = 6.dp
+        val labelSpace = with(LocalDensity.current) { labelWidth.toDp() } + labelPadding * 2 + 4.dp
+        val cellWidth = maxOf(MinTouchTarget, labelSpace)
+        val minimumWidth = cellWidth * historyFilterLabels.size + 12.dp // Two 3 dp insets and three 2 dp gaps.
+        val sizing =
+            if (minimumWidth > maxWidth) {
+                Modifier.horizontalScroll(rememberScrollState()).width(minimumWidth)
+            } else {
+                Modifier.fillMaxWidth()
+            }
         GlassSegmentedPill(
             options = historyFilterLabels,
             selectedIndex = filter.ordinal,
             onSelect = { onFilterChange(HistoryFilter.entries[it]) },
-            modifier = Modifier.horizontalScroll(rememberScrollState()).width(width),
+            modifier = sizing,
+            itemHorizontalPadding = labelPadding,
         )
     }
 }
