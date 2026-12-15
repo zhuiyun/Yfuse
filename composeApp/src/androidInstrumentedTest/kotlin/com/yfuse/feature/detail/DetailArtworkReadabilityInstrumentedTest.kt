@@ -59,6 +59,18 @@ class DetailArtworkReadabilityInstrumentedTest {
         }
     }
 
+    @Test
+    fun landscape_fallback_samples_the_fitted_picture_and_page_letterbox_separately() {
+        val bitmap = Bitmap.createBitmap(256, 144, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            assertEquals(android.graphics.Color.BLACK, bitmap.artworkRegionInk(0.7f, Rect(0.2f, 0.4f, 0.8f, 0.6f)))
+            assertEquals(android.graphics.Color.WHITE, bitmap.artworkRegionInk(0.7f, Rect(0.2f, 0.85f, 0.8f, 1f)))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun checkActualCaption(bright: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val background =

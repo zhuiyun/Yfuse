@@ -646,6 +646,7 @@ fun DetailScreen(component: DetailComponent) {
                             1f,
                             (statusBarHeight.value / heroHeight.value).coerceIn(0.01f, 1f),
                         ),
+                        backing = detailSurface,
                     )
                 StatusBarIconStyle(
                     darkIcons =
@@ -752,6 +753,7 @@ fun DetailScreen(component: DetailComponent) {
                                                 detail = detail,
                                                 title = displayTitle,
                                                 artworkUrl = artworkColorUrl,
+                                                artworkBacking = detailSurface,
                                                 artworkAspectRatio = maxWidth.value / heroHeight.value,
                                                 heroHeight = heroHeight,
                                                 captionTop =

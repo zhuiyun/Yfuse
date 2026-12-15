@@ -631,6 +631,7 @@ internal fun TitleBlock(
     artworkAspectRatio: Float = 1f,
     heroHeight: Dp = 600.dp,
     captionTop: Float = 0.5f,
+    artworkBacking: Color = com.yfuse.core.designsystem.DarkPalette.background,
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
@@ -643,6 +644,7 @@ internal fun TitleBlock(
             artworkAspectRatio,
             androidx.compose.ui.geometry
                 .Rect(0.08f, captionTop, 0.92f, overviewTop),
+            backing = artworkBacking,
         ) ?: ArtworkInk
     val overviewInk =
         com.yfuse.core.designsystem.rememberArtworkRegionInk(
@@ -650,6 +652,7 @@ internal fun TitleBlock(
             artworkAspectRatio,
             androidx.compose.ui.geometry
                 .Rect(0.08f, overviewTop, 0.92f, overviewBottom),
+            backing = artworkBacking,
         ) ?: primaryInk
     val subInk = primaryInk
     val density = LocalDensity.current

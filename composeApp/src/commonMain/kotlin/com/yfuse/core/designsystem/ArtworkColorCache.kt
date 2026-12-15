@@ -18,7 +18,8 @@ internal data class ArtworkColorKey(
     val sample: ArtworkColorSample,
     val aspectRatio: Float = 0f,
     val fadeFraction: Float = 0.25f,
-    val algorithmVersion: Int = 3,
+    val algorithmVersion: Int = 4,
+    val backingArgb: Int = 0xFF080D17.toInt(),
     val region: androidx.compose.ui.geometry.Rect =
         androidx.compose.ui.geometry
             .Rect(0f, 0f, 1f, 1f),

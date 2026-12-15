@@ -25,9 +25,9 @@ internal fun discoveryModule(feedCacheSettings: () -> Settings): Module =
             ) {
                 expectSuccess = true
                 install(io.ktor.client.plugins.HttpTimeout) {
-                    requestTimeoutMillis = 3_000
-                    connectTimeoutMillis = 2_000
-                    socketTimeoutMillis = 3_000
+                    requestTimeoutMillis = 6_000
+                    connectTimeoutMillis = 3_000
+                    socketTimeoutMillis = 6_000
                 }
             }
         } onClose { it?.close() }

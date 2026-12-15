@@ -7,6 +7,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,20 +50,34 @@ class PlatformRatingsRepository(
         val key = "$kind:$tmdbId:$imdbId"
         return mutex.withLock {
             cache[key]?.takeIf { it.expires > now() }?.let { return@withLock it.ratings }
-            val identity = tmdbId?.let { safeOptional { tmdb.ratingIdentity(kind, it) } }
-            val exactImdb = imdbId ?: identity?.second?.takeIf(::validImdbId)
-            val imdb =
-                exactImdb?.let { exactId ->
-                    safeOptional {
-                        val cinemetaType = if (kind == "tv") "series" else "movie"
-                        val response = publicClient.get("https://v3-cinemeta.strem.io/meta/$cinemetaType/$exactId.json")
-                        parseCinemetaRating(response.bodyAsText(), exactId)
-                    }
+            val result =
+                coroutineScope {
+                    val identity = async { tmdbId?.let { safeOptional { tmdb.ratingIdentity(kind, it) } } }
+                    val imdb =
+                        async {
+                            val exactImdb = imdbId ?: identity.await()?.second?.takeIf(::validImdbId)
+                            exactImdb?.let { exactId ->
+                                safeOptional {
+                                    val cinemetaType = if (kind == "tv") "series" else "movie"
+                                    val response =
+                                        publicClient.get(
+                                            "https://v3-cinemeta.strem.io/meta/$cinemetaType/$exactId.json",
+                                        )
+                                    parseCinemetaRating(response.bodyAsText(), exactId)
+                                }
+                            }
+                        }
+                    listOfNotNull(identity.await()?.first, imdb.await()).validRatings()
                 }
-            val result = listOfNotNull(identity?.first, imdb).validRatings()
             cache.remove(key)
             // Failed/missing sources retry soon; successful metadata is shared by carousel and detail.
-            cache[key] = Cached(result, now() + if (result.size == 2) 21_600_000L else 30_000L)
+            val ttl =
+                when {
+                    result.size == 2 -> 21_600_000L
+                    result.isNotEmpty() -> 300_000L
+                    else -> 30_000L
+                }
+            cache[key] = Cached(result, now() + ttl)
             while (cache.size > 128) cache.remove(cache.keys.first())
             result
         }
@@ -70,7 +86,7 @@ class PlatformRatingsRepository(
 
 private suspend fun <T> safeOptional(block: suspend () -> T): T? =
     try {
-        withTimeoutOrNull(3_000) { block() }
+        withTimeoutOrNull(6_000) { block() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

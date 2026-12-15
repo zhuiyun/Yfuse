@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import coil3.BitmapImage
@@ -67,6 +68,7 @@ actual fun rememberArtworkRegionInk(
     url: String?,
     targetAspectRatio: Float,
     region: Rect,
+    backing: Color,
 ): Color? {
     // Quantize layout measurements; a subpixel change must not decode or resample the image.
     fun bucket(value: Float): Float = (value.coerceIn(0f, 1f) * 64f).roundToInt() / 64f
@@ -74,9 +76,15 @@ actual fun rememberArtworkRegionInk(
 
     @SuppressLint("RememberReturnType")
     val key: ArtworkColorKey? =
-        remember<ArtworkColorKey?>(url, targetAspectRatio, area) {
+        remember<ArtworkColorKey?>(url, targetAspectRatio, area, backing) {
             url?.takeIf(String::isNotBlank)?.takeIf { area.width > 0f && area.height > 0f }?.let {
-                ArtworkColorKey(it, ArtworkColorSample.RegionInk, targetAspectRatio, region = area)
+                ArtworkColorKey(
+                    it,
+                    ArtworkColorSample.RegionInk,
+                    targetAspectRatio,
+                    region = area,
+                    backingArgb = backing.toArgb(),
+                )
             }
         }
     val extracted = rememberExtractedArtworkColor(key)
@@ -126,7 +134,7 @@ private suspend fun extractArtworkColor(
             bitmap?.let {
                 when (key.sample) {
                     ArtworkColorSample.Dominant -> it.dominantArtworkColor()
-                    ArtworkColorSample.RegionInk -> it.artworkRegionInk(key.aspectRatio, key.region)
+                    ArtworkColorSample.RegionInk -> it.artworkRegionInk(key.aspectRatio, key.region, key.backingArgb)
                     ArtworkColorSample.PageFade ->
                         it.weightedArtworkPageColor(key.aspectRatio, key.fadeFraction) {
                             extractionContext.ensureActive()
@@ -292,8 +300,13 @@ private fun Double.linearToSrgb(): Int {
 internal fun Bitmap.artworkRegionInk(
     targetAspectRatio: Float,
     region: Rect,
+    backingArgb: Int = AndroidColor.BLACK,
 ): Int {
     val crop = centerCrop(targetAspectRatio)
+    val sourceAspect = width.toFloat() / height
+    val fitted = fitsNarrowArtwork(sourceAspect, targetAspectRatio)
+    val fittedWidth = if (sourceAspect < targetAspectRatio) sourceAspect / targetAspectRatio else 1f
+    val fittedHeight = if (sourceAspect > targetAspectRatio) targetAspectRatio / sourceAspect else 1f
     var blackScore = 0.0
     var whiteScore = 0.0
     repeat(24) { row ->
@@ -302,7 +315,29 @@ internal fun Bitmap.artworkRegionInk(
             val v = region.top + region.height * (row + 0.5f) / 24f
             val x = (crop.left + (crop.right - crop.left) * u).toInt().coerceIn(0, width - 1)
             val y = (crop.top + (crop.bottom - crop.top) * v).toInt().coerceIn(0, height - 1)
-            val light = Color(getPixel(x, y)).luminance()
+            val pixel =
+                if (fitted) {
+                    val fitX = (u - (1f - fittedWidth) / 2f) / fittedWidth
+                    val fitY = (v - (1f - fittedHeight) / 2f) / fittedHeight
+                    if (fitX in 0f..1f && fitY in 0f..1f) {
+                        getPixel(
+                            (fitX * width).toInt().coerceIn(0, width - 1),
+                            (fitY * height).toInt().coerceIn(
+                                0,
+                                height - 1,
+                            ),
+                        )
+                    } else if (sourceAspect >= 1f) {
+                        // Landscape fallback is fitted over the page; its letterbox contains no poster pixels.
+                        backingArgb
+                    } else {
+                        // Portrait side fill is a softened rendition of the same artwork.
+                        getPixel(x, y)
+                    }
+                } else {
+                    getPixel(x, y)
+                }
+            val light = Color(pixel).luminance()
             // Log contrast prevents a few white/black pixels overwhelming the surrounding text field.
             blackScore += kotlin.math.ln(((light + 0.05f) / 0.05f).toDouble())
             whiteScore += kotlin.math.ln((1.05f / (light + 0.05f)).toDouble())

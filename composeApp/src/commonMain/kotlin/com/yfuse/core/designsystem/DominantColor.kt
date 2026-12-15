@@ -44,6 +44,7 @@ expect fun rememberArtworkRegionInk(
     url: String?,
     targetAspectRatio: Float,
     region: androidx.compose.ui.geometry.Rect,
+    backing: Color = DarkPalette.background,
 ): Color?
 
 /**
