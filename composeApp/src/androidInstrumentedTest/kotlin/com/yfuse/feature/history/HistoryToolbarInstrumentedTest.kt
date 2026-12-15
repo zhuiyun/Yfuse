@@ -135,15 +135,18 @@ class HistoryToolbarInstrumentedTest {
                 assertTrue(filters.all { it.width() >= minimum - 1 && it.height() >= minimum - 1 })
                 assertTrue(filters.first().left >= shortcuts.first().left - 1)
                 assertTrue(filters.last().right <= shortcuts.last().right + 1)
-                click("搜索观看记录")
-                click("切换为宫格视图")
+                // Wait for each new accessibility state before invoking a second action.
+                // The main thread can be idle before Compose delivers the next frame.
+                click("切换为宫格视图", "切换为沉浸列表")
+                assertEquals(normal, bounds("搜索观看记录", "切换为沉浸列表", "管理或删除播放记录"))
                 capture(if (large) "grid-large" else "grid")
-                click("管理或删除播放记录")
+                click("搜索观看记录", "收起搜索")
+                click("管理或删除播放记录", "完成管理")
                 assertEquals(normal, bounds("收起搜索", "切换为沉浸列表", "完成管理"))
                 capture(if (large) "large-active" else "active")
-                click("完成管理")
-                click("切换为沉浸列表")
-                click("收起搜索")
+                click("完成管理", "管理或删除播放记录")
+                click("收起搜索", "搜索观看记录")
+                click("切换为沉浸列表", "切换为宫格视图")
                 click("全部")
                 assertEquals(otherFilters, bounds("未看完", "电影", "剧集"))
                 assertEquals(normal, bounds("搜索观看记录", "切换为宫格视图", "管理或删除播放记录"))
@@ -259,8 +262,7 @@ class HistoryToolbarInstrumentedTest {
                 capture(if (large) "servers-large" else "servers")
                 click("NAS / 网盘")
                 assertEquals(SourceChoice.Share, choice)
-                click("添加来源")
-                awaitNode("添加服务器")
+                click("添加来源", "添加服务器")
                 capture(if (large) "source-options-large" else "source-options")
                 click("添加服务器")
                 assertEquals(SourceChoice.Server, choice)
@@ -325,9 +327,13 @@ class HistoryToolbarInstrumentedTest {
     private fun bounds(vararg labels: String): List<Rect> =
         labels.map { label -> Rect().also(awaitNode(label, clickable = true)::getBoundsInScreen) }
 
-    private fun click(label: String) {
+    private fun click(
+        label: String,
+        expectedLabel: String? = null,
+    ) {
         assertTrue(label, awaitNode(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
         instrumentation.waitForIdleSync()
+        if (expectedLabel != null) awaitNode(expectedLabel, clickable = true)
     }
 
     private fun awaitNode(
@@ -358,7 +364,8 @@ class HistoryToolbarInstrumentedTest {
             }
             SystemClock.sleep(50)
         }
-        throw AssertionError("Missing history action $label")
+        capture("missing-action")
+        throw AssertionError("Missing action $label")
     }
 
     private fun capture(name: String) {
