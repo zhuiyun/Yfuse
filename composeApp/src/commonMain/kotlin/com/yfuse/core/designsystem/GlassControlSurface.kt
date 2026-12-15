@@ -21,13 +21,13 @@ internal fun glassControlFill(
     live: Boolean,
     opaque: Boolean,
 ): Color {
-    val base = if (dark) Color(0xFF202122) else Color(0xFFF4F2EE)
+    val base = if (dark) Color(0xFF101112) else Color(0xFFF4F2EE)
     val alpha =
         when {
             opaque -> 1f
             !live -> if (dark) 0.66f else 0.58f
             role == GlassSurfaceRole.Regular -> if (dark) 0.66f else 0.58f
-            else -> if (dark) 0.62f else 0.54f
+            else -> if (dark) 0.64f else 0.54f
         }
     return base.copy(alpha = alpha)
 }

@@ -210,9 +210,9 @@ private fun DetailPlayKeys(
     val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
     val surfaceAccent =
         remember(accent, palette.background) {
-            lerp(palette.background, accent, 0.30f)
+            lerp(Color(0xFF101112), accent, 0.18f)
         }
-    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.66f)
+    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.70f)
     val effectivePlaySurface = renderedPlayFill.compositeOver(palette.background)
     val playBorder =
         remember(accent) {
