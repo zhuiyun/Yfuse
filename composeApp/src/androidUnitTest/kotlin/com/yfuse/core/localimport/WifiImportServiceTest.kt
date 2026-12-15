@@ -22,10 +22,18 @@ class WifiImportServiceTest {
                 val id = "12345678-1234-1234-1234-123456789012__sample.mp4"
                 val partial = File(folder, "$id.partial").apply { writeText("partial") }
                 assertFalse(service.hasImportedFiles())
+                File(folder, "$id.txt").writeText("notes")
+                assertFalse(service.hasImportedFiles())
                 File(folder, id).writeText("done")
                 assertTrue(service.hasImportedFiles())
                 assertTrue(partial.exists())
                 assertFalse(service.state.value.running)
+                service.load()
+                assertEquals(
+                    listOf(id),
+                    service.state.value.files
+                        .map { it.id },
+                )
             } finally {
                 folder.deleteRecursively()
             }

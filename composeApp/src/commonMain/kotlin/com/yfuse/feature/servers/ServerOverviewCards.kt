@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -252,19 +253,31 @@ internal fun ServerCard(
                 }
                 Text(watched, style = AppTypography.caption.regular, color = palette.sub2)
             }
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
-                if (gridMode && isCurrent) CurrentServerBadge()
-                if (!gridMode && stats != null) {
-                    Text(
-                        "电影 ${formatServerCount(stats.movieCount)} 部 · 剧集 ${formatServerCount(stats.seriesCount)} 部",
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                    )
+            if (gridMode) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 22.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ServerCount(AppIcons.TabLibrary, "总资源", totalResources, Modifier.weight(1f))
+                    if (isCurrent) {
+                        Text("使用中", style = AppTypography.caption.strong, color = accent.accent)
+                    }
+                }
+            } else {
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
+                    if (stats != null) {
+                        Text(
+                            "电影 ${formattedCount(stats.movieCount)} 部 · 剧集 ${formattedCount(stats.seriesCount)} 部",
+                            style = AppTypography.caption.regular,
+                            color = palette.sub2,
+                        )
+                    }
                 }
             }
         }
@@ -330,6 +343,13 @@ private fun CurrentServerBadge() {
     }
 }
 
+private fun formattedCount(value: Int?): String =
+    if (value != null && value in 0..<1_000_000) {
+        "%,d".format(java.util.Locale.ROOT, value)
+    } else {
+        formatServerCount(value)
+    }
+
 @Composable
 private fun ServerCount(
     icon: ImageVector,
@@ -338,16 +358,7 @@ private fun ServerCount(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
-    val count =
-        remember(value) {
-            if (value != null &&
-                value in 0..<1_000_000
-            ) {
-                "%,d".format(java.util.Locale.ROOT, value)
-            } else {
-                formatServerCount(value)
-            }
-        }
+    val count = remember(value) { formattedCount(value) }
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(5.dp),

@@ -248,7 +248,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
             defaultHeaderReserve
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val rows = layout == ServerLayout.List || largeText || maxWidth < 344.dp
+        val rows = layout == ServerLayout.List || largeText || maxWidth < 344.dp * density.fontScale.coerceAtLeast(1f)
         val gutter = serverPageInset(maxWidth, rows, Dimens.pageHorizontal)
         val gridColumns =
             when {
