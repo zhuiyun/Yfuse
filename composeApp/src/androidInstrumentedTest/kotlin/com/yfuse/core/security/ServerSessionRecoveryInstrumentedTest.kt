@@ -9,7 +9,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yfuse.MainActivity
+import com.yfuse.core.data.AsyncServerSessionStartup
 import com.yfuse.core.data.ServerSessionRestoreException
+import com.yfuse.core.data.SessionStartupPhase
 import com.yfuse.feature.player.PlayerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class ServerSessionRecoveryInstrumentedTest {
@@ -26,14 +29,20 @@ class ServerSessionRecoveryInstrumentedTest {
     private val servicesStarted = AtomicInteger()
 
     private fun blockStartup() {
+        val startup = AtomicReference<AsyncServerSessionStartup>()
         instrumentation.runOnMainSync {
-            ServerSessionRecovery.initialize(
-                restore = {
-                    if (unavailable.get()) throw ServerSessionRestoreException(SecureStoreException("test outage"))
-                },
-                startServices = { servicesStarted.incrementAndGet() },
+            startup.set(
+                ServerSessionRecovery.initialize(
+                    restore = {
+                        if (unavailable.get()) throw ServerSessionRestoreException(SecureStoreException("test outage"))
+                    },
+                    startServices = { servicesStarted.incrementAndGet() },
+                ),
             )
         }
+        // This scenario requires an established restore failure. Launching an empty player
+        // while restoration is still pending can correctly finish before recovery owns the UI.
+        waitUntil { startup.get().phase.value == SessionStartupPhase.NeedsRetry }
     }
 
     @After

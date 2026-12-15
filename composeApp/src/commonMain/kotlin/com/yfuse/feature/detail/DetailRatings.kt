@@ -1,9 +1,9 @@
 package com.yfuse.feature.detail
 
 import androidx.compose.runtime.Composable
-import com.yfuse.core.designsystem.rememberPlatformRatings
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.displayRatings
+import com.yfuse.feature.ratings.rememberPlatformRatings
 
 @Composable
 fun rememberRatedDetail(

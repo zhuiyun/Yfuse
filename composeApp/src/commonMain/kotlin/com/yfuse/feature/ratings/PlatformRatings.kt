@@ -1,4 +1,4 @@
-package com.yfuse.core.designsystem
+package com.yfuse.feature.ratings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

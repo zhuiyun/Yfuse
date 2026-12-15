@@ -45,11 +45,14 @@ object ServerSessionRecovery {
     fun initialize(
         restore: () -> Unit,
         startServices: () -> Unit,
-    ) {
+    ): AsyncServerSessionStartup {
         startupScope?.cancel()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         startupScope = scope
-        startup = AsyncServerSessionStartup(scope, restore, startServices, Dispatchers.IO).also { it.start() }
+        val pending = AsyncServerSessionStartup(scope, restore, startServices, Dispatchers.IO)
+        startup = pending
+        pending.start()
+        return pending
     }
 
     suspend fun awaitReady() {

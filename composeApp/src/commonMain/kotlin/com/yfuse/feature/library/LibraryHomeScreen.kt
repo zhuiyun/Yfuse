@@ -832,7 +832,7 @@ private fun HeroCarousel(
     var resolvedArtworkUrl by remember(item.id, urls) { mutableStateOf<String?>(null) }
     val baseRatings = remember(item.id, item.ratings, item.communityRating, item.criticRating) { item.displayRatings() }
     val slideRatings =
-        com.yfuse.core.designsystem.rememberPlatformRatings(
+        com.yfuse.feature.ratings.rememberPlatformRatings(
             sharedKey,
             item.type,
             item.providerIds,
