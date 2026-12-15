@@ -242,10 +242,12 @@ internal class AndroidTransportMediaDataSource(
                     val window = playbackWindow
                     cacheValidated &&
                         !closed &&
+                        foregroundRead == null &&
+                        !prefetchBackoff.isActive() &&
                         allowsSpeculativeWork() &&
                         memoryLease.limitBytes >= 4L * blockSize &&
                         window.playing &&
-                        window.bufferedUs >= window.minimumWarmBufferUs &&
+                        window.bufferedUs / window.speed >= window.minimumWarmBufferUs &&
                         effectiveThroughput(System.nanoTime()) >
                         mediaBitRateBitsPerSecond.toDouble() * window.speed * 1.1
                 },

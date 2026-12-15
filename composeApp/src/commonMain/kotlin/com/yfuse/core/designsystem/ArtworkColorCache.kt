@@ -50,6 +50,10 @@ internal class ArtworkColorCache(
     private val colors = linkedMapOf<ArtworkColorKey, Int>()
     private val flights = mutableMapOf<ArtworkColorKey, Flight>()
 
+    @Volatile private var snapshot: Map<ArtworkColorKey, Int> = emptyMap()
+
+    fun peek(key: ArtworkColorKey): Int? = snapshot[key.copy(url = artworkIdentity(key.url))]
+
     init {
         require(maxEntries > 0)
     }
@@ -58,14 +62,15 @@ internal class ArtworkColorCache(
         key: ArtworkColorKey,
         extract: suspend () -> Int?,
     ): Int? {
+        val cacheKey = key.copy(url = artworkIdentity(key.url))
         val flight =
             mutex.withLock {
-                colors.remove(key)?.let {
-                    colors[key] = it
+                colors.remove(cacheKey)?.let {
+                    colors[cacheKey] = it
                     return it
                 }
                 flights
-                    .getOrPut(key) {
+                    .getOrPut(cacheKey) {
                         val token = Any()
                         val work =
                             scope.async(start = CoroutineStart.LAZY) {
@@ -74,9 +79,10 @@ internal class ArtworkColorCache(
                                 if (value != null) {
                                     mutex.withLock {
                                         currentCoroutineContext().ensureActive()
-                                        if (flights[key]?.token === token) {
-                                            colors[key] = value
+                                        if (flights[cacheKey]?.token === token) {
+                                            colors[cacheKey] = value
                                             while (colors.size > maxEntries) colors.remove(colors.keys.first())
+                                            snapshot = colors.toMap()
                                             if (key.sample == ArtworkColorSample.Dominant) {
                                                 ArtworkPlaceholderColors.record(key.url, value)
                                             }
@@ -97,7 +103,7 @@ internal class ArtworkColorCache(
                 mutex.withLock {
                     flight.subscribers--
                     if (flight.subscribers == 0) {
-                        if (flights[key] === flight) flights.remove(key)
+                        if (flights[cacheKey] === flight) flights.remove(cacheKey)
                         flight.result.cancel()
                     }
                 }

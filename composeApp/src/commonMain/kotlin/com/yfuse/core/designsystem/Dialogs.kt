@@ -328,21 +328,11 @@ fun GlassDialog(
         val palette = LocalPalette.current
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
         val material = glassMaterialsFor(materialDark)
-        // Keep labels legible even above high-contrast artwork or a second dialog.
-        val popoverMaterial =
-            material.copy(
-                opacity =
-                    if (materialDark) {
-                        material.opacity.coerceIn(0.82f, 0.95f)
-                    } else {
-                        material.opacity.coerceIn(0.78f, 0.94f)
-                    },
-                scrim = 0f,
-            )
+        val popoverMaterial = material.copy(scrim = if (dimBackground) 0.45f else 0f)
         // The grey pane is not the page: `body` and `sub2` were measured against `background`
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
         // from here, so the 48 call sites keep writing `palette.body` and get the right ink.
-        val opaqueGlass = !backdropBlurAvailable()
+        val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass || !backdropBlurAvailable()
         val dialogPalette = rememberPopupPalette(popoverMaterial, palette, materialDark, opaqueGlass)
         // A panel docked somewhere grows from where it is docked: the eye is already there. Only
         // a panel that sits in the middle of the screen grows from its own centre, which is what
@@ -849,19 +839,15 @@ fun OverlayOptionRow(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val choice = role != Role.Button
-    val selection =
-        if (selected && !destructive && selectionBorderColor == null) rememberGlassSelectionStyle() else null
     val fill =
         when {
-            destructive -> palette.errorContainer.copy(alpha = 0.52f)
-            selected -> accent.container
-            else -> palette.card2
+            destructive -> palette.error.copy(alpha = 0.10f)
+            selected -> accent.accent.copy(alpha = 0.12f)
+            else -> Color.Transparent
         }
-    val materialBorder = if (selected || destructive) null else palette.border
     val ink =
         when {
             destructive -> palette.error
-            selection != null -> selection.contentColor
             selected -> accent.accent
             else -> palette.text
         }
@@ -875,19 +861,10 @@ fun OverlayOptionRow(
                 onClick = onClick,
             ).then(if (choice) Modifier.semantics { this.selected = selected } else Modifier)
             .heightIn(min = MinTouchTarget)
+            .mutedGlassControl(AppShapes.chip, fill, null)
             .then(
-                if (selection != null) {
-                    Modifier.glassSelection(style = selection)
-                } else {
-                    Modifier.mutedGlassControl(AppShapes.chip, fill, materialBorder)
-                },
-            ).then(
-                if (selected && selection == null) {
-                    Modifier.border(
-                        selectionBorderWidth,
-                        selectionBorderColor ?: glassControlHighlight(accent, palette.isDark),
-                        AppShapes.chip,
-                    )
+                if (selected && LocalAccessibilityOptions.current.increaseContrast) {
+                    Modifier.border(selectionBorderWidth, selectionBorderColor ?: ink, AppShapes.chip)
                 } else {
                     Modifier
                 },
@@ -914,7 +891,7 @@ fun OverlayOptionRow(
                 Text(
                     description,
                     style = AppTypography.caption.regular,
-                    color = selection?.contentColor ?: palette.sub2,
+                    color = palette.sub2,
                 )
             }
         }
@@ -926,19 +903,13 @@ fun OverlayOptionRow(
         ) {
             if (selected) {
                 Box(
-                    Modifier.size(CheckBadgeSize).then(
-                        if (selection != null) {
-                            Modifier.border(0.75.dp, selection.rimTop, CircleShape)
-                        } else {
-                            Modifier.clip(CircleShape).background(accent.accent)
-                        },
-                    ),
+                    Modifier.size(CheckBadgeSize).clip(CircleShape).background(accent.accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         AppIcons.Check,
                         contentDescription = null,
-                        tint = selection?.contentColor ?: accent.onAccent,
+                        tint = accent.onAccent,
                         modifier = Modifier.size(CheckGlyphSize),
                     )
                 }

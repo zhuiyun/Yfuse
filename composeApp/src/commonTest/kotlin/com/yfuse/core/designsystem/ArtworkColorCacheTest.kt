@@ -16,6 +16,30 @@ class ArtworkColorCacheTest {
     private fun key(url: String) = ArtworkColorKey(url, ArtworkColorSample.Dominant)
 
     @Test
+    fun heroAndThumbnailRenditionsReuseTheSameExtractedColor() =
+        runTest {
+            val cache = ArtworkColorCache(backgroundScope)
+            val thumbnail = key("https://server/Items/one/Images/Primary?tag=v1&maxHeight=600&api_key=a")
+            val hero = key("https://server/Items/one/Images/Primary?tag=v1&maxHeight=1920&api_key=a")
+            cache.get(thumbnail) { 42 }
+            assertEquals(42, cache.peek(hero))
+            assertEquals(42, cache.get(hero) { error("Already sampled this artwork") })
+            assertEquals(null, cache.peek(key("https://server/Items/one/Images/Primary?tag=v2")))
+        }
+
+    @Test
+    fun returningArtworkCanUseItsColorBeforeLaunchingAnEffect() =
+        runTest {
+            val cache = ArtworkColorCache(backgroundScope, maxEntries = 1)
+            assertEquals(null, cache.peek(key("first")))
+            cache.get(key("first")) { 42 }
+            assertEquals(42, cache.peek(key("first")))
+            cache.get(key("second")) { 24 }
+            assertEquals(null, cache.peek(key("first")))
+            assertEquals(24, cache.peek(key("second")))
+        }
+
+    @Test
     fun equal_requests_share_work_and_one_hidden_subscriber_does_not_cancel_the_other() =
         runTest {
             val cache = ArtworkColorCache(backgroundScope)

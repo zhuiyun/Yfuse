@@ -1,7 +1,5 @@
 package com.yfuse.feature.player
 
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,7 +7,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.yfuse.core.data.ThemePreferences
+import com.yfuse.core.designsystem.ConfirmDialog
+import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.designsystem.resolveDark
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.DecoderMode
 import com.yfuse.core.model.PlayerEngine
@@ -39,12 +47,41 @@ import java.io.File
  * Every check here runs on the intent itself, not on the manifest filter, because an explicit
  * intent reaches an exported activity without passing any filter.
  */
-class ExternalPlaybackActivity : Activity() {
+class ExternalPlaybackActivity : ComponentActivity() {
+    private data class Prompt(
+        val title: String,
+        val message: String,
+        val confirmLabel: String,
+        val onConfirm: () -> Unit,
+        val onDismiss: () -> Unit,
+    )
+
+    private var prompt by mutableStateOf<Prompt?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val metadata = ExternalMetadataLookup()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val appearance = GlobalContext.getOrNull()?.getOrNull<ThemePreferences>()
+        setContent {
+            val dark =
+                appearance
+                    ?.mode
+                    ?.collectAsState()
+                    ?.value
+                    ?.resolveDark(isSystemInDarkTheme()) ?: isSystemInDarkTheme()
+            YfuseTheme(dark = dark) {
+                prompt?.let { question ->
+                    ConfirmDialog(
+                        title = question.title,
+                        message = question.message,
+                        confirmLabel = question.confirmLabel,
+                        onConfirm = question.onConfirm,
+                        onDismiss = question.onDismiss,
+                    )
+                }
+            }
+        }
         scope.launch {
             val refusal =
                 try {
@@ -64,13 +101,7 @@ class ExternalPlaybackActivity : Activity() {
             if (refusal == null || isFinishing || isDestroyed) {
                 finish()
             } else {
-                AlertDialog
-                    .Builder(this@ExternalPlaybackActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("无法打开视频")
-                    .setMessage(refusal)
-                    .setPositiveButton("返回来源应用") { _, _ -> finish() }
-                    .setOnCancelListener { finish() }
-                    .show()
+                prompt = Prompt("无法打开视频", refusal, "返回来源应用", ::finish, ::finish)
             }
         }
     }
@@ -171,19 +202,18 @@ class ExternalPlaybackActivity : Activity() {
      */
     private suspend fun confirmLocalNetworkTarget(): Boolean {
         val answer = CompletableDeferred<Boolean>()
-        val dialog =
-            AlertDialog
-                .Builder(this@ExternalPlaybackActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("打开本机或局域网中的视频？")
-                .setMessage("另一个应用请 Yfuse 打开一个指向这台设备或局域网的链接。只有在你信任这个应用时才继续。")
-                .setPositiveButton("打开") { _, _ -> answer.complete(true) }
-                .setNegativeButton("取消") { _, _ -> answer.complete(false) }
-                .setOnCancelListener { answer.complete(false) }
-                .show()
+        prompt =
+            Prompt(
+                title = "打开本机或局域网中的视频？",
+                message = "另一个应用请 Yfuse 打开一个指向这台设备或局域网的链接。只有在你信任这个应用时才继续。",
+                confirmLabel = "打开",
+                onConfirm = { answer.complete(true) },
+                onDismiss = { answer.complete(false) },
+            )
         return try {
             answer.await()
         } finally {
-            dialog.dismiss()
+            prompt = null
         }
     }
 

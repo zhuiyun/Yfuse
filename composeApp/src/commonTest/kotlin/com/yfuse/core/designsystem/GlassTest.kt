@@ -10,6 +10,17 @@ import kotlin.test.assertTrue
 
 class GlassTest {
     @Test
+    fun popupInkIsMeasuredAgainstTheSameUndimmedSurfaceThatIsPainted() {
+        for (page in listOf(LightPalette, DarkPalette)) {
+            val glass = glassMaterialsFor(page.isDark).copy(scrim = 0f)
+            val expected = glass.panelBody(page.isDark, false).compositeOver(page.background)
+            assertEquals(expected, glass.perceivedSurface(page, false))
+            val ink = glass.contentPalette(page).body
+            assertTrue(artworkPageContrastRatio(ink, expected) >= GlassMaterial.MIN_TEXT_CONTRAST)
+        }
+    }
+
+    @Test
     fun floating_controls_keep_their_ink_readable_over_extreme_artwork() {
         for (dark in listOf(false, true)) {
             val backdrop = if (dark) Color.White else Color.Black

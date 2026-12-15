@@ -132,6 +132,7 @@ internal fun PlayerRootControls(
     onRefreshEpisodes: () -> Unit,
 ) {
     val context = LocalContext.current
+    val openExternal = rememberExternalPlayerOpener(context) { PlayerNotices.show("未找到可处理此视频的外部播放器") }
     val state by stateSource
     val castState by castStateSource
     val watchState by watchStateSource
@@ -846,15 +847,13 @@ internal fun PlayerRootControls(
                                             "User-Agent" to it,
                                         )
                                     }.orEmpty()
-                            openExternalPlayerConfirmingCredential(
-                                context = context,
-                                mediaUrl = mediaUrl,
-                                title = item.title,
-                                positionMs = livePlayback.value.positionMs,
-                                headers = handoverHeaders,
-                                onUnavailable = {
-                                    PlayerNotices.show("未找到可处理此视频的外部播放器")
-                                },
+                            openExternal(
+                                ExternalPlayerRequest(
+                                    mediaUrl,
+                                    item.title,
+                                    livePlayback.value.positionMs,
+                                    handoverHeaders,
+                                ),
                             )
                         }
                     },

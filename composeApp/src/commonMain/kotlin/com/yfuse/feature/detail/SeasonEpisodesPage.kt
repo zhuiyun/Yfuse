@@ -69,7 +69,6 @@ import com.yfuse.core.designsystem.PosterWatchedBadge
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassPageGround
-import com.yfuse.core.designsystem.heroScrim
 import com.yfuse.core.designsystem.motionAwareScrollToItem
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItemsIndexed
@@ -307,7 +306,6 @@ private fun SeasonEpisodeList(
                         contentDescription = style.seriesName,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Box(Modifier.fillMaxSize().background(heroScrim(palette.background)))
                     Column(
                         Modifier
                             .align(Alignment.BottomStart)

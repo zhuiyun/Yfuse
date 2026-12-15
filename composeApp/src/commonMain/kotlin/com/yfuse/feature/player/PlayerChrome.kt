@@ -117,7 +117,7 @@ import kotlinx.coroutines.isActive
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-internal val TrickplayPreviewWidth = 160.dp
+internal val TrickplayPreviewWidth = 224.dp
 
 /**
  * In-player failure overlay backed by the redesigned [PlaybackErrorSurface].
@@ -674,20 +674,10 @@ internal fun TrickplayPreview(
                     trace.shown(positionMs)
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
-            }.then(
-                if (image == null) {
-                    Modifier
-                } else {
-                    Modifier
-                        .shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
-                        .clip(previewShape)
-                        .border(
-                            com.yfuse.core.designsystem.Dimens.hairline,
-                            Color.White.copy(alpha = 0.22f),
-                            previewShape,
-                        )
-                },
-            ),
+            }.shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
+            .clip(previewShape)
+            .background(Color.Black.copy(alpha = 0.78f))
+            .border(com.yfuse.core.designsystem.Dimens.hairline, Color.White.copy(alpha = 0.16f), previewShape),
     ) {
         key(storyboard, trace) {
             ScrubPreviewPicture(image, formatTime(positionMs))
@@ -721,7 +711,14 @@ internal fun TrickplayPreview(
                 )
             }
             Text(
-                timeSuffix?.let { "${formatTime(positionMs)} · $it" } ?: formatTime(positionMs),
+                timeSuffix?.let { "${formatTime(positionMs)} · $it" }
+                    ?: if (image.exact) {
+                        formatTime(
+                            positionMs,
+                        )
+                    } else {
+                        "≈ ${formatTime(image.samplePositionMs ?: positionMs)}"
+                    },
                 style = AppTypography.caption.strong.copy(shadow = TrickplayCaptionShadow),
                 color = Color.White,
                 maxLines = 1,

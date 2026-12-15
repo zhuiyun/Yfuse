@@ -145,7 +145,7 @@ internal class AndroidDemuxReadAheadNode(
                 }
         synchronized(monitor) {
             highWatermarkUs = high
-            lowWatermarkUs = (high / 2L).coerceAtLeast(MINIMUM_LOW_WATERMARK_US)
+            lowWatermarkUs = (high / 4L * 3L).coerceAtLeast(MINIMUM_LOW_WATERMARK_US)
             maximumQueueBytes =
                 estimatedBytes
                     ?.times(QUEUE_HEADROOM_NUMERATOR)

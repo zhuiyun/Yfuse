@@ -17,6 +17,50 @@ import kotlin.test.assertTrue
 
 class AndroidForwardCacheWarmerTest {
     @Test
+    fun `a seek arriving during cancellation starts its new window without another tick`() {
+        val directory = Files.createTempDirectory("forward-cache-handoff").toFile()
+        val executor = Executors.newSingleThreadExecutor()
+        val cache = AndroidYCoreBlockCache(directory, YCacheIdentity("test", "video"), 64, 1024)
+        val started = CountDownLatch(1)
+        val releaseOld = CountDownLatch(1)
+        val loadedNew = CountDownLatch(1)
+        val warmer =
+            AndroidForwardCacheWarmer(
+                cache,
+                executor,
+                ::UnusedCacheTransport,
+                load = { index, _, cancelled ->
+                    if (index == 3L) {
+                        started.countDown()
+                        assertTrue(releaseOld.await(2, TimeUnit.SECONDS))
+                        assertTrue(cancelled())
+                        throw java.io.IOException("old transport closed")
+                    }
+                    assertEquals(8L, index)
+                    loadedNew.countDown()
+                    ByteArray(64) to 1024L
+                },
+                canWarm = { true },
+            )
+        try {
+            warmer.updateWindow(3, 4)
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            warmer.updateWindow(8, 9)
+            releaseOld.countDown()
+            assertTrue(loadedNew.await(2, TimeUnit.SECONDS))
+            executor.submit {}.get(2, TimeUnit.SECONDS)
+            assertTrue(cache.awaitPendingWrites(2_000L))
+            assertNull(cache.cachedBlockLength(3))
+            assertEquals(64, cache.cachedBlockLength(8))
+        } finally {
+            releaseOld.countDown()
+            warmer.close()
+            executor.shutdownNow()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `disk warming respects the window and skips cached blocks`() {
         val directory = Files.createTempDirectory("forward-cache-test").toFile()
         val executor = Executors.newSingleThreadExecutor()

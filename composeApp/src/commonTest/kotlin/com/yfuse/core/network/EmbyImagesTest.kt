@@ -44,6 +44,25 @@ class EmbyImagesTest {
             people = emptyList(),
         )
 
+    @Test
+    fun historyEpisodeWithPersistedStillUsesTheSeriesPoster() {
+        val stale =
+            detail.copy(
+                id = "episode",
+                type = "Episode",
+                seriesId = "series1",
+                posterItemId = "episode",
+                posterTag = "still",
+            )
+        val url = EmbyImages.poster("http://emby", stale, accessToken = "t")
+        assertNotNull(url)
+        assertTrue("/Items/series1/Images/Primary?" in url)
+        assertFalse("tag=still" in url)
+        assertTrue("api_key=t" in url)
+        val resolved = stale.copy(posterItemId = "series1", posterTag = "series-tag")
+        assertTrue("tag=series-tag" in EmbyImages.poster("http://emby", resolved).orEmpty())
+    }
+
     /**
      * The blank-artwork bug this pins: a server that requires authentication answers 401
      * to a token-less image request, so a builder that quietly drops the token takes a

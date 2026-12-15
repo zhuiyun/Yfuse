@@ -71,7 +71,6 @@ import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HeroInk
-import com.yfuse.core.designsystem.HeroPageFade
 import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LiftMenu
@@ -89,10 +88,7 @@ import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cssLinearGradient
-import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.heroPanelBrush
-import com.yfuse.core.designsystem.heroTopScrim
 import com.yfuse.core.designsystem.isSharedMediaArtworkActive
 import com.yfuse.core.designsystem.liftExpansionTarget
 import com.yfuse.core.designsystem.liftable
@@ -266,7 +262,7 @@ internal fun rememberTopBarProgress(
 // ---------------------------------------------------------------- chrome
 
 /**
- * Backdrop under [heroScrim]. It lags the list on scroll and grows on over-drag; the
+ * Unmasked artwork. It lags the list on scroll and grows on over-drag; the
  * back affordance lives in [DetailTopBar] so it survives past the artwork.
  */
 @Composable
@@ -328,7 +324,6 @@ internal fun Hero(
                     .sharedMediaArtwork(sharedKey)
                     .playerArtworkSource(sharedKey, urls)
                     .fillMaxSize()
-                    .fadeIntoPage()
                     .graphicsLayer {
                         val scale = 1f + (Motion.DETAIL_HERO_SCALE_FROM - 1f) * (1f - entrance.value)
                         scaleX = scale
@@ -354,22 +349,7 @@ internal fun Hero(
                     modifier = imageModifier,
                 )
             }
-            HeroTrailer(trailerUrls, Modifier.fillMaxSize().fadeIntoPage())
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(heroTopScrim()),
-            )
-            // Frame-synchronized smootherstep color bridge matching the animated page ground.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(HeroPageFade)
-                    .drawBehind {
-                        drawRect(heroPanelBrush(surfaceColor.value, this, height = HeroPageFade))
-                    },
-            )
+            HeroTrailer(trailerUrls, Modifier.fillMaxSize())
         }
     }
 }
@@ -638,7 +618,7 @@ private object TopBarKeyFocusShape : Shape {
 
 // ---------------------------------------------------------------- information sheet
 
-/** A local scrim follows the measured caption, even when larger type changes its height. */
+/** Caption content leaves the underlying poster pixels unchanged. */
 @Composable
 internal fun TitleBlock(
     detail: MediaDetail,
@@ -665,24 +645,7 @@ internal fun TitleBlock(
     Column(
         modifier
             .fillMaxWidth()
-            .drawBehind {
-                val inset = Dimens.pageHorizontal.toPx()
-                val fade = 64.dp.toPx()
-                val ink = Color.Black.copy(alpha = 0.70f)
-                drawRect(
-                    brush =
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            (fade / (size.height + fade * 2)) to ink,
-                            (1f - fade / (size.height + fade * 2)) to ink,
-                            1f to Color.Transparent,
-                            startY = -fade,
-                            endY = size.height + fade,
-                        ),
-                    topLeft = Offset(-inset, -fade),
-                    size = Size(size.width + inset * 2, size.height + fade * 2),
-                )
-            }.padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         com.yfuse.core.designsystem.CinemaClearLogoOrTitle(

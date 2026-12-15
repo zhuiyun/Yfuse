@@ -460,8 +460,10 @@ fun BaseItemDto.toMediaDetail(): MediaDetail {
     val backdropTag = ownBackdrop ?: parentBackdrop
 
     val ownPoster = ImageTags?.get("Primary")
-    val posterId = if (ownPoster != null) Id else SeriesId ?: Id
-    val posterTag = ownPoster ?: SeriesPrimaryImageTag
+    // Episode Primary is a landscape still, not the show poster used by the detail hero.
+    val useSeriesPoster = Type in setOf("Episode", "Season") && !SeriesId.isNullOrBlank()
+    val posterId = if (useSeriesPoster) SeriesId!! else Id
+    val posterTag = if (useSeriesPoster) SeriesPrimaryImageTag else ownPoster
 
     return MediaDetail(
         parentId = ParentId,

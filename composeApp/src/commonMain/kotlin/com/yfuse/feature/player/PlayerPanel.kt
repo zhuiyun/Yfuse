@@ -91,15 +91,15 @@ private val PlayerPopupMaxHeight = 252.dp
 internal val PlayerPanelShape = RoundedCornerShape(topStart = Dimens.large, bottomStart = Dimens.large)
 
 private const val PLAYER_GLASS_RGB = 0x17222C
-private const val PLAYER_POPUP_OPACITY = 0.72f
-private const val PLAYER_DRAWER_OPACITY = 0.76f
+private val PLAYER_POPUP_OPACITY = glassMaterialsFor(true).opacity
+private val PLAYER_DRAWER_OPACITY = glassMaterialsFor(true).opacity
 
 // A white video frame plus the upper bevel is the brightest field the text can meet.
 private val playerPanelPalette =
     DarkPalette.run {
         val tint = Color(PLAYER_GLASS_RGB or (0xFF shl 24))
         val brightFrame = tint.copy(alpha = PLAYER_POPUP_OPACITY).compositeOver(Color.White)
-        val surface = Color.White.copy(alpha = 0.065f).compositeOver(brightFrame)
+        val surface = Color.White.copy(alpha = 0.025f).compositeOver(brightFrame)
         copy(
             background = tint,
             body = readableSurfaceInk(body, surface),
@@ -122,8 +122,6 @@ internal fun Modifier.playerPanelGlass(
             glassMaterialsFor(true).copy(
                 tintRgb = PLAYER_GLASS_RGB,
                 opacity = opacity,
-                rim = 0.38f,
-                rimWidth = 0.75f,
                 ink = GlassInk.Light,
             ),
         translucentOverVideo = !LocalMotionBudget.current.reduced,

@@ -257,7 +257,8 @@ internal fun rememberScrubBitmap(
 
     val latestFrameMs = rememberUpdatedState(frameMs)
     val latestTrace = rememberUpdatedState(trace)
-    LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace, probe) {
+    val latestProbe = rememberUpdatedState(probe)
+    LaunchedEffect(session, evidence.sessionId, probeCachedFrame, trace) {
         snapshotFlow { latestFrameMs.value }
             .filterNotNull()
             .conflate()
@@ -281,7 +282,7 @@ internal fun rememberScrubBitmap(
                             } ?: false
                         },
                     ) {
-                        session.decode(targetMs, request, verifyTimestamp = probe && !probeCachedFrame) {
+                        session.decode(targetMs, request, verifyTimestamp = latestProbe.value && !probeCachedFrame) {
                             latestFrameMs.value == targetMs && latestTrace.value === request
                         }
                     }
@@ -296,7 +297,7 @@ internal fun rememberScrubBitmap(
                 val decision =
                     scrubDecodeDisposition(
                         sameSession = now.sessionId == evidence.sessionId,
-                        stillEligible = session.frameTime(now, targetMs, probe) != null,
+                        stillEligible = session.frameTime(now, targetMs, latestProbe.value) != null,
                         sameRequest = latestTrace.value === request && latestFrameMs.value == targetMs,
                     )
                 if (decision == ScrubDecodeDisposition.Discard) {
@@ -307,11 +308,9 @@ internal fun rememberScrubBitmap(
                     // new position, but keep the valid image under its original timestamp.
                     val image = bitmap.asImageBitmap()
                     session.cacheBitmap(evidence.sessionId, targetMs, image)
-                    if (decision == ScrubDecodeDisposition.Display) {
-                        lastDecoded = targetMs to image
-                    } else {
-                        request?.discarded("target_changed")
-                    }
+                    // Publish under its real timestamp, even if the finger moved while decoding.
+                    lastDecoded = targetMs to image
+                    if (decision != ScrubDecodeDisposition.Display) request?.discarded("target_changed")
                 }
             }
     }
@@ -333,7 +332,11 @@ internal fun rememberScrubBitmap(
         if (trace != null) SideEffect { trace.selectedSample(frameMs) }
         return ScrubPreviewImage(bitmap, exact = true)
     }
-    if (trace == null || probe) return null
+    if (trace == null) return null
+    heldScrubSample(previewPosition, lastDecoded, rangeAtTarget, session.isLocal)?.let { (at, bitmap) ->
+        return ScrubPreviewImage(bitmap, exact = false, samplePositionMs = at)
+    }
+    if (probe) return null
     val nearby =
         nearbyScrubSample(previewPosition, frameMs, rangeAtTarget) {
             session.cachedBitmap(evidence.sessionId, it)
@@ -498,7 +501,7 @@ private class LocalFramePreviewSession(
     suspend fun warmThumbnails() {
         var lastAttempt: Pair<String, Long>? = null
         while (true) {
-            delay(1_000L)
+            delay(400L)
             if (!AndroidPlaybackMemoryBudget.allowsSpeculativeWork) {
                 synchronized(bitmapCacheLock) { bitmapCache.trimToSize(8) }
                 continue

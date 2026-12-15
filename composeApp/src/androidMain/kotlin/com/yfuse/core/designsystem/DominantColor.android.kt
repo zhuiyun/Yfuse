@@ -65,7 +65,7 @@ private fun rememberExtractedArtworkColor(key: ArtworkColorKey?): Int? {
     val context = LocalContext.current.applicationContext
     val visible = LocalRouteVisible.current
     // Retained routes keep their result. A new image starts empty, even under a shared saveable slot.
-    var colorArgb by remember(key) { mutableStateOf<Int?>(null) }
+    var colorArgb by remember(key) { mutableStateOf(key?.let(artworkColors::peek)) }
     LaunchedEffect(key, visible) {
         if (key == null || !visible || colorArgb != null) return@LaunchedEffect
         colorArgb = artworkColors.get(key) { extractArtworkColor(context, key) }
