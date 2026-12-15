@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
+import com.yfuse.app.rootListBottomInset
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.formatWatchedAgo
 import com.yfuse.core.designsystem.ActionToast
@@ -188,18 +189,19 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         if (refreshing) return@LaunchedEffect
         nowEpochMs = System.currentTimeMillis()
     }
-    val visibleServers =
-        remember(state.servers, health, lastWatched, listFilter) {
-            filterAndSortServers(state.servers, health, lastWatched, listFilter)
-        }
-    val currentServer =
-        remember(state.servers, state.defaultServerId) {
-            state.servers.firstOrNull { it.id == state.defaultServerId }
-        }
     val cards =
-        remember(currentServer, visibleServers) {
-            listOfNotNull(currentServer) + visibleServers.filterNot { it.id == currentServer?.id }
+        remember(state.servers, health, lastWatched, listFilter, state.defaultServerId) {
+            filterAndSortServers(state.servers, health, lastWatched, listFilter, state.defaultServerId)
         }
+    LaunchedEffect(listFilter) {
+        if (listFilter != ServerListFilter() || gridState.firstVisibleItemIndex > 0) gridState.requestScrollToItem(0)
+    }
+    LaunchedEffect(state.initialized, state.servers) {
+        if (state.initialized && state.servers.isEmpty()) {
+            component.setAccountFilter(null)
+            component.setLatencyFilter(ServerLatencyFilter.All)
+        }
+    }
     val onlineServerCount =
         remember(state.servers, health) {
             state.servers.count {
@@ -211,17 +213,36 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     val serversBackdrop = rememberBackdropState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hasServers = state.servers.isNotEmpty()
-    val defaultHeaderReserve = 52.dp
+    val hasShares =
+        canManage &&
+            component.fileSources.sources
+                .collectAsState()
+                .value
+                .isNotEmpty()
+    var panel by remember(component, canManage) { mutableStateOf<SourcePanel?>(null) }
+    val showGuide = canManage && !hasServers && !hasShares && needsSourceGuide(panel)
+    val choose: (SourceChoice) -> Unit = { choice ->
+        panel = null
+        if (component.access.value.canManageServers) {
+            when (choice) {
+                SourceChoice.Server -> component.openAddServer()
+                SourceChoice.Share -> component.fileSources.openAdd()
+                SourceChoice.Iptv -> panel = SourcePanel.Iptv
+                SourceChoice.Wifi -> panel = SourcePanel.Wifi
+            }
+        }
+    }
+    val defaultHeaderReserve = 56.dp
     var measuredHeaderHeightPx by remember { mutableStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val headerReserve =
         if (measuredHeaderHeightPx > 0) {
-            with(density) { measuredHeaderHeightPx.toDp() } + Dimens.contentTop
+            with(density) { measuredHeaderHeightPx.toDp() } + Dimens.space.sm
         } else {
             defaultHeaderReserve
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val rows = layout == ServerLayout.List || largeText || maxWidth < 300.dp
+        val rows = layout == ServerLayout.List || largeText || maxWidth < 344.dp
         val gutter = serverPageInset(maxWidth, rows, Dimens.pageHorizontal)
         val gridColumns =
             when {
@@ -260,10 +281,10 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                             PaddingValues(
                                 start = gutter,
                                 end = gutter,
-                                top = statusTop + headerReserve + Dimens.contentTop,
+                                top = statusTop + headerReserve + Dimens.space.md,
                                 // Clears the dock however tall it is: three-key navigation and
                                 // large text both push it up past a fixed inset.
-                                bottom = floatingNavigationContentInset(),
+                                bottom = rootListBottomInset(),
                             ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -279,21 +300,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                     style = AppTypography.body.medium,
                                     color = palette.sub2,
                                     modifier = Modifier.padding(bottom = 4.dp),
-                                )
-                            }
-                        }
-
-                        if (canManage) {
-                            motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {
-                                com.yfuse.feature.filesource
-                                    .FileSourcesSection(component.fileSources)
-                            }
-                        }
-                        // A child profile's empty page is the note above: it has no way to add one.
-                        if (state.servers.isEmpty() && canManage) {
-                            motionItem(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                                EmptyServers(
-                                    onAdd = { component.store.accept(ServersIntent.OpenAddDialog) },
                                 )
                             }
                         }
@@ -345,12 +351,10 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 modifier = cardMotion,
                             )
                         }
-                        if (state.servers.any { it.id != state.defaultServerId } &&
-                            cards.none { it.id != state.defaultServerId }
-                        ) {
+                        if (hasServers && cards.isEmpty()) {
                             motionItem(key = "filtered-empty", span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
-                                    "没有其他符合当前筛选的服务器",
+                                    "没有符合当前筛选的服务器",
                                     style = AppTypography.body.medium,
                                     color = palette.sub2,
                                     modifier = Modifier.padding(bottom = 8.dp),
@@ -361,6 +365,17 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                     component.setAccountFilter(null)
                                     component.setLatencyFilter(ServerLatencyFilter.All)
                                 }) { Text("重置筛选") }
+                            }
+                        }
+                        if (canManage) {
+                            motionItem(key = "source-choices", span = { GridItemSpan(maxLineSpan) }) {
+                                if (showGuide) SourceOptions(choose) else SourceShortcuts(choose)
+                            }
+                            if (hasShares) {
+                                motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {
+                                    com.yfuse.feature.filesource
+                                        .FileSourcesSection(component.fileSources)
+                                }
                             }
                         }
                     }
@@ -383,7 +398,12 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         )
         ServersHeader(
             hasServers = hasServers,
-            onAdd = { component.store.accept(ServersIntent.OpenAddDialog) }.takeIf { canManage },
+            onAdd =
+                if (canManage) {
+                    { panel = SourcePanel.Add }
+                } else {
+                    null
+                },
             refreshing = refreshing,
             onRefreshAll = { requestRefresh(false) },
             filter = listFilter,
@@ -394,7 +414,8 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = gutter, vertical = Dimens.contentTop)
+                    .padding(horizontal = gutter)
+                    .padding(top = Dimens.space.sm)
                     .let { base ->
                         base.onSizeChanged { measuredHeaderHeightPx = it.height }
                     },
@@ -412,6 +433,9 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         }
     }
 
+    if (canManage) {
+        SourceDialog(panel = panel, choose = choose, dismiss = { panel = null })
+    }
     actionsFor?.let { server ->
         ServerActionsDialog(
             server = server,

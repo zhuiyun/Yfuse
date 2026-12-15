@@ -134,6 +134,47 @@ class ServerListPolicyTest {
         )
     }
 
+    @Test
+    fun currentServerIsPinnedOnlyForMatchingResultsAndDefaultOrder() {
+        val saved = listOf(alice, bob, charlie)
+        val health =
+            mapOf(
+                alice.id to ServerHealth(ServerHealthStatus.Healthy, 95L),
+                bob.id to ServerHealth(ServerHealthStatus.Healthy, 720L),
+            )
+
+        fun result(filter: ServerListFilter) =
+            filterAndSortServers(
+                saved,
+                health,
+                mapOf("a" to 200L, "c" to 400L),
+                filter,
+                currentId = bob.id,
+            ).map { it.id }
+        assertEquals(listOf("b", "a", "c"), result(ServerListFilter()))
+        assertEquals(listOf("a", "c"), result(ServerListFilter(account = "Alice")))
+        assertEquals(listOf("a"), result(ServerListFilter(latency = ServerLatencyFilter.Stable)))
+        assertEquals(emptyList(), result(ServerListFilter(account = "missing")))
+        assertEquals(listOf("a", "b", "c"), result(ServerListFilter(sort = ServerSortOrder.Latency)))
+        assertEquals(listOf("c", "a", "b"), result(ServerListFilter(sort = ServerSortOrder.Recent)))
+        assertEquals(listOf("a", "c", "b"), result(ServerListFilter(sort = ServerSortOrder.Account)))
+        assertEquals(listOf(alice, bob, charlie), saved)
+    }
+
+    @Test
+    fun watchTimeAndConnectionHaveDistinctLabels() {
+        assertEquals("17 分钟前看过", serverWatchedLabel("17 分钟前"))
+        assertEquals("刚看过", serverWatchedLabel("刚看过"))
+        assertEquals("未看过", serverWatchedLabel("未看过"))
+        val healthy = ServerHealth(ServerHealthStatus.Healthy, 229L)
+        assertEquals("延迟 229 ms", serverStatusLabel(healthy, false, false))
+        assertEquals("延迟 786 ms · 较慢", serverStatusLabel(healthy.copy(latencyMs = 786), false, false))
+        assertEquals("延迟 1200 ms · 不稳定", serverStatusLabel(healthy.copy(latencyMs = 1200), false, false))
+        assertEquals("正在检查", serverStatusLabel(healthy, true, false))
+        assertEquals("需重新登录", serverStatusLabel(healthy, false, true))
+        assertEquals("无法连接", serverStatusLabel(healthy.copy(status = ServerHealthStatus.Offline), false, false))
+    }
+
     private fun server(
         id: String,
         user: String,

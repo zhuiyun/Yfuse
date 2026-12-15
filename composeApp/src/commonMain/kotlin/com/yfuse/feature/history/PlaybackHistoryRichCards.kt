@@ -1,15 +1,14 @@
 package com.yfuse.feature.history
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,13 +20,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
@@ -41,11 +43,11 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liftable
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
@@ -116,18 +118,87 @@ internal fun historyWatchedTimeLabel(
     }
 }
 
-/**
- * High-readability horizontal playback history card.
- *
- * Uses a clean composited surface with a restrained atmospheric backdrop hint on the far right,
- * keeping title, metadata, progress bar, and time readout sharp in both light and dark themes.
- */
+internal fun historyProgressText(row: PlaybackHistoryRow): String {
+    if (row.entry.completed) return "已看完"
+    val position = historyPositionLabel(row.entry.positionMs)
+    return if (row.durationMs > 0) "$position / ${historyPositionLabel(row.durationMs)}" else position
+}
+
+internal fun historySubtitle(row: PlaybackHistoryRow): String =
+    listOfNotNull(
+        row.episodeLabel,
+        row.server?.serverName?.takeIf(String::isNotBlank) ?: "来源需重新连接".takeIf { row.entry.media.serverId != null },
+    ).joinToString(" · ")
+
+/** Draw fractional pixels at the actual position. A separate marker makes sub-pixel progress visible. */
+@Composable
+private fun HistoryProgressTrack(
+    row: PlaybackHistoryRow,
+    track: Color,
+    fill: Color,
+) {
+    val progress = historyProgress(row)
+    Canvas(
+        Modifier.fillMaxWidth().height(6.dp).semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(row.progress, 0f..1f)
+        },
+    ) {
+        val height = 4.dp.toPx()
+        val y = (size.height - height) / 2
+        val width = size.width * progress
+        val corner = CornerRadius(height / 2)
+        drawRoundRect(track, Offset(0f, y), Size(size.width, height), corner)
+        if (width > 0f) {
+            drawRoundRect(fill, Offset(0f, y), Size(width, height), corner)
+            if (width < height) drawCircle(fill, size.height / 2, Offset(width, size.height / 2))
+        }
+    }
+}
+
+@Composable
+private fun HistoryPlayButton(
+    row: PlaybackHistoryRow,
+    featured: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    val colors = LocalAccentColors.current
+    val tint = if (row.entry.completed) palette.success else colors.accent
+    val action =
+        when {
+            row.entry.completed -> "重新播放"
+            row.entry.positionMs > 0L -> "继续播放"
+            else -> "播放"
+        }
+    Box(
+        modifier.size(MinTouchTarget).pressableTarget(
+            shape = CircleShape,
+            label = "$action${row.title}",
+            onClick = onClick,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(if (featured) 44.dp else 38.dp)
+                .clip(CircleShape)
+                .background(if (featured) colors.accent else tint.copy(alpha = 0.12f).compositeOver(palette.background))
+                .border(Dimens.hairline, tint.copy(alpha = 0.32f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Play, null, tint = if (featured) colors.onAccent else tint, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
 @Composable
 internal fun PlaybackHistoryRichRowCard(
     row: PlaybackHistoryRow,
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
     editMode: Boolean = false,
+    featured: Boolean = false,
     onContinue: (() -> Unit)?,
     onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
@@ -137,9 +208,7 @@ internal fun PlaybackHistoryRichRowCard(
     val entry = row.entry
     val urls = remember(row) { playbackHistoryPosterUrls(row) }
     val posterShape = AppShapes.thumb
-    val cardSurface = palette.card.compositeOver(palette.background)
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
-    val progressFraction = historyProgress(row)
     val progressFillColor = if (entry.completed) palette.success else accent
     val trackColor = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.09f)
     val watchedLabel = remember(entry.watchedAtEpochMs) { historyWatchedTimeLabel(entry.watchedAtEpochMs) }
@@ -178,7 +247,7 @@ internal fun PlaybackHistoryRichRowCard(
             .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
             .heightIn(min = 110.dp)
-            .glass(AppShapes.card, palette.card, cardBorder)
+            .glass(AppShapes.card, palette.card, if (featured) accent.copy(alpha = 0.36f) else cardBorder)
             .then(
                 if (rowMenu != null) {
                     Modifier.liftable(menu = rowMenu, onOpen = onOpen)
@@ -191,33 +260,9 @@ internal fun PlaybackHistoryRichRowCard(
                 onClick = sharedMediaOnClick(sharedKey, posterShape, onOpen),
             ),
     ) {
-        // Seamless alpha-masked poster echo on the right edge — avoids any hard seam over translucent glass.
-        Box(
-            Modifier
-                .fillMaxWidth(0.46f)
-                .height(110.dp)
-                .align(Alignment.CenterEnd)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush =
-                            Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                0.36f to Color.Black.copy(alpha = if (palette.isDark) 0.12f else 0.06f),
-                                1f to Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.18f),
-                            ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-        ) {
-            PlaybackHistoryPoster(urls, posterState)
-        }
         Row(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -240,16 +285,11 @@ internal fun PlaybackHistoryRichRowCard(
                     row.title,
                     style = AppTypography.body.strong,
                     color = palette.text,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle =
-                    listOfNotNull(
-                        row.server?.serverName,
-                        row.episodeLabel,
-                        entry.media.year?.toString(),
-                    ).joinToString(" · ")
-                if (subtitle.isNotBlank()) {
+                val subtitle = historySubtitle(row)
+                if (subtitle.isNotEmpty()) {
                     Text(
                         subtitle,
                         style = AppTypography.caption.regular,
@@ -258,52 +298,19 @@ internal fun PlaybackHistoryRichRowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val progressText =
-                    if (entry.completed) {
-                        "已看完"
-                    } else {
-                        val pos = historyPositionLabel(entry.positionMs)
-                        if (row.durationMs > 0L) "$pos / ${historyPositionLabel(row.durationMs)}" else pos
-                    }
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(trackColor),
-                    ) {
-                        if (progressFraction > 0f) {
-                            Box(
-                                Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(progressFraction.coerceIn(0.03f, 1f))
-                                    .clip(CircleShape)
-                                    .background(progressFillColor),
-                            )
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            progressText,
-                            style = AppTypography.caption.medium,
-                            color = if (entry.completed) palette.success else palette.sub,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (watchedLabel != null) {
-                            Text(
-                                watchedLabel,
-                                style = AppTypography.caption.regular,
-                                color = palette.sub2,
-                                maxLines = 1,
-                            )
-                        }
+                HistoryProgressTrack(row, trackColor, progressFillColor)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        historyProgressText(row),
+                        style = AppTypography.caption.medium,
+                        color = if (entry.completed) palette.success else palette.sub,
+                    )
+                    if (watchedLabel != null) {
+                        Text(watchedLabel, style = AppTypography.caption.regular, color = palette.sub2)
                     }
                 }
             }
@@ -323,38 +330,20 @@ internal fun PlaybackHistoryRichRowCard(
                     Icon(AppIcons.Close, null, tint = palette.error, modifier = Modifier.size(15.dp))
                 }
             } else if (onContinue != null) {
-                val playFill = accent.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
-                val playBorder = accent.copy(alpha = if (palette.isDark) 0.48f else 0.34f)
-                Box(
-                    Modifier
-                        .pressableTarget(
-                            shape = CircleShape,
-                            onClickLabel = if (entry.completed) "重新播放${row.title}" else "继续播放${row.title}",
-                            onClick = onContinue,
-                        ).size(38.dp)
-                        .liquidGlass(
-                            shape = CircleShape,
-                            fill = playFill,
-                            border = playBorder,
-                            over = cardSurface,
-                            sheen = 0.48f,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(AppIcons.Play, null, tint = accent, modifier = Modifier.size(16.dp))
-                }
+                HistoryPlayButton(row, featured, onContinue)
             }
         }
     }
 }
 
-/** Compact 16:10 landscape grid tile for the Grid view mode. */
+/** Keep the action above the text block even on a two-column phone grid. */
 @Composable
 internal fun PlaybackHistoryGridTile(
     row: PlaybackHistoryRow,
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
     editMode: Boolean = false,
+    featured: Boolean = false,
     onContinue: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
@@ -366,7 +355,6 @@ internal fun PlaybackHistoryGridTile(
     val urls = remember(row) { playbackHistoryPosterUrls(row) }
     val shape = AppShapes.card
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
-    val progressFraction = historyProgress(row)
     val tileMenu =
         if (!editMode && onDelete != null) {
             {
@@ -387,10 +375,10 @@ internal fun PlaybackHistoryGridTile(
     Box(
         modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 10f)
+            .heightIn(min = 58.dp + 84.dp * LocalDensity.current.fontScale)
             .clip(shape)
             .background(palette.card3)
-            .border(Dimens.hairline, cardBorder, shape)
+            .border(Dimens.hairline, if (featured) accent else cardBorder, shape)
             .then(
                 if (tileMenu != null) {
                     Modifier.liftable(menu = tileMenu, onOpen = onOpen)
@@ -405,14 +393,14 @@ internal fun PlaybackHistoryGridTile(
     ) {
         Box(
             Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .sharedMediaArtwork(sharedKey, shape, urls),
         ) {
             PlaybackHistoryPoster(urls, posterState)
         }
         Box(
             Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
@@ -427,8 +415,7 @@ internal fun PlaybackHistoryGridTile(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(end = if (!editMode && onContinue != null) 40.dp else 0.dp)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 56.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
@@ -438,52 +425,26 @@ internal fun PlaybackHistoryGridTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta =
-                listOfNotNull(
-                    if (entry.completed) "已看完" else historyPositionLabel(entry.positionMs),
-                    row.episodeLabel,
-                ).joinToString(" · ")
+            row.episodeLabel?.let {
+                Text(
+                    it,
+                    style = AppTypography.caption.medium.copy(shadow = HeroTextShadow),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                meta,
+                historyProgressText(row),
                 style = AppTypography.caption.medium.copy(shadow = HeroTextShadow),
-                color = Color.White.copy(alpha = 0.90f),
-                maxLines = 1,
+                color = Color.White,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp)
-                    .height(3.5.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.30f)),
-            ) {
-                if (progressFraction > 0f) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progressFraction.coerceIn(0.06f, 1f))
-                            .clip(CircleShape)
-                            .background(if (entry.completed) palette.success else accent),
-                    )
-                }
-            }
+            HistoryProgressTrack(row, Color.White.copy(alpha = 0.35f), if (entry.completed) palette.success else accent)
         }
         if (!editMode && onContinue != null) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 8.dp)
-                    .pressableTarget(
-                        shape = CircleShape,
-                        onClickLabel = if (entry.completed) "重新播放${row.title}" else "继续播放${row.title}",
-                        onClick = onContinue,
-                    ).size(34.dp)
-                    .clip(CircleShape)
-                    .background(HeroInk.copy(alpha = 0.84f))
-                    .border(Dimens.hairline, Color.White.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            HistoryPlayButton(row, featured, onContinue, Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
         if (editMode && onDelete != null) {
             Box(

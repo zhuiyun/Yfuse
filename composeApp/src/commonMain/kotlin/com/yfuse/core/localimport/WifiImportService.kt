@@ -21,6 +21,9 @@ data class WifiImportState(
 interface WifiImportService {
     val state: StateFlow<WifiImportState>
 
+    /** Read-only check for source onboarding. Never start a receiver or clean up uploads here. */
+    suspend fun hasImportedFiles(): Boolean
+
     suspend fun load()
 
     suspend fun start()

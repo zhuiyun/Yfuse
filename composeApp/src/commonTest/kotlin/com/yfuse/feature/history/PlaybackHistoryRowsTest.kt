@@ -335,6 +335,49 @@ class PlaybackHistoryRowsTest {
     }
 
     @Test
+    fun firstUnfinishedWorkKeepsItsExactPositionInBothLayouts() {
+        val entry = episode("tmdb:7/s1e2", "a", 10).copy(positionMs = 8_000L, durationMs = 7_580_000L)
+        val brief = PlaybackHistoryRow(entry, null, first)
+        val zero = brief.copy(entry = entry.copy(positionMs = 0L))
+        val almost = brief.copy(entry = entry.copy(positionMs = entry.durationMs - 1))
+        val finished = brief.copy(entry = entry.copy(completed = true))
+        assertEquals(0f, zero.progress)
+        assertEquals(8f / 7580f, brief.progress)
+        assertEquals("0:08 / 2:06:20", historyProgressText(brief))
+        assertEquals("已看完", historyProgressText(finished))
+        assertTrue(historySubtitle(brief).startsWith("第 1 季 · 第 2 集"))
+        assertTrue(almost.progress < 1f && almost.progress > 0.99f)
+        assertEquals(brief, listOf(finished, zero, brief, almost).firstResumeRow())
+        assertNull(
+            listOf(finished, zero, brief.copy(entry = entry.copy(positionMs = entry.durationMs))).firstResumeRow(),
+        )
+        val unknown = brief.copy(entry = entry.copy(durationMs = 0L))
+        assertEquals("0:08", historyProgressText(unknown))
+        assertEquals(unknown, listOf(unknown).firstResumeRow())
+    }
+
+    @Test
+    fun gridLoadsEveryVisibleWorkWithoutCrossingDateGroupBoundaries() {
+        val rows = (1..5).map { PlaybackHistoryRow(episode("tmdb:$it/s1e1", "$it", 10), null, first) }
+        val keys =
+            historyGridKeys(
+                listOf(
+                    HistoryTimeBucket.Today to rows.take(1),
+                    HistoryTimeBucket.Earlier to rows.drop(1),
+                ),
+                2,
+            )
+        val identities = rows.map { it.entry.identity }
+        assertEquals(listOf(identities.first()), keys["grid-${identities.first()}"])
+        assertEquals(identities.drop(1).take(2), keys["grid-${identities[1]}"])
+        assertEquals(identities, keys.values.flatten())
+        assertEquals(
+            rows.take(4).toSet(),
+            playbackHistoryLoadWindow(rows, keys.getValue("grid-${identities[1]}")).toSet(),
+        )
+    }
+
+    @Test
     fun completedAndInvalidPositionsKeepProgressAndTimeLabelsWithinBounds() {
         val row = PlaybackHistoryRow(episode("tmdb:7/s1e1", "a", 10), null, first)
         assertEquals(1f, row.copy(entry = row.entry.copy(completed = true, positionMs = 0)).progress)

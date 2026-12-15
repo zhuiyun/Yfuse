@@ -9,14 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,7 +26,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.LatencySeverity
@@ -43,6 +37,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
+import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -50,7 +45,6 @@ import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.dialogControlAnchor
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.rememberDialogControlAnchor
@@ -82,7 +76,6 @@ internal fun ServersHeader(
     hasServers: Boolean,
     /** Null for a profile that cannot add servers; the key is then left out. */
     onAdd: (() -> Unit)?,
-    /** A refresh is under way, however it was started; the key waits for it and shows the orb. */
     refreshing: Boolean,
     onRefreshAll: () -> Unit,
     filter: ServerListFilter,
@@ -94,51 +87,37 @@ internal fun ServersHeader(
     val palette = LocalPalette.current
     Row(
         modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "服务器与来源",
-            style = AppTypography.display.regular,
+            style = AppTypography.section.strong,
             color = palette.text,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier =
                 Modifier
                     .weight(1f)
                     .refreshAction(enabled = hasServers && !refreshing, onRefresh = onRefreshAll),
         )
-        if (hasServers) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val activeFilters = filter.activeCount()
-                val filterAnchor = rememberDialogControlAnchor()
-                GlassToolbarIconButton(
-                    // 筛选, not 更多: the key opens the sort/filter sheet, and the three dots
-                    // promised a menu it never showed.
-                    icon = AppIcons.Filter,
-                    contentDescription =
-                        if (activeFilters > 0) {
-                            "筛选与排序，已启用 $activeFilters 项"
-                        } else {
-                            "筛选与排序"
-                        },
-                    modifier = Modifier.dialogControlAnchor(filterAnchor),
-                    onClick = { filterAnchor.open(onFilter) },
-                    tint = if (filterOpen || activeFilters > 0) palette.text else palette.body,
-                    standalone = true,
-                    backdrop = backdrop,
-                    badge = activeFilters,
-                )
-                if (onAdd != null) {
-                    PrimaryToolbarPill(
-                        icon = AppIcons.Add,
-                        label = "添加",
-                        contentDescription = "添加服务器",
-                        onClick = onAdd,
+        if (hasServers || onAdd != null) {
+            GlassToolbarCluster(backdrop = backdrop) {
+                if (hasServers) {
+                    val activeFilters = filter.activeCount()
+                    val filterAnchor = rememberDialogControlAnchor()
+                    GlassToolbarIconButton(
+                        icon = AppIcons.Filter,
+                        contentDescription =
+                            if (activeFilters > 0) "筛选与排序，已启用 $activeFilters 项" else "筛选与排序",
+                        modifier = Modifier.dialogControlAnchor(filterAnchor),
+                        onClick = { filterAnchor.open(onFilter) },
+                        tint = if (filterOpen || activeFilters > 0) LocalAccentColors.current.accent else palette.text,
+                        badge = activeFilters,
                     )
+                }
+                if (onAdd != null) {
+                    GlassToolbarIconButton(icon = AppIcons.Add, contentDescription = "添加来源", onClick = onAdd)
                 }
             }
         }
@@ -172,14 +151,8 @@ internal fun ServerCard(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
     val status = health?.status ?: ServerHealthStatus.Unknown
-    val statusText =
-        when {
-            checking -> "正在检查"
-            signInOnClick -> "需重新登录"
-            status == ServerHealthStatus.Unknown -> "尚未检查"
-            status == ServerHealthStatus.Healthy && health?.latencyMs != null -> "${health.latencyMs} ms"
-            else -> connectionLabel(health)
-        }
+    val statusText = serverStatusLabel(health, checking, signInOnClick)
+    val watched = serverWatchedLabel(lastWatchedLabel)
     val statusColor = serverStatusColor(status)
     val badgeColor = serverTintColor(server.id, server.iconTint)
     val latencySeverity = health?.latencySeverity ?: LatencySeverity.Unknown
@@ -228,50 +201,44 @@ internal fun ServerCard(
             .background(ambientBrush)
             .border(borderWidth, borderColor, AppShapes.card),
     ) {
-        if (gridMode) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+        val measured = !checking && !signInOnClick && status == ServerHealthStatus.Healthy && health?.latencyMs != null
+        val ink = if (measured) latencyColor else statusColor
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(end = 30.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ServerAvatar(server, Modifier.size(30.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            server.serverName,
-                            style = AppTypography.body.strong,
-                            color = palette.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = 22.dp),
-                        )
-                        val routeOrAccount =
-                            when {
-                                server.hasBackupRoutes -> "${server.effectiveRoutes.size} 条线路"
-                                server.userName.isNotBlank() -> server.userName
-                                else -> server.activeRoute.name
-                            }
-                        val subtitle =
-                            if (server.kind != MediaServerKind.Emby) {
-                                "${server.kind.name} · $routeOrAccount"
-                            } else {
-                                routeOrAccount
-                            }
-                        Text(
-                            subtitle,
-                            style = AppTypography.caption.regular,
-                            color = palette.sub2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                ServerAvatar(server, Modifier.size(if (gridMode) 30.dp else 38.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        server.serverName,
+                        style = AppTypography.body.strong,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val account = server.userName.ifBlank { server.activeRoute.name }
+                    val subtitle =
+                        listOfNotNull(
+                            server.kind.name.takeUnless { gridMode && server.kind == MediaServerKind.Emby },
+                            account,
+                            "${server.effectiveRoutes.size} 条线路".takeIf { server.hasBackupRoutes },
+                        ).joinToString(" · ")
+                    Text(
+                        subtitle,
+                        style = AppTypography.caption.regular,
+                        color = palette.sub2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                val hasLatency = health?.latencyMs != null && status == ServerHealthStatus.Healthy
-                val ink = if (hasLatency) latencyColor else statusColor
-                val showWatched = lastWatchedLabel.isNotBlank() && lastWatchedLabel != "未看过"
+                if (!gridMode && isCurrent) CurrentServerBadge()
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -281,110 +248,22 @@ internal fun ServerCard(
                         statusText,
                         style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"),
                         color = palette.statusText(ink),
-                        maxLines = 1,
                     )
-                    if (showWatched) {
-                        Text(
-                            "· $lastWatchedLabel",
-                            style = AppTypography.caption.regular,
-                            color = palette.sub2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
-                    if (isCurrent) {
-                        Row(
-                            Modifier
-                                .clip(AppShapes.pill)
-                                .background(accent.container.copy(alpha = if (palette.isDark) 0.55f else 0.85f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(5.dp).clip(CircleShape).background(Semantic.Success))
-                            Text(
-                                "使用中",
-                                style = AppTypography.caption.strong,
-                                color = accent.accent,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
+                Text(watched, style = AppTypography.caption.regular, color = palette.sub2)
             }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 13.dp, end = 40.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ServerAvatar(server, Modifier.size(42.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            server.serverName,
-                            style = AppTypography.body.strong,
-                            color = palette.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (isCurrent) {
-                            Icon(
-                                AppIcons.Check,
-                                contentDescription = "当前服务器",
-                                tint = accent.accent,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                    }
+                ServerCount(AppIcons.TabLibrary, "总资源", totalResources)
+                if (gridMode && isCurrent) CurrentServerBadge()
+                if (!gridMode && stats != null) {
                     Text(
-                        buildList {
-                            add(server.kind.name)
-                            totalResources?.takeIf { it > 0 }?.let { add("共 ${formatServerCount(it)} 部") }
-                            stats?.movieCount?.takeIf { it > 0 }?.let { add("电影 ${formatServerCount(it)}") }
-                            stats?.seriesCount?.takeIf { it > 0 }?.let { add("剧集 ${formatServerCount(it)}") }
-                            if (server.hasBackupRoutes) add("${server.effectiveRoutes.size} 条线路")
-                        }.joinToString(" · "),
+                        "电影 ${formatServerCount(stats.movieCount)} 部 · 剧集 ${formatServerCount(stats.seriesCount)} 部",
                         style = AppTypography.caption.regular,
                         color = palette.sub2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val pillColor = if (health?.latencyMs != null) latencyColor else statusColor
-                    Row(
-                        Modifier
-                            .clip(AppShapes.pill)
-                            .background(pillColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ServerConnectionMark(status, checking, pillColor, 5.dp)
-                        Text(
-                            statusText,
-                            style = AppTypography.caption.strong.copy(fontFeatureSettings = "tnum"),
-                            color = palette.statusText(pillColor),
-                            maxLines = 1,
-                        )
-                    }
-                    Text(
-                        lastWatchedLabel,
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                        maxLines = 1,
                     )
                 }
             }
@@ -408,6 +287,46 @@ internal fun ServerCard(
                 modifier = Modifier.size(15.dp),
             )
         }
+    }
+}
+
+internal fun serverWatchedLabel(age: String): String =
+    when {
+        age.isBlank() -> "未看过"
+        age.endsWith("看过") -> age
+        else -> "${age}看过"
+    }
+
+internal fun serverStatusLabel(
+    health: ServerHealth?,
+    checking: Boolean,
+    signIn: Boolean,
+): String =
+    when {
+        checking -> "正在检查"
+        signIn -> "需重新登录"
+        health == null || health.status == ServerHealthStatus.Unknown -> "尚未检查"
+        health.status == ServerHealthStatus.Healthy && health.latencyMs != null -> {
+            val label =
+                when (health.latencySeverity) {
+                    LatencySeverity.Slow, LatencySeverity.Unstable -> " · ${health.latencySeverity.label}"
+                    else -> ""
+                }
+            "延迟 ${health.latencyMs} ms$label"
+        }
+        else -> connectionLabel(health)
+    }
+
+@Composable
+private fun CurrentServerBadge() {
+    val accent = LocalAccentColors.current
+    Row(
+        Modifier.clip(AppShapes.pill).background(accent.container).padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(Semantic.Success))
+        Text("使用中", style = AppTypography.caption.strong, color = accent.accent, maxLines = 1)
     }
 }
 
@@ -441,7 +360,7 @@ private fun ServerCount(
             modifier = Modifier.size(13.dp),
         )
         Text(
-            count,
+            if (value != null && value >= 0) "$count 部" else "数量未知",
             style = AppTypography.caption.medium,
             color = if (value == null) palette.sub2 else palette.text,
         )
@@ -481,33 +400,6 @@ internal fun connectionLabel(health: ServerHealth?): String =
  */
 internal fun latencyLabel(health: ServerHealth?): String =
     health?.latencyMs?.let { "${health.latencySeverity.label} · $it ms" } ?: "延迟 · 未测速"
-
-@Composable
-internal fun EmptyServers(onAdd: () -> Unit) {
-    val palette = LocalPalette.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .wrapContentWidth()
-            .widthIn(max = 520.dp)
-            .glass(AppShapes.card, palette.card2, palette.border)
-            .padding(horizontal = 18.dp, vertical = 26.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(AppIcons.Server, null, tint = palette.sub2, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(12.dp))
-        Text("连接 Emby、Jellyfin 或 Plex 服务器", style = AppTypography.body.strong, color = palette.text)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "填写地址和账号，随时切换服务器",
-            style = AppTypography.caption.regular,
-            color = palette.sub2,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(16.dp))
-        AddServerAction(onAdd)
-    }
-}
 
 @Composable
 internal fun AddServerAction(onAdd: () -> Unit) {

@@ -1,14 +1,12 @@
 package com.yfuse.feature.history
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,19 +28,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.yfuse.app.floatingNavigationContentInset
+import com.yfuse.app.rootListBottomInset
 import com.yfuse.app.systemNavigationContentInset
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
-import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassSearchField
-import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.MediaSharedElementKey
@@ -51,9 +46,6 @@ import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.motionItems
-import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.sharedMediaArtwork
-import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
@@ -64,10 +56,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
@@ -118,17 +106,6 @@ fun PlaybackHistoryScreen(
             }
         }
     val visible = LocalRouteVisible.current
-    LaunchedEffect(component, scopeToken, rows, visible) {
-        if (!visible) {
-            component.updateVisibleRows(emptyList())
-        } else {
-            snapshotFlow {
-                component.listState.layoutInfo.visibleItemsInfo
-                    .mapNotNull { it.key as? String }
-            }.distinctUntilChanged()
-                .collect { keys -> component.updateVisibleRows(playbackHistoryLoadWindow(rows, keys)) }
-        }
-    }
     DisposableEffect(component) {
         onDispose { component.updateVisibleRows(emptyList()) }
     }
@@ -159,7 +136,7 @@ fun PlaybackHistoryScreen(
                 val matchesFilter =
                     when (activeFilter) {
                         HistoryFilter.All -> true
-                        HistoryFilter.InProgress -> !row.entry.completed && row.progress > 0f && row.progress < 0.98f
+                        HistoryFilter.InProgress -> row.inProgress
                         HistoryFilter.Movie ->
                             row.episodeLabel == null &&
                                 !row.entry.media.mediaType
@@ -194,6 +171,24 @@ fun PlaybackHistoryScreen(
         var focusSearch by remember(scopeToken) { mutableStateOf(false) }
         val focusManager = LocalFocusManager.current
         val showSearchField = searchExpanded || searchQuery.isNotBlank()
+        val resume = if (rootTab && !editMode && !showSearchField) filteredRows.firstResumeRow() else null
+        val gridKeys =
+            remember(grouped, gridView, gridColumns) {
+                if (gridView) historyGridKeys(grouped, gridColumns) else emptyMap()
+            }
+        LaunchedEffect(component, scopeToken, filteredRows, gridKeys, visible) {
+            if (!visible) {
+                component.updateVisibleRows(emptyList())
+            } else {
+                snapshotFlow {
+                    component.listState.layoutInfo.visibleItemsInfo
+                        .mapNotNull { it.key as? String }
+                }.distinctUntilChanged().collect { keys ->
+                    val identities = if (gridView) keys.flatMap { gridKeys[it].orEmpty() } else keys
+                    component.updateVisibleRows(playbackHistoryLoadWindow(filteredRows, identities))
+                }
+            }
+        }
         val count = if (editMode) filteredRows.size else rows.size
         val subtitle =
             when {
@@ -208,8 +203,9 @@ fun PlaybackHistoryScreen(
             onBack = component.onBack,
             state = component.listState,
             showBackButton = !rootTab,
-            bottomContentInset = if (rootTab) floatingNavigationContentInset() else systemNavigationContentInset(),
+            bottomContentInset = if (rootTab) rootListBottomInset() else systemNavigationContentInset(),
             bottomBlur = rootTab,
+            itemSpacing = Dimens.space.md,
             headerActions =
                 if (rows.isNotEmpty()) {
                     {
@@ -258,104 +254,6 @@ fun PlaybackHistoryScreen(
                 }
             }
             if (contentEntries != null) item(key = "watching-entries") { contentEntries() }
-            if (rootTab && !editMode && !showSearchField && activeFilter == HistoryFilter.All) {
-                rows.firstOrNull { !it.entry.completed && it.progress > 0f }?.let { next ->
-                    item(key = "watching-resume") {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = Dimens.pageHorizontal)
-                                .clip(
-                                    AppShapes.card,
-                                ).background(LocalPalette.current.card3)
-                                .padding(horizontal = Dimens.space.md, vertical = Dimens.space.sm),
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    next.title,
-                                    style = AppTypography.body.strong,
-                                    color = LocalPalette.current.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    listOfNotNull(
-                                        next.episodeLabel,
-                                        historyPositionLabel(next.entry.positionMs),
-                                        (next.entry.durationMs - next.entry.positionMs)
-                                            .takeIf { it > 0 }
-                                            ?.let { "剩余 ${(it + 59_999) / 60_000} 分钟" },
-                                        next.server?.serverName ?: "来源需重新连接",
-                                    ).joinToString(" · "),
-                                    style = AppTypography.caption.medium,
-                                    color = LocalPalette.current.sub,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
-                                horizontalAlignment = Alignment.End,
-                            ) {
-                                if (component.canContinue(next)) {
-                                    GlassActionPill(
-                                        label = "继续播放",
-                                        icon = AppIcons.Play,
-                                        prominent = true,
-                                        onClick = {
-                                            if (!component.continuePlayback(next)) notice = "请重新连接来源服务器"
-                                        },
-                                    )
-                                } else {
-                                    GlassActionPill(
-                                        label = "重新连接",
-                                        icon = AppIcons.Refresh,
-                                        onClick = { component.reconnect(next.server) },
-                                    )
-                                    GlassActionPill(
-                                        label = "查找片源",
-                                        icon = AppIcons.Search,
-                                        onClick = { if (!component.open(next)) notice = "暂无可确认的同一版本" },
-                                    )
-                                }
-                                val media = next.entry.media
-                                val manager = component.downloads
-                                val copies =
-                                    manager
-                                        ?.items
-                                        ?.collectAsState()
-                                        ?.value
-                                        .orEmpty()
-                                val local =
-                                    copies.firstOrNull {
-                                        it.playable &&
-                                            it.itemId == media.serverItemId &&
-                                            it.serverId == media.serverId
-                                    }
-                                var usable by remember(local) { mutableStateOf(false) }
-                                androidx.compose.runtime.LaunchedEffect(local) {
-                                    val path = local?.localPath ?: return@LaunchedEffect
-                                    usable =
-                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                            (manager?.probeLocal(path) ?: -1L) >= 0L
-                                        }
-                                }
-                                if (local != null &&
-                                    usable
-                                ) {
-                                    GlassActionPill(
-                                        label = "已下载版",
-                                        icon = AppIcons.Download,
-                                        onClick = { component.showDownloads(local.id) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (editMode && rows.isNotEmpty()) {
                 item(key = "history-manage-bar") {
                     val filtered = searchQuery.isNotBlank() || activeFilter != HistoryFilter.All
@@ -406,33 +304,7 @@ fun PlaybackHistoryScreen(
             }
             grouped.forEach { (bucket, bucketRows) ->
                 item(key = "history-bucket-${bucket.name}") {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Dimens.pageHorizontal)
-                            .padding(top = Dimens.space.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            bucket.label,
-                            style = AppTypography.section.strong,
-                            color = LocalPalette.current.text,
-                        )
-                        Text(
-                            "${bucketRows.size}",
-                            style = AppTypography.caption.medium,
-                            color = LocalPalette.current.sub,
-                            modifier =
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        LocalPalette.current.text.copy(
-                                            alpha = if (LocalPalette.current.isDark) 0.10f else 0.06f,
-                                        ),
-                                    ).padding(horizontal = Dimens.space.sm, vertical = 2.dp),
-                        )
-                    }
+                    HistoryDateHeader(bucket, bucketRows.size, first = bucket == grouped.first().first)
                 }
                 if (gridView) {
                     val columns = gridColumns
@@ -449,37 +321,14 @@ fun PlaybackHistoryScreen(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
                         ) {
                             chunk.forEach { row ->
-                                val key = component.metadataKey(row)
-                                val rowMetadata =
-                                    remember(component, key) {
-                                        component.metadata
-                                            .map { cache -> cache[key] to cache.containsKey(key) }
-                                            .distinctUntilChanged()
-                                    }
-                                val loaded by rowMetadata.collectAsState(
-                                    component.metadata.value.let { it[key] to it.containsKey(key) },
-                                )
-                                val enriched =
-                                    remember(row, loaded) {
-                                        row.copy(metadata = loaded.first, metadataLoaded = loaded.second)
-                                    }
-                                PlaybackHistoryGridTile(
-                                    row = enriched,
-                                    posterState = component.posterState(row),
-                                    sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) },
-                                    editMode = editMode,
-                                    onContinue =
-                                        if (component.canContinue(row)) {
-                                            {
-                                                if (!component.continuePlayback(row)) notice = "请重新连接来源服务器"
-                                            }
-                                        } else {
-                                            null
-                                        },
+                                HistoryItem(
+                                    component,
+                                    row,
+                                    editMode,
+                                    featured = row.entry.identity == resume?.entry?.identity,
+                                    grid = true,
                                     onDelete = { target = row },
-                                    onOpen = {
-                                        if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
-                                    },
+                                    onNotice = { notice = it },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -490,39 +339,14 @@ fun PlaybackHistoryScreen(
                     }
                 } else {
                     motionItems(bucketRows, key = { it.entry.identity }, contentType = { "history-card" }) { row ->
-                        val key = component.metadataKey(row)
-                        val rowMetadata =
-                            remember(component, key) {
-                                component.metadata
-                                    .map { cache -> cache[key] to cache.containsKey(key) }
-                                    .distinctUntilChanged()
-                            }
-                        val loaded by rowMetadata.collectAsState(
-                            component.metadata.value.let { it[key] to it.containsKey(key) },
-                        )
-                        val enriched =
-                            remember(row, loaded) {
-                                row.copy(metadata = loaded.first, metadataLoaded = loaded.second)
-                            }
-                        PlaybackHistoryRichRowCard(
-                            row = enriched,
-                            posterState = component.posterState(row),
-                            sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) },
-                            editMode = editMode,
-                            onContinue =
-                                if (component.canContinue(row)) {
-                                    (
-                                        {
-                                            if (!component.continuePlayback(row)) notice = "来源已变化，请重新打开影片"
-                                        }
-                                    )
-                                } else {
-                                    null
-                                },
+                        HistoryItem(
+                            component,
+                            row,
+                            editMode,
+                            featured = row.entry.identity == resume?.entry?.identity,
+                            grid = false,
                             onDelete = { target = row },
-                            onOpen = {
-                                if (!component.open(row)) notice = "暂时无法打开详情，请先连接这条记录的来源服务器"
-                            },
+                            onNotice = { notice = it },
                         )
                     }
                 }
@@ -560,125 +384,163 @@ fun PlaybackHistoryScreen(
 }
 
 @Composable
-private fun PlaybackHistoryCard(
-    row: PlaybackHistoryRow,
-    posterState: PlaybackHistoryPosterState,
-    onRetry: () -> Unit,
-    sharedKey: MediaSharedElementKey?,
-    onContinue: (() -> Unit)?,
-    onOpen: () -> Unit,
+internal fun HistoryDateHeader(
+    bucket: HistoryTimeBucket,
+    count: Int,
+    first: Boolean,
 ) {
-    val palette = LocalPalette.current
-    val entry = row.entry
-    val inset = 12.dp
-    val posterShape = AppShapes.card.inset(inset)
     Row(
         Modifier
-            .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
-            .clip(AppShapes.card)
-            .background(palette.card2)
-            .border(Dimens.hairline, palette.border, AppShapes.card)
-            .pressable(
-                onClickLabel = "查看${row.title}的详情",
-                focusShape = AppShapes.card,
-                onClick = sharedMediaOnClick(sharedKey, posterShape, onOpen),
-            ).padding(inset),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space.lg),
+            .padding(horizontal = Dimens.pageHorizontal)
+            .padding(top = if (first) 0.dp else Dimens.space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val urls = remember(row) { playbackHistoryPosterUrls(row) }
-        // Clip the container before the placeholder or image is drawn, including its first frame.
-        Box(
-            Modifier
-                .size(width = 72.dp, height = 108.dp)
-                .sharedMediaArtwork(sharedKey, posterShape, urls)
-                .clip(posterShape)
-                .background(palette.card3),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.Play, null, tint = palette.sub2, modifier = Modifier.size(24.dp))
-            PlaybackHistoryPoster(urls, posterState)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-            Text(
-                row.title,
-                style = AppTypography.body.strong,
-                color = palette.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val metadata =
-                listOfNotNull(
-                    row.episodeLabel,
-                    entry.media.year?.toString(),
-                    row.server?.serverName,
-                ).joinToString(" · ")
-            if (metadata.isNotBlank()) {
-                Text(
-                    metadata,
-                    style = AppTypography.caption.regular,
-                    color = palette.sub2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val failed = row.metadataLoaded && row.metadata?.complete != true
-            Text(
-                row.overview
-                    ?: if (failed) {
-                        "简介暂时无法加载，点此重试"
-                    } else if (!row.metadataLoaded && row.server != null && !entry.media.serverItemId.isNullOrBlank()) {
-                        "简介加载中…"
-                    } else {
-                        "暂无简介"
-                    },
-                style = AppTypography.caption.regular,
-                color = palette.sub2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (failed) Modifier.pressable(onClickLabel = "重新加载简介和海报", onClick = onRetry) else Modifier,
-            )
-            Text(
-                if (entry.completed) {
-                    "已看完"
-                } else {
-                    "看到 ${historyPositionLabel(entry.positionMs)}" +
-                        if (row.durationMs > 0) " / ${historyPositionLabel(row.durationMs)}" else ""
-                },
-                style = AppTypography.caption.regular,
-                color = palette.sub,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(
+        Text(
+            bucket.label,
+            style = AppTypography.section.strong,
+            color = LocalPalette.current.text,
+        )
+        Text(
+            "$count",
+            style = AppTypography.caption.medium,
+            color = LocalPalette.current.sub,
+            modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(AppShapes.track)
-                    .background(palette.card3),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(
-                            historyProgress(row),
-                        ).height(3.dp)
-                        .background(LocalAccentColors.current.accent),
-                )
-            }
-            if (onContinue != null) {
-                TextButton(onClick = onContinue) {
-                    Text(if (entry.completed) "重新播放" else "继续播放", color = LocalAccentColors.current.accent)
-                }
-            }
-            Text(
-                remember(entry.watchedAtEpochMs) { historyWatchedAtLabel(entry.watchedAtEpochMs) },
-                style = AppTypography.caption.regular,
-                color = palette.sub2,
+                    .clip(CircleShape)
+                    .background(
+                        LocalPalette.current.text.copy(
+                            alpha = if (LocalPalette.current.isDark) 0.10f else 0.06f,
+                        ),
+                    ).padding(horizontal = Dimens.space.sm, vertical = 2.dp),
+        )
+    }
+}
+
+/** A single work owns the artwork, detail destination and resume controls in either layout. */
+@Composable
+private fun HistoryItem(
+    component: PlaybackHistoryComponent,
+    row: PlaybackHistoryRow,
+    editMode: Boolean,
+    featured: Boolean,
+    grid: Boolean,
+    onDelete: () -> Unit,
+    onNotice: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val key = component.metadataKey(row)
+    val rowMetadata =
+        remember(component, key) {
+            component.metadata.map { cache -> cache[key] to cache.containsKey(key) }.distinctUntilChanged()
+        }
+    val loaded by rowMetadata.collectAsState(component.metadata.value.let { it[key] to it.containsKey(key) })
+    val enriched = remember(row, loaded) { row.copy(metadata = loaded.first, metadataLoaded = loaded.second) }
+    val sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) }
+    val play: (() -> Unit)? =
+        if (component.canContinue(row)) {
+            { if (!component.continuePlayback(row)) onNotice("请重新连接来源服务器") }
+        } else {
+            null
+        }
+    val open: () -> Unit = {
+        if (!component.open(row)) onNotice("暂时无法打开详情，请先连接这条记录的来源服务器")
+    }
+    Column(modifier) {
+        if (grid) {
+            PlaybackHistoryGridTile(
+                row = enriched,
+                posterState = component.posterState(row),
+                sharedKey = sharedKey,
+                editMode = editMode,
+                featured = featured,
+                onContinue = play,
+                onDelete = onDelete,
+                onOpen = open,
             )
+        } else {
+            PlaybackHistoryRichRowCard(
+                row = enriched,
+                posterState = component.posterState(row),
+                sharedKey = sharedKey,
+                editMode = editMode,
+                featured = featured,
+                onContinue = play,
+                onDelete = onDelete,
+                onOpen = open,
+            )
+        }
+        if (featured) {
+            HistoryResumeActions(component, row, play == null, grid, onNotice)
         }
     }
 }
+
+@Composable
+private fun HistoryResumeActions(
+    component: PlaybackHistoryComponent,
+    row: PlaybackHistoryRow,
+    reconnect: Boolean,
+    grid: Boolean,
+    onNotice: (String) -> Unit,
+) {
+    val manager = component.downloads
+    val media = row.entry.media
+    val downloads =
+        manager
+            ?.items
+            ?.collectAsState()
+            ?.value
+            .orEmpty()
+    val local =
+        downloads.firstOrNull {
+            it.playable && it.itemId == media.serverItemId && it.serverId == media.serverId
+        }
+    val verifiedId by produceState<String?>(null, manager, local?.id, local?.localPath) {
+        value = null
+        val path = local?.localPath ?: return@produceState
+        val readable =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                (manager?.probeLocal(path) ?: -1L) >= 0L
+            }
+        if (readable) value = local.id
+    }
+    val downloaded = local?.takeIf { it.id == verifiedId }
+    if (!reconnect && downloaded == null) return
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = if (grid) 0.dp else Dimens.pageHorizontal).padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
+    ) {
+        if (reconnect) {
+            GlassActionPill(label = "重新连接", onClick = { component.reconnect(row.server) })
+            GlassActionPill(label = "查找片源", onClick = {
+                if (!component.open(row)) onNotice("暂无可确认的同一版本")
+            })
+        }
+        if (downloaded != null) {
+            GlassActionPill(label = "已下载版", onClick = { component.showDownloads(downloaded.id) })
+        }
+    }
+}
+
+internal val PlaybackHistoryRow.inProgress: Boolean
+    get() = !entry.completed && entry.positionMs > 0 && (durationMs <= 0 || entry.positionMs < durationMs)
+
+internal fun List<PlaybackHistoryRow>.firstResumeRow(): PlaybackHistoryRow? = firstOrNull { it.inProgress }
+
+internal fun historyGridKeys(
+    groups: List<Pair<HistoryTimeBucket, List<PlaybackHistoryRow>>>,
+    columns: Int,
+): Map<String, List<String>> =
+    buildMap {
+        groups.forEach { (_, group) ->
+            group.chunked(columns).forEach { chunk ->
+                put("grid-${chunk.first().entry.identity}", chunk.map { it.entry.identity })
+            }
+        }
+    }
 
 internal fun playbackHistoryPosterUrls(row: PlaybackHistoryRow): List<String?> {
     val media = row.entry.media
@@ -720,15 +582,6 @@ internal fun historyPositionLabel(positionMs: Long): String {
         "${seconds / 60}:$tail"
     }
 }
-
-private val HistoryDateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-
-private fun historyWatchedAtLabel(epochMs: Long): String =
-    if (epochMs <= 0) {
-        "观看时间未知"
-    } else {
-        HistoryDateFormat.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
-    }
 
 /** Visible cards first, followed by just one neighbour on each side for prefetch. */
 internal fun playbackHistoryLoadWindow(

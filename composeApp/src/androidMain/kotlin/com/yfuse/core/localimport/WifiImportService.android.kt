@@ -57,6 +57,11 @@ internal class AndroidWifiImportService(
     @Volatile private var session: Session? = null
     private var generation = 0L
 
+    override suspend fun hasImportedFiles(): Boolean =
+        withContext(Dispatchers.IO) {
+            directory().listFiles()?.any { it.isFile && it.name.matches(SAFE_ID) } == true
+        }
+
     override suspend fun load() =
         withContext(Dispatchers.IO) {
             directory()
