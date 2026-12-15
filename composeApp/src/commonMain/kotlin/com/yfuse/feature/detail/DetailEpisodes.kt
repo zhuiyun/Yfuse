@@ -710,14 +710,7 @@ internal fun EpisodeSection(
                                             onMark = actions::mark,
                                             onDownload = { actions.download(listOf(episode)) },
                                             onSelectFrom = { actions.startSelection(episode) },
-                                            scrub =
-                                                if (episode.name ==
-                                                    HIDDEN_EPISODE
-                                                ) {
-                                                    null
-                                                } else {
-                                                    actions.scrub(episode)
-                                                },
+                                            scrub = actions.scrub(episode),
                                         )
                                     }
                                 },
@@ -932,14 +925,7 @@ internal fun episodeStillUrl(
     baseUrl: String,
     accessToken: String,
     episode: Episode,
-): String? =
-    if (episode.name ==
-        HIDDEN_EPISODE
-    ) {
-        null
-    } else {
-        EmbyImages.primary(baseUrl, episode.id, episode.primaryTag, maxHeight = 480, accessToken = accessToken)
-    }
+): String? = EmbyImages.primary(baseUrl, episode.id, episode.primaryTag, maxHeight = 480, accessToken = accessToken)
 
 /**
  * What an episode can have done to it beyond the tap that picks it: 标记已看 from a swipe or the
