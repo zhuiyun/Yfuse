@@ -121,17 +121,33 @@ data class GlassMaterial(
         return (lighter + 0.05f) / (darker + 0.05f)
     }
 
-    /** Resolve content against the painted surface; recipe selection stays in LocalGlassAppearance. */
+    /** Resolve ink for any captured backing; recipe selection stays in LocalGlassAppearance. */
     fun contentPalette(
         palette: Palette,
         opaque: Boolean = false,
     ): Palette {
-        val surface = perceivedSurface(palette, opaque)
+        val estimatedSurface = perceivedSurface(palette, opaque)
         val base =
             when (resolvedInk(palette, opaque)) {
                 GlassInk.Theme -> palette
                 GlassInk.Light -> DarkPalette
                 GlassInk.Dark -> LightPalette
+            }
+        val lightInk = base.text.luminance() > estimatedSurface.luminance()
+        // A video or poster can be the opposite of the app theme. Calibrating only against the
+        // page's nominal background made grey captions disappear over white video frames.
+        // Publish the least-contrasting possible surface so nested accents use the same bound.
+        val surface =
+            if (opaque) {
+                estimatedSurface
+            } else {
+                val backing = if (lightInk) Color.White else Color.Black
+                val body = panelBody(palette.isDark, false).compositeOver(backing)
+                if (lightInk) {
+                    Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.04f).compositeOver(body)
+                } else {
+                    body
+                }
             }
         val text = readableSurfaceInk(base.text, surface, 7f)
         // Inner glass must move away from the resolved ink, even when a custom tint
@@ -145,13 +161,13 @@ data class GlassMaterial(
             border = controls.border,
             reducedFill = controls.reducedFill,
             text = text,
-            body = readableSurfaceInk(base.dialogBody, surface),
-            sub = readableSurfaceInk(base.dialogSub, surface),
-            sub2 = readableSurfaceInk(base.dialogSub2, surface),
-            hint = readableSurfaceInk(base.dialogHint, surface),
-            error = readableSurfaceInk(base.error, surface),
-            success = readableSurfaceInk(base.success, surface),
-            warning = readableSurfaceInk(base.warning, surface),
+            body = readableSurfaceInk(base.dialogBody, surface, 5f),
+            sub = readableSurfaceInk(base.dialogSub, surface, 5f),
+            sub2 = readableSurfaceInk(base.dialogSub2, surface, 5f),
+            hint = readableSurfaceInk(base.dialogHint, surface, 5f),
+            error = readableSurfaceInk(base.error, surface, 5f),
+            success = readableSurfaceInk(base.success, surface, 5f),
+            warning = readableSurfaceInk(base.warning, surface, 5f),
             isDark = text.luminance() > surface.luminance(),
         )
     }

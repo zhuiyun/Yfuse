@@ -39,8 +39,8 @@ enum class GlassMaterialPreset(
         saturation = 1.08f,
         refraction = 4f,
         rim = 0.45f,
-        lightOpacity = 0.46f,
-        darkOpacity = 0.62f,
+        lightOpacity = 0.50f,
+        darkOpacity = 0.66f,
         rimWidth = 0.75f,
     ),
     ;
