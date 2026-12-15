@@ -326,7 +326,7 @@ internal fun glassPlateBorder(
 ): Color? {
     val materialBorder = resolveGlassMaterialBorder(border, palette)
     return when {
-        reduceTransparency -> reducedTransparencyBorder(materialBorder, palette)
+        reduceTransparency -> reducedTransparencyBorder(border, palette)
         frosted -> frostedMaterialBorder(materialBorder, palette)
         else -> materialBorder
     }
@@ -880,7 +880,7 @@ fun Modifier.liquidGlass(
         val outline = shape.createOutline(size, layoutDirection, this)
         val stroke = Stroke((if (options.increaseContrast) 1.dp else Dimens.hairline).toPx() * 2f)
         val body = fill()
-        val edge = resolveGlassMaterialBorder(border(), palette)
+        val edge = if (options.opaqueGlass) border() else resolveGlassMaterialBorder(border(), palette)
         // Reading colours here rebuilds the paint on a theme transition. Scrolling beneath
         // an unchanged control can redraw the sampled backdrop and reuse these brushes.
         when {

@@ -68,7 +68,11 @@ class GlassButtonStyleTest {
                 val border = assertNotNull(visual.border)
                 val body = visual.fill.compositeOver(LightPalette.background)
                 assertTrue(border.compositeOver(body).luminance() >= body.luminance(), "The edge must catch light")
-                assertTrue(border.alpha <= 0.32f, "A material edge must not become a white outline")
+                // sRGB alpha is stored in 8 bits; compare against the same representable 32% value.
+                assertTrue(
+                    border.alpha <= Color.White.copy(alpha = 0.32f).alpha,
+                    "A material edge must not become a white outline",
+                )
             }
         }
     }

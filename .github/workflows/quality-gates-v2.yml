@@ -211,6 +211,10 @@ jobs:
           path: |
             composeApp/build/reports/lint-results-debug.*
             tvApp/build/reports/lint-results-debug.*
+            phoneShared/build/reports/tests/
+            phoneShared/build/test-results/
+            tvShared/build/reports/tests/
+            tvShared/build/test-results/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload generated lint baselines

@@ -5,9 +5,15 @@ import com.yfuse.core.model.RatingSource
 import com.yfuse.feature.json
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -23,7 +29,7 @@ class PlatformRatingsRepositoryTest {
             var calls = 0
             val public =
                 HttpClient(
-                    MockEngine { request ->
+                    mockEngine { request ->
                         calls++
                         assertEquals("v3-cinemeta.strem.io", request.url.host)
                         assertEquals("/meta/series/tt0903747.json", request.url.encodedPath)
@@ -35,7 +41,7 @@ class PlatformRatingsRepositoryTest {
                 )
             val tmdbClient =
                 HttpClient(
-                    MockEngine { request ->
+                    mockEngine { request ->
                         calls++
                         assertEquals("/3/tv/1396", request.url.encodedPath)
                         assertEquals("external_ids", request.url.parameters["append_to_response"])
@@ -43,7 +49,12 @@ class PlatformRatingsRepositoryTest {
                     },
                 ) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
             try {
-                val repository = PlatformRatingsRepository(public, TmdbRepository(tmdbClient))
+                val repository =
+                    PlatformRatingsRepository(
+                        public,
+                        TmdbRepository(tmdbClient),
+                        parsingDispatcher = StandardTestDispatcher(testScheduler),
+                    )
                 repeat(2) {
                     assertEquals(
                         listOf(MediaRating(RatingSource.Tmdb, 8.9), MediaRating(RatingSource.Imdb, 9.5)),
@@ -74,12 +85,26 @@ class PlatformRatingsRepositoryTest {
     @Test
     fun leaving_page_cancels_work_instead_of_caching_an_empty_result() =
         runTest {
-            val client = HttpClient(MockEngine { throw CancellationException("route hidden") })
+            val client = HttpClient(mockEngine { throw CancellationException("route hidden") })
             try {
-                val repository = PlatformRatingsRepository(client, TmdbRepository(client))
+                val repository =
+                    PlatformRatingsRepository(
+                        client,
+                        TmdbRepository(client),
+                        parsingDispatcher = StandardTestDispatcher(testScheduler),
+                    )
                 assertFailsWith<CancellationException> { repository.ratings("Movie", mapOf("Imdb" to "tt1234567")) }
             } finally {
                 client.close()
             }
         }
+
+    private fun TestScope.mockEngine(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
+        MockEngine(
+            MockEngineConfig().apply {
+                // Requests, parsing and optional deadlines must share the same virtual clock.
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler(handler)
+            },
+        )
 }

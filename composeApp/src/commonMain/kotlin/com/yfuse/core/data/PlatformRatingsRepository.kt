@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +26,7 @@ class PlatformRatingsRepository(
     private val publicClient: HttpClient,
     private val tmdb: TmdbRepository,
     private val now: () -> Long = System::currentTimeMillis,
+    private val parsingDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private data class Cached(
         val ratings: List<MediaRating>,
@@ -66,7 +68,7 @@ class PlatformRatingsRepository(
                                             "https://v3-cinemeta.strem.io/meta/$cinemetaType/$exactId.json",
                                         )
                                     val payload = response.bodyAsText()
-                                    withContext(Dispatchers.Default) { parseCinemetaRating(payload, exactId) }
+                                    withContext(parsingDispatcher) { parseCinemetaRating(payload, exactId) }
                                 }
                             }
                         }

@@ -33,7 +33,7 @@ internal fun resolveGlassButtonVisuals(
         GlassButtonEmphasis.Primary ->
             GlassButtonVisuals(
                 fill = lerp(accent.container, accent.accent, 0.08f).copy(alpha = 0.50f),
-                border = glassControlHighlight(accent, palette.isDark),
+                border = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.32f),
                 content =
                     readableSurfaceInk(
                         accent.accent,
@@ -57,9 +57,7 @@ internal fun resolveGlassButtonVisuals(
         GlassButtonEmphasis.Destructive ->
             GlassButtonVisuals(
                 fill = palette.errorContainer.copy(alpha = 0.48f),
-                border =
-                    lerp(palette.error, Color.White, 0.96f)
-                        .copy(alpha = if (palette.isDark) 0.24f else 0.32f),
+                border = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.32f),
                 content =
                     readableSurfaceInk(
                         palette.error,
