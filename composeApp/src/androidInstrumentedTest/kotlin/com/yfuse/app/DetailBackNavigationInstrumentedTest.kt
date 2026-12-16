@@ -40,6 +40,7 @@ import com.yfuse.MainActivity
 import com.yfuse.app.RootComponent.Tab
 import com.yfuse.awaitWindowFocus
 import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.ItemAction
 import com.yfuse.core.designsystem.LiftExit
 import com.yfuse.core.designsystem.LiftMenu
@@ -431,6 +432,8 @@ class DetailBackNavigationInstrumentedTest {
                     menu = LiftMenu("详情菜单", sections = listOf(listOf(ItemAction("收藏", onSelect = {})))),
                     source = Rect(100f, 100f, 200f, 250f),
                     finger = null,
+                    preset = GlassMaterialPreset.Crystal,
+                    dark = false,
                     onOpen = null,
                     onSettled = {},
                 )
