@@ -43,6 +43,7 @@ import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.remote.RemoteControlPhone
@@ -174,7 +175,7 @@ internal fun TvPhoneRemotePrompt(
 internal fun TvPhoneRemoteOverlay(remote: TvPhoneRemote) {
     val preferences = remember { runCatching { GlobalContext.get().get<ThemePreferences>() }.getOrNull() } ?: return
     val focusMemory = remember { TvUiFocusMemory() }
-    TvTheme(preferences) {
+    TvTheme(preferences, preset = GlassMaterialPreset.Crystal) {
         val phones by remote.phones.collectAsState()
         val inFront = rememberTvPageInFront()
         val connected = phones.filter { it.allowed }

@@ -80,7 +80,6 @@ import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
@@ -94,11 +93,13 @@ import com.yfuse.core.designsystem.liftExpansionTarget
 import com.yfuse.core.designsystem.liftable
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.oneTakeArrival
+import com.yfuse.core.designsystem.panelGlassMaterial
 import com.yfuse.core.designsystem.playerArtworkSource
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberLiftExpansion
 import com.yfuse.core.designsystem.rememberOneTakeArrival
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
+import com.yfuse.core.designsystem.scaledBlur
 import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.solidGlass
@@ -393,10 +394,7 @@ internal fun DetailTopBar(
         }
     val playInk = primaryActionContentColor(playBody.compositeOver(surfaceColor))
     val still = LocalAccessibilityOptions.current.reduceMotion || calmMotion()
-    // 0.94 was very nearly opaque, and it had to be: with nothing blurred behind it, any
-    // less and the poster underneath read straight through the title. Now that §8.1's blur
-    // is actually under the plate, the fill can go back to being a fill — this bar was the
-    // last chrome in the app still compensating for a missing material with alpha.
+    val plateBlur = glassMaterialFor().scaledBlur(20.dp)
     val plateBrush =
         remember(surfaceColor, opaqueChrome) {
             Brush.verticalGradient(
@@ -412,7 +410,7 @@ internal fun DetailTopBar(
                 .graphicsLayer { alpha = progress.value }
                 // The layer above carries the fade; this only says "not on screen yet", so the
                 // page is not blurred under a bar that is still fully transparent.
-                .backdropBlur(backdrop, RectangleShape, radius = 20.dp, alpha = { if (progress.value > 0f) 1f else 0f })
+                .backdropBlur(backdrop, RectangleShape, radius = plateBlur) { if (progress.value > 0f) 1f else 0f }
                 .background(plateBrush),
         )
         Row(
@@ -552,14 +550,17 @@ private fun DetailTopBarIcon(
     val painter = rememberVectorPainter(icon)
     val litBody = lit?.let(::primaryActionColor)
     val litInk = lit?.let(::primaryActionContentColor)
-    val heroFill = PlayerSurfaceColors.HeroFill.copy(alpha = 0.28f)
-    val heroEdge = Color.White.copy(alpha = 0.34f)
-    val material =
-        com.yfuse.core.designsystem
-            .glassMaterialFor()
+    // Artwork can be white even in the dark theme. Apply the same highlight protection
+    // as floating crystal menus until the page's own top bar takes over.
+    val material = panelGlassMaterial(dark = true)
+    val opaque = !backdrop.active || LocalAccessibilityOptions.current.opaqueGlass
+    val heroFill = material.panelBody(dark = true, opaque = opaque)
+    val heroEdge = Color.White.copy(alpha = material.rim * 0.5f)
     val keyRefraction =
         remember(material) {
-            material.scaledRefraction(edgeX = 0.24f, edgeY = 0.24f, baseStrength = 12.dp)
+            material
+                .scaledRefraction(edgeX = 0.24f, edgeY = 0.24f, baseStrength = 12.dp)
+                ?.copy(backdropLimit = material.backdropLimit)
         }
     Canvas(
         Modifier
@@ -572,7 +573,7 @@ private fun DetailTopBarIcon(
             .backdropBlur(
                 state = backdrop,
                 shape = CircleShape,
-                radius = 14.dp,
+                radius = material.scaledBlur(14.dp),
                 refraction = keyRefraction,
                 alpha = { (1f - progress.value * 2.5f).coerceIn(0f, 1f) },
             ).liquidGlass(

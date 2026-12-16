@@ -12,7 +12,7 @@ class ServerFormOutlineTest {
     @Test
     fun server_form_outlines_contrast_with_the_resolved_dialog_surface() {
         for (theme in listOf(LightPalette, DarkPalette)) {
-            val material = GlassMaterialPreset.Default.material(theme.isDark)
+            val material = GlassMaterialPreset.Frosted.material(theme.isDark)
             for (opaque in listOf(false, true)) {
                 val dialog = material.contentPalette(theme, opaque)
                 val surface = dialog.background

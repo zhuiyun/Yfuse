@@ -195,7 +195,7 @@ internal fun resolveFrostedMaterialTones(
     val composited = fill.compositeOver(palette.background)
     val pale = composited.luminance() >= 0.48f
     val source = fill.copy(alpha = 1f)
-    val mist = tonesFor(pale).mist
+    val mist = GlassMaterialPreset.Frosted.tint(dark = !pale)
     val depth = tonesFor(pale).depth
     val mistAmount = (if (pale) 0.16f else 0.12f) * resolvedDensity
     val bodyAlpha =
@@ -414,27 +414,13 @@ fun Modifier.liquidGlass(
     )
 }
 
-/**
- * Which glass the app draws. Defaults to the product direction; the user's choice is provided
- * by [YfuseTheme].
- */
+/** Theme-level accessibility override. The destination owns the ordinary material. */
 val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.Liquid }
 
-/**
- * True when the user has asked for 毛玻璃.
- *
- * Every glass variant consults this, not just [Modifier.liquidGlass]. The preference first
- * shipped reaching only that one, which is 18 of the app's 187 glass surfaces — the other 169
- * go through [Modifier.glass] at one weight or another, so switching materials changed
- * almost nothing on screen and read as a setting that did not work.
- *
- * What it removes is the specular: the diagonal white sheen and, on liquid glass, the body
- * ramp. What stays is the translucency, the fill and the luminous edge — so 毛玻璃 is a
- * softer material rather than an opaque one, which is what 减弱透明度 is for.
- */
 @Composable
 @ReadOnlyComposable
-fun frostedGlass(): Boolean = LocalGlassStyle.current == GlassStyle.Frosted
+fun frostedGlass(): Boolean =
+    LocalGlassMaterialPreset.current == GlassMaterialPreset.Frosted || LocalGlassStyle.current == GlassStyle.Frosted
 
 /** 液态玻璃 lift — the shadow that separates a glass control from the page beneath it. */
 object GlassLift {

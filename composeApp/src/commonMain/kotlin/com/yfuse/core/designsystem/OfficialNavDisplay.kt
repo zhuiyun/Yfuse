@@ -85,11 +85,14 @@ fun <T : Any> OfficialNavDisplay(
     isDetail: (T) -> Boolean = { false },
     listPane: ((T) -> Boolean)? = null,
     insetEntryHorizontally: (T) -> Boolean = { false },
+    /** A retained or side-by-side page keeps its own material, including its overlays. */
+    entryGlass: ((T) -> GlassMaterialPreset)? = null,
     content: @Composable (T) -> Unit,
 ) {
     val parentRouteVisible = LocalRouteVisible.current
     val parentVisibility = LocalRouteVisibilityState.current ?: rememberUpdatedState(parentRouteVisible)
     val currentContent by rememberUpdatedState(content)
+    val currentGlass by rememberUpdatedState(entryGlass)
     val currentInsetEntry by rememberUpdatedState(insetEntryHorizontally)
     val launchers = backStack.filter(isLauncher)
     val shownStack = backStack.filterNot(isLauncher).ifEmpty { backStack }
@@ -191,6 +194,7 @@ fun <T : Any> OfficialNavDisplay(
                             derivedStateOf { parentVisibility.value && (inListPane || entryKey == currentTop) }
                         }
                     val routeKey = contentKey(entryKey)
+                    val preset = currentGlass?.invoke(entryKey) ?: LocalGlassMaterialPreset.current
                     CompositionLocalProvider(
                         *zoomBackRouteLocals(zoom, routeKey),
                         // NavDisplay retains entry content: read live visibility after the splash,
@@ -198,6 +202,7 @@ fun <T : Any> OfficialNavDisplay(
                         LocalRouteVisible provides visibility.value,
                         LocalRouteVisibilityState provides visibility,
                         LocalDetailSideReturn provides isDetail(entryKey),
+                        LocalGlassMaterialPreset provides preset,
                     ) {
                         val entryTransition = LocalNavAnimatedContentScope.current.transition
                         val returnCandidate = sharedMediaController.returnKey
@@ -340,7 +345,10 @@ fun <T : Any> OfficialNavDisplay(
             }
             launchers.forEach { launcher ->
                 key(contentKey(launcher)) {
-                    Box(Modifier.size(0.dp)) { currentContent(launcher) }
+                    val preset = currentGlass?.invoke(launcher) ?: LocalGlassMaterialPreset.current
+                    CompositionLocalProvider(LocalGlassMaterialPreset provides preset) {
+                        Box(Modifier.size(0.dp)) { currentContent(launcher) }
+                    }
                 }
             }
         }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -61,13 +62,14 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogBackdrop
 import com.yfuse.core.designsystem.LocalGlassAppearance
 import com.yfuse.core.designsystem.LocalHaptics
+import com.yfuse.core.designsystem.LocalMutedGlass
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SurfaceContentTheme
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glassMaterialsFor
 import com.yfuse.core.designsystem.mutedGlassPanel
+import com.yfuse.core.designsystem.panelGlassMaterial
 import com.yfuse.core.designsystem.rememberPopupPalette
 import com.yfuse.core.designsystem.rubberBand
 import com.yfuse.core.designsystem.shadow
@@ -330,11 +332,13 @@ fun HandoffBanner(
     ) {
         val page = LocalPalette.current
         val dark = LocalGlassAppearance.current ?: page.isDark
-        val material = glassMaterialsFor(dark).copy(scrim = 0f)
+        val material = panelGlassMaterial(dark).copy(scrim = 0f)
         val opaque = LocalAccessibilityOptions.current.opaqueGlass || LocalDialogBackdrop.current?.active != true
         val surface = Modifier.mutedGlassPanel(AppShapes.card, dark = dark, materialOverride = material)
-        SurfaceContentTheme(rememberPopupPalette(material, page, dark, opaque)) {
-            HandoffBannerCard(banner, shown, still, surface)
+        CompositionLocalProvider(LocalMutedGlass provides true) {
+            SurfaceContentTheme(rememberPopupPalette(material, page, dark, opaque)) {
+                HandoffBannerCard(banner, shown, still, surface)
+            }
         }
     }
 }

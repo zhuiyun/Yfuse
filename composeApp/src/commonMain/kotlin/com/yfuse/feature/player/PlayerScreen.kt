@@ -21,7 +21,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 
@@ -87,11 +86,7 @@ internal fun PlayerPreparationContent(
                 .align(Alignment.TopStart)
                 .pressableTarget(CircleShape, onClickLabel = "关闭播放", onClick = onBack)
                 .size(38.dp)
-                .glass(
-                    shape = CircleShape,
-                    fill = Color.Black.copy(alpha = 0.28f),
-                    border = Color.White.copy(alpha = 0.32f),
-                ),
+                .videoGlass(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

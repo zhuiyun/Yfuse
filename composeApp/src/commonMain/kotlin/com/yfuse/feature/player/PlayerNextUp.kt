@@ -34,7 +34,6 @@ import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.Shadows
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
@@ -97,12 +96,7 @@ internal fun nextUpCountdownLabel(
     }
 
 /**
- * 片尾自动连播 — the countdown the spec drew and nobody built.
- *
- * [PlayerTokens.nextUpFill], `nextUpRing`, `nextUpRingTrack` and `nextUpCore` were all
- * declared for this card and referenced nowhere in the app; what shipped instead was one
- * line of text reading 「下一集将在 N 秒后播放」, with no way to start it early and no way
- * to stop it. The ring drains as the episode does, the core starts the next one on tap,
+ * 片尾自动连播 — the ring drains as the episode does, the core starts the next one on tap,
  * and 取消 leaves the credits alone.
  */
 @Composable
@@ -127,11 +121,8 @@ internal fun NextUpCard(
     Row(
         modifier
             .shadow(Shadows.tabBar, AppShapes.card)
-            .glass(
-                shape = AppShapes.card,
-                fill = PlayerTokens.nextUpFill,
-                border = PlayerTokens.hairline,
-            ).padding(horizontal = 14.dp, vertical = 11.dp),
+            .videoGlass(AppShapes.card)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -152,7 +143,7 @@ internal fun NextUpCard(
             Text(
                 number?.let { "即将播放 · 第 $it 集" } ?: "即将播放",
                 style = AppTypography.caption.strong,
-                color = PlayerTokens.footerText,
+                color = PlayerVideoPalette.sub,
             )
             if (title.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
@@ -169,7 +160,7 @@ internal fun NextUpCard(
         Text(
             "取消",
             style = AppTypography.caption.medium,
-            color = PlayerTokens.timeText,
+            color = PlayerVideoPalette.body,
             modifier =
                 Modifier
                     .pressable(onClickLabel = "取消自动播放", onClick = onDismiss)
@@ -244,16 +235,13 @@ internal fun NextUpKey(
                 onClickLabel = "播放下一集",
                 onClick = onPlayNow,
             ).shadow(Shadows.tabBar, AppShapes.card)
-            .glass(
-                shape = AppShapes.card,
-                fill = PlayerTokens.nextUpFill,
-                border = PlayerTokens.hairline,
-            ).padding(horizontal = Dimens.space.lg, vertical = Dimens.space.md),
+            .videoGlass(AppShapes.card)
+            .padding(horizontal = Dimens.space.lg, vertical = Dimens.space.md),
         horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.Start) {
-            Text("下一集", style = AppTypography.caption.strong, color = PlayerTokens.footerText)
+            Text("下一集", style = AppTypography.caption.strong, color = PlayerVideoPalette.sub)
             if (title.isNotBlank()) {
                 Spacer(Modifier.height(Dimens.space.xs))
                 Text(

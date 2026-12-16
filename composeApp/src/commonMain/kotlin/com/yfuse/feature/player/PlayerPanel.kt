@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,10 +44,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.DarkPalette
-import com.yfuse.core.designsystem.Dimens
-import com.yfuse.core.designsystem.GlassInk
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogMotionHost
 import com.yfuse.core.designsystem.LocalMotionBudget
@@ -57,14 +54,13 @@ import com.yfuse.core.designsystem.LocalOverlayComplete
 import com.yfuse.core.designsystem.LocalOverlayDismiss
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.Palette
 import com.yfuse.core.designsystem.PlatformPredictiveBackHandler
 import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SurfaceContentTheme
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.dialogMotion
-import com.yfuse.core.designsystem.glassMaterialsFor
 import com.yfuse.core.designsystem.mutedGlassPanel
-import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberDialogDragState
 import com.yfuse.core.designsystem.rememberOverlayTransition
 import com.yfuse.core.designsystem.shadow
@@ -87,42 +83,31 @@ private val PlayerPopupMinHeight = 160.dp
 
 private val PlayerPopupMaxHeight = 252.dp
 
-/** Rounded on the leading edge only; the panel is attached to the screen's right edge. */
-internal val PlayerPanelShape = RoundedCornerShape(topStart = Dimens.large, bottomStart = Dimens.large)
+// SurfaceView frames bypass the Compose backdrop. Bound the contrast even over a white frame.
+internal val PlayerVideoMaterial = GlassMaterialPreset.Crystal.material(dark = true).forUnfilteredBackdrop()
+internal val PlayerPopupShape = PlayerVideoMaterial.preset.panelShape
+internal val PlayerVideoPalette = PlayerVideoMaterial.contentPalette(DarkPalette)
+private val OpaquePlayerPalette = PlayerVideoMaterial.contentPalette(DarkPalette, opaque = true)
 
-private val PLAYER_GLASS_TINT = glassMaterialsFor(true).tint(true).copy(alpha = 1f)
-private val PLAYER_POPUP_OPACITY = glassMaterialsFor(true).opacity
-private val PLAYER_DRAWER_OPACITY = glassMaterialsFor(true).opacity
-
-// A white video frame plus the upper bevel is the brightest field the text can meet.
-private val playerPanelPalette =
-    DarkPalette.run {
-        val tint = PLAYER_GLASS_TINT
-        val brightFrame = tint.copy(alpha = PLAYER_POPUP_OPACITY).compositeOver(Color.White)
-        val surface = Color.White.copy(alpha = 0.025f).compositeOver(brightFrame)
-        copy(
-            background = tint,
-            body = readableSurfaceInk(body, surface),
-            sub = readableSurfaceInk(sub, surface),
-            sub2 = readableSurfaceInk(sub2, surface),
-            hint = readableSurfaceInk(hint, surface),
-        )
-    }
+/** The side drawer and episode strip are flush against one edge of the window. */
+internal val PlayerPanelShape =
+    RoundedCornerShape(topStart = PlayerPopupShape.radius, bottomStart = PlayerPopupShape.radius)
+internal val EpisodeStripShape =
+    RoundedCornerShape(topStart = PlayerPopupShape.radius, topEnd = PlayerPopupShape.radius)
 
 @Composable
-internal fun Modifier.playerPanelGlass(
-    shape: Shape,
-    opacity: Float = PLAYER_POPUP_OPACITY,
-): Modifier =
+private fun playerPanelPalette(): Palette {
+    val opaque = LocalAccessibilityOptions.current.opaqueGlass || LocalMotionBudget.current.reduced
+    return if (opaque) OpaquePlayerPalette else PlayerVideoPalette
+}
+
+@Composable
+internal fun Modifier.playerPanelGlass(shape: Shape = PlayerPopupShape): Modifier =
     mutedGlassPanel(
         shape,
         samplePage = false,
         dark = true,
-        materialOverride =
-            glassMaterialsFor(true).copy(
-                opacity = opacity,
-                ink = GlassInk.Light,
-            ),
+        materialOverride = PlayerVideoMaterial,
         translucentOverVideo = !LocalMotionBudget.current.reduced,
     )
 
@@ -305,7 +290,7 @@ internal fun PlayerSidePanel(
                     animateDrawer(dismiss, velocity)
                 },
             ).shadow(Shadows.playerSheet, PlayerPanelShape)
-            .playerPanelGlass(PlayerPanelShape, opacity = PLAYER_DRAWER_OPACITY)
+            .playerPanelGlass(PlayerPanelShape)
             .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the panel must not reach the catcher behind it.
             .pointerInput(Unit) { detectTapGestures { } }
@@ -326,7 +311,7 @@ internal fun PlayerSidePanel(
                 },
                 LocalPanelPresence provides null,
                 LocalOverlayEntrance provides openFraction,
-            ) { SurfaceContentTheme(playerPanelPalette) { content() } }
+            ) { SurfaceContentTheme(playerPanelPalette()) { content() } }
         },
     )
 }
@@ -492,8 +477,8 @@ internal fun PlayerPopupPanel(
             }.heightIn(
                 min = if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight,
                 max = if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight,
-            ).shadow(Shadows.playerSheet, AppShapes.sheet)
-            .playerPanelGlass(AppShapes.sheet, opacity = PLAYER_POPUP_OPACITY)
+            ).shadow(Shadows.playerSheet, PlayerPopupShape)
+            .playerPanelGlass()
             .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the popup must not reach the dismiss catcher behind it.
             .pointerInput(Unit) { detectTapGestures { } }
@@ -514,7 +499,7 @@ internal fun PlayerPopupPanel(
                 },
                 LocalPanelPresence provides null,
             ) {
-                SurfaceContentTheme(playerPanelPalette) {
+                SurfaceContentTheme(playerPanelPalette()) {
                     content()
                 }
             }

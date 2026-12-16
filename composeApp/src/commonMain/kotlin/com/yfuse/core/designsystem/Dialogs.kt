@@ -91,7 +91,6 @@ import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
-private val OverlayShape = AppShapes.sheet
 private val OverlayMaxWidth = 560.dp
 
 // Component sizes, not spacing: the close key, the loading orb beside a label, and the
@@ -241,7 +240,7 @@ fun GlassDialog(
     contentPadding: Dp = Dimens.space.xl,
     alignment: Alignment = Alignment.Center,
     windowPadding: PaddingValues? = null,
-    shape: Shape = OverlayShape,
+    shape: Shape = LocalGlassMaterialPreset.current.panelShape,
     dismissEnabled: Boolean = true,
     maxWidth: Dp = OverlayMaxWidth,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -327,12 +326,12 @@ fun GlassDialog(
         DialogTouchPassThrough(enabled = leaving)
         val palette = LocalPalette.current
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
-        val material = glassMaterialsFor(materialDark)
+        val material = panelGlassMaterial(materialDark)
         val popoverMaterial = material.copy(scrim = if (dimBackground) 0.45f else 0f)
         // The grey pane is not the page: `body` and `sub2` were measured against `background`
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
         // from here, so the 48 call sites keep writing `palette.body` and get the right ink.
-        val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass || !backdropBlurAvailable()
+        val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass || LocalDialogBackdrop.current?.active != true
         val dialogPalette = rememberPopupPalette(popoverMaterial, palette, materialDark, opaqueGlass)
         // A panel docked somewhere grows from where it is docked: the eye is already there. Only
         // a panel that sits in the middle of the screen grows from its own centre, which is what

@@ -35,7 +35,6 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DragAxis
 import com.yfuse.core.designsystem.RollingNumber
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.resolveDragAxis
 import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -182,11 +181,8 @@ internal fun SeekFilmstrip(
                 trace?.drawn(focus.exact)
                 if (focus.exact) trace?.shown(focusTime)
             }.clearAndSetSemantics {}
-            .glass(
-                shape = AppShapes.thumb,
-                fill = Color(0xFF151821).copy(alpha = 0.82f),
-                border = Color.White.copy(alpha = 0.22f),
-            ).padding(SeekFilmstripPadding),
+            .videoGlass(AppShapes.thumb)
+            .padding(SeekFilmstripPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

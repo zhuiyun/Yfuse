@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
@@ -28,6 +29,7 @@ import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.collectVisiblePressAsState
 import com.yfuse.core.designsystem.frostedGlass
 import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.rimBrush
 import kotlin.math.PI
 import kotlin.math.atan2
 
@@ -39,32 +41,40 @@ internal val PlayerVideoTextShadow =
         blurRadius = 4f,
     )
 
-/** A video SurfaceView is composited outside Compose. Bound the label contrast locally. */
-internal fun videoControlBody(opaque: Boolean): Color =
-    com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
-        .copy(alpha = if (opaque) 1f else 0.74f)
+internal fun videoControlBody(opaque: Boolean): Color = PlayerVideoMaterial.panelBody(dark = true, opaque = opaque)
 
 @Composable
 internal fun Modifier.videoLabelPlate(shape: Shape): Modifier =
     background(videoControlBody(LocalAccessibilityOptions.current.opaqueGlass), shape)
 
+/** Compact overlays share the panel tint and use a cached brush without capturing the video. */
+@Composable
+internal fun Modifier.videoGlass(
+    shape: Shape,
+    fill: Color? = null,
+): Modifier {
+    val options = LocalAccessibilityOptions.current
+    val base = videoControlBody(options.opaqueGlass)
+    val plate =
+        liquidGlass(
+            shape = shape,
+            fill = fill?.compositeOver(base) ?: base,
+            border = if (options.opaqueGlass) Color.White.copy(alpha = 0.8f) else null,
+            over = Color.Black,
+            sheen = PlayerVideoMaterial.rim,
+        )
+    if (options.opaqueGlass) return plate
+    val rim = remember { PlayerVideoMaterial.rimBrush(dark = true) }
+    return plate.border(PlayerVideoMaterial.rimWidth.dp, rim, shape)
+}
+
 /** The touch target includes padding around the visible ring. Light the rim nearest the finger. */
 @Composable
 internal fun Modifier.playerControlRim(source: InteractionSource): Modifier {
     val options = LocalAccessibilityOptions.current
-    val body = videoControlBody(options.opaqueGlass)
-    if (options.opaqueGlass) {
-        return background(body, CircleShape).border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-    }
-    val rim =
-        liquidGlass(
-            shape = CircleShape,
-            fill = body,
-            border = Color.White.copy(alpha = if (options.increaseContrast) 0.82f else 0.31f),
-            over = Color.Black,
-            sheen = 0.72f,
-        )
-    if (options.reduceMotion || calmMotion() || LocalMotionBudget.current.reduced || frostedGlass()) return rim
+    val rim = videoGlass(CircleShape)
+    if (options.opaqueGlass || options.reduceMotion || calmMotion()) return rim
+    if (LocalMotionBudget.current.reduced || frostedGlass()) return rim
     val contact = remember(source) { mutableStateOf(Offset.Unspecified) }
     val pressed by source.collectVisiblePressAsState(contact)
     val light = animateFloatAsState(if (pressed) 1f else 0f, Motion.pressSpec(pressed, false), label = "player-rim")

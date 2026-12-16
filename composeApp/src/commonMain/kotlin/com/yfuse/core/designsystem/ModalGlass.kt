@@ -44,10 +44,16 @@ internal fun DialogBackdropHost(content: @Composable () -> Unit) {
     }
 }
 
-/** Low-reflection liquid glass; refraction and diffusion affect the page, never the text. */
+/** Every panel and its ink use the same fallback on blur-only platforms. */
+@Composable
+internal fun panelGlassMaterial(dark: Boolean = LocalPalette.current.isDark): GlassMaterial {
+    val material = glassMaterialFor(dark)
+    return if (supportsGlassRefraction) material else material.forUnfilteredBackdrop()
+}
+
 @Composable
 fun Modifier.mutedGlassPanel(
-    shape: Shape = AppShapes.sheet,
+    shape: Shape = LocalGlassMaterialPreset.current.panelShape,
     samplePage: Boolean = true,
     dark: Boolean = LocalPalette.current.isDark,
     materialOverride: GlassMaterial? = null,
@@ -66,8 +72,9 @@ fun Modifier.mutedGlassPanel(
             onDispose { backdrop.frames.closeModal() }
         }
     }
-    val material = materialOverride ?: glassMaterialsFor(dark)
-    return paintGlassPanel(shape, backdrop, material, dark, opaque)
+    val material = materialOverride ?: panelGlassMaterial(dark)
+    val resolved = if (backdrop == null || !supportsGlassRefraction) material.forUnfilteredBackdrop() else material
+    return paintGlassPanel(shape, backdrop, resolved, dark, opaque)
 }
 
 /** The caller supplies a page layer recorded below the menu in the same window. */
@@ -83,7 +90,7 @@ internal fun PageGlassMenu(
 ) {
     val page = LocalPalette.current
     val dark = LocalGlassAppearance.current ?: page.isDark
-    val material = glassMaterialsFor(dark).copy(scrim = 0f)
+    val material = panelGlassMaterial(dark).copy(scrim = 0f)
     val opaque = LocalAccessibilityOptions.current.opaqueGlass || backdrop?.active != true
     val colors = rememberPopupPalette(material, page, dark, opaque)
     val source =
@@ -122,6 +129,22 @@ internal fun rememberPopupPalette(
         material.contentPalette(background, opaque)
     }
 
+internal fun GlassMaterial.rimBrush(dark: Boolean): Brush {
+    val optics = this
+    val rimStart = (optics.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
+    val rimSide = (optics.rim * (0.14f + optics.prism * 0.40f)).coerceIn(0f, 0.45f)
+    val rimEnd = (optics.rim * (0.56f + optics.prism * 0.34f)).coerceIn(0f, 0.72f)
+    // The brightest edge faces the app's one light ([GlassLight]): Compose's default linear
+    // gradient already runs from the top-left corner to the bottom-right one, which is that
+    // direction, so this needs no explicit start/end.
+    return Brush.linearGradient(
+        0f to lerp(Color.White, Color(0xFFBCF9EB), optics.prism).copy(alpha = rimStart),
+        0.31f to Color.White.copy(alpha = rimSide),
+        0.81f to lerp(Color.White, Color(0xFFDBA9FF), optics.prism).copy(alpha = rimSide),
+        1f to lerp(Color.White, Color(0xFFFFD9BC), optics.prism).copy(alpha = rimEnd),
+    )
+}
+
 @Composable
 private fun Modifier.paintGlassPanel(
     shape: Shape,
@@ -130,36 +153,9 @@ private fun Modifier.paintGlassPanel(
     dark: Boolean,
     opaque: Boolean,
 ): Modifier {
-    // One definition of the fill, shared with the ink decision in [GlassMaterial.resolvedInk], so
-    // the text colour is always chosen against the surface that is actually painted.
     val body = material.panelBody(dark, opaque)
     val optics = material
-    // Low-haze, low-opacity recipes (e.g. Lens / Clear / Prism) let high-contrast artwork pass
-    // straight through behind modal copy. A gentle theme-matched readability wash stabilizes text
-    // legibility over busy posters without muddying the refractive rim.
-    val lowHazeWashAlpha =
-        if (!opaque && material.blur < 12f && material.opacity < 0.35f) {
-            val blurFactor = ((12f - material.blur) / 12f).coerceIn(0f, 1f)
-            val opacityFactor = ((0.35f - material.opacity) / 0.35f).coerceIn(0f, 1f)
-            (0.22f * blurFactor * opacityFactor).coerceIn(0.06f, 0.22f)
-        } else {
-            0f
-        }
-    val lowHazeWashColor =
-        (if (dark) DarkPalette.background else LightPalette.background).copy(alpha = lowHazeWashAlpha)
-    val rimStart = (optics.rim * if (dark) 0.86f else 1.0f).coerceIn(0f, 0.92f)
-    val rimSide = (optics.rim * (0.14f + optics.prism * 0.40f)).coerceIn(0f, 0.45f)
-    val rimEnd = (optics.rim * (0.56f + optics.prism * 0.34f)).coerceIn(0f, 0.72f)
-    // The brightest edge faces the app's one light ([GlassLight]): Compose's default linear
-    // gradient already runs from the top-left corner to the bottom-right one, which is that
-    // direction, so this needs no explicit start/end.
-    val rim =
-        Brush.linearGradient(
-            0f to lerp(Color.White, Color(0xFFBCF9EB), optics.prism).copy(alpha = rimStart),
-            0.31f to Color.White.copy(alpha = rimSide),
-            0.81f to lerp(Color.White, Color(0xFFDBA9FF), optics.prism).copy(alpha = rimSide),
-            1f to lerp(Color.White, Color(0xFFFFD9BC), optics.prism).copy(alpha = rimEnd),
-        )
+    val rim = remember(material, dark) { material.rimBrush(dark) }
     val bevelAlpha = if (opaque) 0f else 1f
     return this
         .then(
@@ -177,6 +173,8 @@ private fun Modifier.paintGlassPanel(
                                 strength = optics.refraction.dp,
                                 fluted = optics.fluted,
                                 fluteWidth = optics.fluteWidth.dp,
+                                backdropLimit = optics.backdropLimit,
+                                grain = optics.preset.grain / (1f - body.alpha).coerceAtLeast(0.3f),
                             )
                         } else {
                             null
@@ -192,12 +190,6 @@ private fun Modifier.paintGlassPanel(
                 0.55f to body.copy(alpha = (body.alpha + 0.02f).coerceAtMost(1f)),
                 1f to body.copy(alpha = (body.alpha + 0.05f).coerceAtMost(1f)),
             ),
-        ).then(
-            if (lowHazeWashAlpha > 0f) {
-                Modifier.background(lowHazeWashColor)
-            } else {
-                Modifier
-            },
         ).background(
             Brush.linearGradient(
                 0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.04f),
@@ -206,11 +198,6 @@ private fun Modifier.paintGlassPanel(
                 1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.012f else 0.018f),
             ),
         ).glassMaterialFinish(optics, dark, opaque)
-        // The body and bevel gradients above are smooth by construction, which is exactly the
-        // case 8-bit OLED banding shows up in — a wide dark panel under a slow vertical ramp.
-        // The grain dithers the ramp below the quantisation step; it costs one AGSL pass and
-        // switches itself off under 减弱透明度 / a reduced motion budget.
-        .cinemaDitherGrain()
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)

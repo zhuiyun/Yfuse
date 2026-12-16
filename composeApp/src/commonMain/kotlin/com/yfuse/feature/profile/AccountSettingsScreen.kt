@@ -971,7 +971,6 @@ internal fun InviteCredentialSheet(
     GlassDialog(
         onDismiss = onDismiss,
         alignment = Alignment.BottomCenter,
-        shape = AppShapes.sheet,
         contentPadding = 20.dp,
         properties =
             DialogProperties(

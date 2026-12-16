@@ -10,12 +10,16 @@ import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yfuse.app.rememberAppAccessibilityOptions
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.ConfirmDialog
+import com.yfuse.core.designsystem.GlassMaterialPreset
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core.designsystem.resolveDark
 import com.yfuse.core.logging.AppLog
@@ -70,15 +74,17 @@ class ExternalPlaybackActivity : ComponentActivity() {
                     ?.collectAsState()
                     ?.value
                     ?.resolveDark(isSystemInDarkTheme()) ?: isSystemInDarkTheme()
-            YfuseTheme(dark = dark) {
-                prompt?.let { question ->
-                    ConfirmDialog(
-                        title = question.title,
-                        message = question.message,
-                        confirmLabel = question.confirmLabel,
-                        onConfirm = question.onConfirm,
-                        onDismiss = question.onDismiss,
-                    )
+            YfuseTheme(dark = dark, accessibility = rememberAppAccessibilityOptions(appearance)) {
+                CompositionLocalProvider(LocalGlassMaterialPreset provides GlassMaterialPreset.Crystal) {
+                    prompt?.let { question ->
+                        ConfirmDialog(
+                            title = question.title,
+                            message = question.message,
+                            confirmLabel = question.confirmLabel,
+                            onConfirm = question.onConfirm,
+                            onDismiss = question.onDismiss,
+                        )
+                    }
                 }
             }
         }

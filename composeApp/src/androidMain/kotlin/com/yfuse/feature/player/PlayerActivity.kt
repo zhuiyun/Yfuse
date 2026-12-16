@@ -56,8 +56,10 @@ import com.yfuse.core.data.UserAgentPreferences
 import com.yfuse.core.data.WatchTogetherPreferences
 import com.yfuse.core.data.dto.toMediaVersion
 import com.yfuse.core.data.preferredVersion
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LoadingAnimation
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.LocalPulseSweepEnabled
 import com.yfuse.core.designsystem.LocalWindowPosture
 import com.yfuse.core.designsystem.MotionTheme
@@ -567,7 +569,10 @@ class PlayerActivity :
             ) {
                 // 搜索与导航动效 reaches the app shell's own pages only; this window provides it itself,
                 // as the player's does below.
-                CompositionLocalProvider(LocalPulseSweepEnabled provides pulseSweep) {
+                CompositionLocalProvider(
+                    LocalGlassMaterialPreset provides GlassMaterialPreset.Crystal,
+                    LocalPulseSweepEnabled provides pulseSweep,
+                ) {
                     val leavePreparation = {
                         if (!stopRequested) {
                             stopRequested = true
@@ -882,6 +887,7 @@ class PlayerActivity :
                 motionTheme = motionTheme,
             ) {
                 CompositionLocalProvider(
+                    LocalGlassMaterialPreset provides GlassMaterialPreset.Crystal,
                     LocalPulseSweepEnabled provides pulseSweep,
                     LocalWindowPosture provides posture,
                 ) {

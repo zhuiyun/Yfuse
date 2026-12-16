@@ -11,7 +11,7 @@ class SurfaceContrastTest {
     @Test
     fun translucent_modal_ink_survives_backing_opposite_to_the_app_theme() {
         for (palette in listOf(LightPalette, DarkPalette)) {
-            val material = glassMaterialsFor(palette.isDark).copy(scrim = 0f)
+            val material = GlassMaterialPreset.Frosted.material(palette.isDark).copy(scrim = 0f)
             val content = material.contentPalette(palette)
             for (backing in listOf(Color.Black, Color.White, Color(0xFF808080))) {
                 val body = material.panelBody(palette.isDark, false).compositeOver(backing)
@@ -103,10 +103,9 @@ class SurfaceContrastTest {
         for (palette in listOf(LightPalette, DarkPalette)) {
             for (tint in listOf(0x777777, 0x999999, 0xB8D7A8)) {
                 val content =
-                    GlassMaterial
-                        .defaults(
-                            palette.isDark,
-                        ).copy(tintRgb = tint, opacity = 1f)
+                    GlassMaterialPreset.Frosted
+                        .material(palette.isDark)
+                        .copy(tintRgb = tint, opacity = 1f)
                         .contentPalette(palette, true)
                 for (ink in listOf(content.text, content.body, content.sub2)) {
                     assertTrue(

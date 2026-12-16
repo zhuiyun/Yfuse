@@ -617,13 +617,56 @@ class LiftMenuTest {
     }
 
     @Test
+    fun theLiftKeepsItsSourceGlassUntilItLeavesAndTheNextLiftUsesItsOwn() {
+        val host = LiftMenuState()
+        val source = Rect(0f, 0f, 100f, 60f)
+        val menu = LiftMenu(title = "更多", anchored = true, sections = listOf(listOf(ItemAction("打开") {})))
+        val crystal =
+            host.lift(
+                menu,
+                source,
+                finger = null,
+                preset = GlassMaterialPreset.Crystal,
+                dark = false,
+                onOpen = {},
+            ) {}
+        crystal.open()
+        crystal.sourceDetached()
+        assertEquals(LiftExit.FadeAway, crystal.exit)
+        assertEquals(GlassMaterialPreset.Crystal, host.session?.preset)
+        assertEquals(false, host.session?.dark)
+
+        val frosted =
+            host.lift(
+                menu,
+                source,
+                finger = source.center,
+                preset = GlassMaterialPreset.Frosted,
+                dark = true,
+                onOpen = null,
+            ) {}
+        assertSame(frosted, host.session)
+        assertEquals(GlassMaterialPreset.Frosted, frosted.preset)
+        assertEquals(true, frosted.dark)
+        assertEquals(GlassMaterialPreset.Crystal, crystal.preset)
+        frosted.dismiss()
+        frosted.finish()
+        assertNull(host.session)
+    }
+
+    @Test
     fun onlyACardHeldByAFingerFetchesItsFrames() {
         val scrub = FakeScrub(0)
         val menu = scrubMenu(scrub, Recorder())
         val host = LiftMenuState()
-        host.lift(menu, Rect(0f, 0f, 100f, 60f), finger = null, onOpen = null, onSettled = {})
+        val source = Rect(0f, 0f, 100f, 60f)
+
+        fun lift(finger: Offset?) =
+            host.lift(menu, source, finger, preset = GlassMaterialPreset.Crystal, dark = true, onOpen = null) {}
+
+        lift(null)
         assertEquals(0, scrub.prepared)
-        host.lift(menu, Rect(0f, 0f, 100f, 60f), finger = Offset(50f, 30f), onOpen = null, onSettled = {})
+        lift(source.center)
         assertEquals(1, scrub.prepared)
         assertSame(scrub, menu.withArtwork(listOf("poster")).scrub)
     }

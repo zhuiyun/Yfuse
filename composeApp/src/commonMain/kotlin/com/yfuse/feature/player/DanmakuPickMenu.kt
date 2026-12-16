@@ -43,10 +43,8 @@ import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
-import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.util.rememberShareHandler
 import kotlin.math.roundToInt
@@ -280,7 +278,7 @@ private fun DanmakuMenu(
                     scaleX = scale
                     scaleY = scale
                 }
-            }.glass(shape = AppShapes.chip, fill = PlayerTokens.panelFill, border = PlayerTokens.chipBorder)
+            }.videoGlass(AppShapes.chip)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,

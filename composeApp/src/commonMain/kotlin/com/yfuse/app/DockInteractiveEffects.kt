@@ -63,19 +63,18 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.LocalMotionBudget
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PageGlassMenu
 import com.yfuse.core.designsystem.PlatformBackHandler
-import com.yfuse.core.designsystem.backdropBlur
+import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.decorationAllowed
-import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.model.SavedServer
 import com.yfuse.feature.servers.connectionLabel
@@ -279,8 +278,6 @@ internal fun DockQuickActionPopover(
     backdrop: com.yfuse.core.designsystem.BackdropState? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val calm = calmMotion()
     // Retain last non-null action so exit fade/slide/scale animates real content instead of 0ms blank cut.
@@ -313,67 +310,35 @@ internal fun DockQuickActionPopover(
         label = "dockQuickActionPopover",
     ) {
         val current = action ?: retainedAction.value ?: return@AnimatedVisibility
-        val popoverShape =
-            remember {
-                com.yfuse.core.designsystem
-                    .ContinuousRoundedCornerShape(com.yfuse.core.designsystem.Dimens.large)
-            }
-        val material =
-            com.yfuse.core.designsystem
-                .glassMaterialFor()
-        val popoverRefraction =
-            remember(material) {
-                material.scaledRefraction(edgeX = 0.18f, edgeY = 0.28f, baseStrength = 16.dp)
-            }
-        Column(
-            Modifier
-                .widthIn(min = 210.dp, max = 300.dp)
-                .semantics {
-                    paneTitle =
-                        when (current) {
-                            DockQuickAction.Servers -> "快速切换服务器"
-                            DockQuickAction.History -> "快捷播放记录"
-                            DockQuickAction.Search -> "快捷搜索"
+        val popoverShape = LocalGlassMaterialPreset.current.panelShape
+        PageGlassMenu(
+            shape = popoverShape,
+            backdrop = backdrop,
+            // AnimatedVisibility already owns the popover's entrance and exit.
+            progress = { 1f },
+            inside = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .widthIn(min = 210.dp, max = 300.dp)
+                    .semantics {
+                        paneTitle =
+                            when (current) {
+                                DockQuickAction.Servers -> "快速切换服务器"
+                                DockQuickAction.History -> "快捷播放记录"
+                                DockQuickAction.Search -> "快捷搜索"
+                            }
+                        dismiss {
+                            onDismiss()
+                            true
                         }
-                    dismiss {
-                        onDismiss()
-                        true
-                    }
-                }.shadow(com.yfuse.core.designsystem.Shadows.menu, popoverShape)
-                .then(
-                    if (backdrop != null && backdrop.active) {
-                        Modifier.backdropBlur(
-                            state = backdrop,
-                            shape = popoverShape,
-                            radius = 22.dp,
-                            refraction = popoverRefraction,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).liquidGlass(
-                    shape = popoverShape,
-                    fill =
-                        palette.glassStrong.copy(
-                            alpha =
-                                if (backdrop?.active ==
-                                    true
-                                ) {
-                                    0.68f
-                                } else {
-                                    palette.glassStrong.alpha
-                                },
-                        ),
-                    border = if (palette.isDark) Color.White.copy(alpha = 0.22f) else palette.border,
-                    over = palette.background,
-                    sheen = 0.88f,
-                ).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    }.shadow(Shadows.menu, popoverShape),
         ) {
+            val palette = LocalPalette.current
+            val accent = LocalAccentColors.current
             when (current) {
                 DockQuickAction.Servers -> {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp).padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

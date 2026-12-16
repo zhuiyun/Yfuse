@@ -88,7 +88,6 @@ internal fun ServerActionsDialog(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetShape = AppShapes.sheet
     var managing by rememberSaveable(server.id, canManage) { mutableStateOf(false) }
     var copied by remember(server.id) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -107,7 +106,6 @@ internal fun ServerActionsDialog(
         contentPadding = 0.dp,
         alignment = Alignment.BottomCenter,
         windowPadding = PaddingValues(start = 12.dp, top = 24.dp, end = 12.dp, bottom = 12.dp),
-        shape = sheetShape,
         maxWidth = 480.dp,
     ) {
         val sheetPalette = LocalPalette.current

@@ -37,7 +37,6 @@ import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.designsystem.AppIcons
-import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
@@ -311,7 +310,6 @@ fun UnifiedLibraryScreen(
     sources?.let { group ->
         GlassDialog(
             onDismiss = { sources = null },
-            shape = AppShapes.sheet,
             anchorOrigin =
                 androidx.compose.ui.graphics
                     .TransformOrigin(0.5f, 0.5f),

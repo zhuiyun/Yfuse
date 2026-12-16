@@ -75,6 +75,9 @@ data class BackdropRefraction(
     val strength: Dp = 27.dp,
     val fluted: Float = 0f,
     val fluteWidth: Dp = 12.dp,
+    /** Brightest sampled channel allowed under light text. 1 keeps the original pixels. */
+    val backdropLimit: Float = 1f,
+    val grain: Float = 0f,
 )
 
 /**
@@ -131,25 +134,8 @@ expect fun progressiveBlurEffect(
 /** Whether this platform can ramp a blur inside a shader — API 33+ on Android. */
 expect val supportsProgressiveBlur: Boolean
 
-/** 设计说明文档 §8.1 — `blur(20-22px)`. */
-val BackdropBlurRadius: Dp = 20.dp
-
-/** 毛玻璃 diffuses detail further than the clearer liquid material. */
-val FrostedBackdropBlurRadius: Dp = 24.dp
-
-/**
- * Vibrancy paired with the blur. Liquid glass keeps more of the source colour; 毛玻璃 uses
- * a calmer near-neutral sample and a larger radius so it reads as diffusion rather than a
- * smeared duplicate of the artwork.
- *
- * Blur alone averages a picture towards its mean, and the mean of almost any frame is grey.
- * That is why an unsaturated blur under a translucent fill reads as dirty glass rather than
- * as the colour of what is behind it. Pushing saturation back up is what makes the material
- * pick up a poster's colour, and it is the whole reason Apple's materials feel like they are
- * *made of* the content underneath instead of merely covering it.
- */
-private const val LIQUID_BACKDROP_SATURATION = 1.55f
-private const val FROSTED_BACKDROP_SATURATION = 1.04f
+/** Blur-only backends need a stronger tint because they cannot compress highlights. */
+internal expect val supportsGlassRefraction: Boolean
 
 /**
  * The rim's R/G/B separation as a fraction of the bend, for a recipe whose 棱镜彩光 is 0.
@@ -166,47 +152,21 @@ private const val MAX_DISPERSION = 0.11f
 internal fun dispersionForPrism(prism: Float): Float =
     DEFAULT_DISPERSION + (MAX_DISPERSION - DEFAULT_DISPERSION) * prism.coerceIn(0f, 1f)
 
-/**
- * The recipe, for a surface that is not a [mutedGlassPanel].
- *
- * There is one recipe now — [GlassMaterialPreset.Default] — so this reads the same value on every
- * surface. The `scaled*` helpers below keep the shape they had when the recipe was a setting:
- * a surface tuned at its own `base` still gets `base` back, which is what makes them no-ops
- * rather than something to delete.
- */
 @Composable
 @ReadOnlyComposable
-fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial = glassMaterialsFor(dark)
+fun glassMaterialFor(dark: Boolean = LocalPalette.current.isDark): GlassMaterial =
+    LocalGlassMaterialPreset.current.material(dark)
 
-/**
- * A surface's blur radius as a fraction of the recipe's, clamped to the range the surface
- * still reads correctly in. A surface that was tuned at [base] keeps [base] when the recipe is
- * the default one, so nothing changes until the user moves a slider.
- */
-fun GlassMaterial.scaledBlur(
-    base: Dp,
-    default: Float = GlassMaterialPreset.Default.blur,
-): Dp = (base.value * (blur / default).coerceIn(0.25f, 2.5f)).dp
+/** Control radii were tuned against a 26dp panel. Keep their relative footprint. */
+fun GlassMaterial.scaledBlur(base: Dp): Dp = (base.value * blur / 26f).dp
 
-/** A surface's saturation as a fraction of the recipe's, relative to the shipped default. */
-fun GlassMaterial.scaledSaturation(
-    base: Float,
-    default: Float = GlassMaterialPreset.Default.saturation,
-): Float = (base * (saturation / default).coerceIn(0.4f, 1.8f)).coerceIn(0f, 2f)
-
-/**
- * A surface's refraction scaled by the recipe's 边缘折射, keeping the surface's own edge
- * proportions. Returns null when the recipe turns refraction off entirely — which is what the
- * slider at 0 should mean for every surface, not only for the modal panel.
- */
+/** A small button's original bend is an upper bound so its centre remains undistorted. */
 fun GlassMaterial.scaledRefraction(
     edgeX: Float,
     edgeY: Float,
     baseStrength: Dp,
-    default: Float = GlassMaterialPreset.Default.refraction,
 ): BackdropRefraction? {
-    if (refraction <= 0f && fluted <= 0f) return null
-    val strength = (baseStrength.value * (refraction / default).coerceIn(0f, 2.5f)).dp
+    val strength = minOf(baseStrength, refraction.dp)
     if (strength.value <= 0f && fluted <= 0f) return null
     return BackdropRefraction(
         edgeX = edgeX,
@@ -442,25 +402,22 @@ fun Modifier.backdropBlur(
     alpha: () -> Float = { 1f },
 ): Modifier {
     if (!state.enabled) return this
-    val frosted = frostedGlass()
-    val resolvedRadius = radius ?: if (frosted) FrostedBackdropBlurRadius else BackdropBlurRadius
-    val resolvedSaturation =
-        saturation
-            ?: if (frosted) {
-                FROSTED_BACKDROP_SATURATION
-            } else {
-                LIQUID_BACKDROP_SATURATION
-            }
+    val material = glassMaterialFor()
+    val resolvedRadius = radius ?: material.blur.dp
+    val resolvedSaturation = saturation ?: material.saturation
     val blurLayer = rememberGraphicsLayer()
     val density = LocalDensity.current
     val radiusPx = with(density) { resolvedRadius.toPx() }
     val refractionPx = refraction?.let { with(density) { it.strength.toPx() } } ?: 0f
     // The material's 棱镜彩光 is the shader's dispersion, so the slider the user drags changes
     // the actual R/G/B separation at the rim instead of only tinting the rim gradient.
-    val material = glassMaterialsFor(LocalPalette.current.isDark)
     val dispersion = remember(material.prism) { dispersionForPrism(material.prism) }
     val movingRim =
-        refraction != null && !LocalAccessibilityOptions.current.reduceMotion && !LocalMotionBudget.current.reduced
+        refraction != null &&
+            supportsGlassRefraction &&
+            !frostedGlass() &&
+            !LocalAccessibilityOptions.current.reduceMotion &&
+            !LocalMotionBudget.current.reduced
     val driftStart = remember(movingRim) { if (movingRim) TimeSource.Monotonic.markNow() else null }
     // Radius and saturation change only with density or the caller's material token. Reuse
     // the effect instead of allocating an identical RenderEffect from every draw pass.
@@ -498,7 +455,13 @@ fun Modifier.backdropBlur(
             // does — a dialog's first frame — and a surface that returned without subscribing
             // would never hear that the capture had arrived.
             val source = state.sample()
-            if (!state.hasContent) return@drawBehind
+            if (!state.hasContent) {
+                // The first frame may precede the capture. Keep crystal captions legible meanwhile.
+                if (refraction != null && refraction.backdropLimit < 1f) {
+                    drawRect(Color.Black, alpha = (1f - refraction.backdropLimit) * visibility)
+                }
+                return@drawBehind
+            }
             // Advance the optical phase on a real draw. A stationary page needs no frame callback.
             val driftStep = (driftStart?.elapsedNow()?.inWholeMilliseconds ?: 0L) / DRIFT_STEP_MS
             if (refraction != null && refractive.needsUpdate(size, driftStep)) {
@@ -718,17 +681,6 @@ internal fun Modifier.pathBackdropBlurOrigin(blur: PathBackdropBlur?): Modifier 
 private fun LayoutCoordinates.backdropOrigin(): Offset =
     positionOnScreen().let { if (it.isSpecified) it else positionInRoot() }
 
-/** The saturation [backdropBlur] gives a surface that does not name its own. */
-@Composable
-@ReadOnlyComposable
-internal fun defaultBackdropSaturation(): Float =
-    if (frostedGlass()) FROSTED_BACKDROP_SATURATION else LIQUID_BACKDROP_SATURATION
-
-/** The radius [backdropBlur] gives a surface that does not name its own. */
-@Composable
-@ReadOnlyComposable
-internal fun defaultBackdropRadius(): Dp = if (frostedGlass()) FrostedBackdropBlurRadius else BackdropBlurRadius
-
 /** Edge where a [GlassProgressiveBlur] band anchors to protect floating chrome over scrolling content. */
 enum class GlassEdge {
     Top,
@@ -762,6 +714,8 @@ fun GlassProgressiveBlur(
             .height(size),
     ) {
         if (active) {
+            val material = glassMaterialFor()
+            val radius = material.scaledBlur(blur)
             if (supportsProgressiveBlur) {
                 // The mask fades the blurred layer into the page already painted behind it.
                 Box(
@@ -770,8 +724,8 @@ fun GlassProgressiveBlur(
                         .backdropProgressiveBlur(
                             state = backdrop,
                             edge = edge,
-                            radius = blur,
-                            saturation = 1.12f,
+                            radius = radius,
+                            saturation = material.saturation,
                             alphaEdge = 1f,
                             alphaInner = 0.35f,
                         ),
@@ -794,7 +748,7 @@ fun GlassProgressiveBlur(
                     }
                 for (i in fractions.indices.reversed()) {
                     val bandHeight = size * weights[i]
-                    val bandBlur = (blur.value * fractions[i]).coerceAtLeast(2f).dp
+                    val bandBlur = (radius.value * fractions[i]).coerceAtLeast(2f).dp
                     val bandAlpha = (0.35f + 0.65f * fractions[i]).coerceIn(0f, 1f)
                     Box(
                         Modifier
@@ -805,7 +759,7 @@ fun GlassProgressiveBlur(
                                 state = backdrop,
                                 shape = androidx.compose.ui.graphics.RectangleShape,
                                 radius = bandBlur,
-                                saturation = 1.12f,
+                                saturation = material.saturation,
                                 alpha = { bandAlpha },
                             ),
                     )

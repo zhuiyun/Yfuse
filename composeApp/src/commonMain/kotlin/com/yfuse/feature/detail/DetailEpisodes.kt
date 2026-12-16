@@ -73,6 +73,7 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LiftScrub
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -365,7 +366,7 @@ internal fun SeasonPickerOverlay(
     if (!open && progress.value <= 0f) return
     if (anchor == null) return
 
-    val shape = AppShapes.sheet
+    val shape = LocalGlassMaterialPreset.current.panelShape
     var origin by remember { mutableStateOf(Offset.Zero) }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {

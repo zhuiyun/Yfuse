@@ -523,11 +523,8 @@ internal fun WatchChatPreview(
     Column(
         modifier
             .widthIn(min = 200.dp, max = 280.dp)
-            .glass(
-                AppShapes.card,
-                Color.Black.copy(alpha = 0.58f),
-                Color.White.copy(alpha = 0.2f),
-            ).noRippleClickable(onOpen)
+            .videoGlass(AppShapes.card)
+            .noRippleClickable(onOpen)
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

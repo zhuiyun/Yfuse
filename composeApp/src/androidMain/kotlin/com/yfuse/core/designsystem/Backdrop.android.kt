@@ -19,6 +19,8 @@ import android.graphics.RenderEffect as AndroidRenderEffect
  */
 actual val supportsBackdropBlur: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+internal actual val supportsGlassRefraction: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
 /**
  * Liquid Glass Engineering optical model (AGSL, API 33+):
  * 1. Continuous-corner superellipse SDF & exact outward normal (`optics.md` §1).
@@ -36,6 +38,8 @@ uniform float fluted;
 uniform float fluteWidth;
 uniform float dispersion;
 uniform float time;
+uniform float backdropLimit;
+uniform float grain;
 
 half4 main(float2 position) {
     float2 halfSize = max(size * 0.5, float2(1.0));
@@ -88,7 +92,23 @@ half4 main(float2 position) {
     half4 sampleG = content.eval(posG);
     half r = content.eval(posR).r;
     half b = content.eval(posB).b;
-    return half4(r, sampleG.g, b, sampleG.a);
+    half4 pixel = half4(r, sampleG.g, b, sampleG.a);
+    if (backdropLimit < 1.0) {
+        // Keep the hue of bright artwork and leave the shadows intact. Fill transparent
+        // parts of the captured layer with black so the unfiltered page cannot leak through.
+        float peak = max(max(pixel.r, pixel.g), pixel.b);
+        float knee = backdropLimit * 0.72;
+        float room = backdropLimit - knee;
+        float excess = max(peak - knee, 0.0);
+        float compressed = knee + room * excess / (room + excess);
+        pixel.rgb *= half(min(1.0, compressed / max(peak, 0.001)));
+        pixel.a = 1.0;
+    }
+    if (grain > 0.0) {
+        float noise = fract(52.9829189 * fract(dot(position, float2(0.06711056, 0.00583715))));
+        pixel.rgb = clamp(pixel.rgb + half3((noise - 0.5) * grain), half3(0.0), half3(pixel.a));
+    }
+    return pixel;
 }
 """
 
@@ -202,12 +222,16 @@ private fun buildRefractiveBlurEffect(
             setFloatUniform("fluteWidth", fluteWidthPx)
             setFloatUniform("dispersion", dispersion)
             setFloatUniform("time", timeSeconds)
+            setFloatUniform("backdropLimit", refraction.backdropLimit)
+            setFloatUniform("grain", refraction.grain)
         }
     val refract = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
     if (blurRadiusPx <= 0f) return refract.saturated(saturation).asComposeRenderEffect()
-    // Bend first, then blur: blurring first would soften the very edge the bend is there
-    // to make visible. Vibrancy goes last, on the finished blur.
     val blur = AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
+    if (refraction.backdropLimit < 1f || refraction.grain > 0f) {
+        // Limit highlights after saturation. Dither the sampled page only, never the foreground text.
+        return AndroidRenderEffect.createChainEffect(refract, blur.saturated(saturation)).asComposeRenderEffect()
+    }
     return AndroidRenderEffect.createChainEffect(blur, refract).saturated(saturation).asComposeRenderEffect()
 }
 

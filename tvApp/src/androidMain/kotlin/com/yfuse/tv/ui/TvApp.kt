@@ -55,11 +55,14 @@ import com.yfuse.app.BindBackgroundServices
 import com.yfuse.app.RootComponent
 import com.yfuse.app.effectiveGlassStyle
 import com.yfuse.app.rememberAppAccessibilityOptions
+import com.yfuse.app.routeGlass
 import com.yfuse.core.data.ThemePreferences
 import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalDialogBackdrop
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionAction
@@ -98,15 +101,16 @@ private val tvDestinations =
 @Composable
 fun TvApp(component: RootComponent) {
     TvTheme(component.themePreferences, hasPageBackdrop = true) {
-        com.yfuse.app.BindProductServices(component)
-        val savedServers by component.dependencies.serverRegistry.data
-            .collectAsState()
-        val permissionScope = rememberCoroutineScope()
-        LocalNetworkAccessNotice(hasServers = savedServers.servers.isNotEmpty()) {
-            permissionScope.launch { component.dependencies.serverHealthMonitor.refreshAll() }
+        TvRoot(component) {
+            com.yfuse.app.BindProductServices(component)
+            val savedServers by component.dependencies.serverRegistry.data
+                .collectAsState()
+            val permissionScope = rememberCoroutineScope()
+            LocalNetworkAccessNotice(hasServers = savedServers.servers.isNotEmpty()) {
+                permissionScope.launch { component.dependencies.serverHealthMonitor.refreshAll() }
+            }
+            PlaybackReportingWarning(component.dependencies.playbackReportingCoordinator)
         }
-        TvRoot(component)
-        PlaybackReportingWarning(component.dependencies.playbackReportingCoordinator)
     }
 }
 
@@ -118,6 +122,7 @@ fun TvApp(component: RootComponent) {
 internal fun TvTheme(
     preferences: ThemePreferences,
     hasPageBackdrop: Boolean = false,
+    preset: GlassMaterialPreset = GlassMaterialPreset.Frosted,
     content: @Composable () -> Unit,
 ) {
     // The phone's builder: the person's switches plus the system's 「移除动画」, which the
@@ -150,6 +155,7 @@ internal fun TvTheme(
         // has no such backdrop and uses the shared opaque material.
         com.yfuse.core.designsystem.SkeletonPulseProvider {
             CompositionLocalProvider(
+                LocalGlassMaterialPreset provides preset,
                 LocalDialogBackdrop provides if (hasPageBackdrop) LocalDialogBackdrop.current else null,
                 LocalPosterCaptionsVisible provides posterNames,
                 content = content,
@@ -160,7 +166,10 @@ internal fun TvTheme(
 
 /** Kept as a separate API so previews and TV shell tests can host the root without rebuilding theme. */
 @Composable
-fun TvRoot(component: RootComponent) {
+fun TvRoot(
+    component: RootComponent,
+    overlays: @Composable () -> Unit = {},
+) {
     BindBackgroundServices(component)
     val selectedTab by component.activeTab.subscribeAsState()
     // The phone-only Watching root has no TV rail item. Restored/shared navigation requests
@@ -338,15 +347,22 @@ fun TvRoot(component: RootComponent) {
                     }
                 }
             }
-            TvPhoneRemote.current?.let { remote ->
-                // 手机遥控中 · 断开 while a phone is in, and the question about one that has just
-                // connected, over whichever page shows.
-                TvPhoneRemoteIndicator(
-                    remote = remote,
-                    focusMemory = focusMemory,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = TvSafeVertical, end = TvSafeHorizontal),
-                )
-                TvPhoneRemotePromptHost(remote, focusMemory)
+            val preset = (page as? TvPage.Pushed)?.preset ?: activeTab.rootGlass()
+            CompositionLocalProvider(LocalGlassMaterialPreset provides preset) {
+                overlays()
+                TvPhoneRemote.current?.let { remote ->
+                    // 手机遥控中 · 断开 while a phone is in, and the question about one that has just
+                    // connected, over whichever page shows.
+                    TvPhoneRemoteIndicator(
+                        remote = remote,
+                        focusMemory = focusMemory,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = TvSafeVertical, end = TvSafeHorizontal),
+                    )
+                    TvPhoneRemotePromptHost(remote, focusMemory)
+                }
             }
         }
     }
@@ -390,7 +406,9 @@ private fun TvRoutePage(
             }
         is TvPage.Pushed ->
             pageStates.SaveableStateProvider(shown.stateKey) {
-                TvPushedPage(component = component, child = shown.child, focusMemory = focusMemory)
+                CompositionLocalProvider(LocalGlassMaterialPreset provides shown.preset) {
+                    TvPushedPage(component = component, child = shown.child, focusMemory = focusMemory)
+                }
             }
     }
 }
@@ -409,15 +427,32 @@ private sealed interface TvPage {
         val stateKey: String,
         val child: Any,
         override val depth: Int,
+        val preset: GlassMaterialPreset,
     ) : TvPage
 
     companion object {
         fun pushed(
             tab: RootComponent.Tab,
             stack: ChildStack<*, Any>,
-        ): TvPage = Pushed(tvPageKey(tab, stack.active.key), stack.active.instance, stack.backStack.size)
+        ): TvPage {
+            val preset =
+                when (val config = stack.active.configuration) {
+                    is HomeTabComponent.Config -> config.routeGlass()
+                    is LibraryComponent.Config -> config.routeGlass()
+                    is SearchComponent.Config -> config.routeGlass()
+                    else -> GlassMaterialPreset.Frosted
+                }
+            return Pushed(tvPageKey(tab, stack.active.key), stack.active.instance, stack.backStack.size, preset)
+        }
     }
 }
+
+private fun RootComponent.Tab.rootGlass(): GlassMaterialPreset =
+    when (this) {
+        RootComponent.Tab.Browse, RootComponent.Tab.Watching, RootComponent.Tab.CustomHome ->
+            LibraryComponent.Config.Home.routeGlass()
+        else -> GlassMaterialPreset.Frosted
+    }
 
 /** A pushed page's key in the saved-state holder. */
 private fun tvPageKey(
@@ -564,13 +599,15 @@ private fun TvRootTabContent(
                     }
                 }.focusGroup(),
         ) {
-            TvRootTabPage(
-                component = component,
-                activeTab = tab,
-                focusMemory = focusMemory,
-                navigationRequester = navigationRequester,
-                contentRequester = contentRequesters.getValue(tab),
-            )
+            CompositionLocalProvider(LocalGlassMaterialPreset provides tab.rootGlass()) {
+                TvRootTabPage(
+                    component = component,
+                    activeTab = tab,
+                    focusMemory = focusMemory,
+                    navigationRequester = navigationRequester,
+                    contentRequester = contentRequesters.getValue(tab),
+                )
+            }
         }
     }
 }

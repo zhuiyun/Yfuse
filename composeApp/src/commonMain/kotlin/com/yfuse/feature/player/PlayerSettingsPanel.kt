@@ -33,8 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
@@ -43,15 +42,13 @@ import com.yfuse.core.designsystem.CinemaConnection
 import com.yfuse.core.designsystem.CinemaSelectionCheck
 import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
-import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ShortDramaMode
 import kotlin.math.abs
@@ -426,13 +423,13 @@ internal fun SourcePickerPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = rememberAccentColorsForSurface(dark = true)
     PlayerPopupPanel(
         onDismiss = onDismiss,
         modifier = modifier,
         compact = true,
         paneTitle = "播放服务器",
     ) {
+        val palette = LocalPalette.current
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -446,10 +443,10 @@ internal fun SourcePickerPopup(
             Text(
                 "切换不改变播放进度",
                 style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.66f),
+                color = palette.sub,
             )
         }
-        CinemaSelectionGroup(accent.accent) {
+        CinemaSelectionGroup(palette.text) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -464,28 +461,25 @@ internal fun SourcePickerPopup(
                             Modifier
                                 .widthIn(min = 116.dp, max = 150.dp)
                                 .cinemaSelectionTarget(id, selected)
-                                .pressable(
-                                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                                .playerChoiceFeedback(
+                                    selected = selected,
+                                    shape = AppShapes.card,
+                                    role = Role.RadioButton,
                                     onClickLabel = label,
                                     onClick = { onSelect(id) },
-                                ).semantics { this.selected = selected }
-                                .glass(
-                                    shape = AppShapes.card,
-                                    fill = if (selected) accent.container else Color.White.copy(alpha = 0.05f),
-                                    border = if (selected) accent.border else Color.White.copy(alpha = 0.08f),
                                 ).padding(horizontal = 11.dp, vertical = 10.dp),
                         ) {
-                            if (cinemaMotion()) CinemaSelectionCheck(selected, accent.accent)
+                            if (cinemaMotion()) CinemaSelectionCheck(selected, palette.text)
                             Text(
                                 label,
                                 style = AppTypography.body.strong,
-                                color = if (selected) accent.accent else Color.White.copy(alpha = 0.88f),
+                                color = if (selected) palette.text else palette.body,
                                 maxLines = 1,
                             )
                             Text(
                                 if (selected) "当前线路" else "可用线路",
                                 style = AppTypography.caption.medium,
-                                color = Color.White.copy(alpha = 0.66f),
+                                color = if (selected) palette.text else palette.sub,
                                 modifier = Modifier.padding(top = 3.dp),
                             )
                         }
@@ -496,7 +490,7 @@ internal fun SourcePickerPopup(
         Text(
             "播放失败时会自动切换到下一条可用线路",
             style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.66f),
+            color = palette.sub,
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 9.dp),
         )
     }
@@ -526,7 +520,7 @@ internal fun SpeedPickerPopup(
         Text(
             "选择后立即生效",
             style = AppTypography.caption.medium,
-            color = Color.White.copy(alpha = 0.66f),
+            color = LocalPalette.current.sub,
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 9.dp),
         )
     }
@@ -539,7 +533,7 @@ internal fun CompactChoiceGrid(
     columns: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val accent = rememberAccentColorsForSurface(dark = true)
+    val palette = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.chunked(columns).forEachIndexed { rowIndex, rowOptions ->
             Row(
@@ -556,7 +550,7 @@ internal fun CompactChoiceGrid(
                             .playerChoiceFeedback(
                                 selected = selected,
                                 shape = AppShapes.pill,
-                                role = androidx.compose.ui.semantics.Role.RadioButton,
+                                role = Role.RadioButton,
                                 onClick = { onSelect(index) },
                             ),
                         contentAlignment = Alignment.Center,
@@ -564,7 +558,7 @@ internal fun CompactChoiceGrid(
                         Text(
                             label,
                             style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
-                            color = if (selected) accent.accent else Color.White.copy(alpha = 0.74f),
+                            color = if (selected) palette.text else palette.body,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                         )

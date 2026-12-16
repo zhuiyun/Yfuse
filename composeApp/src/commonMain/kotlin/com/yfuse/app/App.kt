@@ -63,12 +63,14 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.CALM_DURATION_SCALE
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.GlassMaterialPreset
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.LiftMenuHost
 import com.yfuse.core.designsystem.LiftMenuState
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalBuiltInBadgeStyle
+import com.yfuse.core.designsystem.LocalGlassMaterialPreset
 import com.yfuse.core.designsystem.LocalLiftMenu
 import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
 import com.yfuse.core.designsystem.LocalOverlayVisibility
@@ -150,7 +152,10 @@ internal fun navigationTabs(customHomeVisible: Boolean = true) =
 internal val LocalNavigationTabs = androidx.compose.runtime.compositionLocalOf { navigationTabs() }
 
 @Composable
-fun App(root: RootComponent) {
+fun App(
+    root: RootComponent,
+    overlay: @Composable () -> Unit = {},
+) {
     BindBackgroundServices(root)
     val customHomeVisible by root.themePreferences.customHomeVisible.collectAsState()
     val pulseSweep by root.themePreferences.pulseSweep.collectAsState()
@@ -161,13 +166,8 @@ fun App(root: RootComponent) {
     AppTheme(root.themePreferences) {
         val accessibility = LocalAccessibilityOptions.current
         val motionOff = accessibility.reduceMotion
-        BindProductServices(root)
         val savedServers by root.dependencies.serverRegistry.data
             .collectAsState()
-        val permissionScope = rememberCoroutineScope()
-        LocalNetworkAccessNotice(hasServers = savedServers.servers.isNotEmpty()) {
-            permissionScope.launch { root.dependencies.serverHealthMonitor.refreshAll() }
-        }
         val active by root.activeTab.subscribeAsState()
         LaunchedEffect(customHomeVisible, active) {
             if (!customHomeVisible && active == Tab.CustomHome) root.selectTab(Tab.Browse)
@@ -178,6 +178,18 @@ fun App(root: RootComponent) {
         val watchingStack by root.watching.stack.subscribeAsState()
         val searchStack by root.search.stack.subscribeAsState()
         val profileStack by root.profile.stack.subscribeAsState()
+        // Floating controls and global dialogs follow the visible destination. Each
+        // retained tab and each pane also gets its own scope while routes overlap.
+        val tabGlass: (Tab) -> GlassMaterialPreset = { tab ->
+            when (tab) {
+                Tab.Home -> homeStack.active.configuration.routeGlass()
+                Tab.CustomHome -> widgetStack.active.configuration.routeGlass()
+                Tab.Browse -> browseStack.active.configuration.routeGlass()
+                Tab.Watching -> watchingStack.active.configuration.routeGlass()
+                Tab.Search -> searchStack.active.configuration.routeGlass()
+                Tab.Servers, Tab.Profile -> GlassMaterialPreset.Frosted
+            }
+        }
         // `ActivePlayback.state` ticks with every playback position update while a mini
         // player/PiP is open; every read here only ever needs `active`, so collecting the
         // whole object recomposed this entire shell on every tick. A remembered derived
@@ -186,7 +198,6 @@ fun App(root: RootComponent) {
         val miniPlaybackActiveFlow = remember { ActivePlayback.state.map { it.active }.distinctUntilChanged() }
         val miniPlaybackActive by miniPlaybackActiveFlow.collectAsState(ActivePlayback.state.value.active)
         val reportingCoordinator = root.dependencies.playbackReportingCoordinator
-        PlaybackReportingWarning(reportingCoordinator)
         LaunchedEffect(reportingCoordinator) {
             reportingCoordinator.flushPending()
         }
@@ -330,12 +341,19 @@ fun App(root: RootComponent) {
         val tips = rememberAppTips()
         val removals = remember(root) { PendingRemovals() }
         CompositionLocalProvider(
+            LocalGlassMaterialPreset provides tabGlass(active),
             LocalRemovals provides removals,
             LocalPulseSweepEnabled provides pulseSweep,
             LocalTabReselected provides root.tabReselected,
             LocalLiftMenu provides liftMenu,
             LocalTips provides tips,
         ) {
+            BindProductServices(root)
+            val permissionScope = rememberCoroutineScope()
+            LocalNetworkAccessNotice(hasServers = savedServers.servers.isNotEmpty()) {
+                permissionScope.launch { root.dependencies.serverHealthMonitor.refreshAll() }
+            }
+            PlaybackReportingWarning(reportingCoordinator)
             SkeletonPulseProvider {
                 AppBackdrop(
                     // A wallpaper is decoration, and 减弱透明度 is the switch for people who
@@ -420,6 +438,7 @@ fun App(root: RootComponent) {
                                         // Artwork feeds paint their dynamic backdrop edge-to-edge behind
                                         // horizontal cutouts on both phones and wide screens.
                                         insetEntryHorizontally = { it != Tab.Home && it != Tab.Browse },
+                                        entryGlass = tabGlass,
                                         motion = rootMotion,
                                         tabDirection = rootTabDirection,
                                         popMotion = rootPopMotion(active, root.startTab, rootMotion),
@@ -796,6 +815,7 @@ fun App(root: RootComponent) {
                     }
                 }
             }
+            overlay()
         }
     }
 }

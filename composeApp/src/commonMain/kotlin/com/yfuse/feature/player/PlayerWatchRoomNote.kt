@@ -9,7 +9,6 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.contentHandoff
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.sync.WatchAlignment
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -43,10 +42,9 @@ internal fun WatchRoomNote(
         modifier =
             Modifier
                 .contentHandoff(roomNote)
-                .glass(
+                .videoGlass(
                     shape = AppShapes.chip,
-                    fill = if (reconnecting) DarkPalette.errorContainer else Color.Black.copy(alpha = 0.52f),
-                    border = Color.White.copy(alpha = 0.24f),
+                    fill = if (reconnecting) DarkPalette.errorContainer else null,
                 ).noRippleClickable(onOpenChat)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
     )

@@ -97,9 +97,7 @@ import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.VisibleUiEffect
 import com.yfuse.core.designsystem.decorationAllowed
 import com.yfuse.core.designsystem.focusBody
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
@@ -411,11 +409,8 @@ internal fun VolumeSlider(
         Column(
             Modifier
                 .align(Alignment.Center)
-                .glass(
-                    shape = AppShapes.pill,
-                    fill = Color.Black.copy(alpha = 0.56f),
-                    border = Color.White.copy(alpha = 0.24f),
-                ).padding(horizontal = 12.dp, vertical = 14.dp),
+                .videoGlass(AppShapes.pill)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("$percent", style = AppTypography.caption.strong, color = Color.White)
@@ -515,15 +510,8 @@ internal fun SkipPill(
                     haptic = HapticSignal.Confirm,
                     onClickLabel = label,
                     onClick = onClick,
-                ).liquidGlass(
-                    shape = AppShapes.pill,
-                    fill =
-                        com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
-                            .copy(alpha = 0.56f),
-                    border = Color.White.copy(alpha = 0.30f),
-                    over = Color.Black,
-                    sheen = 0.65f,
-                ).padding(horizontal = 18.dp, vertical = 10.dp),
+                ).videoGlass(AppShapes.pill)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }
 
@@ -545,15 +533,7 @@ internal fun CastSessionPill(
     announce: Boolean = false,
 ) {
     Row(
-        modifier.liquidGlass(
-            shape = AppShapes.pill,
-            fill =
-                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
-                    .copy(alpha = 0.54f),
-            border = Color.White.copy(alpha = 0.28f),
-            over = Color.Black,
-            sheen = 0.82f,
-        ),
+        modifier.videoGlass(AppShapes.pill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -675,9 +655,7 @@ internal fun TrickplayPreview(
                     if (stepSeek != null && (!stepSeek.fromDrag || trace.targetSampleDrawn)) stepSeek.frameShown()
                 }
             }.shadow(com.yfuse.core.designsystem.Shadows.popover, previewShape)
-            .clip(previewShape)
-            .background(Color.Black.copy(alpha = 0.78f))
-            .border(com.yfuse.core.designsystem.Dimens.hairline, Color.White.copy(alpha = 0.16f), previewShape),
+            .videoGlass(previewShape),
     ) {
         key(storyboard, trace) {
             ScrubPreviewPicture(image, formatTime(positionMs))
@@ -1032,11 +1010,7 @@ internal fun LockedOverlay(
                 Box(
                     Modifier
                         .size(52.dp)
-                        .glass(
-                            shape = CircleShape,
-                            fill = Color.Black.copy(alpha = 0.44f),
-                            border = Color.White.copy(alpha = 0.28f),
-                        ),
+                        .videoGlass(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(AppIcons.Lock, null, tint = Color.White, modifier = Modifier.size(20.dp))

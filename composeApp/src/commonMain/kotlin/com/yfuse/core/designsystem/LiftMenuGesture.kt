@@ -104,6 +104,8 @@ fun Modifier.liftable(
     val latestOpen by rememberUpdatedState(onOpen)
     val latestStill by rememberUpdatedState(still)
     val latestHaptics by rememberUpdatedState(haptics)
+    val latestPreset by rememberUpdatedState(LocalGlassMaterialPreset.current)
+    val latestDark by rememberUpdatedState(LocalGlassAppearance.current)
     val own = remember { LiftAnchor() }
     val scope = rememberCoroutineScope()
     val sink = remember { Animatable(1f) }
@@ -152,6 +154,8 @@ fun Modifier.liftable(
                 // itself, not from the sliver its scrolling parents let through.
                 source = art.findRootCoordinates().localBoundingBoxOf(art, clipBounds = false),
                 finger = finger,
+                preset = latestPreset,
+                dark = latestDark,
                 onOpen = opener(built.anchored),
                 onSettled = {
                     lifted = false

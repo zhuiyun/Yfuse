@@ -49,8 +49,7 @@ fun Modifier.navigationGlass(
     }
     val ink = if (palette.isDark) NavigationGlassInk.Dark else NavigationGlassInk.Light
     val accent = LocalAccentColors.current.accent
-    // The dock keeps its own tuned constants and scales them by the user's recipe, so the
-    // material sliders reach the navigation bar as well as the modal panels.
+    // Keep the same sampling as the outline used while search expands.
     val material = glassMaterialFor(palette.isDark)
     return this
         .shadow(ink.shadow, shape)
@@ -58,7 +57,7 @@ fun Modifier.navigationGlass(
             backdrop,
             shape,
             radius = material.scaledBlur(NavigationGlassBlurRadius),
-            saturation = material.scaledSaturation(NAVIGATION_GLASS_SATURATION),
+            saturation = material.saturation,
             refraction =
                 material.scaledRefraction(
                     NavigationGlassRefraction.edgeX,
@@ -192,11 +191,12 @@ internal fun rememberLiquidNavigationGlass(backdrop: BackdropState): LiquidNavig
     val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
     val frosted = frostedGlass()
     val liquid = liquidNavigationGlass()
+    val material = glassMaterialFor()
     val blur =
         rememberPathBackdropBlur(
             backdrop,
-            radius = if (liquid) NavigationGlassBlurRadius else defaultBackdropRadius(),
-            saturation = if (liquid) NAVIGATION_GLASS_SATURATION else defaultBackdropSaturation(),
+            radius = if (liquid) material.scaledBlur(NavigationGlassBlurRadius) else material.blur.dp,
+            saturation = material.saturation,
         )
     return remember(palette, accent, reduceTransparency, frosted, liquid, blur) {
         LiquidNavigationGlass(
@@ -346,7 +346,6 @@ val NavigationGlassBlurRadius: Dp = 18.dp
 
 internal val NavigationGlassRim: Dp = 0.85.dp
 internal val NavigationGlassRefraction = BackdropRefraction(edgeX = 0.22f, edgeY = 0.36f, strength = 18.dp)
-private const val NAVIGATION_GLASS_SATURATION = 1.55f
 
 internal class NavigationGlassInk(
     val tintTop: Color,

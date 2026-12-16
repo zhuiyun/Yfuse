@@ -208,14 +208,12 @@ fun AnimatedSplashApp(
                             if (!splashVisible) drawContent()
                         },
                 ) {
-                    App(root)
+                    App(root) {
+                        // Dialogs own a window above the splash. Wait until it has left,
+                        // but keep them under the active route's material provider.
+                        if (!splashVisible) overlay()
+                    }
                 }
-            }
-
-            // Dialog-based overlays use their own window and can otherwise appear above the
-            // Compose splash. Do not compose them until the splash has fully finished.
-            if (!splashVisible) {
-                overlay()
             }
         }
 

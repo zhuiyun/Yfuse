@@ -362,15 +362,24 @@ class LiftMenuState {
         menu: LiftMenu,
         source: Rect,
         finger: Offset?,
+        preset: GlassMaterialPreset,
+        dark: Boolean?,
         onOpen: (() -> Unit)?,
         onSettled: () -> Unit,
     ): LiftSession {
         session?.abandon()
         // Only a finger can scrub, so only a card a finger holds fetches its frames.
         if (finger != null) menu.scrub?.prepare()
-        return LiftSession(menu, source, finger, onOpen ?: menu.onOpen, onSettled) { finished ->
-            if (session === finished) session = null
-        }.also { session = it }
+        return LiftSession(
+            menu = menu,
+            source = source,
+            finger = finger,
+            onOpenTitle = onOpen ?: menu.onOpen,
+            onSettled = onSettled,
+            onFinished = { finished -> if (session === finished) session = null },
+            preset = preset,
+            dark = dark,
+        ).also { session = it }
     }
 }
 
@@ -389,6 +398,9 @@ internal class LiftSession(
     private val onOpenTitle: (() -> Unit)?,
     private val onSettled: () -> Unit,
     private val onFinished: (LiftSession) -> Unit,
+    /** Keep the source page's glass through the exit, even if a row has already opened another page. */
+    val preset: GlassMaterialPreset = GlassMaterialPreset.Frosted,
+    val dark: Boolean? = null,
 ) {
     /** Whether the finger that lifted the poster is still down and steering. */
     var holding by mutableStateOf(finger != null)

@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import com.yfuse.app.routeGlass
 import com.yfuse.core.designsystem.OfficialNavDisplay
 import com.yfuse.feature.calendar.CalendarScreen
 import com.yfuse.feature.detail.DetailScreen
@@ -21,6 +22,7 @@ fun HomeTabScreen(
         backStack = stack.items,
         onBack = component::navigateBack,
         contentKey = { routeKey(it.configuration) },
+        entryGlass = { it.configuration.routeGlass() },
         modifier = Modifier.fillMaxSize(),
         listPane = {
             it.instance is HomeTabComponent.Child.Home ||

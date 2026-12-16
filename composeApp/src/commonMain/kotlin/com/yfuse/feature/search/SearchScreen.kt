@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
+import com.yfuse.app.routeGlass
 import com.yfuse.core.data.CrossServerMediaHit
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AppIcons
@@ -161,6 +162,7 @@ fun SearchScreen(component: SearchComponent) {
         backStack = stack.items,
         onBack = component::navigateBack,
         contentKey = { routeKey(it.configuration) },
+        entryGlass = { it.configuration.routeGlass() },
         modifier = Modifier.fillMaxSize(),
         listPane = { it.instance is SearchComponent.Child.Home || it.instance is SearchComponent.Child.Person },
         isLauncher = { it.instance is SearchComponent.Child.Player },

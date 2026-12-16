@@ -12,8 +12,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** The same target feeds the label and the pointer, including when the source has no storyboard. */
@@ -35,13 +33,8 @@ internal fun SeekPositionCard(
     Column(
         modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = AppShapes.control,
-                fill = videoControlBody(LocalAccessibilityOptions.current.opaqueGlass),
-                border = Color.White.copy(alpha = 0.32f),
-                over = Color.Black,
-                sheen = 0.55f,
-            ).padding(horizontal = 9.dp, vertical = 6.dp),
+            .videoGlass(AppShapes.control)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (chapterLine) {

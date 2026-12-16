@@ -33,8 +33,10 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaSelectionCheck
-import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.HapticSignal
+import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.PillSwitch
@@ -43,7 +45,6 @@ import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.softSelectionSurface
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaSpecBadge
@@ -63,7 +64,7 @@ internal fun DiagnosticRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = AppTypography.caption.medium, color = Color.White.copy(alpha = 0.54f))
+        Text(label, style = AppTypography.caption.medium, color = LocalPalette.current.sub)
         Text(
             value,
             style = AppTypography.caption.medium,
@@ -81,7 +82,7 @@ internal fun GroupLabel(text: String) {
     Text(
         text,
         style = AppTypography.caption.medium,
-        color = Color.White.copy(alpha = 0.70f),
+        color = LocalPalette.current.sub,
         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
     )
 }
@@ -100,7 +101,9 @@ internal fun OptionRow(
     busy: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val accent = rememberAccentColorsForSurface(dark = true)
+    val palette = LocalPalette.current
+    val ink = if (selected) palette.text else palette.body
+    val detailInk = if (selected) palette.text else palette.sub
     val stackedDetail = detailLabel != null && !busy && actionLabel == null && detailLabel.length > 10
     val hasBadges = specBadges.isNotEmpty()
     Row(
@@ -127,14 +130,14 @@ internal fun OptionRow(
                 Text(
                     label,
                     style = if (selected) AppTypography.body.strong else AppTypography.body.medium,
-                    color = if (selected) accent.accent else Color.White.copy(alpha = 0.86f),
+                    color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasBadges) {
                     MediaSpecBadgeRow(
                         badges = specBadges,
-                        tint = if (selected) accent.accent else Color.White.copy(alpha = 0.72f),
+                        tint = detailInk,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -146,7 +149,7 @@ internal fun OptionRow(
                     Text(
                         detailLabel.orEmpty(),
                         style = AppTypography.caption.medium,
-                        color = Color.White.copy(alpha = 0.70f),
+                        color = detailInk,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -157,19 +160,19 @@ internal fun OptionRow(
             Text(
                 label,
                 style = if (selected) AppTypography.body.strong else AppTypography.body.medium,
-                color = if (selected) accent.accent else Color.White.copy(alpha = 0.86f),
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
         when {
-            busy -> OrbProgress(size = 18.dp, color = accent.accent, contentDescription = "处理中")
+            busy -> OrbProgress(size = 18.dp, color = LocalAccentColors.current.accent, contentDescription = "处理中")
             actionLabel != null ->
                 Text(
                     actionLabel,
                     style = AppTypography.caption.medium,
-                    color = DarkPalette.error,
+                    color = palette.error,
                     maxLines = 1,
                     modifier =
                         Modifier
@@ -181,7 +184,7 @@ internal fun OptionRow(
                 Text(
                     detailLabel,
                     style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.70f),
+                    color = detailInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 10.dp),
@@ -189,14 +192,14 @@ internal fun OptionRow(
 
             stackedDetail -> Unit
 
-            cinemaMotion() -> CinemaSelectionCheck(selected, accent.accent, Modifier.padding(start = 10.dp))
+            cinemaMotion() -> CinemaSelectionCheck(selected, palette.text, Modifier.padding(start = 10.dp))
 
             selected ->
                 Box(
                     Modifier
                         .padding(start = 10.dp)
                         .size(6.dp)
-                        .background(accent.accent, CircleShape),
+                        .background(palette.text, CircleShape),
                 )
         }
     }
@@ -252,7 +255,9 @@ internal fun PopupMenuRow(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val accent = rememberAccentColorsForSurface(dark = true)
+    val palette = LocalPalette.current
+    val ink = if (selected) palette.text else palette.body
+    val detailInk = if (selected) palette.text else palette.sub
     Row(
         Modifier
             .fillMaxWidth()
@@ -264,14 +269,14 @@ internal fun PopupMenuRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) accent.accent else Color.White.copy(alpha = 0.86f),
+            tint = ink,
             modifier = Modifier.size(21.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 style = AppTypography.body.strong,
-                color = if (selected) accent.accent else Color.White.copy(alpha = 0.92f),
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -279,7 +284,7 @@ internal fun PopupMenuRow(
                 Text(
                     it,
                     style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.52f),
+                    color = detailInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -291,7 +296,7 @@ internal fun PopupMenuRow(
                 Text(
                     detail,
                     style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.50f),
+                    color = detailInk,
                     maxLines = 1,
                 )
 
@@ -299,7 +304,7 @@ internal fun PopupMenuRow(
                 Icon(
                     AppIcons.Check,
                     contentDescription = null,
-                    tint = accent.accent,
+                    tint = palette.text,
                     modifier = Modifier.size(19.dp),
                 )
 
@@ -325,16 +330,18 @@ internal fun Modifier.playerChoiceFeedback(
     shape: Shape = AppShapes.thumb,
     plated: Boolean = true,
     role: Role = Role.Button,
+    onClickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier {
     val interactions = remember { MutableInteractionSource() }
-    val accent = rememberAccentColorsForSurface(dark = true)
+    val opaque = LocalAccessibilityOptions.current.opaqueGlass
     return pressable(
         pressedScale = PressFeedback.QUIET,
         lightFeedback = false,
         interactionSource = interactions,
         focusShape = shape,
         role = role,
+        onClickLabel = onClickLabel,
         // [softSelectionSurface] below paints the pressed colour; a state layer would wash it twice.
         stateLayer = false,
         onClick = onClick,
@@ -349,7 +356,7 @@ internal fun Modifier.playerChoiceFeedback(
             interactionSource = interactions,
             shape = shape,
             selected = selected,
-            selectedColor = accent.container,
+            selectedColor = if (opaque) LocalAccentColors.current.container else Color.White.copy(alpha = 0.10f),
             pressedColor = Color.White.copy(alpha = 0.10f),
         ).semantics { this.selected = selected }
 }

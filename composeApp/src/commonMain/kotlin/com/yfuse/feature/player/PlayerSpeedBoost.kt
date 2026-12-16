@@ -36,7 +36,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cinemaMotion
-import com.yfuse.core.designsystem.glass
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -210,11 +209,8 @@ internal fun SpeedBoostPill(
                 }.clearAndSetSemantics {
                     contentDescription = "${speedBoostLabel(current)} 倍速播放，左右滑动换挡，松手恢复"
                     liveRegion = LiveRegionMode.Polite
-                }.glass(
-                    shape = AppShapes.pill,
-                    fill = Color.Black.copy(alpha = 0.56f),
-                    border = Color.White.copy(alpha = 0.24f),
-                ).padding(horizontal = 16.dp, vertical = 9.dp),
+                }.videoGlass(AppShapes.pill)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

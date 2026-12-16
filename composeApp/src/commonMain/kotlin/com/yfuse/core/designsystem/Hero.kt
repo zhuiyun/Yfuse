@@ -132,7 +132,8 @@ fun HeroActionDock(
                     ).shadow(GlassLift.control, AppShapes.pill)
                     .then(
                         if (!opaqueGlass && backdrop != null) {
-                            Modifier.backdropBlur(backdrop, AppShapes.pill, radius = 18.dp)
+                            val radius = glassMaterialFor().scaledBlur(18.dp)
+                            Modifier.backdropBlur(backdrop, AppShapes.pill, radius = radius)
                         } else {
                             Modifier
                         },

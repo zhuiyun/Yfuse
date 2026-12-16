@@ -122,8 +122,8 @@ internal fun PlaybackErrorSurface(
                 Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .shadow(Shadows.playerSheet, AppShapes.sheet)
-                    .playerPanelGlass(shape = AppShapes.sheet)
+                    .shadow(Shadows.playerSheet, PlayerPopupShape)
+                    .playerPanelGlass()
                     .padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),

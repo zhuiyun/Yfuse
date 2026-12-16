@@ -46,6 +46,7 @@ import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.overlayActionBeforeExit
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.designsystem.ThemeIcon as Icon
@@ -99,6 +100,7 @@ internal fun SourceListDialog(
 
     GlassDialog(scrollable = false, onDismiss = onDismiss, growFromControl = true) {
         val palette = LocalPalette.current
+        val selectedInk = readableSurfaceInk(accent, palette.background)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
             // In a very short window let the action scroll with the choices. Otherwise measure
@@ -119,7 +121,7 @@ internal fun SourceListDialog(
                 }
             }
             Column {
-                CinemaSelectionGroup(accent, modifier = Modifier.weight(1f, fill = false)) {
+                CinemaSelectionGroup(selectedInk, modifier = Modifier.weight(1f, fill = false)) {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -145,7 +147,7 @@ internal fun SourceListDialog(
                             SourceRow(
                                 entry = entry,
                                 selected = selected,
-                                accent = accent,
+                                accent = selectedInk,
                                 best =
                                     if (presentation != null) {
                                         entry.serverId == presentation.recommendedServerId &&

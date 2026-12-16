@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -110,7 +111,14 @@ fun LiftMenuHost(
     backdrop: BackdropState? = null,
 ) {
     val session = state.session ?: return
-    key(session) { LiftLayer(session, backdrop) }
+    key(session) {
+        CompositionLocalProvider(
+            LocalGlassMaterialPreset provides session.preset,
+            LocalGlassAppearance provides session.dark,
+        ) {
+            LiftLayer(session, backdrop)
+        }
+    }
 }
 
 @Composable
@@ -304,7 +312,7 @@ private fun LiftLayer(
         }
 
         val menuRect = placement.menu
-        val menuShape = remember { ContinuousRoundedCornerShape(28.dp) }
+        val menuShape = session.preset.panelShape
         PageGlassMenu(
             shape = menuShape,
             backdrop = backdrop,

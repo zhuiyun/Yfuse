@@ -111,8 +111,6 @@ internal fun RandomPickDialog(
     onPlay: (MediaItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current.accent
     val haptics = LocalHaptics.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val scope = rememberCoroutineScope()
@@ -191,6 +189,8 @@ internal fun RandomPickDialog(
     }
 
     GlassDialog(onDismiss = onDismiss) {
+        val palette = LocalPalette.current
+        val accent = LocalAccentColors.current.accent
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

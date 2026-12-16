@@ -27,18 +27,16 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
-import com.yfuse.core.designsystem.backdropBlur
-import com.yfuse.core.designsystem.glassMaterialFor
-import com.yfuse.core.designsystem.liquidGlass
+import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.scaledRefraction
 import com.yfuse.core.offline.DownloadStatus
 import com.yfuse.core.offline.summarizeDownloads
 import kotlinx.coroutines.CancellationException
@@ -154,45 +152,13 @@ internal fun ActivityStatusCapsule(
         // Zero once it has gone rather than as it starts to leave: sliding away, it is still over
         // the page and still takes a tap.
         DisposableEffect(Unit) { onDispose { reportHeight(0.dp) } }
-        val material =
-            com.yfuse.core.designsystem
-                .glassMaterialFor()
-        val capsuleRefraction =
-            remember(material) {
-                material.scaledRefraction(edgeX = 0.18f, edgeY = 0.34f, baseStrength = 14.dp)
-            }
         Column(
             Modifier
                 .onSizeChanged { reportHeight(with(density) { it.height.toDp() }) }
                 .fillMaxWidth()
                 .pressableTarget(AppShapes.chip, onClick = { expanded = true })
-                .then(
-                    if (backdrop != null && backdrop.active) {
-                        Modifier.backdropBlur(
-                            state = backdrop,
-                            shape = AppShapes.chip,
-                            radius = 18.dp,
-                            refraction = capsuleRefraction,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).liquidGlass(
-                    shape = AppShapes.chip,
-                    fill =
-                        palette.glassStrong.copy(
-                            alpha =
-                                if (backdrop?.active ==
-                                    true
-                                ) {
-                                    0.56f
-                                } else {
-                                    palette.glassStrong.alpha
-                                },
-                        ),
-                    border = palette.border,
-                    over = palette.background,
-                ).motionAwareAnimateContentSize()
+                .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.chip, backdrop)
+                .motionAwareAnimateContentSize()
                 .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             // Stable wording — 「一起看 · 重连中」, 「下载任务 · 3 项」 — so it is read out when it

@@ -2,6 +2,7 @@ package com.yfuse.core.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -10,9 +11,59 @@ import kotlin.test.assertTrue
 
 class GlassTest {
     @Test
+    fun crystal_is_clearer_and_more_refractive_but_small_controls_limit_the_bend() {
+        val crystal = GlassMaterialPreset.Crystal.material(false)
+        val frost = GlassMaterialPreset.Frosted.material(false)
+        assertTrue(crystal.blur < frost.blur)
+        assertTrue(crystal.rim > frost.rim)
+        assertTrue(crystal.opacity < frost.opacity)
+        assertTrue(crystal.saturation > 1f && frost.saturation < 1f)
+        assertTrue(crystal.scaledBlur(18.dp) < frost.scaledBlur(18.dp))
+        assertEquals(6.dp, crystal.scaledRefraction(0.2f, 0.3f, 6.dp)?.strength)
+        assertEquals(2.dp, frost.scaledRefraction(0.2f, 0.3f, 6.dp)?.strength)
+    }
+
+    @Test
+    fun crystal_keeps_light_ink_in_daylight_and_without_a_shader() {
+        for (page in listOf(LightPalette, DarkPalette)) {
+            val live = GlassMaterialPreset.Crystal.material(page.isDark).copy(scrim = 0f)
+            val fallback = live.forUnfilteredBackdrop()
+            assertTrue(fallback.opacity > live.opacity)
+            assertEquals(1f, fallback.backdropLimit)
+            assertEquals(fallback, fallback.forUnfilteredBackdrop())
+            for (material in listOf(live, fallback)) {
+                val opaque = material.panelBody(page.isDark, true)
+                assertEquals(Color(0xFF101E2F), opaque)
+                assertTrue(material.contentPalette(page, opaque = true).isDark)
+                val ink = material.contentPalette(page)
+                assertTrue(ink.isDark)
+                val peak = material.backdropLimit
+                for (backing in listOf(Color.Black, Color(peak, peak, peak))) {
+                    val fill = material.panelBody(page.isDark, false).compositeOver(backing)
+                    val highlight = Color.White.copy(alpha = 0.04f).compositeOver(fill)
+                    for (color in listOf(ink.text, ink.body, ink.sub, ink.sub2, ink.hint, ink.error)) {
+                        assertTrue(artworkPageContrastRatio(color, highlight) >= GlassMaterial.MIN_TEXT_CONTRAST)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frosted_panels_follow_the_theme_with_or_without_live_blur() {
+        for (page in listOf(LightPalette, DarkPalette)) {
+            val material = GlassMaterialPreset.Frosted.material(page.isDark)
+            assertEquals(material, material.forUnfilteredBackdrop())
+            assertEquals(page.isDark, material.contentPalette(page).isDark)
+            assertEquals(page.isDark, material.contentPalette(page, opaque = true).isDark)
+            assertEquals(1f, material.panelBody(page.isDark, opaque = true).alpha)
+        }
+    }
+
+    @Test
     fun popupInkIsMeasuredAgainstTheSameUndimmedSurfaceThatIsPainted() {
         for (page in listOf(LightPalette, DarkPalette)) {
-            val glass = glassMaterialsFor(page.isDark).copy(scrim = 0f)
+            val glass = GlassMaterialPreset.Frosted.material(page.isDark).copy(scrim = 0f)
             val expected = glass.panelBody(page.isDark, false).compositeOver(page.background)
             assertEquals(expected, glass.perceivedSurface(page, false))
             val ink = glass.contentPalette(page).body
@@ -22,19 +73,33 @@ class GlassTest {
 
     @Test
     fun floating_controls_keep_their_ink_readable_over_extreme_artwork() {
-        for (dark in listOf(false, true)) {
-            val backdrop = if (dark) Color.White else Color.Black
-            val ink = if (dark) DarkPalette.text else LightPalette.text
-            val clear = glassControlFill(GlassSurfaceRole.Clear, dark, live = true, opaque = false)
-            val regular = glassControlFill(GlassSurfaceRole.Regular, dark, live = true, opaque = false)
-            assertTrue(clear.alpha < regular.alpha)
-            for (role in GlassSurfaceRole.entries) {
-                for (live in listOf(false, true)) {
-                    val fill = glassControlFill(role, dark, live, opaque = false)
-                    assertTrue(artworkPageContrastRatio(ink, fill.compositeOver(backdrop)) >= 4.5f)
-                    assertEquals(1f, glassControlFill(role, dark, live, opaque = true).alpha)
-                }
+        for (preset in GlassMaterialPreset.entries) {
+            for (dark in listOf(false, true)) {
+                val material = preset.material(dark)
+                assertControlContrast(material, dark, live = true)
+                assertControlContrast(material.forUnfilteredBackdrop(), dark, live = false)
+                assertControlContrast(material.forUnfilteredBackdrop(), dark, live = true)
             }
+        }
+    }
+
+    private fun assertControlContrast(
+        material: GlassMaterial,
+        dark: Boolean,
+        live: Boolean,
+    ) {
+        val limit = if (dark) material.backdropLimit else 0f
+        val backdrop = Color(limit, limit, limit)
+        val ink = if (dark) DarkPalette.text else LightPalette.text
+        if (live) {
+            val clear = glassControlFill(material, GlassSurfaceRole.Clear, dark, live, opaque = false)
+            val regular = glassControlFill(material, GlassSurfaceRole.Regular, dark, live, opaque = false)
+            assertTrue(clear.alpha < regular.alpha)
+        }
+        for (role in GlassSurfaceRole.entries) {
+            val fill = glassControlFill(material, role, dark, live, opaque = false)
+            assertTrue(artworkPageContrastRatio(ink, fill.compositeOver(backdrop)) >= 4.5f, "$material / $role")
+            assertEquals(1f, glassControlFill(material, role, dark, live, opaque = true).alpha)
         }
     }
 

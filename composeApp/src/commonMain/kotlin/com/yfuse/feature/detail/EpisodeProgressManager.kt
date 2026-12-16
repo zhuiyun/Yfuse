@@ -61,6 +61,7 @@ import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberDragSelectState
 import com.yfuse.core.designsystem.rememberUndoWindow
 import com.yfuse.core.designsystem.solidGlass
@@ -142,6 +143,7 @@ internal fun EpisodeProgressManager(
             windowPadding = PaddingValues(horizontal = if (compact) 8.dp else 26.dp, vertical = 12.dp),
             modifier = Modifier.fillMaxHeight(if (compact) 0.88f else 0.82f),
         ) {
+            val selectedInk = readableSurfaceInk(accent, LocalPalette.current.background)
             Column(Modifier.fillMaxSize()) {
                 ProgressManagerHeader(
                     count = selectedIds.size,
@@ -241,7 +243,7 @@ internal fun EpisodeProgressManager(
                                     accessToken = accessToken,
                                     seriesPosterUrl = seriesPosterUrl,
                                     selected = episode.id in selectedIds,
-                                    accent = accent,
+                                    accent = selectedInk,
                                     enabled = !saving,
                                     onClick = { onToggle(episode.id) },
                                     download = download,
@@ -274,7 +276,7 @@ internal fun EpisodeProgressManager(
                     saving = saving,
                     savingLabel =
                         if (savingTotal > 0) "正在同步 $savingCompleted / $savingTotal…" else "正在同步…",
-                    accent = accent,
+                    accent = selectedInk,
                     onApply = { pendingAction = it },
                     onDownload =
                         rowActions?.let { actions ->

@@ -3,65 +3,47 @@ package com.yfuse.core.designsystem
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
 enum class GlassInk { Theme, Light, Dark }
 
-/**
- * The optical recipe the renderer reads. It is no longer editable: [GlassMaterialPreset] has one
- * entry and nothing writes a recipe of its own, so every field here is the shipped 经典玻璃.
- * The shape stays because the renderer — [paintGlassPanel], [glassControlSurface],
- * [backdropBlur] — reads the knobs individually.
- */
+/** Shared by the panel renderer and the contrast calculation for its contents. */
 @Immutable
 data class GlassMaterial(
-    val tone: Float,
     val opacity: Float,
     val scrim: Float,
-    val preset: GlassMaterialPreset = GlassMaterialPreset.Default,
-    /**
-     * An explicit body colour, for the one surface that is not the page: the player panel floats
-     * over video and needs its own dark body rather than the theme's. Not a user setting.
-     */
+    val preset: GlassMaterialPreset,
     val tintRgb: Int? = null,
     val blur: Float = preset.blur,
     val saturation: Float = preset.saturation,
     val refraction: Float = preset.refraction,
     val rim: Float = preset.rim,
     val rimWidth: Float = preset.rimWidth,
-    val prism: Float = preset.prism,
-    val pearl: Float = preset.pearl,
-    val fluted: Float = preset.fluted,
-    val fluteWidth: Float = preset.fluteWidth,
+    val prism: Float = 0f,
+    val pearl: Float = 0f,
+    val fluted: Float = 0f,
+    val fluteWidth: Float = 12f,
     val ink: GlassInk = GlassInk.Theme,
 ) {
-    fun tint(dark: Boolean): Color = rawTint(dark)
-
-    private fun rawTint(dark: Boolean): Color {
+    fun tint(dark: Boolean): Color {
         tintRgb?.let { return Color(it or (0xFF shl 24)).copy(alpha = opacity) }
-        val (start, end) = preset.tintRange(dark)
-        val color =
-            when (tone) {
-                0f -> start
-                1f -> end
-                else -> lerp(start, end, tone)
-            }
-        return color.copy(alpha = opacity)
+        return preset.tint(dark).copy(alpha = opacity)
     }
 
-    /**
-     * The fill [mutedGlassPanel] paints. [opaque] is the solid fallback - no backdrop blur below
-     * Android 12, or 降低透明度. There the tint is laid over the page colour at its own opacity,
-     * so a preset keeps its hue and weight instead of every recipe collapsing into one colour.
-     */
+    /** The refraction shader compresses bright highlights before the glass tint is applied. */
+    internal val backdropLimit: Float
+        get() = if (preset == GlassMaterialPreset.Crystal && opacity < UNFILTERED_OPACITY) 0.46f else 1f
+
+    /** A video surface or blur-only device cannot filter bright pixels behind white captions. */
+    fun forUnfilteredBackdrop(): GlassMaterial = if (backdropLimit < 1f) copy(opacity = UNFILTERED_OPACITY) else this
+
     fun panelBody(
         dark: Boolean,
         opaque: Boolean,
     ): Color {
-        val tint = rawTint(dark)
+        val tint = tint(dark)
         if (!opaque) return tint
-        if (dark) return tint.copy(alpha = 1f)
+        if (dark || ink == GlassInk.Light) return tint.copy(alpha = 1f)
         return tint.compositeOver(LightPalette.background)
     }
 
@@ -75,7 +57,15 @@ data class GlassMaterial(
         opaque: Boolean,
     ): Color {
         val page = palette.scrim.copy(alpha = scrim).compositeOver(palette.background)
-        return panelBody(palette.isDark, opaque).compositeOver(page)
+        val peak = maxOf(page.red, page.green, page.blue)
+        val backing =
+            if (peak > backdropLimit) {
+                val scale = backdropLimit / peak
+                Color(page.red * scale, page.green * scale, page.blue * scale)
+            } else {
+                page
+            }
+        return panelBody(palette.isDark, opaque).compositeOver(backing)
     }
 
     /**
@@ -141,7 +131,7 @@ data class GlassMaterial(
             if (opaque) {
                 estimatedSurface
             } else {
-                val backing = if (lightInk) Color.White else Color.Black
+                val backing = if (lightInk) Color(backdropLimit, backdropLimit, backdropLimit) else Color.Black
                 val body = panelBody(palette.isDark, false).compositeOver(backing)
                 if (lightInk) {
                     Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.04f).compositeOver(body)
@@ -176,9 +166,6 @@ data class GlassMaterial(
         /** WCAG AA for body text. */
         const val MIN_TEXT_CONTRAST = 4.5f
 
-        fun defaults(dark: Boolean): GlassMaterial = GlassMaterialPreset.Default.material(dark)
+        private const val UNFILTERED_OPACITY = 0.74f
     }
 }
-
-/** The recipe for [dark] — the one every window draws. */
-fun glassMaterialsFor(dark: Boolean): GlassMaterial = GlassMaterial.defaults(dark)

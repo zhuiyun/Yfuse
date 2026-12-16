@@ -42,7 +42,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
-import com.yfuse.core.designsystem.cssLinearGradient
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
@@ -137,13 +136,8 @@ internal fun EpisodeStrip(
     Column(
         modifier
             .fillMaxWidth()
-            .background(
-                cssLinearGradient(
-                    0f,
-                    0f to Color.Black.copy(alpha = 0.86f),
-                    1f to Color.Transparent,
-                ),
-            ).padding(top = 14.dp, bottom = 16.dp),
+            .playerPanelGlass(EpisodeStripShape)
+            .padding(top = 14.dp, bottom = 16.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
@@ -159,7 +153,7 @@ internal fun EpisodeStrip(
                     Text(
                         if (showGrid) "剧照" else "集数",
                         style = AppTypography.caption.strong,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = PlayerVideoPalette.body,
                         modifier =
                             Modifier
                                 .pressable(
@@ -294,7 +288,7 @@ private fun EpisodeStripCard(
         )
         episode.caption?.let {
             Spacer(Modifier.height(2.dp))
-            Text(it, style = AppTypography.caption.regular, color = Color.White.copy(alpha = 0.45f), maxLines = 1)
+            Text(it, style = AppTypography.caption.regular, color = PlayerVideoPalette.sub, maxLines = 1)
         }
     }
 }

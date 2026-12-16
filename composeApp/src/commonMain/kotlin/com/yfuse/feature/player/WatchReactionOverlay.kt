@@ -25,9 +25,7 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.sync.WatchReactionBurst
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -141,11 +139,8 @@ private fun ReactionBubble(
                         alpha = motion.alpha
                     }
                 }
-            }.glass(
-                shape = AppShapes.chip,
-                fill = PlayerTokens.nextUpFill,
-                border = PlayerTokens.hairline,
-            ).padding(horizontal = 10.dp, vertical = 6.dp),
+            }.videoGlass(AppShapes.chip)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -154,7 +149,7 @@ private fun ReactionBubble(
             Text(
                 burst.name,
                 style = AppTypography.caption.medium,
-                color = PlayerTokens.timeText,
+                color = PlayerVideoPalette.body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(end = 2.dp),

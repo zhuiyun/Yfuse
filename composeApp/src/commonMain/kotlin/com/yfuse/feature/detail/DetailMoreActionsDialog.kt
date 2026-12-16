@@ -67,7 +67,6 @@ private val DetailMoreHeroHeight = 136.dp
 private data class DetailQuickAction(
     val icon: ImageVector,
     val label: String,
-    val color: Color,
     val onClick: () -> Unit,
 )
 
@@ -121,7 +120,6 @@ internal fun DetailMoreActionsDialog(
                     DetailQuickAction(
                         icon = AppIcons.Download,
                         label = "下载到本地",
-                        color = LocalAccentColors.current.accent,
                         onClick = onDownload,
                     ),
                 )
@@ -131,7 +129,6 @@ internal fun DetailMoreActionsDialog(
                     DetailQuickAction(
                         icon = AppIcons.WatchCalendar,
                         label = "追剧日历",
-                        color = LocalAccentColors.current.accent,
                         onClick = onCalendar,
                     ),
                 )
@@ -141,7 +138,6 @@ internal fun DetailMoreActionsDialog(
                     DetailQuickAction(
                         icon = AppIcons.Check,
                         label = if (played) "标记未看" else "标记已看",
-                        color = LocalAccentColors.current.accent,
                         onClick = onTogglePlayed,
                     ),
                 )
@@ -151,7 +147,6 @@ internal fun DetailMoreActionsDialog(
                     DetailQuickAction(
                         icon = AppIcons.Share,
                         label = "分享",
-                        color = LocalAccentColors.current.accent,
                         onClick = onShare,
                     ),
                 )
@@ -165,10 +160,9 @@ internal fun DetailMoreActionsDialog(
         contentPadding = 0.dp,
         alignment = Alignment.BottomCenter,
         windowPadding = PaddingValues(start = 12.dp, top = 72.dp, end = 12.dp, bottom = 0.dp),
-        shape = AppShapes.sheet,
     ) {
         val palette = LocalPalette.current
-        val lavender = resolveAccentColors(LocalAccentColors.current.accent, palette.isDark)
+        val lavender = LocalAccentColors.current
         Column(
             Modifier
                 .fillMaxSize()
@@ -435,7 +429,7 @@ private fun DetailQuickActionStrip(actions: List<DetailQuickAction>) {
 @Composable
 private fun RowScope.DetailQuickActionItem(action: DetailQuickAction) {
     val palette = LocalPalette.current
-    val colors = resolveAccentColors(action.color, palette.isDark)
+    val colors = LocalAccentColors.current
     Column(
         Modifier
             .weight(1f)

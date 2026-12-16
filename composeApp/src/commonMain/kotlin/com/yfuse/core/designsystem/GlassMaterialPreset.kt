@@ -1,73 +1,63 @@
 package com.yfuse.core.designsystem
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-/**
- * The one glass recipe.
- *
- * There used to be seventeen of them, plus fifteen sliders, a preview pane and a settings sheet —
- * and none of it reached the screen. Every window built its own recipe with the default
- * constructor, so the recipe the renderer read was 经典玻璃 whatever the person had chosen, and
- * the sheet that offered the choice was editing a value nothing read. What is left is the recipe
- * that was always drawn.
- */
+/** Page-scoped so both destinations of a transition can draw their own glass. */
+val LocalGlassMaterialPreset = compositionLocalOf { GlassMaterialPreset.Frosted }
+
 enum class GlassMaterialPreset(
     val id: String,
     val label: String,
-    val description: String,
     val blur: Float,
     val saturation: Float,
     val refraction: Float,
     val rim: Float,
-    private val lightOpacity: Float,
-    private val darkOpacity: Float,
-    internal val rimWidth: Float = 0.6f,
-    internal val prism: Float = 0f,
-    internal val pearl: Float = 0f,
-    internal val fluted: Float = 0f,
-    internal val fluteWidth: Float = 12f,
-    /** Where the light theme starts on [tints]; the dark theme always starts at 0. */
-    private val lightTone: Float = 1f,
-    private val tints: GlassTints = GlassTints.Classic,
+    val rimWidth: Float,
+    val panelShape: ContinuousRoundedCornerShape,
+    internal val grain: Float,
+    private val lightTint: Color,
+    private val darkTint: Color,
+    private val opacity: Float,
+    private val ink: GlassInk,
 ) {
-    Default(
-        id = "default",
-        label = "经典玻璃",
-        description = "清透雾面 · 斜向细亮边",
-        // Neutral diffusion transmits the artwork hue; the edge supplies the highlight.
-        blur = 26f,
-        saturation = 1.04f,
-        refraction = 4f,
-        rim = 0.32f,
-        lightOpacity = 0.50f,
-        darkOpacity = 0.66f,
+    Crystal(
+        id = "crystal",
+        label = "水晶透镜",
+        blur = 6f,
+        saturation = 1.26f,
+        refraction = 13f,
+        rim = 0.88f,
+        rimWidth = 0.85f,
+        panelShape = ContinuousRoundedCornerShape(31.dp),
+        grain = 0.006f,
+        lightTint = Color(0xFF101E2F),
+        darkTint = Color(0xFF101E2F),
+        opacity = 0.38f,
+        ink = GlassInk.Light,
+    ),
+    Frosted(
+        id = "frosted",
+        label = "细雾磨砂",
+        blur = 30f,
+        saturation = 0.87f,
+        refraction = 2f,
+        rim = 0.18f,
         rimWidth = 0.55f,
+        panelShape = ContinuousRoundedCornerShape(25.dp),
+        grain = 0.018f,
+        lightTint = Color(0xFFF1EFE9),
+        darkTint = Color(0xFF222D3F),
+        opacity = 0.70f,
+        ink = GlassInk.Theme,
     ),
     ;
 
-    fun material(dark: Boolean): GlassMaterial =
-        GlassMaterial(
-            tone = if (dark) 0f else lightTone,
-            opacity = if (dark) darkOpacity else lightOpacity,
-            // 0.30 is the light scrim every dialog got in 1.0.69; a preset must not undo it.
-            scrim = if (dark) 0.28f else 0.30f,
-            preset = this,
-        )
+    private val light = GlassMaterial(opacity = opacity, scrim = 0.30f, preset = this, ink = ink)
+    private val dark = light.copy(scrim = 0.28f)
 
-    /** The colours the 色调 slider moves between: dark theme at 0, light theme at [lightTone]. */
-    internal fun tintRange(dark: Boolean): Pair<Color, Color> = tints.range(dark)
-}
+    fun material(dark: Boolean): GlassMaterial = if (dark) this.dark else light
 
-/** Tint endpoints per theme, as ARGB. A range that ignores the theme repeats itself. */
-internal enum class GlassTints(
-    private val darkStart: Long,
-    private val darkEnd: Long,
-    private val lightStart: Long,
-    private val lightEnd: Long,
-) {
-    Classic(0xFF202122, 0xFF92918E, 0xFF92918E, 0xFFF4F2EE),
-    ;
-
-    fun range(dark: Boolean): Pair<Color, Color> =
-        if (dark) Color(darkStart) to Color(darkEnd) else Color(lightStart) to Color(lightEnd)
+    internal fun tint(dark: Boolean): Color = if (dark) darkTint else lightTint
 }

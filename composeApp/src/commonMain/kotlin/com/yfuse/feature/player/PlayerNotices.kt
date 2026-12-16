@@ -14,7 +14,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liveStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,11 +106,8 @@ internal fun PlayerNoticeLine(modifier: Modifier = Modifier) {
             modifier =
                 Modifier
                     .liveStatus()
-                    .glass(
-                        shape = AppShapes.pill,
-                        fill = Color.Black.copy(alpha = 0.56f),
-                        border = Color.White.copy(alpha = 0.24f),
-                    ).padding(horizontal = 16.dp, vertical = 9.dp),
+                    .videoGlass(AppShapes.pill)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }
 }

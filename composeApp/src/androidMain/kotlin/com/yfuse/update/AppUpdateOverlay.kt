@@ -87,7 +87,6 @@ fun AppUpdateOverlay(
             else -> null
         } ?: return
 
-    val palette = LocalPalette.current
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     val downloading = state as? UpdateState.Downloading
     val paused = state as? UpdateState.Paused
@@ -96,6 +95,7 @@ fun AppUpdateOverlay(
     val sectionMs = if (reduceMotion) 0 else Motion.DISCLOSURE
     val swapMs = if (reduceMotion) 0 else Motion.QUICK
     GlassDialog(onDismiss = manager::dismissPrompt) {
+        val palette = LocalPalette.current
         OverlayHeader(
             title = "发现新版本 ${manifest.versionName}",
             subtitle =

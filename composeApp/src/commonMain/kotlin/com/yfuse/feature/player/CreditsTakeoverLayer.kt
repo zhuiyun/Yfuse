@@ -84,16 +84,13 @@ internal fun CreditsTakeoverCard(
         modifier
             .widthIn(max = CreditsCardMaxWidth)
             .shadow(Shadows.tabBar, AppShapes.card)
-            .glass(
-                shape = AppShapes.card,
-                fill = PlayerTokens.nextUpFill,
-                border = PlayerTokens.hairline,
-            ).padding(horizontal = 14.dp, vertical = 12.dp),
+            .videoGlass(AppShapes.card)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Said once as the card arrives.
         Column(Modifier.semantics(mergeDescendants = true) {}.liveStatus()) {
-            Text("下一集", style = AppTypography.caption.strong, color = PlayerTokens.footerText)
+            Text("下一集", style = AppTypography.caption.strong, color = PlayerVideoPalette.sub)
             if (title.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -121,9 +118,7 @@ internal fun CreditsTakeoverCard(
                             onClick = onWatchCredits,
                         ).glass(
                             shape = AppShapes.pill,
-                            fill =
-                                com.yfuse.core.designsystem.PlayerSurfaceColors.DarkBase
-                                    .copy(alpha = 0.48f),
+                            fill = PlayerVideoMaterial.tint(dark = true),
                             border = Color.White.copy(alpha = 0.22f),
                         ).padding(horizontal = 12.dp, vertical = 7.dp),
             )

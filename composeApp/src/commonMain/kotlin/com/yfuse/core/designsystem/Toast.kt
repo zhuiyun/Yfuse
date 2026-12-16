@@ -394,7 +394,14 @@ private fun ActionToastEntry(
             .shadow(Shadows.tabBar, AppShapes.pill)
             .liquidGlass(
                 shape = AppShapes.pill,
-                fill = glassControlFill(GlassSurfaceRole.Regular, palette.isDark, live = false, opaque = false),
+                fill =
+                    glassControlFill(
+                        glassMaterialFor().forUnfilteredBackdrop(),
+                        GlassSurfaceRole.Regular,
+                        palette.isDark,
+                        live = false,
+                        opaque = LocalAccessibilityOptions.current.opaqueGlass,
+                    ),
                 border = glassControlHighlight(colors, palette.isDark),
                 over = palette.background,
                 sheen = 0.45f,

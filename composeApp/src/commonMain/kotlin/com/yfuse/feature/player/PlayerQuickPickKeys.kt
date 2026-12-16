@@ -54,9 +54,7 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalHaptics
 import com.yfuse.core.designsystem.Motion
-import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.sync.WatchSticker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -447,10 +445,9 @@ private fun StickerFan(
                     val scale = grow * if (still) 1f else appear.value
                     scaleX = scale
                     scaleY = scale
-                }.glass(
+                }.videoGlass(
                     shape = CircleShape,
-                    fill = if (hovered) accent.copy(alpha = 0.58f) else PlayerTokens.panelFill,
-                    border = if (hovered) Color.White.copy(alpha = 0.4f) else PlayerTokens.chipBorder,
+                    fill = if (hovered) accent.copy(alpha = 0.58f) else null,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -469,7 +466,7 @@ private fun StickerFan(
             modifier =
                 Modifier
                     .centredAt(Offset(at.x, at.y + half * 1.4f))
-                    .glass(shape = AppShapes.chip, fill = PlayerTokens.panelFill, border = PlayerTokens.chipBorder)
+                    .videoGlass(AppShapes.chip)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -501,10 +498,9 @@ private fun DeviceList(
                         ((appear.value * (1f + ROW_STAGGER * (shown.size - 1))) - ROW_STAGGER * index).coerceIn(0f, 1f)
                     alpha = progress
                     if (!still) translationY = -drop * (1f - progress)
-                }.glass(
+                }.videoGlass(
                     shape = AppShapes.chip,
-                    fill = if (hovered) accent.copy(alpha = 0.58f) else PlayerTokens.drawerFill,
-                    border = if (hovered) Color.White.copy(alpha = 0.4f) else PlayerTokens.chipBorder,
+                    fill = if (hovered) accent.copy(alpha = 0.58f) else null,
                 ).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -519,7 +515,7 @@ private fun DeviceList(
                 Text(
                     target?.name ?: "正在查找附近的设备…",
                     style = AppTypography.caption.strong,
-                    color = Color.White.copy(alpha = if (target == null) 0.6f else 1f),
+                    color = if (target == null) PlayerVideoPalette.sub else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -531,7 +527,7 @@ private fun DeviceList(
                             else -> target.kind.caption
                         },
                         style = AppTypography.caption.regular,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = PlayerVideoPalette.sub,
                         maxLines = 1,
                     )
                 }

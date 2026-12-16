@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +107,6 @@ import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.ambientSeekAccent
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.focusBody
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.lightFeedback
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
@@ -854,11 +852,8 @@ internal fun CompactAutoSkipPill(
         Row(
             Modifier
                 .height(30.dp)
-                .glass(
-                    shape = AppShapes.pill,
-                    fill = Color.Black.copy(alpha = 0.58f),
-                    border = Color.White.copy(alpha = 0.22f),
-                ).padding(horizontal = 10.dp),
+                .videoGlass(AppShapes.pill)
+                .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

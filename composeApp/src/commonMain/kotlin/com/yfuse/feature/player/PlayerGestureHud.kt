@@ -26,7 +26,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.lightOnChange
-import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
@@ -103,13 +102,8 @@ internal fun PlayerGestureHud(
                         ).clearAndSetSemantics {
                             liveRegion = LiveRegionMode.Polite
                             if (announcement != null) contentDescription = announcement
-                        }.liquidGlass(
-                            shape = AppShapes.pill,
-                            fill = Color(0xFF10141D).copy(alpha = 0.60f),
-                            border = Color.White.copy(alpha = 0.28f),
-                            over = Color.Black,
-                            sheen = 0.85f,
-                        ).padding(horizontal = 16.dp, vertical = 9.dp),
+                        }.videoGlass(AppShapes.pill)
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
     }

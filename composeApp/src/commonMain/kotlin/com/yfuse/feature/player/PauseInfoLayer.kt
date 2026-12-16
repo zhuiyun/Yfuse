@@ -32,7 +32,6 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.VisibleUiEffect
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.model.PlaybackChapter
 import com.yfuse.core.util.currentEpochMillis
 import kotlinx.coroutines.delay
@@ -96,11 +95,8 @@ private fun PauseInfoCard(info: PauseInfo) {
     Column(
         Modifier
             .widthIn(max = PauseInfoMaxWidth)
-            .glass(
-                shape = AppShapes.card,
-                fill = Color.Black.copy(alpha = 0.44f),
-                border = Color.White.copy(alpha = 0.14f),
-            ).padding(horizontal = 16.dp, vertical = 12.dp)
+            .videoGlass(AppShapes.card)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -117,7 +113,7 @@ private fun PauseInfoCard(info: PauseInfo) {
             Text(
                 it,
                 style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.72f),
+                color = PlayerVideoPalette.body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -126,7 +122,7 @@ private fun PauseInfoCard(info: PauseInfo) {
             Text(
                 it,
                 style = AppTypography.caption.regular,
-                color = Color.White.copy(alpha = 0.6f),
+                color = PlayerVideoPalette.sub,
                 maxLines = 1,
             )
         }

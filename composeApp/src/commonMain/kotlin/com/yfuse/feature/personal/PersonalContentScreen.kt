@@ -510,7 +510,6 @@ private fun PersonalContentTools(
             windowPadding = PaddingValues(start = 24.dp, top = 56.dp, end = Dimens.pageHorizontal, bottom = 24.dp),
             contentPadding = 14.dp,
             maxWidth = 264.dp,
-            shape = AppShapes.sheet,
             anchorOrigin =
                 androidx.compose.ui.graphics
                     .TransformOrigin(1f, 0f),
