@@ -38,6 +38,15 @@ expect fun rememberArtworkPageColor(
     fadeFraction: Float,
 ): Color?
 
+/** Chooses opaque black or white from the actual centre-cropped text region, without a scrim. */
+@Composable
+expect fun rememberArtworkRegionInk(
+    url: String?,
+    targetAspectRatio: Float,
+    region: androidx.compose.ui.geometry.Rect,
+    backing: Color = DarkPalette.background,
+): Color?
+
 /**
  * Harmonizes the extracted artwork colour once, then animates that final UI target.
  *

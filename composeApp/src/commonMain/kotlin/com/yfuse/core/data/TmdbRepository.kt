@@ -42,6 +42,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 @Serializable
+private data class RatingIdentityDto(
+    @SerialName("vote_average") val voteAverage: Double? = null,
+    @SerialName("external_ids") val externalIds: RatingExternalIdsDto = RatingExternalIdsDto(),
+)
+
+@Serializable
+private data class RatingExternalIdsDto(
+    @SerialName("imdb_id") val imdbId: String? = null,
+)
+
+@Serializable
 internal data class TmdbListDto(
     val results: List<TmdbItemDto> = emptyList(),
 )
@@ -438,6 +449,22 @@ class TmdbRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+
+    /** Exact TMDB identity; external IDs are used only to fetch independently sourced scores. */
+    suspend fun ratingIdentity(
+        mediaType: String,
+        id: Int,
+    ): Pair<MediaRating?, String?> {
+        require(mediaType == "movie" || mediaType == "tv")
+        require(id > 0)
+        val dto =
+            client
+                .get("$TMDB_BASE/$mediaType/$id") {
+                    parameter("append_to_response", "external_ids")
+                }.body<RatingIdentityDto>()
+        return dto.voteAverage?.let { MediaRating(RatingSource.Tmdb, it) }?.takeIf { it.valid } to
+            dto.externalIds.imdbId
+    }
 
     suspend fun detail(
         item: TmdbItem,

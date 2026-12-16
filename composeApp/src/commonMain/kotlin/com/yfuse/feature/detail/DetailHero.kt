@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,10 +72,8 @@ import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HeroInk
-import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LiftMenu
-import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalBadgePack
 import com.yfuse.core.designsystem.LocalMediaSpecBadgesVisible
@@ -88,6 +87,7 @@ import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cssLinearGradient
+import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.isSharedMediaArtworkActive
 import com.yfuse.core.designsystem.liftExpansionTarget
@@ -96,7 +96,6 @@ import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.oneTakeArrival
 import com.yfuse.core.designsystem.playerArtworkSource
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.readableSurfaceInk
 import com.yfuse.core.designsystem.rememberLiftExpansion
 import com.yfuse.core.designsystem.rememberOneTakeArrival
 import com.yfuse.core.designsystem.rememberTouchTargetFocus
@@ -324,6 +323,7 @@ internal fun Hero(
                     .sharedMediaArtwork(sharedKey)
                     .playerArtworkSource(sharedKey, urls)
                     .fillMaxSize()
+                    .fadeIntoPage(64.dp)
                     .graphicsLayer {
                         val scale = 1f + (Motion.DETAIL_HERO_SCALE_FROM - 1f) * (1f - entrance.value)
                         scaleX = scale
@@ -349,7 +349,7 @@ internal fun Hero(
                     modifier = imageModifier,
                 )
             }
-            HeroTrailer(trailerUrls, Modifier.fillMaxSize())
+            HeroTrailer(trailerUrls, Modifier.fillMaxSize().fadeIntoPage(64.dp))
         }
     }
 }
@@ -625,21 +625,37 @@ internal fun TitleBlock(
     title: String,
     version: MediaVersion?,
     modifier: Modifier = Modifier,
-    logoUrl: String? = null,
     onReadOverview: () -> Unit,
     source: SourceInfo?,
+    artworkUrl: String? = null,
+    artworkAspectRatio: Float = 1f,
+    heroHeight: Dp = 600.dp,
+    captionTop: Float = 0.5f,
+    artworkBacking: Color = com.yfuse.core.designsystem.DarkPalette.background,
 ) {
     // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
     // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
-    val primaryInk = ArtworkInk
-    val subInk = ArtworkInkSub
-    val captionShadow = HeroTextShadow
-    val accent = LocalAccentColors.current.accent
-    val titleBrush =
-        remember(accent) {
-            val tint = readableSurfaceInk(lerp(ArtworkInk, accent, 0.18f), Color(0xFF525252), 4.5f)
-            Brush.horizontalGradient(listOf(ArtworkInk, tint))
-        }
+    var overviewHeight by remember(detail.id, detail.overview) { mutableStateOf(0.dp) }
+    val overviewBottom = (1f - PlayButtonHeroOverlap.value / heroHeight.value).coerceIn(0f, 1f)
+    val overviewTop = (overviewBottom - overviewHeight.value / heroHeight.value).coerceIn(captionTop, 1f)
+    val primaryInk =
+        com.yfuse.core.designsystem.rememberArtworkRegionInk(
+            artworkUrl,
+            artworkAspectRatio,
+            androidx.compose.ui.geometry
+                .Rect(0.08f, captionTop, 0.92f, overviewTop),
+            backing = artworkBacking,
+        ) ?: ArtworkInk
+    val overviewInk =
+        com.yfuse.core.designsystem.rememberArtworkRegionInk(
+            artworkUrl,
+            artworkAspectRatio,
+            androidx.compose.ui.geometry
+                .Rect(0.08f, overviewTop, 0.92f, overviewBottom),
+            backing = artworkBacking,
+        ) ?: primaryInk
+    val subInk = primaryInk
+    val density = LocalDensity.current
     val arrival = rememberOneTakeArrival(detail.id)
     var row = 0
     Column(
@@ -648,12 +664,14 @@ internal fun TitleBlock(
             .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        com.yfuse.core.designsystem.CinemaClearLogoOrTitle(
-            logoUrl = logoUrl,
-            title = title,
+        // A compact text title avoids stacking a second oversized clear-logo over baked-in poster lettering.
+        Text(
+            title,
             color = primaryInk,
-            titleBrush = titleBrush,
-            shadow = captionShadow,
+            style = AppTypography.hero.strong,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier.oneTakeArrival(arrival, row++),
         )
         val platformRatings = remember(detail) { detail.displayRatings() }
@@ -661,7 +679,7 @@ internal fun TitleBlock(
             Spacer(Modifier.height(6.dp))
             RatingBadges(
                 ratings = platformRatings,
-                onArtwork = true,
+                contentColor = primaryInk,
                 centered = true,
                 modifier = Modifier.oneTakeArrival(arrival, row++),
             )
@@ -680,7 +698,7 @@ internal fun TitleBlock(
             Spacer(Modifier.height(6.dp))
             Text(
                 metaParts.joinToString("  "),
-                style = AppTypography.caption.medium.copy(shadow = captionShadow),
+                style = AppTypography.caption.medium,
                 color = subInk,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -713,7 +731,14 @@ internal fun TitleBlock(
         }
         detail.overview?.takeIf { it.isNotBlank() }?.let { overview ->
             Spacer(Modifier.height(8.dp))
-            HeroOverview(overview, subInk, onReadOverview)
+            HeroOverview(
+                overview,
+                overviewInk,
+                onReadOverview,
+                Modifier.onSizeChanged {
+                    overviewHeight = with(density) { it.height.toDp() }
+                },
+            )
         }
     }
 }
@@ -738,7 +763,7 @@ internal fun runtimeLabel(minutes: Int): String {
  * repainting the artwork or depending on the app/system theme.
  */
 internal fun actionKeyBrush(accent: Color): Brush {
-    val body = primaryActionColor(accent)
+    val body = accent
     val edge = if (primaryActionContentColor(body) == Color.White) Color.Black else Color.White
     return cssLinearGradient(135f, 0f to lerp(body, edge, 0.08f), 1f to body)
 }

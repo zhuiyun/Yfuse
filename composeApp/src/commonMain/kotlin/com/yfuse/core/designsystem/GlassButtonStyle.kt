@@ -32,8 +32,8 @@ internal fun resolveGlassButtonVisuals(
     when (emphasis) {
         GlassButtonEmphasis.Primary ->
             GlassButtonVisuals(
-                fill = lerp(accent.container, accent.accent, 0.08f).copy(alpha = 0.90f),
-                border = glassControlHighlight(accent, palette.isDark),
+                fill = lerp(accent.container, accent.accent, 0.08f).copy(alpha = 0.50f),
+                border = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.32f),
                 content =
                     readableSurfaceInk(
                         accent.accent,
@@ -41,7 +41,7 @@ internal fun resolveGlassButtonVisuals(
                             accent.container,
                             accent.accent,
                             0.08f,
-                        ).copy(alpha = 0.90f).compositeOver(palette.background),
+                        ).copy(alpha = 0.50f).compositeOver(palette.background),
                     ),
                 // Text spans the upper half of a compact control. Keeping this highlight
                 // restrained prevents white specular light from washing out dark-theme ink.
@@ -49,23 +49,21 @@ internal fun resolveGlassButtonVisuals(
             )
         GlassButtonEmphasis.Neutral ->
             GlassButtonVisuals(
-                fill = palette.controlSurface,
-                border = Color.White.copy(alpha = if (palette.isDark) 0.22f else 0.92f),
+                fill = palette.controlSurface.copy(alpha = 0.45f),
+                border = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.32f),
                 content = palette.text,
-                sheen = 0.55f,
+                sheen = 0.40f,
             )
         GlassButtonEmphasis.Destructive ->
             GlassButtonVisuals(
-                fill = palette.errorContainer.copy(alpha = 0.66f),
-                border =
-                    lerp(palette.error, Color.White, if (palette.isDark) 0.72f else 0.96f)
-                        .copy(alpha = if (palette.isDark) 0.72f else 0.96f),
+                fill = palette.errorContainer.copy(alpha = 0.48f),
+                border = Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.32f),
                 content =
                     readableSurfaceInk(
                         palette.error,
-                        palette.errorContainer.copy(alpha = 0.66f).compositeOver(palette.background),
+                        palette.errorContainer.copy(alpha = 0.48f).compositeOver(palette.background),
                     ),
-                sheen = 0.50f,
+                sheen = 0.40f,
             )
     }.let { visual ->
         visual.copy(content = readableGlassButtonInk(visual.content, visual.fill, palette))
@@ -101,7 +99,7 @@ internal fun glassButtonAlpha(enabled: Boolean): Float = if (enabled) 1f else Di
 internal fun glassControlHighlight(
     accent: AccentColors,
     dark: Boolean,
-): Color = lerp(accent.accent, Color.White, if (dark) 0.68f else 0.96f).copy(alpha = if (dark) 0.72f else 0.96f)
+): Color = lerp(accent.accent, Color.White, if (dark) 0.68f else 0.96f).copy(alpha = if (dark) 0.24f else 0.32f)
 
 internal fun glassButtonLift(palette: Palette): CssShadow =
     CssShadow(

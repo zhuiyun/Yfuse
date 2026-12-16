@@ -176,6 +176,7 @@ class AppModuleGraphTest {
             single(named("danmaku-http")) { unreachableClient() } onClose { it?.close() }
             single(named("theotherdb-http")) { unreachableClient() } onClose { it?.close() }
             single(named("tmdb-http")) { unreachableClient() } onClose { it?.close() }
+            single(named("public-ratings-http")) { unreachableClient() } onClose { it?.close() }
             single<SecureStore>(named("calendar-secrets")) { TestSecureStore() }
             single<SecureStore> { TestSecureStore() }
             single {
@@ -351,6 +352,8 @@ class AppModuleGraphTest {
                 "Singleton com.yfuse.core.handoff.HandoffController",
                 "Singleton io.ktor.client.HttpClient named(tmdb-http) onClose",
                 "Singleton com.yfuse.core.data.TmdbRepository",
+                "Singleton io.ktor.client.HttpClient named(public-ratings-http) onClose",
+                "Singleton com.yfuse.core.data.PlatformRatingsRepository",
                 "Singleton com.yfuse.core.data.CalendarIdentityResolver",
                 "Singleton com.yfuse.core.data.SeriesAiringScheduleFallback",
                 "Singleton com.arkivanov.mvikotlin.core.store.StoreFactory",

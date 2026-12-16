@@ -41,9 +41,10 @@ fun RatingBadges(
     onArtwork: Boolean = false,
     large: Boolean = false,
     centered: Boolean = false,
+    contentColor: Color? = null,
 ) {
     val palette = LocalPalette.current
-    val ink = if (onArtwork) Color.White else palette.text
+    val ink = contentColor ?: if (onArtwork) Color.White else palette.text
     val shadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.72f), Offset(0f, 1f), 4f) else null
     val valid = ratings.validRatings()
     if (valid.isEmpty()) return
@@ -67,7 +68,7 @@ fun RatingBadges(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RatingSourceLogo(rating.source, large = large)
+                RatingSourceLogo(rating.source, large = large, ink = ink)
                 ThemeText(
                     text = rating.display,
                     style =
@@ -87,6 +88,7 @@ fun RatingBadges(
 private fun RatingSourceLogo(
     source: RatingSource,
     large: Boolean,
+    ink: Color,
 ) {
     val iconSize = if (large) 18.dp else 15.dp
     when (source) {
@@ -137,7 +139,7 @@ private fun RatingSourceLogo(
             }
         }
 
-        RatingSource.RottenTomatoes, RatingSource.LibraryCritics -> {
+        RatingSource.RottenTomatoes -> {
             // Crisp Rotten Tomatoes red tomato with green calyx leaves
             Canvas(Modifier.size(iconSize)) {
                 val w = size.width
@@ -241,6 +243,9 @@ private fun RatingSourceLogo(
             }
         }
 
+        RatingSource.LibraryCritics -> {
+            ThemeText("评", color = ink, style = AppTypography.caption.strong)
+        }
         RatingSource.Library -> {
             // Warm coral-gold star matching cinema hero reference
             ThemeIcon(

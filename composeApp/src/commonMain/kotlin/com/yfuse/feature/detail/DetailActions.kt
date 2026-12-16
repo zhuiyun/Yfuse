@@ -210,13 +210,13 @@ private fun DetailPlayKeys(
     val opaqueGlass = LocalAccessibilityOptions.current.opaqueGlass
     val surfaceAccent =
         remember(accent, palette.background) {
-            lerp(palette.background, accent, 0.88f)
+            lerp(Color(0xFF101112), accent, 0.18f)
         }
-    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.72f)
+    val renderedPlayFill = if (opaqueGlass) surfaceAccent else surfaceAccent.copy(alpha = 0.70f)
     val effectivePlaySurface = renderedPlayFill.compositeOver(palette.background)
     val playBorder =
         remember(accent) {
-            lerp(Color.White, accent, 0.36f).copy(alpha = 0.38f)
+            lerp(Color.White, accent, 0.12f).copy(alpha = 0.24f)
         }
     val actionInk = primaryActionContentColor(effectivePlaySurface)
     val insetFill = (if (actionInk == Color.White) Color.Black else Color.White).copy(alpha = 0.14f)
@@ -381,7 +381,7 @@ private fun DetailPlayKeys(
                         axisY = size.height / 2f,
                         originX = if (rtl) size.width else 0f,
                     )
-                    drawDetailKeys(liquid.paths, actionKeyBrush(surfaceAccent))
+                    drawDetailKeys(liquid.paths, actionKeyBrush(renderedPlayFill))
                 },
             horizontalArrangement = Arrangement.spacedBy(DETAIL_KEY_GAP.dp),
             verticalAlignment = Alignment.CenterVertically,

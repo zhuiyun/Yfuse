@@ -12,8 +12,8 @@ import androidx.compose.ui.unit.dp
 /** Clear floats over artwork. Regular diffuses busy content behind text and control groups. */
 enum class GlassSurfaceRole { Clear, Regular }
 
-private val ClearEdge = BackdropRefraction(edgeX = 0.22f, edgeY = 0.36f, strength = 16.dp)
-private val RegularEdge = BackdropRefraction(edgeX = 0.18f, edgeY = 0.30f, strength = 12.dp)
+private val ClearEdge = BackdropRefraction(edgeX = 0.22f, edgeY = 0.36f, strength = 4.dp)
+private val RegularEdge = BackdropRefraction(edgeX = 0.18f, edgeY = 0.30f, strength = 4.dp)
 
 internal fun glassControlFill(
     role: GlassSurfaceRole,
@@ -21,13 +21,13 @@ internal fun glassControlFill(
     live: Boolean,
     opaque: Boolean,
 ): Color {
-    val base = if (dark) HeroInk else LightPalette.background
+    val base = if (dark) Color(0xFF101112) else Color(0xFFF4F2EE)
     val alpha =
         when {
             opaque -> 1f
-            !live -> if (dark) 0.76f else 0.88f
-            role == GlassSurfaceRole.Regular -> if (dark) 0.74f else 0.82f
-            else -> 0.64f
+            !live -> if (dark) 0.66f else 0.58f
+            role == GlassSurfaceRole.Regular -> if (dark) 0.66f else 0.58f
+            else -> if (dark) 0.64f else 0.54f
         }
     return base.copy(alpha = alpha)
 }
@@ -62,7 +62,7 @@ fun Modifier.glassControlSurface(
             backdropBlur(
                 state = backdrop,
                 shape = shape,
-                radius = material.scaledBlur(if (role == GlassSurfaceRole.Clear) 6.dp else 20.dp),
+                radius = material.scaledBlur(if (role == GlassSurfaceRole.Clear) 18.dp else 26.dp),
                 refraction = material.scaledRefraction(base.edgeX, base.edgeY, base.strength),
             )
         } else {
@@ -71,8 +71,8 @@ fun Modifier.glassControlSurface(
     return surface.liquidGlass(
         shape = shape,
         fill = fill,
-        border = edge.copy(alpha = if (darkSurface) 0.24f else 0.16f),
+        border = edge.copy(alpha = if (darkSurface) 0.24f else 0.20f),
         over = if (darkSurface) DarkPalette.background else LightPalette.background,
-        sheen = if (role == GlassSurfaceRole.Clear) 1f else 0.72f,
+        sheen = 0.45f,
     )
 }

@@ -394,7 +394,7 @@ private fun ActionToastEntry(
             .shadow(Shadows.tabBar, AppShapes.pill)
             .liquidGlass(
                 shape = AppShapes.pill,
-                fill = colors.container.copy(alpha = if (palette.isDark) 0.84f else 0.90f),
+                fill = glassControlFill(GlassSurfaceRole.Regular, palette.isDark, live = false, opaque = false),
                 border = glassControlHighlight(colors, palette.isDark),
                 over = palette.background,
                 sheen = 0.45f,
