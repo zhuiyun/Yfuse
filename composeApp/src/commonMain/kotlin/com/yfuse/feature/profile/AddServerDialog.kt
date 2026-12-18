@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,14 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,21 +116,9 @@ fun AddServerDialog(
 
     GlassDialog(
         onDismiss = onDismiss,
-        modifier =
-            Modifier.drawWithContent {
-                drawContent()
-                if (confirmDiscard || chooseProtocol) {
-                    drawRoundRect(
-                        Color.Black.copy(alpha = 0.34f),
-                        cornerRadius = CornerRadius(24.dp.toPx()),
-                    )
-                }
-            },
         scrollable = false,
         adaptFormToIme = true,
-        contentPadding = 20.dp,
         windowPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(24.dp),
         growFromControl = true,
         // Once anything is entered, closing asks before discarding the form.
         confirmDismiss = {
@@ -636,33 +617,14 @@ private fun ServerFormButton(
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
-    if (primary) {
-        val dark = LocalPalette.current.isDark
-        val ink = if (dark) Color(0xFF18202B) else Color.White
-        val fill = if (dark) Color(0xFFEDF1F8) else Color(0xFF1E2631)
-        Row(
-            modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .background(fill.copy(alpha = if (enabled || loading) 1f else 0.55f), AppShapes.pill)
-                .pressableTarget(AppShapes.pill, enabled = enabled && !loading, onClick = onClick)
-                .semantics { if (loading) stateDescription = "处理中" }
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (loading) OrbProgress(size = 16.dp, color = ink)
-            Text(label, style = AppTypography.body.medium, color = ink)
-        }
-        return
-    }
     YfButton(
         label = label,
         onClick = onClick,
-        modifier = modifier.serverFormOutline(AppShapes.control),
+        modifier = if (primary) modifier else modifier.serverFormOutline(AppShapes.control),
         // The spinner retains the action's identity while pressable blocks repeat submissions.
         enabled = enabled || loading,
         loading = loading,
-        tone = YfButtonTone.Secondary,
+        tone = if (primary) YfButtonTone.Primary else YfButtonTone.Secondary,
     )
 }
 

@@ -62,10 +62,16 @@ def automatic_version(root, commit, baseline):
     for revision in newer:
         committed_code, committed_number = properties(git(root, "show", f"{revision}:version.properties"))
         retry_of = git(root, "show", "-s", "--format=%(trailers:key=Release-Retry-Of,valueonly)", revision)
+        keep_name = git(root, "show", "-s", "--format=%(trailers:key=Release-Keep-Version-Name,valueonly)", revision)
         if retry_of:
+            require(not keep_name, "A release retry cannot also request a version-code bump")
             # Publication's atomic tag claims refuse reuse of a version already delivered from another commit.
             require(retry_of == parent and parent != anchor and (committed_code, committed_number) == (code, number),
                     "Release retry must match its immediate parent and its configured release version")
+        elif keep_name:
+            require(keep_name == "true" and (committed_code, committed_number) == (code + 1, number),
+                    "Keeping the version name requires the same name and exactly one new version code")
+            code = committed_code
         else:
             code = max(code + 1, committed_code)
             number = max(number + 1, committed_number)
