@@ -45,7 +45,7 @@ def properties(text):
     return int(code), version_number(values["VERSION_NAME"])
 
 
-def automatic_version(root, commit, baseline):
+def automatic_version(root, commit, baseline, *, include_policy=False):
     require(re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid source commit")
     anchor = baseline["commit"]
     require(re.fullmatch(r"[0-9a-f]{40}", anchor), "Invalid baseline commit")
@@ -59,6 +59,7 @@ def automatic_version(root, commit, baseline):
     newer = list(reversed(history[:history.index(anchor)]))
     require(newer, "The baseline itself is already delivered; automatic packaging needs a newer commit")
     parent = anchor
+    retained_name = False
     for revision in newer:
         committed_code, committed_number = properties(git(root, "show", f"{revision}:version.properties"))
         retry_of = git(root, "show", "-s", "--format=%(trailers:key=Release-Retry-Of,valueonly)", revision)
@@ -72,12 +73,15 @@ def automatic_version(root, commit, baseline):
             require(keep_name == "true" and (committed_code, committed_number) == (code + 1, number),
                     "Keeping the version name requires the same name and exactly one new version code")
             code = committed_code
+            retained_name = True
         else:
+            retained_name = False
             code = max(code + 1, committed_code)
             number = max(number + 1, committed_number)
         parent = revision
     require(code <= 2_100_000_000, "Android versionCode space exhausted")
-    return code, version_name(number)
+    identity = (code, version_name(number))
+    return (*identity, retained_name) if include_policy else identity
 
 
 def prepare(root, output, commit, mode, environment=os.environ):
@@ -86,8 +90,11 @@ def prepare(root, output, commit, mode, environment=os.environ):
     require(environment.get("GITHUB_REF") == "refs/heads/" + baseline["branch"] == "refs/heads/master",
             "Production packages are restricted to master")
     current = read_release(root)
+    expected = ((baseline["versionCode"], baseline["versionName"], False) if commit == baseline["commit"]
+                else automatic_version(root, commit, baseline, include_policy=True))
     if mode == "automatic":
-        code, name = automatic_version(root, commit, baseline)
+        require(commit != baseline["commit"], "The baseline itself is already delivered")
+        code, name, _ = expected
         if (code, name) == (current["versionCode"], current["versionName"]):
             notes = current["releaseNotes"]
         else:
@@ -100,7 +107,7 @@ def prepare(root, output, commit, mode, environment=os.environ):
         notes = environment.get("RELEASE_NOTES", "").strip()
         require(notes, "Manual packaging requires release notes")
         # Manual builds cannot silently reuse a known older delivery's Android identity.
-        expected_code, expected_name = (baseline["versionCode"], baseline["versionName"]) if commit == baseline["commit"] else automatic_version(root, commit, baseline)
+        expected_code, expected_name, _ = expected
         require(code == max(current["versionCode"], expected_code)
                 and version_number(name) == max(version_number(current["versionName"]), version_number(expected_name)),
                 "Requested version is older than or differs from this source's automatic identity; commit a deliberate version jump first")
@@ -115,6 +122,7 @@ def prepare(root, output, commit, mode, environment=os.environ):
     (output / "release-notes.txt").write_text(all_notes, encoding="utf-8")
     request = {"sourceCommit": commit, "sourceBranch": "master", "mode": mode,
                "versionCode": code, "versionName": name, "releaseNotes": notes,
+               "keepVersionName": expected[2],
                "files": {filename: hashlib.sha256((output / filename).read_bytes()).hexdigest()
                          for filename in ("version.properties", "release-notes.txt")}}
     (output / "release-request.json").write_text(json.dumps(request, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

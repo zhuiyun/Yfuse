@@ -3,8 +3,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from automatic_release_metadata import automatic_version, prepare
+from publish_github_build import reject_collisions, reserve_identity
 
 
 class KeepVersionNameTest(unittest.TestCase):
@@ -38,6 +40,7 @@ class KeepVersionNameTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 release = prepare(self.root, self.root / mode, commit, mode, env)
                 self.assertEqual((release["versionCode"], release["versionName"]), (453, "3.0.0"))
+                self.assertIs(release["keepVersionName"], True)
 
     def test_normal_bump_resumes_after_retry(self):
         commit = self.commit(453, "3.0.0", "Fix modal\n\nRelease-Keep-Version-Name: true")
@@ -53,6 +56,28 @@ class KeepVersionNameTest(unittest.TestCase):
                 commit = self.commit(code, name, "Invalid\n\nRelease-Keep-Version-Name: true")
                 with self.assertRaisesRegex(ValueError, "same name and exactly one new version code"):
                     automatic_version(self.root, commit, self.baseline)
+
+
+class KeepNamePublicIdentityTest(unittest.TestCase):
+    def test_entitled_descendant_only_claims_new_build_number(self):
+        owner = "a" * 40
+        commit = "b" * 40
+        info = {"sourceCommit": commit, "versionCode": 453, "versionName": "3.0.0", "keepVersionName": True}
+        release = {"tag_name": "build-452", "target_commitish": owner,
+                   "body": "versionCode 452 · versionName 3.0.0"}
+        name_ref = {"ref": "refs/tags/build-version-3.0.0", "object": {"type": "commit", "sha": owner}}
+        with patch("publish_github_build.json_api", side_effect=[[[release]], {"status": "ahead"},
+                                                                 [name_ref], {"status": "ahead"}]), \
+             patch("publish_github_build.claim_tag") as claim:
+            self.assertEqual(reserve_identity(info), "build-453")
+            claim.assert_called_once_with("build-453", commit)
+        with patch("publish_github_build.json_api", return_value={"status": "diverged"}):
+            with self.assertRaises(ValueError):
+                reject_collisions(info, [release])
+        with self.assertRaises(ValueError):
+            reject_collisions({**info, "keepVersionName": False}, [release])
+        with self.assertRaises(ValueError):
+            reject_collisions({**info, "versionCode": 452}, [release])
 
 
 if __name__ == "__main__":
