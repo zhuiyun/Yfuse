@@ -45,7 +45,7 @@ def prepare(apk, request_dir, output, environment=os.environ):
         shutil.copyfile(request_dir / name, output / name)
     info = {"applicationId": "com.yfuse", "profile": "ycore", "sourceBranch": "master",
             "sourceCommit": request["sourceCommit"], "versionCode": request["versionCode"],
-            "versionName": request["versionName"], "apk": filename, "sha256": digest(apk),
+            "versionName": request["versionName"], "keepVersionName": request.get("keepVersionName", False), "apk": filename, "sha256": digest(apk),
             "size": apk.stat().st_size, "signingCertificateSha256": CERTIFICATE,
             "metadataSha256": request["files"]}
     (output / "build-info.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -92,10 +92,15 @@ def reject_collisions(info, releases):
             codes.append(release["tag_name"].split("-")[1])
         if release["tag_name"].startswith("v"):
             names.append(release["tag_name"][1:])
-        same_identity = str(info["versionCode"]) in codes or info["versionName"] in names
-        if same_identity:
-            require(release["target_commitish"] == info["sourceCommit"],
-                    "A published or draft release already uses this Android version for another commit")
+        same_code = str(info["versionCode"]) in codes
+        same_name = info["versionName"] in names
+        if (same_code or same_name) and release["target_commitish"] != info["sourceCommit"]:
+            previous = release["target_commitish"]
+            permitted = (not same_code and info.get("keepVersionName") is True
+                         and codes and all(int(code) < info["versionCode"] for code in codes)
+                         and re.fullmatch(r"[0-9a-f]{40}", previous)
+                         and json_api(f"repos/{REPOSITORY}/compare/{previous}...{info['sourceCommit']}")["status"] == "ahead")
+            require(permitted, "A published or draft release already uses this Android version for another commit")
         if any(int(code) > info["versionCode"] for code in codes):
             previous = release["target_commitish"]
             require(re.fullmatch(r"[0-9a-f]{40}", previous),
@@ -116,8 +121,22 @@ def reserve_identity(info):
     reject_collisions(info, [release for page in pages for release in page])
     # Separate atomic claims are required: a code-only manual jump after a history rewrite
     # could otherwise reuse a versionName while getting a different code and release tag.
-    claim_tag(tag, info["sourceCommit"])
-    claim_tag(f"build-version-{info['versionName']}", info["sourceCommit"])
+    name_tag = f"build-version-{info['versionName']}"
+    if info.get("keepVersionName") is True:
+        # For an intentional code-only build, leave the original name claim immutable.
+        # Releasing under that name is allowed only on the owner's descendant history.
+        refs = json_api(f"repos/{REPOSITORY}/git/matching-refs/tags/{name_tag}")
+        matches = [ref for ref in refs if ref["ref"] == "refs/tags/" + name_tag]
+        require(len(matches) == 1 and matches[0]["object"]["type"] == "commit",
+                "A code-only build must retain an existing version-name claim")
+        owner = matches[0]["object"]["sha"]
+        require(re.fullmatch(r"[0-9a-f]{40}", owner)
+                and json_api(f"repos/{REPOSITORY}/compare/{owner}...{info['sourceCommit']}")["status"] == "ahead",
+                "Code-only release does not descend from its existing version-name claim")
+        claim_tag(tag, info["sourceCommit"])
+    else:
+        claim_tag(tag, info["sourceCommit"])
+        claim_tag(name_tag, info["sourceCommit"])
     return tag
 
 
