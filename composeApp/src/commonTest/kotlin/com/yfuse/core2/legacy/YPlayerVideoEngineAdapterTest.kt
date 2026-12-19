@@ -24,6 +24,26 @@ import kotlin.test.assertTrue
 
 class YPlayerVideoEngineAdapterTest {
     @Test
+    fun p7RouteRequiresRenderedFramesAndDoesNotCopySourceIntoFallbackOutput() {
+        val converted =
+            YPlayerDiagnostics(
+                dynamicRange = "DolbyVision",
+                videoOutputVerified = true,
+                dolbyVisionOutput = true,
+                convertedP7To81 = true,
+            )
+        assertTrue(converted.toPlaybackOutputEvidence(YPlaybackPhase.Ready).convertedP7To81)
+        assertFalse(converted.toPlaybackOutputEvidence(YPlaybackPhase.Idle).convertedP7To81)
+        val waiting = converted.copy(videoOutputVerified = false).toPlaybackOutputEvidence(YPlaybackPhase.Ready)
+        assertFalse(waiting.convertedP7To81)
+        assertEquals("", waiting.outputDynamicRange)
+        val base = converted.copy(convertedP7To81 = false, dolbyVisionOutput = false, dolbyBaseHdr10 = true)
+        assertEquals("HDR10", base.toPlaybackOutputEvidence(YPlaybackPhase.Ready).outputDynamicRange)
+        val sdr = base.copy(dolbyBaseHdr10 = false, dolbyToneMappedToSdr = true)
+        assertEquals("SDR", sdr.toPlaybackOutputEvidence(YPlaybackPhase.Ready).outputDynamicRange)
+    }
+
+    @Test
     fun seek_timeout_remains_distinct_through_both_player_adapters() {
         val player = FakeYPlayer()
         player.mutableState.value =

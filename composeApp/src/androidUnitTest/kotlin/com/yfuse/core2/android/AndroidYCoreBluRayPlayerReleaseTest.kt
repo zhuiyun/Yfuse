@@ -6,6 +6,7 @@ import com.yfuse.core2.api.YPlayerState
 import com.yfuse.core2.api.YTrackType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -16,6 +17,27 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AndroidYCoreBluRayPlayerReleaseTest {
+    @Test
+    fun lateReleaseDoesNotRequireASecondManualRetry() =
+        runTest {
+            val barrier = AndroidPlayerReleaseBarrier()
+            val player =
+                object : AndroidSerializedPlayerRelease {
+                    override var releaseCompleted = false
+
+                    override suspend fun releaseAndJoin() = error("join deadline")
+                }
+            barrier.retire(player)
+            val completion =
+                async {
+                    delay(120L)
+                    player.releaseCompleted = true
+                }
+            barrier.await()
+            completion.await()
+            assertTrue(barrier.idle)
+        }
+
     @Test
     fun `registry removal does not release the wrapper barrier before its decoder`() =
         runTest {

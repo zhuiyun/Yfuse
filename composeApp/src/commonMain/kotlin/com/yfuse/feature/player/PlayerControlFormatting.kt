@@ -70,6 +70,8 @@ internal fun PlaybackState.dolbyVisionReadoutLabel(): String? {
     val felComposed = evidence.dolbyVisionFelComposed
 
     return when {
+        evidence.convertedP7To81 && rpuRendered -> "P7 → P8.1 · RPU 已送入解码器"
+        evidence.convertedP7To81 -> "P7 → P8.1 · 尚未确认 RPU"
         felComposed -> "P7 FEL 已合成"
         rpuRendered -> "P7 RPU 已处理"
         evidence.dynamicRangeOutputMode == PlaybackDynamicRangeOutputMode.DolbyVisionMediaCodec ->

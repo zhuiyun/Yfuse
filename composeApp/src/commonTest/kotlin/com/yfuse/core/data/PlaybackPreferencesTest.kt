@@ -6,6 +6,7 @@ import com.yfuse.core.playback.PlaybackEngineSelection
 import com.yfuse.core.playback.PlaybackFailureRecord
 import com.yfuse.core.playback.PlaybackOptimizationMode
 import com.yfuse.core.playback.PlaybackPerformanceRecord
+import com.yfuse.core2.strategy.YP7Preference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +14,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaybackPreferencesTest {
+    @Test
+    fun p7PreferenceDefaultsToAutoAndSurvivesRestart() {
+        val settings = MapSettings()
+        assertEquals(YP7Preference.Automatic, PlaybackPreferences(settings).p7Preference.value)
+        for (value in YP7Preference.entries) {
+            PlaybackPreferences(settings).setP7Preference(value)
+            assertEquals(value, PlaybackPreferences(settings).p7Preference.value)
+        }
+    }
+
     @Test
     fun forward_cache_defaults_to_four_gibibytes_and_preserves_explicit_smaller_or_disabled_limits() {
         val settings = MapSettings()

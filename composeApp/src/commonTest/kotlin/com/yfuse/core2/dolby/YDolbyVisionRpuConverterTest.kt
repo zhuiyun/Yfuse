@@ -23,6 +23,17 @@ import kotlin.test.assertTrue
 
 class YDolbyVisionRpuConverterTest {
     @Test
+    fun multipleBaseSlicesSurviveLengthPrefixConversionAndElOnlyPacketsAreEmpty() {
+        val base = byteArrayOf(0x26, 1, 44, 55)
+        val second = byteArrayOf(0x02, 1, 66, 77)
+        val el = byteArrayOf(0x7e, 1, 88)
+        val input = byteArrayOf(0, 4) + base + byteArrayOf(0, 3) + el + byteArrayOf(0, 4) + second
+        val converted = convertDolbyVisionProfile7To8Sample(input, YSamplePacking.LengthPrefixed(2))
+        assertContentEquals(packAnnexB(base, second), converted)
+        assertTrue(convertDolbyVisionProfile7To8Sample(packAnnexB(el), YSamplePacking.AnnexB).isEmpty())
+    }
+
+    @Test
     fun `profile 7 MEL access unit strips EL NAL and keeps compliant RPU intact`() {
         val melRpu = buildSyntheticRpuNal(isFel = false)
         val baseSlice = byteArrayOf(0x26, 0x01, 0xAA.toByte(), 0x55) // IDR_W_RADL (type 19)

@@ -430,6 +430,34 @@ class AndroidDemuxReadAheadNodeTest {
     }
 
     @Test
+    fun queuedSeekUsesTheLastEligibleSyncAcrossBothQueues() {
+        val packets =
+            (0..7).map { index ->
+                YCompressedSample(
+                    TRACK,
+                    byteArrayOf(1),
+                    index * 100_000L,
+                    durationUs = 100_000L,
+                    flags = if (index % 4 == 0) setOf(YSampleFlag.Sync) else emptySet(),
+                )
+            }
+        val fake = FakeDemuxer(packets)
+        val node = AndroidDemuxReadAheadNode(fake)
+        try {
+            node.open(YDemuxSource("file:///retained.mkv"))
+            node.selectTracks(setOf(TRACK))
+            awaitQueuedSamples(node, fake, packets.size)
+            repeat(3) { awaitSample(node, fake) }
+            assertTrue(node.seekInQueue(550_000L, TRACK))
+            assertEquals(400_000L, awaitSample(node, fake).presentationTimeUs)
+            assertTrue(node.seekInQueue(150_000L, TRACK))
+            assertEquals(0L, awaitSample(node, fake).presentationTimeUs)
+        } finally {
+            node.release()
+        }
+    }
+
+    @Test
     fun memory_pressure_drops_rewind_before_live_packets_and_never_reuses_discarded_sync() {
         val packets =
             (0..7).map { index ->

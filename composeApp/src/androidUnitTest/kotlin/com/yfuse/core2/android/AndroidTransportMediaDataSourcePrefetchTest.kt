@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -23,6 +24,37 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AndroidTransportMediaDataSourcePrefetchTest {
+    @Test
+    fun aSlowMultiBlockReadReturnsProgressAndTheNextCallGetsAFreshBudget() {
+        val media = ByteArray(16) { it.toByte() }
+        val clock = AtomicLong()
+        val source =
+            AndroidTransportMediaDataSource(
+                uri = "https://example.invalid/budget.mkv",
+                protocol = YSourceProtocol.Https,
+                headers = emptyMap(),
+                blockSizeOverride = 8,
+                allowsSpeculativeWork = { false },
+                rangeReadBudgetMs = 1_000L,
+                rangeReadClock = clock::get,
+                createTransport = {
+                    MemoryRangeTransport(media) { _, done ->
+                        if (done) clock.addAndGet(1_000_000_000L)
+                    }
+                },
+            )
+        val worker = Executors.newSingleThreadExecutor()
+        val result = ByteArray(16)
+        try {
+            assertEquals(8, worker.submit<Int> { source.readAt(0L, result, 0, 16) }.get(2, TimeUnit.SECONDS))
+            assertEquals(8, worker.submit<Int> { source.readAt(8L, result, 8, 8) }.get(2, TimeUnit.SECONDS))
+            assertContentEquals(media, result)
+        } finally {
+            source.close()
+            worker.shutdownNow()
+        }
+    }
+
     @Test
     fun retiredBlockSuppressesRepeatedSpeculativeRequestsWithoutBlockingAdjacentBlocks() {
         var now = 0L

@@ -867,6 +867,7 @@ internal class AndroidAdaptiveCore2YPlayer(
             stopChild(waitForRelease = false)
             val item = queueItems[currentIndex]
             mutableState.updateState {
+                if (pendingSelection.latest() != null) return@updateState it
                 val published =
                     yCoreUnavailableError(
                         routerReason = reason,
@@ -885,16 +886,9 @@ internal class AndroidAdaptiveCore2YPlayer(
                     error = published.message,
                     errorCategory = published.category,
                     diagnostics =
-                        it.diagnostics.copy(
-                            reason = published.reason,
-                            videoOutputVerified = false,
-                            audioOutputVerified = false,
-                            dolbyVisionOutput = false,
-                            immersiveAudioCarrierOutput = false,
-                            dolbyAtmosOutput = false,
-                            spatialAudioOutput = false,
-                            headTrackingAvailable = false,
-                        ),
+                        it.diagnostics
+                            .invalidateOutputEvidence(YOutputEvidenceResetReason.DecoderReconfigured)
+                            .copy(reason = published.reason),
                 )
             }
         }
@@ -1757,12 +1751,14 @@ internal class AndroidAdaptiveCore2YPlayer(
                             positionMs = reportedChildState.positionMs,
                             durationMs = reportedChildState.durationMs,
                         )
+                // A decoder change does not create a new network outage. Keep the same
+                // transport allowance across routes until sustained output resets it.
                 val prematureEndRecoveryKey =
                     RouteRecoveryKey(
                         itemIndex = childIndex(),
                         route = reportedChildState.diagnostics.route,
                         category = YPlaybackFailureCategory.Network,
-                    )
+                    ).sharedNetworkKey()
                 if (networkRecoveryWindow.observe(
                         nowMs = System.nanoTime() / 1_000_000L,
                         positionMs = reportedChildState.positionMs,
@@ -2077,7 +2073,7 @@ internal class AndroidAdaptiveCore2YPlayer(
                             itemIndex = childIndex(),
                             route = childState.diagnostics.route,
                             category = childState.errorCategory,
-                        )
+                        ).sharedNetworkKey()
                     val failedItem = queueItems[childIndex()]
                     val action =
                         YPlaybackRecoveryPolicy.decide(
@@ -2268,12 +2264,14 @@ internal class AndroidAdaptiveCore2YPlayer(
                 allowTunnel = false
                 forceEnhancedFallback = true
             }
-            val ticket = probes.begin()
-            val budget = ticket.budget
+            val generationBeforeRelease = probes.generation()
             // MediaCodec instances are scarce on vendor builds. Release the failed/old graph
             // before probing and constructing its replacement so Retry cannot contend with it.
             stopChild()
-            if (pendingSelection.latest() != null) return
+            if (released || pendingSelection.latest() != null || generationBeforeRelease != probes.generation()) return
+            // Only a fresh start gets a new deadline. Recovery still shares the active probe budget.
+            val ticket = probes.begin()
+            val budget = ticket.budget
             // Seeks and pause/play requests can arrive while awaiting the release barrier.
             requestedPlay = pendingPlayIntent.latest()?.requested ?: requestedPlay
             val startMs =
@@ -2902,7 +2900,10 @@ internal class AndroidAdaptiveCore2YPlayer(
         val itemIndex: Int,
         val route: YPlaybackRoute,
         val category: YPlaybackFailureCategory?,
-    )
+    ) {
+        fun sharedNetworkKey(): RouteRecoveryKey =
+            if (category == YPlaybackFailureCategory.Network) copy(route = YPlaybackRoute.Unknown) else this
+    }
 }
 
 private fun YPlayer?.hasRetiredExtractor(): Boolean = this is AndroidNativeDirectYPlayer && retiredAfterSeekTimeout

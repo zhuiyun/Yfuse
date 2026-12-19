@@ -152,9 +152,8 @@ internal class AndroidTransportMediaDataSource(
     private val prefetchBackoff = TransportPrefetchBackoff(rangeReadClock)
     private val retiredPrefetches = RetiredPrefetchBlocks(rangeReadClock)
 
-    private fun validatePersistentCache() {
+    private fun validatePersistentCache(budget: YRangeReadBudget) {
         if (cacheValidated) return
-        val budget = YRangeReadBudget(rangeReadBudgetMs, rangeReadClock)
         // One bounded foreground range validates even same-length replacements before any cached read.
         val operation = YForegroundRangeRead()
         foregroundRead = operation
@@ -355,7 +354,9 @@ internal class AndroidTransportMediaDataSource(
         throwIfReadFailed()
         require(position >= 0L && offset >= 0 && size >= 0 && offset <= buffer.size - size)
         if (size == 0) return 0
-        validatePersistentCache()
+        // Validation, prefetch promotion and all blocks in a single extractor read share one deadline.
+        val budget = YRangeReadBudget(rangeReadBudgetMs, rangeReadClock)
+        validatePersistentCache(budget)
         ensureRepresentationCurrent()
         if (knownSize >= 0L && position >= knownSize) return -1
         if (position != latestReadPosition) contiguousReadStart = position
@@ -370,6 +371,7 @@ internal class AndroidTransportMediaDataSource(
         var outputOffset = offset
         var remaining = size
         while (remaining > 0 && (knownSize < 0L || readPosition < knownSize)) {
+            if (remaining < size && budget.remainingMs() == 0L) break
             val blockIndex = readPosition / blockSize
             val offsetInBlock = (readPosition % blockSize).toInt()
             val loaded =
@@ -381,6 +383,7 @@ internal class AndroidTransportMediaDataSource(
                         }?.second
                     ?: resolveBlock(
                         blockIndex,
+                        budget,
                         requestedOffset = offsetInBlock,
                         requestedBytes = minOf(remaining, blockSize - offsetInBlock),
                         startupOffset = startupRangeOffset(readPosition, offsetInBlock, size),
@@ -521,13 +524,13 @@ internal class AndroidTransportMediaDataSource(
 
     private fun resolveBlock(
         blockIndex: Long,
+        budget: YRangeReadBudget,
         startupOffset: Int? = null,
         requestedOffset: Int = 0,
         requestedBytes: Int = blockSize,
     ): YLoadedTransportBlock {
         if (startupTailPrefetchBlockIndex == blockIndex) startupTailPrefetchBlockIndex = null
         val startedNs = System.nanoTime()
-        val budget = YRangeReadBudget(rangeReadBudgetMs, rangeReadClock)
         val operation = YForegroundRangeRead()
         foregroundRead = operation
         foregroundReadStartedAtNs = startedNs

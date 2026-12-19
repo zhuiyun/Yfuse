@@ -2,8 +2,6 @@ package com.yfuse.core2.android
 
 import com.yfuse.core2.network.YCacheIdentity
 import java.io.BufferedOutputStream
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -203,7 +201,7 @@ internal class AndroidYCoreBlockCache(
                 if (file.exists()) discardIfStillInvalid(file)
                 return@run null
             }
-            val block = runCatching { decodeBlock(file.readBytes(), blockSizeBytes) }.getOrNull()
+            val block = runCatching { decodeBlock(file, blockSizeBytes) }.getOrNull()
             if (block == null) {
                 discardIfStillInvalid(file)
                 return@run null
@@ -248,7 +246,13 @@ internal class AndroidYCoreBlockCache(
             // Background/full-block reads can race another source instance warming the same item.
             // Compare validated bytes so a corrupt file or changed payload is never mistaken for a hit.
             if (readBlock(index)?.contentEquals(bytes) != true) {
-                writeAtomically(file, encodeBlock(bytes, blockSizeBytes))
+                writeAtomically(file) { output ->
+                    output.writeInt(BLOCK_MAGIC)
+                    output.writeInt(blockSizeBytes)
+                    output.writeInt(bytes.size)
+                    output.writeLong(CRC32().apply { update(bytes) }.value)
+                    output.write(bytes)
+                }
             }
             this.index.record(file, bytes.size, blockSizeBytes)
             contentLength?.takeIf { it >= 0L }?.let { length ->
@@ -267,7 +271,7 @@ internal class AndroidYCoreBlockCache(
             synchronized(index.writeLock) {
                 // A reader may have observed the old inode immediately before an atomic commit.
                 // Revalidate the current file under the writer lock before deleting anything.
-                val valid = runCatching { decodeBlock(file.readBytes(), blockSizeBytes) }.getOrNull()
+                val valid = runCatching { decodeBlock(file, blockSizeBytes) }.getOrNull()
                 if (valid == null) {
                     if (file.delete() || !file.exists()) index.remove(file)
                 } else {
@@ -280,12 +284,17 @@ internal class AndroidYCoreBlockCache(
     private fun writeAtomically(
         target: File,
         bytes: ByteArray,
+    ) = writeAtomically(target) { it.write(bytes) }
+
+    private fun writeAtomically(
+        target: File,
+        write: (DataOutputStream) -> Unit,
     ) {
         val temporary = File(target.parentFile, "${target.name}.${System.nanoTime()}$TEMP_SUFFIX")
         try {
             FileOutputStream(temporary).use { fileOutput ->
-                val output = BufferedOutputStream(fileOutput)
-                output.write(bytes)
+                val output = DataOutputStream(BufferedOutputStream(fileOutput))
+                write(output)
                 output.flush()
                 fileOutput.fd.sync()
             }
@@ -536,37 +545,21 @@ internal class AndroidCacheWriteQueue(
     }
 }
 
-private fun encodeBlock(
-    bytes: ByteArray,
-    blockSizeBytes: Int,
-): ByteArray {
-    val checksum = CRC32().apply { update(bytes) }.value
-    return ByteArrayOutputStream(BLOCK_HEADER_BYTES + bytes.size).use { output ->
-        DataOutputStream(output).use { data ->
-            data.writeInt(BLOCK_MAGIC)
-            data.writeInt(blockSizeBytes)
-            data.writeInt(bytes.size)
-            data.writeLong(checksum)
-            data.write(bytes)
-        }
-        output.toByteArray()
-    }
-}
-
 private fun decodeBlock(
-    encoded: ByteArray,
+    file: File,
     blockSizeBytes: Int,
 ): ByteArray? =
-    DataInputStream(ByteArrayInputStream(encoded)).use { input ->
+    DataInputStream(file.inputStream().buffered()).use { input ->
         if (input.readInt() != BLOCK_MAGIC) return null
         // The stride turns an index into a byte offset. A block stored under a different one
         // describes different bytes of the same media and would pass every later check.
         if (input.readInt() != blockSizeBytes) return null
         val length = input.readInt()
-        if (length !in 1..blockSizeBytes || encoded.size != BLOCK_HEADER_BYTES + length) return null
+        if (length !in 1..blockSizeBytes) return null
         val expectedChecksum = input.readLong()
         val bytes = ByteArray(length)
         input.readFully(bytes)
+        if (input.read() != -1) return null
         bytes.takeIf { CRC32().apply { update(bytes) }.value == expectedChecksum }
     }
 

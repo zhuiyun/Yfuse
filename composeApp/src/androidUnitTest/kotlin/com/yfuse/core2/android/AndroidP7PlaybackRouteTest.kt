@@ -11,6 +11,8 @@ import com.yfuse.core2.capability.YVideoDecoderCapability
 import com.yfuse.core2.capability.YVideoRequirement
 import com.yfuse.core2.quirk.YDeviceIdentity
 import com.yfuse.core2.strategy.DefaultYPlaybackStrategy
+import com.yfuse.core2.strategy.YOptimizationPreference
+import com.yfuse.core2.strategy.YP7Preference
 import com.yfuse.core2.strategy.YPlaybackRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,6 +55,35 @@ class AndroidP7PlaybackRouteTest {
         capabilities: YDeviceCapabilities = caps,
     ) = androidCore2QuirkDatabase().adjust(device, request, capabilities).let {
         DefaultYPlaybackStrategy().plan(it.request, it.capabilities)
+    }
+
+    @Test
+    fun explicitConversionOverridesCompatibilityButRequiresDolbyDisplayAndDecoder() {
+        val request =
+            source.copy(
+                p7Preference = YP7Preference.Profile81,
+                optimizationPreference = YOptimizationPreference.Compatibility,
+            )
+        assertTrue(plan(request = request).convertsDolbyProfile7To8)
+        val noDisplay = caps.copy(displayHdrTypes = setOf(YHdrType.Hdr10))
+        val noDecoder = caps.copy(videoDecoders = listOf(hevc))
+        for (deviceCaps in listOf(noDisplay, noDecoder)) {
+            val result = plan(request = request, capabilities = deviceCaps)
+            assertFalse(result.convertsDolbyProfile7To8)
+            assertEquals(YHdrType.Hdr10, result.outputHdrType)
+        }
+    }
+
+    @Test
+    fun explicitBaseOnlyReplacesConversionWhenAvailable() {
+        val request = source.copy(p7Preference = YP7Preference.Hdr10)
+        val other = phone.copy(model = "other")
+        assertEquals(YHdrType.Hdr10, plan(other, request).outputHdrType)
+        assertTrue(plan(other, request, caps.copy(videoDecoders = listOf(dolby))).convertsDolbyProfile7To8)
+        val native = dolby.copy(dolbyVisionProfiles = setOf(7, 8))
+        val nativePlan = plan(other, request, caps.copy(videoDecoders = listOf(native, hevc)))
+        assertEquals(YHdrType.DolbyVision, nativePlan.outputHdrType)
+        assertFalse(nativePlan.convertsDolbyProfile7To8)
     }
 
     @Test

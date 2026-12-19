@@ -171,6 +171,7 @@ internal object PlaybackDiagnosticReportRegistry {
                     )
                     appendLine("dynamicRange.input=${evidence.inputDynamicRange.ifBlank { diagnostics.dynamicRange }}")
                     appendLine("dynamicRange.output=${evidence.outputDynamicRange.ifBlank { "unknown" }}")
+                    appendLine("dynamicRange.convertedP7To81=${evidence.convertedP7To81}")
                     appendLine("dynamicRange.mode=${evidence.dynamicRangeOutputMode.name}")
                     appendLine("video.readiness=${diagnostics.effectiveVideoReadiness.name}")
                     appendLine("audio.readiness=${diagnostics.effectiveAudioReadiness.name}")

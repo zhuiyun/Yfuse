@@ -151,7 +151,10 @@ internal fun rememberPlayerSourceSwitching(
         val freshVersion = version.withFreshPlaySession()
         val itemIndex = switchState.currentIndex
         val itemId = item.id
-        val oldSessionId = item.playSessionId
+        val oldSessionId =
+            item.playSessionId
+                .takeIf { switchState.playMethodFor(item).startsServerEncoder() }
+                .orEmpty()
 
         versionSwitchNonce++
         val operation = versionSwitchNonce
@@ -267,7 +270,10 @@ internal fun rememberPlayerSourceSwitching(
                 ?.withFreshPlaySession()
                 ?.let(candidate::withVersion)
                 ?: candidate
-        val oldSessionId = item.playSessionId
+        val oldSessionId =
+            item.playSessionId
+                .takeIf { switchState.playMethodFor(item).startsServerEncoder() }
+                .orEmpty()
 
         serverSwitchNonce++
         val operation = serverSwitchNonce

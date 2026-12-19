@@ -24,6 +24,7 @@ import com.yfuse.core2.release.evaluateCore2NativeBaseline
 import com.yfuse.core2.render.YFrameRateSwitchMode
 import com.yfuse.core2.strategy.YDecoderPreference
 import com.yfuse.core2.strategy.YOptimizationPreference
+import com.yfuse.core2.strategy.YP7Preference
 import com.yfuse.core2.subtitle.YSubtitleFormat
 import com.yfuse.feature.filesource.isFileSourcePlayback
 import com.yfuse.feature.player.PlayerMediaItem
@@ -57,6 +58,7 @@ internal object AndroidCore2TrialFactory {
         videoCacheBytes: Long = 0L,
         yCoreBufferTargetUs: Long? = null,
         allowNativeGpu: Boolean = true,
+        p7Preference: YP7Preference = YP7Preference.Automatic,
         initialTrackSelections: Map<String, com.yfuse.core2.api.YInitialTrackSelection> = emptyMap(),
     ): VideoEngine? {
         if (!items.canUseCore2Trial(startIndex)) return null
@@ -142,6 +144,7 @@ internal object AndroidCore2TrialFactory {
             AndroidCore2RouteEvaluator(
                 context = context.applicationContext,
                 decoderPreference = decoderMode.toCore2Preference(),
+                p7Preference = p7Preference,
                 optimizationPreference = optimizationMode.toCore2Preference(),
                 nativeGpuRuntimeProbe = nativeGpuRuntimeProbe,
             )

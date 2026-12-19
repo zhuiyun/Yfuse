@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import com.yfuse.core.logging.AppLog
+import com.yfuse.core.model.PlaybackMethod
 import com.yfuse.core.sync.playback.PlaybackSyncManager
 import com.yfuse.core.sync.playback.PlaybackSyncTrigger
 import kotlinx.coroutines.CoroutineScope
@@ -703,5 +704,9 @@ internal class PlaybackProgressReporter(
             }
 }
 
-private fun PlaybackState.playMethodFor(item: PlayerMediaItem): String =
-    if (transcoding) "Transcode" else item.playMethod.embyValue
+internal fun PlaybackState.playMethodFor(item: PlayerMediaItem): String =
+    when {
+        transcoding || item.startsWithServerTranscode() -> PlaybackMethod.Transcode.embyValue
+        item.playMethod == PlaybackMethod.DirectStream -> PlaybackMethod.DirectStream.embyValue
+        else -> PlaybackMethod.DirectPlay.embyValue
+    }

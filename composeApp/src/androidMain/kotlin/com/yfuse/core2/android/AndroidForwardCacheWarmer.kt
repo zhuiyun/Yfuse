@@ -33,6 +33,7 @@ internal class AndroidForwardCacheWarmer(
                 if (closed) return
                 if (firstBlock != start || endExclusive != end) windowRevision++
                 val continuous = firstBlock in start..end && endExclusive > firstBlock
+                if (!continuous) retryAfterNs = 0L
                 cursor = if (!continuous) firstBlock else maxOf(cursor, firstBlock)
                 // Normal forward playback can overtake a moving disk request. Let it finish;
                 // only a disjoint seek window abandons that response.

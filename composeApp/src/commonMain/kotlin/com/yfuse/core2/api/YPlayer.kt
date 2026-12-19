@@ -510,6 +510,10 @@ data class YPlayerDiagnostics(
     /** Backend-observed frame/sample output, independent from the human-readable labels above. */
     val videoOutputVerified: Boolean = false,
     val audioOutputVerified: Boolean = false,
+    /** Active decoder path. A submitted frame alone does not verify panel HDR mode. */
+    val convertedP7To81: Boolean = false,
+    val dolbyBaseHdr10: Boolean = false,
+    val dolbyToneMappedToSdr: Boolean = false,
     /** Verified active output claims; source metadata must not set these booleans. */
     val dolbyVisionOutput: Boolean = false,
     /** A rendered native-DV frame followed an access unit that actually carried a P7 RPU. */

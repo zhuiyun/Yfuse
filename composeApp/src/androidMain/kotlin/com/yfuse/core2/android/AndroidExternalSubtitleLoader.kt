@@ -22,10 +22,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 
@@ -89,7 +91,7 @@ internal class AndroidExternalSubtitleLoader(
         headers: Map<String, String>,
     ): LoadedBytes =
         when (uriString.substringBefore(':').lowercase()) {
-            "http", "https" -> readHttp(uriString, headers)
+            "http", "https" -> retrySubtitleRead { readHttp(uriString, headers) }
             "content", "file", "android.resource" -> {
                 val uri = Uri.parse(uriString)
                 val contentResolver = resolveContent()
@@ -141,20 +143,29 @@ internal class AndroidExternalSubtitleLoader(
                         originBoundHeaderNames = headers.keys.filterNot { it.equals("User-Agent", true) }.toSet(),
                     ),
                 )
+            if (response.statusCode in RETRYABLE_SUBTITLE_STATUS) throw TransientSubtitleResponse()
             require(response.statusCode in 200..299) { "External subtitle request failed" }
             response.contentLength?.let { declaredLength ->
                 require(declaredLength <= MAX_EXTERNAL_SUBTITLE_BYTES) {
                     "External subtitle exceeds the size limit"
                 }
             }
-            val output = ByteArrayOutputStream()
+            val initialSize = response.contentLength?.coerceIn(0L, 256L * 1024)?.toInt() ?: READ_BUFFER_BYTES
+            val output = ByteArrayOutputStream(initialSize)
             val buffer = ByteArray(READ_BUFFER_BYTES)
+            var emptyReads = 0
             var total = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val count = transport.read(buffer, 0, buffer.size)
                 if (count < 0) break
-                if (count == 0) continue
+                if (count == 0) {
+                    emptyReads++
+                    if (emptyReads >= 8) throw IOException("Subtitle read stalled")
+                    delay(10L)
+                    continue
+                }
+                emptyReads = 0
                 total += count
                 require(total <= MAX_EXTERNAL_SUBTITLE_BYTES) {
                     "External subtitle exceeds the size limit"
@@ -220,6 +231,26 @@ internal suspend fun <T> withSubtitleReadCancellation(
         }
     }
 
+private val RETRYABLE_SUBTITLE_STATUS = setOf(408, 500, 502, 503, 504)
+
+private class TransientSubtitleResponse : IOException()
+
+internal suspend fun <T> retrySubtitleRead(read: suspend () -> T): T =
+    try {
+        read()
+    } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
+        if (error is AndroidRangeResponseException ||
+            error is javax.net.ssl.SSLException ||
+            error is java.net.ProtocolException
+        ) {
+            throw error
+        }
+        // The previous transport has closed. A new selection or session cancels this delay.
+        delay(350L)
+        read()
+    }
+
 private data class LoadedBytes(
     val data: ByteArray,
     val mimeType: String?,
@@ -228,12 +259,19 @@ private data class LoadedBytes(
 private suspend fun InputStream.readBoundedSubtitleBytes(): ByteArray {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(READ_BUFFER_BYTES)
+    var emptyReads = 0
     var total = 0
     while (true) {
         currentCoroutineContext().ensureActive()
         val count = read(buffer)
         if (count < 0) break
-        if (count == 0) continue
+        if (count == 0) {
+            emptyReads++
+            if (emptyReads >= 8) throw IOException("Subtitle read stalled")
+            delay(10L)
+            continue
+        }
+        emptyReads = 0
         total += count
         require(total <= MAX_EXTERNAL_SUBTITLE_BYTES) { "External subtitle exceeds the size limit" }
         output.write(buffer, 0, count)

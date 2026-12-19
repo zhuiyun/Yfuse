@@ -25,6 +25,7 @@ import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.model.DecoderMode
 import com.yfuse.core.playback.PlaybackOptimizationMode
+import com.yfuse.core2.strategy.YP7Preference
 import com.yfuse.feature.player.speedLabel
 
 /** False when a host (such as TV settings) already renders its own top-level back row. */
@@ -348,6 +349,7 @@ internal fun AdvancedPlaybackSettingsScreen(
     onDecoder: () -> Unit,
     onYCoreBufferDuration: () -> Unit,
 ) {
+    val p7Preference by outputPreferences.p7Preference.collectAsState()
     val anime4KMode by outputPreferences.anime4KMode.collectAsState()
     val frameRateMatch by outputPreferences.frameRateMatch.collectAsState()
     val showFrameRate by outputPreferences.showFrameRate.collectAsState()
@@ -392,6 +394,15 @@ internal fun AdvancedPlaybackSettingsScreen(
                         iconTint = SettingTint.playback,
                         description = "显示页面绘制帧率及播放时的视频帧率",
                         onChange = outputPreferences::setShowFrameRate,
+                    )
+                    SettingsDivider()
+                    SettingSegmentRow(
+                        title = "杜比视界 P7 · 无法原生播放时",
+                        options = listOf("自动", "优先 P8.1", "优先 HDR10"),
+                        selectedIndex = p7Preference.ordinal,
+                        onSelect = { outputPreferences.setP7Preference(YP7Preference.entries[it]) },
+                        icon = AppIcons.Movie,
+                        iconTint = SettingTint.playback,
                     )
                     SettingsDivider()
                     SettingSegmentRow(
