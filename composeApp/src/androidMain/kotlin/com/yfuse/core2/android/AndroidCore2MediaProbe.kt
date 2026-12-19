@@ -38,6 +38,7 @@ import com.yfuse.core2.strategy.YDecodePath
 import com.yfuse.core2.strategy.YDecoderPreference
 import com.yfuse.core2.strategy.YDemuxPath
 import com.yfuse.core2.strategy.YOptimizationPreference
+import com.yfuse.core2.strategy.YP7Preference
 import com.yfuse.core2.strategy.YPlaybackPlan
 import com.yfuse.core2.strategy.YPlaybackRequest
 import com.yfuse.core2.strategy.YPlaybackStrategy
@@ -634,6 +635,7 @@ private fun AndroidMediaExtractorDemuxNode.matroskaTrackCodecIdsOrNull(): List<Y
 internal class AndroidCore2RouteEvaluator(
     context: Context,
     private val decoderPreference: YDecoderPreference = YDecoderPreference.Automatic,
+    private val p7Preference: YP7Preference = YP7Preference.Automatic,
     private val optimizationPreference: YOptimizationPreference = YOptimizationPreference.Balanced,
     private val capabilityProvider: YCapabilityProvider = AndroidYCapabilityProvider(context),
     private val strategy: YPlaybackStrategy = DefaultYPlaybackStrategy(),
@@ -674,6 +676,7 @@ internal class AndroidCore2RouteEvaluator(
             context = appContext,
             decoderPreference = decoderPreference,
             optimizationPreference = optimizationPreference,
+            p7Preference = p7Preference,
             capabilityProvider = capabilityProvider,
             strategy = strategy,
             quirkDatabase = quirkDatabase,
@@ -811,7 +814,9 @@ internal class AndroidCore2RouteEvaluator(
                                     retainForPlayback =
                                         prepareSourceForPlayback &&
                                             (
-                                                platform.playbackRequest.audioOnly ||
+                                                platform.dolbyVisionConfig?.profile == 7 ||
+                                                    platform.playbackRequest.video.dolbyVisionProfile == 7 ||
+                                                    platform.playbackRequest.audioOnly ||
                                                     !platform.playbackRequest.platformAudioDemuxSupported ||
                                                     platform.playbackRequest.audio == null
                                             ),
@@ -856,6 +861,7 @@ internal class AndroidCore2RouteEvaluator(
                 allowAudioPassthrough = allowAudioPassthrough,
                 decoderPreference = decoderPreference,
                 optimizationPreference = optimizationPreference,
+                p7Preference = if (item.drmConfiguration == null) p7Preference else YP7Preference.Automatic,
             )
         val adjustment = quirkDatabase.adjust(deviceIdentity, requested, capabilityProvider.current())
         val request = adjustment.request

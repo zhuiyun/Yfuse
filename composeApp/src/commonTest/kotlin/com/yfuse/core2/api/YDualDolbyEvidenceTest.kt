@@ -55,6 +55,7 @@ class YDualDolbyEvidenceTest {
                 videoOutputVerified = true,
                 audioOutputVerified = true,
                 dolbyVisionOutput = true,
+                convertedP7To81 = true,
                 dolbyVisionRpuApplied = true,
                 dolbyVisionEnhancementLayerDelivered = true,
                 immersiveAudioCarrierOutput = true,
@@ -69,6 +70,7 @@ class YDualDolbyEvidenceTest {
         assertFalse(diagnostics.nativeDualDolbyOutput)
         assertFalse(diagnostics.videoOutputVerified)
         assertFalse(diagnostics.audioOutputVerified)
+        assertFalse(diagnostics.convertedP7To81)
         assertFalse(diagnostics.dolbyVisionRpuApplied)
         assertFalse(diagnostics.dolbyVisionEnhancementLayerDelivered)
     }

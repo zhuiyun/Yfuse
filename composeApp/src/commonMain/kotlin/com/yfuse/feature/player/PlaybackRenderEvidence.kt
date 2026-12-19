@@ -69,6 +69,7 @@ internal fun PlaybackDiagnostics.withVideoOutputReleased(videoOutput: String): P
                 videoConfidence = PlaybackEvidenceConfidence.Confirmed,
                 outputDynamicRange = "",
                 dynamicRangeOutputMode = PlaybackDynamicRangeOutputMode.Unknown,
+                convertedP7To81 = false,
                 dolbyVisionRpuRendered = false,
                 dolbyVisionFelComposed = false,
                 tunneledPlayback = false,

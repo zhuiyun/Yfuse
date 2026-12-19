@@ -121,6 +121,7 @@ data class PlaybackOutputEvidence(
     val dynamicRangeOutputMode: PlaybackDynamicRangeOutputMode =
         PlaybackDynamicRangeOutputMode.Unknown,
     /** Output evidence emitted only after the corresponding frame completed rendering. */
+    val convertedP7To81: Boolean = false,
     val dolbyVisionRpuRendered: Boolean = false,
     val dolbyVisionFelComposed: Boolean = false,
     val renderApi: PlaybackVideoRenderApi = PlaybackVideoRenderApi.Unknown,

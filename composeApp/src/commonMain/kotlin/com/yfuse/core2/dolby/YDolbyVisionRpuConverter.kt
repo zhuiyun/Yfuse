@@ -26,16 +26,16 @@ fun convertDolbyVisionProfile7To8Sample(
 ): ByteArray {
     val units = YBitstream.scan(data, YNalCodec.H265, packing)
     require(units.isNotEmpty()) { "Dolby Vision HEVC access unit contains no NAL units" }
-    val convertedUnits = ArrayList<ByteArray>(units.size)
+    val convertedUnits = ArrayList<OutputNal>(units.size)
     for (unit in units) {
         if (unit.type == DOVI_EL_NAL) continue
         if (unit.type == DOVI_RPU_NAL) {
             val rawNal = data.copyOfRange(unit.offset, unit.offset + unit.length)
-            convertDolbyVisionProfile7RpuNalTo81(rawNal)?.let(convertedUnits::add)
+            convertDolbyVisionProfile7RpuNalTo81(rawNal)?.let { convertedUnits.add(OutputNal(it, 0, it.size)) }
             continue
         }
         if (unit.isBaseLayerHevcNal(data)) {
-            convertedUnits += data.copyOfRange(unit.offset, unit.offset + unit.length)
+            convertedUnits += OutputNal(data, unit.offset, unit.length)
         }
     }
     if (convertedUnits.isEmpty()) return ByteArray(0)
@@ -482,8 +482,15 @@ private fun YNalUnitSpan.isBaseLayerHevcNal(data: ByteArray): Boolean {
     return first and 1 == 0 && second and 0xF8 == 0
 }
 
+// Retain base-layer slices until packing so large HEVC frames are copied only once.
+private class OutputNal(
+    val bytes: ByteArray,
+    val offset: Int,
+    val size: Int,
+)
+
 private fun packRawNals(
-    nals: List<ByteArray>,
+    nals: List<OutputNal>,
     packing: YSamplePacking,
 ): ByteArray {
     val prefixBytes =
@@ -509,7 +516,7 @@ private fun packRawNals(
                 }
             }
         }
-        nal.copyInto(out, pos)
+        nal.bytes.copyInto(out, pos, nal.offset, nal.offset + nal.size)
         pos += nal.size
     }
     return out

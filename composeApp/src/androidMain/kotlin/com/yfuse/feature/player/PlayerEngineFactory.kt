@@ -12,6 +12,7 @@ import com.yfuse.core.playback.PlaybackDeviceCapabilities
 import com.yfuse.core.playback.PlaybackOptimizationMode
 import com.yfuse.core2.android.AndroidCore2TrialFactory
 import com.yfuse.core2.android.core2NativeBaselineBlockReason
+import com.yfuse.core2.strategy.YP7Preference
 
 /** Android engine construction boundary; callers depend only on [VideoEngine]. */
 @OptIn(UnstableApi::class)
@@ -34,6 +35,7 @@ internal fun createVideoEngine(
     deviceCapabilities: PlaybackDeviceCapabilities = PlaybackDeviceCapabilities.conservative(),
     capabilitySignature: String = "unknown",
     initialTrackSelections: Map<String, com.yfuse.core2.api.YInitialTrackSelection> = emptyMap(),
+    p7Preference: YP7Preference = YP7Preference.Automatic,
     crashOwner: String =
         java.util.UUID
             .randomUUID()
@@ -76,6 +78,7 @@ internal fun createVideoEngine(
         startPlaybackRequested = startPlaybackRequested,
         startSpeed = startSpeed,
         decoderMode = resolvedDecoderMode,
+        p7Preference = p7Preference,
         optimizationMode = optimizationMode,
         autoNext = autoNext,
         customUserAgent = customUserAgent,

@@ -276,10 +276,18 @@ internal fun rememberScrubBitmap(
                         stepPreview = probeCachedFrame,
                         focused = request != null,
                         targetChanged = { waitMs ->
-                            withTimeoutOrNull(waitMs) {
-                                snapshotFlow { latestFrameMs.value }.first { it != targetMs }
-                                true
-                            } ?: false
+                            val changed =
+                                withTimeoutOrNull(waitMs) {
+                                    snapshotFlow { latestFrameMs.value }.first { it != targetMs }
+                                    true
+                                } ?: false
+                            // A sibling cell may have decoded this frame during backoff.
+                            val ready = if (changed) null else session.cachedBitmap(evidence.sessionId, targetMs)
+                            if (ready != null) {
+                                request?.cacheHit(targetMs)
+                                lastDecoded = targetMs to ready
+                            }
+                            changed || ready != null
                         },
                     ) {
                         session.decode(targetMs, request, verifyTimestamp = latestProbe.value && !probeCachedFrame) {
@@ -512,6 +520,7 @@ private class LocalFramePreviewSession(
             val owner = current.sessionId
             if (owner.isBlank()) continue
             val range = current.ranges.firstOrNull { state.positionMs in it.startMs until it.endMs }
+            if (!isLocal && (range == null || range.endMs - state.positionMs < 3_000L * state.speed)) continue
             val target =
                 nextWarmScrubTarget(state.positionMs, range) {
                     lastAttempt == (owner to it) || cachedBitmap(owner, it) != null

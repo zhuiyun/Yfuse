@@ -1,5 +1,8 @@
 package com.yfuse.core2.android
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
 /** A released wrapper still owns its codecs until its worker finishes cleanup. */
 internal interface AndroidSerializedPlayerRelease {
     val releaseCompleted: Boolean
@@ -24,7 +27,21 @@ internal class AndroidPlayerReleaseBarrier {
 
     suspend fun await() {
         val previous = pending ?: return
-        if (!previous.releaseCompleted) previous.releaseAndJoin()
+        if (!previous.releaseCompleted) {
+            try {
+                previous.releaseAndJoin()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (timeout: IllegalStateException) {
+                // A delayed vendor callback can finish just after the join deadline.
+                // A late completion is safe only if the wrapper confirms all cleanup.
+                for (attempt in 1..10) {
+                    if (previous.releaseCompleted) break
+                    delay(50L)
+                }
+                if (!previous.releaseCompleted) throw timeout
+            }
+        }
         check(previous.releaseCompleted) { "Previous decoder cleanup is not complete" }
         pending = null
     }

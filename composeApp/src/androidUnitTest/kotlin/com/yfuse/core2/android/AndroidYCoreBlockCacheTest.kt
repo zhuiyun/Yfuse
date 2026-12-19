@@ -209,6 +209,21 @@ class AndroidYCoreBlockCacheTest {
     }
 
     @Test
+    fun rejectsTrailingBytesAfterAValidChecksum() {
+        val directory = Files.createTempDirectory("ycore-cache-tail").toFile()
+        val identity = YCacheIdentity(scope = "scope", mediaId = "media", version = "version")
+        try {
+            val cache = cacheFor(directory, identity, blockSizeBytes = 1024)
+            cache.writeBlock(0L, byteArrayOf(1, 2, 3), 3L)
+            blockFile(directory, identity, index = 0L).appendBytes(byteArrayOf(4))
+            assertNull(cache.readBlock(0L))
+            assertTrue(cache.awaitPendingWrites(2_000L))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun corrupted_block_is_rejected_and_removed() {
         val directory = Files.createTempDirectory("ycore-cache-test").toFile()
         val identity = YCacheIdentity(scope = "scope", mediaId = "media", version = "version")

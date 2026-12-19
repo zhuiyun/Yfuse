@@ -67,6 +67,16 @@ internal class AndroidDemuxReadAheadNode(
 
     private fun queueBudgetBytes() = minOf(maximumQueueBytes, memoryLease?.limitBytes ?: maximumQueueBytes)
 
+    // Keep a recent sync point when the forward queue fills the lease. Never take
+    // space from a small queue, or from playback that has less than three seconds of data.
+    private fun forwardLimitLocked(): Long {
+        val budget = queueBudgetBytes()
+        if (rewindBytes == 0L || budget < 32L * 1024 * 1024) return budget
+        val forward = budget - minOf(rewindBytes, budget / 8, 16L * 1024 * 1024)
+        if (queuedBytes < forward || bufferedDurationUsLocked() < 3_000_000L) return budget
+        return forward
+    }
+
     private fun memoryBudgetBytes() = minOf(MAXIMUM_QUEUE_BYTES, memoryLease?.limitBytes ?: DEFAULT_MAXIMUM_QUEUE_BYTES)
 
     private var maximumQueuedBytesObserved = 0L
@@ -241,25 +251,28 @@ internal class AndroidDemuxReadAheadNode(
             if (positionUs < 0L) return false
             trimRewindLocked()
             val targetMs = positionUs / 1_000L
-            val packets = rewind + samples
-            val anchor =
-                packets.indexOfLast {
+            // Scan from the decode tail without copying both queues. Reordered PTS must
+            // never reorder video packets. Do not mutate either queue until A/V checks pass.
+            fun ArrayDeque<YQueuedDemuxResult.Sample>.syncPacket() =
+                descendingIterator().asSequence().firstOrNull {
                     it.value.trackId == videoId &&
                         it.value.presentationTimeUs <= positionUs &&
                         YSampleFlag.Sync in it.value.flags
                 }
-            if (anchor < 0) return false
-            val anchorUs = packets[anchor].value.presentationTimeUs
+            val anchor = samples.syncPacket() ?: rewind.syncPacket() ?: return false
+            val anchorUs = anchor.value.presentationTimeUs
+            var reachedAnchor = false
             val anchorMs = (anchorUs + 999L) / 1_000L
             val spans = mutableMapOf<YTrackId, QueuedTrackTimeSpan>()
             val replay = ArrayDeque<YQueuedDemuxResult.Sample>()
             val earlier = ArrayDeque<YQueuedDemuxResult.Sample>()
             var size = 0L
-            for ((index, packet) in packets.withIndex()) {
+            for (packet in rewind.asSequence() + samples.asSequence()) {
+                if (packet === anchor) reachedAnchor = true
                 val v = packet.value
                 val keep =
                     if (v.trackId == videoId) {
-                        index >= anchor
+                        reachedAnchor
                     } else {
                         v.presentationTimeUs >= anchorUs || (v.durationUs ?: 0L) >= anchorUs - v.presentationTimeUs
                     }
@@ -358,7 +371,7 @@ internal class AndroidDemuxReadAheadNode(
                 starvationCount = starvationCount,
                 throughputBitsPerSecond = throughput.snapshot(System.nanoTime(), fillScheduled),
                 endOfInput = endOfInput,
-                atCapacity = samples.isNotEmpty() && queuedBytes >= queueBudgetBytes(),
+                atCapacity = samples.isNotEmpty() && queuedBytes >= forwardLimitLocked(),
                 fillScheduled = fillScheduled,
                 readElapsedMs = if (readStartedNs == 0L) 0L else (System.nanoTime() - readStartedNs) / 1_000_000L,
                 lastPacketAgeMs = if (lastPacketNs == 0L) -1L else (System.nanoTime() - lastPacketNs) / 1_000_000L,
@@ -613,20 +626,19 @@ internal class AndroidDemuxReadAheadNode(
     }
 
     private fun queueAtHighWatermarkLocked(): Boolean =
-        (samples.isNotEmpty() && queuedBytes >= queueBudgetBytes()) ||
+        (samples.isNotEmpty() && queuedBytes >= forwardLimitLocked()) ||
             (samples.size >= MINIMUM_SAMPLES_BEFORE_TIME_LIMIT && bufferedDurationUsLocked() >= highWatermarkUs)
 
     private fun bufferedDurationUsLocked(): Long {
         if (samples.size < 2) return 0L
-        val playbackTracks = selectedTrackIds.filterNot { it in subtitleTracks }
-        if (playbackTracks.isEmpty()) return 0L
         var shortest = Long.MAX_VALUE
-        for (trackId in playbackTracks) {
+        for (trackId in selectedTrackIds) {
+            if (trackId in subtitleTracks) continue
             // A video span cannot stand in for an empty audio queue, or vice versa.
             val span = trackTimeSpans[trackId] ?: return 0L
             shortest = minOf(shortest, span.durationUs)
         }
-        return shortest
+        return if (shortest == Long.MAX_VALUE) 0L else shortest
     }
 
     private fun clearQueueLocked() {

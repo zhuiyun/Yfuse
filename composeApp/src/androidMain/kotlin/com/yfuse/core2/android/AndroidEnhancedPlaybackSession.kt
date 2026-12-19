@@ -22,6 +22,7 @@ import com.yfuse.core2.api.YPlaybackRoute
 import com.yfuse.core2.api.yPlaybackStage
 import com.yfuse.core2.bitstream.YBitstream
 import com.yfuse.core2.bitstream.YParameterSets
+import com.yfuse.core2.bitstream.YSamplePacking
 import com.yfuse.core2.capability.YAudioOutputPath
 import com.yfuse.core2.capability.YAudioRequirement
 import com.yfuse.core2.capability.YDeviceCapabilities
@@ -1506,11 +1507,10 @@ internal class AndroidEnhancedPlaybackSession(
 
         val videoTrack = requireNotNull(sourceVideoTrack)
         if (sample.trackId == videoTrack.id &&
-            plan?.extractsDolbyBaseLayerFor(videoTrack.video) == true &&
+            (plan?.extractsDolbyBaseLayerFor(videoTrack.video) == true || plan?.convertsDolbyProfile7To8 == true) &&
             preparedVideoAccessUnit(sample).data.isEmpty()
         ) {
-            // Enhancement-only packets have no picture in the compatible base. Passing an empty
-            // packet to FFmpeg would signal end of stream.
+            // Stripping EL or a malformed RPU can leave no data for MediaCodec or FFmpeg.
             videoAccessUnits.queued(sample)
             return true
         }
@@ -1563,7 +1563,7 @@ internal class AndroidEnhancedPlaybackSession(
         if (sample.trackId == audioTrack?.id && !pausedPreview.active) audioStartupWatchdog.inputQueued()
         if (sample.trackId == videoTrack.id && !softwareVideoActive) {
             videoEosGate.inputQueued()
-            recordDolbyVisionLayerDelivery(sample.data)
+            recordDolbyVisionLayerDelivery(preparedVideoAccessUnit(sample).data)
             rememberInBandParameterSets(sample)
         }
         videoAccessUnits.queued(sample)
@@ -1642,8 +1642,10 @@ internal class AndroidEnhancedPlaybackSession(
         val source = sourceVideoTrack?.video ?: return
         val config = source.dolbyVisionConfig ?: return
         if (config.profile != 7 || plan?.usesHdrFallback == true) return
-        val packing = source.samplePacking ?: return
-        val evidence = runCatching { YBitstream.dolbyVisionEvidence(data, packing) }.getOrNull() ?: return
+        // Both native HEVC and converted P8.1 are queued in Annex B. Inspect only accepted bytes.
+        if (source.samplePacking == null || source.codec != YVideoCodec.H265) return
+        if (p7RpuQueued && (p7EnhancementLayerQueued || plan?.convertsDolbyProfile7To8 == true)) return
+        val evidence = runCatching { YBitstream.dolbyVisionEvidence(data, YSamplePacking.AnnexB) }.getOrNull() ?: return
         p7RpuQueued = p7RpuQueued || evidence.rpuPresent
         p7EnhancementLayerQueued = p7EnhancementLayerQueued || evidence.enhancementLayerPresent
     }

@@ -6,6 +6,7 @@ import com.yfuse.core.data.PlaybackOutboxEventKind
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackMethod
 import com.yfuse.core.model.SavedServer
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal interface PlaybackEventSink {
     suspend fun started(
@@ -275,14 +276,16 @@ internal class ReliablePlaybackEventSink(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
-    ) = submit(
-        PlaybackOutboxEventKind.Stopped,
-        itemId,
-        sessionId,
-        positionTicks,
-        isPaused,
-        playMethod,
-    )
+    ) {
+        // Server resources belong to this session even when the user disabled progress sync.
+        if (!progressSyncEnabled()) {
+            if (sessionId.isNotBlank() && playMethod.startsServerEncoder()) {
+                withTimeoutOrNull(5_000L) { directSink.stopEncoding(sessionId) }
+            }
+            return
+        }
+        submit(PlaybackOutboxEventKind.Stopped, itemId, sessionId, positionTicks, isPaused, playMethod)
+    }
 
     override suspend fun stopEncoding(sessionId: String): Boolean = directSink.stopEncoding(sessionId)
 

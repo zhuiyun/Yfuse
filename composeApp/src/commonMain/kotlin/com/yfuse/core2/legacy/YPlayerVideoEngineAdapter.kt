@@ -307,6 +307,7 @@ internal fun com.yfuse.core2.api.YPlayerDiagnostics.toPlaybackOutputEvidence(
     val released = phase == YPlaybackPhase.Idle
     val videoReadiness = PlaybackRenderEvidence.readiness(videoOutputVerified, released)
     val audioReadiness = PlaybackRenderEvidence.readiness(audioOutputVerified, released)
+    val rendered = videoOutputVerified && !released
     val decoderParts = decoder.split(" + ", limit = 2)
     val videoTrackKnown =
         videoCodec.isNotBlank() || videoWidth > 0 || videoHeight > 0 || videoOutputVerified
@@ -337,15 +338,27 @@ internal fun com.yfuse.core2.api.YPlayerDiagnostics.toPlaybackOutputEvidence(
                 }
             },
         inputDynamicRange = dynamicRange,
-        outputDynamicRange = dynamicRange.takeIf { videoOutputVerified }.orEmpty(),
-        dynamicRangeOutputMode =
-            if (dolbyVisionOutput) {
-                PlaybackDynamicRangeOutputMode.DolbyVisionMediaCodec
-            } else {
-                PlaybackDynamicRangeOutputMode.Unknown
+        outputDynamicRange =
+            when {
+                !rendered -> ""
+                dolbyVisionOutput -> "DolbyVision"
+                dolbyBaseHdr10 -> "HDR10"
+                dolbyToneMappedToSdr -> "SDR"
+                convertedP7To81 || dynamicRange.startsWith("DolbyVision", ignoreCase = true) ||
+                    dynamicRange.startsWith("Dolby Vision", ignoreCase = true) -> ""
+                else -> dynamicRange
             },
-        dolbyVisionRpuRendered = dolbyVisionRpuApplied,
-        dolbyVisionFelComposed = dolbyVisionFelComposed,
+        dynamicRangeOutputMode =
+            when {
+                !rendered -> PlaybackDynamicRangeOutputMode.Unknown
+                dolbyVisionOutput -> PlaybackDynamicRangeOutputMode.DolbyVisionMediaCodec
+                dolbyBaseHdr10 -> PlaybackDynamicRangeOutputMode.Hdr10BaseLayer
+                dolbyToneMappedToSdr -> PlaybackDynamicRangeOutputMode.HdrToSdrToneMapped
+                else -> PlaybackDynamicRangeOutputMode.Unknown
+            },
+        convertedP7To81 = rendered && dolbyVisionOutput && convertedP7To81,
+        dolbyVisionRpuRendered = rendered && dolbyVisionRpuApplied,
+        dolbyVisionFelComposed = rendered && !convertedP7To81 && dolbyVisionFelComposed,
         renderApi =
             when (route) {
                 com.yfuse.core2.api.YPlaybackRoute.NativeDirect,

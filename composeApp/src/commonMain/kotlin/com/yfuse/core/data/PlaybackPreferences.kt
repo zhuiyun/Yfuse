@@ -8,6 +8,7 @@ import com.yfuse.core.playback.PlaybackEngineSelection
 import com.yfuse.core.playback.PlaybackFailureRecord
 import com.yfuse.core.playback.PlaybackOptimizationMode
 import com.yfuse.core.playback.PlaybackPerformanceRecord
+import com.yfuse.core2.strategy.YP7Preference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -313,6 +314,14 @@ class PlaybackPreferences(
     fun setMediaVersionPreference(preference: MediaVersionPreference) {
         _mediaVersionPreference.value = preference
         settings.putString(KEY_MEDIA_VERSION_PREFERENCE, preference.storageValue)
+    }
+
+    private val _p7Preference = MutableStateFlow(enumSetting(KEY_P7_PREFERENCE, YP7Preference.Automatic))
+    val p7Preference: StateFlow<YP7Preference> = _p7Preference.asStateFlow()
+
+    fun setP7Preference(value: YP7Preference) {
+        settings.putString(KEY_P7_PREFERENCE, value.name)
+        _p7Preference.value = value
     }
 
     private val _optimizationMode =
@@ -757,6 +766,7 @@ class PlaybackPreferences(
         const val KEY_BACKGROUND_AUDIO = "player.backgroundAudio"
         const val KEY_AUDIO_PASSTHROUGH = "player.output.audioPassthrough"
         const val KEY_MEDIA_VERSION_PREFERENCE = "player.mediaVersionPreference"
+        const val KEY_P7_PREFERENCE = "player.p7Preference"
         const val KEY_OPTIMIZATION_MODE = "player.optimizationMode"
         const val KEY_ENGINE_SELECTION = "player.ycore.engineSelection"
         const val KEY_CORE2_TRIAL_ENABLED = "player.ycore2.trialEnabled"

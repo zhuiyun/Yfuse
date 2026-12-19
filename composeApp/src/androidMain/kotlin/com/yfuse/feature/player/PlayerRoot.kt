@@ -161,6 +161,7 @@ internal fun PlayerRoot(
     val optimizationMode by playbackPreferences.optimizationMode.collectAsState()
     val audioPassthrough by playbackPreferences.audioPassthrough.collectAsState()
     val allowAudioPassthrough = audioPassthrough == PlaybackAudioPassthrough.Compatible
+    val p7Preference by playbackPreferences.p7Preference.collectAsState()
     val frameRateMatch by playbackPreferences.frameRateMatch.collectAsState()
     val configuredEngineSelection by playbackPreferences.engineSelection.collectAsState()
     val gestureSettings by playbackPreferences.gestureSettings.collectAsState()
@@ -368,6 +369,7 @@ internal fun PlayerRoot(
             core2NativeOnlyActive,
             choices.sessionEngineSelection,
             allowAudioPassthrough,
+            p7Preference,
             frameRateMatch,
             yCoreBufferTargetUs,
         ) {
@@ -391,6 +393,7 @@ internal fun PlayerRoot(
                     videoCacheBytes = videoCacheBytes,
                     yCoreBufferTargetUs = yCoreBufferTargetUs,
                     allowAudioPassthrough = allowAudioPassthrough,
+                    p7Preference = p7Preference,
                     frameRateMatch = frameRateMatch,
                     initialTrackSelections = initialTrackSelections(input.items),
                     deviceCapabilities = deviceCapabilities,

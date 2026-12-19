@@ -6,13 +6,44 @@ import com.yfuse.core2.api.YTrackType
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
+import java.net.ProtocolException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AndroidExternalSubtitleSessionTest {
+    @Test
+    fun transientReadRetriesOnceButProtocolFailuresAreTerminal() =
+        runTest {
+            var calls = 0
+            val result =
+                retrySubtitleRead {
+                    calls++
+                    if (calls == 1) throw IOException("temporary")
+                    "subtitle"
+                }
+            assertEquals("subtitle", result)
+            assertEquals(2, calls)
+            assertFailsWith<ProtocolException> {
+                retrySubtitleRead {
+                    calls++
+                    throw ProtocolException("invalid")
+                }
+            }
+            assertEquals(3, calls)
+            assertFailsWith<IOException> {
+                retrySubtitleRead {
+                    calls++
+                    throw IOException("still offline")
+                }
+            }
+            assertEquals(5, calls)
+        }
+
     @Test
     fun `failed default subtitle stays local to the track and another track still loads`() =
         runTest {

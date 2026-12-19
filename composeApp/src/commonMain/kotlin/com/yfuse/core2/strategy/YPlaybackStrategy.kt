@@ -45,6 +45,12 @@ enum class YOptimizationPreference {
     Compatibility,
 }
 
+enum class YP7Preference {
+    Automatic,
+    Profile81,
+    Hdr10,
+}
+
 data class YPlaybackRequest(
     val container: YContainer,
     val video: YVideoRequirement,
@@ -80,6 +86,7 @@ data class YPlaybackRequest(
      * the planner keeps such media on the enhanced demuxer from the start.
      */
     val sourceDeclaresAudio: Boolean = false,
+    val p7Preference: YP7Preference = YP7Preference.Automatic,
 )
 
 data class YPlaybackPlan(
@@ -172,10 +179,13 @@ class DefaultYPlaybackStrategy : YPlaybackStrategy {
                 fallbackRequirement?.hdrType == YHdrType.Hdr10 &&
                 fallbackDecoder?.hardwareAccelerated == true &&
                 fallbackNativeOutput &&
-                (
-                    request.optimizationPreference == YOptimizationPreference.Compatibility ||
-                        profile7To8Decoder.preferHdr10ToConvertedProfile7
-                )
+                when (request.p7Preference) {
+                    YP7Preference.Automatic ->
+                        request.optimizationPreference == YOptimizationPreference.Compatibility ||
+                            profile7To8Decoder.preferHdr10ToConvertedProfile7
+                    YP7Preference.Profile81 -> false
+                    YP7Preference.Hdr10 -> true
+                }
         val convertsDolbyProfile7To8 = profile7To8Decoder != null && !preferHdr10Base
         val originalNativeOutput =
             (originalDecoder != null || convertsDolbyProfile7To8) &&
@@ -480,6 +490,7 @@ private fun YPlaybackRequest.profile81Requirement(
     originalDecoder: YVideoDecoderCapability?,
 ): YVideoRequirement? =
     if (!forceSoftware &&
+        !video.secureDecodeRequired &&
         originalDecoder == null &&
         enhancedDemuxSupported &&
         video.hdrType == YHdrType.DolbyVision &&

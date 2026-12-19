@@ -713,12 +713,11 @@ internal class AndroidNativeEnhancedYPlayer(
         private var lastAudioRendering = false
         private var lastSubtitleDiagnosticNs = 0L
 
-        private fun publishSnapshot(force: Boolean = false) {
-            if (!prepared || released) return
-            val now = System.nanoTime()
-            if (!force && now - lastPublishNs < STATE_PUBLISH_INTERVAL_NS) return
-            lastPublishNs = now
-            val snapshot = session.snapshot()
+        private fun logSubtitleSummary(
+            snapshot: YEnhancedPlaybackSnapshot,
+            now: Long,
+            force: Boolean,
+        ) {
             if (snapshot.subtitleDiagnostics.isNotEmpty() &&
                 (force || now - lastSubtitleDiagnosticNs >= 10_000_000_000L)
             ) {
@@ -732,6 +731,15 @@ internal class AndroidNativeEnhancedYPlayer(
                             mapOf("positionMs" to (snapshot.positionUs / MICROS_PER_MILLISECOND).toString()),
                 )
             }
+        }
+
+        private fun publishSnapshot(force: Boolean = false) {
+            if (!prepared || released) return
+            val now = System.nanoTime()
+            if (!force && now - lastPublishNs < STATE_PUBLISH_INTERVAL_NS) return
+            lastPublishNs = now
+            val snapshot = session.snapshot()
+            logSubtitleSummary(snapshot, now, force)
             val rebuffers =
                 rebufferTracker.observe(
                     now / 1_000_000L,
@@ -871,6 +879,18 @@ internal class AndroidNativeEnhancedYPlayer(
                                     activePlan?.usesHdrFallback == false &&
                                     activeDolbyProfile != null &&
                                     snapshot.outputHdrType == com.yfuse.core2.capability.YHdrType.DolbyVision,
+                            convertedP7To81 =
+                                snapshot.firstVideoFrameRendered && activePlan?.convertsDolbyProfile7To8 == true,
+                            dolbyBaseHdr10 =
+                                snapshot.firstVideoFrameRendered &&
+                                    activeDolbyProfile != null &&
+                                    activePlan?.extractsDolbyBaseLayer == true &&
+                                    snapshot.outputHdrType == YHdrType.Hdr10,
+                            dolbyToneMappedToSdr =
+                                snapshot.firstVideoFrameRendered &&
+                                    activeDolbyProfile != null &&
+                                    activePlan?.usesHdrFallback == true &&
+                                    snapshot.outputHdrType == YHdrType.Sdr,
                             dolbyVisionRpuApplied = snapshot.dolbyVisionRpuApplied,
                             dolbyVisionEnhancementLayerDelivered =
                                 snapshot.dolbyVisionEnhancementLayerDelivered,
