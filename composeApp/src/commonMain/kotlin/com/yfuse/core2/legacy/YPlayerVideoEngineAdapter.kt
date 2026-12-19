@@ -344,7 +344,8 @@ internal fun com.yfuse.core2.api.YPlayerDiagnostics.toPlaybackOutputEvidence(
                 dolbyVisionOutput -> "DolbyVision"
                 dolbyBaseHdr10 -> "HDR10"
                 dolbyToneMappedToSdr -> "SDR"
-                convertedP7To81 || dynamicRange.startsWith("DolbyVision", ignoreCase = true) ||
+                convertedP7To81 ||
+                    dynamicRange.startsWith("DolbyVision", ignoreCase = true) ||
                     dynamicRange.startsWith("Dolby Vision", ignoreCase = true) -> ""
                 else -> dynamicRange
             },

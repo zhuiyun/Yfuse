@@ -251,6 +251,7 @@ internal class AndroidDemuxReadAheadNode(
             if (positionUs < 0L) return false
             trimRewindLocked()
             val targetMs = positionUs / 1_000L
+
             // Scan from the decode tail without copying both queues. Reordered PTS must
             // never reorder video packets. Do not mutate either queue until A/V checks pass.
             fun ArrayDeque<YQueuedDemuxResult.Sample>.syncPacket() =
@@ -259,6 +260,7 @@ internal class AndroidDemuxReadAheadNode(
                         it.value.presentationTimeUs <= positionUs &&
                         YSampleFlag.Sync in it.value.flags
                 }
+
             val anchor = samples.syncPacket() ?: rewind.syncPacket() ?: return false
             val anchorUs = anchor.value.presentationTimeUs
             var reachedAnchor = false

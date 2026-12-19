@@ -169,7 +169,7 @@ internal class AndroidNativeDirectSession(
     private var audioOutputEnded = false
     private var pendingVideoOutput: YCodecOutputResult.Buffer? = null
     private val pendingAudioOutput = AndroidPendingAudioOutput<YAudioCodecOutputResult.Buffer>(::releaseAudioOutput)
-    private var encodedScratch: ByteBuffer? = null
+    private val encodedScratch = EncodedAudioScratch()
     private var pendingEncodedAudioInput: YPendingEncodedAudioInput? = null
     private var seekPrerollVideoOutput: YCodecOutputResult.Buffer? = null
     private var emptyTailSeekRetries = 0
@@ -2180,7 +2180,7 @@ internal class AndroidNativeDirectSession(
     private fun releaseAudioPath() {
         pendingAudioOutput.discard()
         runCatching(audioRenderer::release)
-        encodedScratch = null
+        encodedScratch.clear()
         runCatching(encodedAudioRenderer::release)
         runCatching(audioDecoder::release)
         audioRendererConfigured = false
@@ -2208,10 +2208,7 @@ internal class AndroidNativeDirectSession(
         require(cryptoInfo == null) { "Encrypted audio cannot use passthrough" }
         if (presentationTimeUs >= seekTargetAudioUs) {
             try {
-                // A partially written buffer remains owned by the renderer until drained.
-                check(pendingEncodedAudioInput == null)
-                val copy = copyEncodedSample(data, encodedScratch)
-                if (copy.capacity() <= 256 * 1024) encodedScratch = copy
+                val copy = encodedScratch.prepare(data, pendingEncodedAudioInput)
                 val written = encodedAudioRenderer.writeNonBlocking(copy, presentationTimeUs)
                 if (copy.hasRemaining()) {
                     // Part of the sample is already in the sink: it has been consumed.
@@ -2316,7 +2313,7 @@ internal class AndroidNativeDirectSession(
 
     private fun switchPassthroughToPcm(countFailure: Boolean) {
         val format = checkNotNull(audioInputFormat) { "PCM fallback requires an audio track" }
-        encodedScratch = null
+        encodedScratch.clear()
         runCatching(encodedAudioRenderer::release)
         runCatching(audioRenderer::release)
         runCatching(audioDecoder::release)
@@ -2828,7 +2825,7 @@ internal class AndroidNativeDirectSession(
         pendingAudioOutput.discard()
         pendingEncodedAudioInput = null
         runCatching(audioRenderer::release)
-        encodedScratch = null
+        encodedScratch.clear()
         runCatching(encodedAudioRenderer::release)
         runCatching(audioDecoder::release)
         val retainedVideo =
