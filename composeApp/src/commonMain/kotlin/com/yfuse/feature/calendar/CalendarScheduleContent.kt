@@ -38,7 +38,9 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.glassSelection
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.CalendarDay
 import com.yfuse.core.util.isoWeekdayLabel
@@ -100,6 +102,7 @@ internal fun CalendarWeekNavigator(
     ) {
         days.forEach { day ->
             val active = day.date == selectedDate
+            val lit = floatingLightEnabled()
             val underline =
                 animateFloatAsState(
                     if (active) 1f else 0f,
@@ -170,6 +173,22 @@ internal fun CalendarWeekNavigator(
                 )
                 Text(
                     dayNumber,
+                    modifier =
+                        Modifier.drawBehind {
+                            val alpha = underline.value.coerceIn(0f, 1f)
+                            if (lit && alpha > 0f) {
+                                val radius = size.height * 0.62f
+                                lightPool(accent.accent, center, radius * 1.35f, 0.25f * alpha)
+                                drawCircle(
+                                    accent.accent,
+                                    radius,
+                                    alpha = alpha,
+                                    style =
+                                        androidx.compose.ui.graphics.drawscope
+                                            .Stroke(1.dp.toPx()),
+                                )
+                            }
+                        },
                     style = if (active) AppTypography.body.strong else AppTypography.body.medium,
                     color = if (active) accent.accent else palette.text,
                     textAlign = TextAlign.Center,

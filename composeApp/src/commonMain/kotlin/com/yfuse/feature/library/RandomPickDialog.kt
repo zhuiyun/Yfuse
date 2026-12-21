@@ -45,6 +45,7 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.HapticSignal
+import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalHaptics
@@ -54,6 +55,7 @@ import com.yfuse.core.designsystem.OverlayButtonRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.holographicFoil
+import com.yfuse.core.designsystem.lightOnChange
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyImages
@@ -353,6 +355,7 @@ internal fun RandomPickDialog(
                                     Modifier
                                         .width(156.dp)
                                         .aspectRatio(2f / 3f)
+                                        .lightOnChange(current.id, LightEffect.Dust)
                                         .graphicsLayer {
                                             rotationY = flip.value
                                             cameraDistance = 12f * density

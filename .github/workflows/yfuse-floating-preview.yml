@@ -1,0 +1,95 @@
+name: Yfuse floating light preview 455
+on:
+  push:
+    branches: [codex/yfuse-floating-light-455]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: floating-light-455
+  cancel-in-progress: true
+jobs:
+  native:
+    name: Compile this commit's YCore runtime
+    uses: ./.github/workflows/build-ycore-source.yml
+
+  verify:
+    needs: native
+    name: Compile, test, lint, and verify design contracts
+    runs-on: ubuntu-24.04
+    # Cold pinned native dependency bootstrap can take as long as the dedicated native build.
+    timeout-minutes: 300
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Verify shared signing and release metadata
+        run: python3 scripts/release_metadata.py
+      - name: Install Android 37.1 and native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          android_sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$android_sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then sdkmanager="$(find "$android_sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"; fi
+          test -x "$sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "platforms;android-37.1" "ndk;29.0.14206865" "cmake;3.22.1"
+      - name: Prepare source-built YCore inputs
+        uses: ./.github/actions/prepare-source-playback
+        with:
+          artifact-id: ${{ needs.native.outputs.artifact_id }}
+          run-id: ${{ github.run_id }}
+          aar-sha256: ${{ needs.native.outputs.aar_sha256 }}
+          provenance-sha256: ${{ needs.native.outputs.provenance_sha256 }}
+          source-commit: ${{ needs.native.outputs.source_commit }}
+      - name: Compile and run unit tests
+        run: >-
+          ./gradlew :composeApp:compileDebugKotlin :tvApp:compileDebugKotlin
+          :phoneShared:testAndroidHostTest :tvShared:testAndroidHostTest
+          -Pkotlin.compiler.execution.strategy=in-process
+          "-Dorg.gradle.jvmargs=-Xmx8g -Dfile.encoding=UTF-8"
+          --no-daemon
+      - name: Build R8 release package
+        run: >-
+          ./gradlew :composeApp:assembleRelease :tvApp:assembleRelease
+          -PyfuseIncludeMdk=false -PyfusePlaybackProfile=ycore -PyfuseNativeOnlyRuntime=true
+          -PallowDebugSigning=true "-Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8" --no-daemon
+
+      - name: Verify preview packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          tools="$(dirname "$tools")"
+          mkdir -p preview
+          for app in composeApp tvApp; do
+            apk="$(find "$app/build/outputs/apk/release" -name '*.apk' -print -quit)"
+            "$tools/apksigner" verify --print-certs "$apk"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > "preview/$app.txt"
+            code=455
+            if [[ "$app" == tvApp ]]; then code=4551; fi
+            grep "^package: .*versionCode='$code'.*versionName='3.0.2'" "preview/$app.txt"
+            scripts/verify-release-dex.sh --mapping "$app/build/outputs/mapping/release/mapping.txt" "$apk"
+            unzip -Z1 "$apk" | grep '^lib/' > "preview/$app-libs.txt"
+            grep -i 'ycore' "preview/$app-libs.txt"
+            if grep -Ei 'lib(mpv|mdk|score|senplayer)' "preview/$app-libs.txt"; then exit 1; fi
+            cp "$apk" "preview/Yfuse-$app-3.0.2-455-preview.apk"
+          done
+          (cd preview && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Keep internal preview only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Yfuse-455-preview
+          path: preview/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

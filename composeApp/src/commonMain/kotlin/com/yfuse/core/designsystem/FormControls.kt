@@ -80,6 +80,7 @@ internal fun GlassSearchField(
                 .fillMaxWidth()
                 .shadow(if (focused) Shadows.searchBarFocused else Shadows.searchBar, AppShapes.pill)
                 .glassControlSurface(GlassSurfaceRole.Regular, AppShapes.pill)
+                .floatingLight(AppShapes.pill, focused)
                 .then(
                     if (focused) {
                         Modifier.border(2.dp, glassControlHighlight(accent, palette.isDark), AppShapes.pill)
@@ -197,6 +198,7 @@ fun YfFormField(
                     fill = palette.controlSurface,
                     border = palette.controlBorder,
                 ).border(1.5.dp, focusColor, AppShapes.control)
+                .floatingLight(AppShapes.control, focused)
                 .padding(
                     horizontal = 14.dp,
                     vertical = 9.dp,

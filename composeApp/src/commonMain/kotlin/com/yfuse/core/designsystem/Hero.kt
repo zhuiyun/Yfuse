@@ -143,6 +143,9 @@ fun HeroActionDock(
                         border = playBorder,
                         over = HeroInk,
                         sheen = 0.72f,
+                    ).floatingLight(
+                        AppShapes.pill,
+                        tint = artworkAccent ?: playFill,
                     ).padding(horizontal = 18.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -186,6 +189,7 @@ private fun HeroFavoriteButton(
     Row(
         Modifier
             .heightIn(min = 48.dp)
+            .lightOnChange(active, LightEffect.Converge, emitWhen = active == true)
             .pressable(
                 haptic = HapticSignal.Confirm.takeIf { active != null },
                 role = if (active == null) Role.Button else Role.Checkbox,

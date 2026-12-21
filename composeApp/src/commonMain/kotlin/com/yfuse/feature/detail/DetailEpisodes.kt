@@ -87,6 +87,7 @@ import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.disclosureRotation
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.heroDurationLabel
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
@@ -831,7 +832,8 @@ private fun EpisodeCard(
                         Color.White.copy(alpha = 0.20f)
                     },
                 border = Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.22f),
-            ).then(
+            ).floatingLight(AppShapes.thumb, selected, accent)
+            .then(
                 if (selected) {
                     Modifier.detailSelectionOutline(
                         selected = true,

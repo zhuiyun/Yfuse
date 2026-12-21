@@ -106,8 +106,10 @@ import com.yfuse.core.designsystem.Tips
 import com.yfuse.core.designsystem.TrackMotion
 import com.yfuse.core.designsystem.ambientSeekAccent
 import com.yfuse.core.designsystem.calmMotion
+import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.focusBody
 import com.yfuse.core.designsystem.lightFeedback
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAnimatedArtworkAccent
@@ -1088,6 +1090,7 @@ internal fun StandardSeekBar(
     val light = rememberLightFeedback(enabled)
     val currentLight by rememberUpdatedState(light)
     val accessibility = LocalAccessibilityOptions.current
+    val litThumb = floatingLightEnabled()
     val reduceMotion = accessibility.reduceMotion
     val magnetRadiusPx = with(LocalDensity.current) { SeekMarkerMagnetRadius.toPx() }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -1512,7 +1515,9 @@ internal fun StandardSeekBar(
                         (SeekHaloRestingDiameter + SeekHaloGrowth * interaction.value) / SeekHaloPressedDiameter
                     scaleX = scale
                     scaleY = scale
-                }.drawBehind { drawCircle(accent()) },
+                }.drawBehind {
+                    if (litThumb) lightPool(accent(), center, size.minDimension * 0.78f, 1f) else drawCircle(accent())
+                },
         )
 
         Box(
