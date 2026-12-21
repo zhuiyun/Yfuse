@@ -1195,19 +1195,8 @@ internal class AndroidTransportMediaDataSource(
         // instead of repeatedly discarding them as that window moves.
         if (!startupReadsOnly) retainMovingPrefetches(desired)
         cancelPrefetchOutside(desired + otherRuns)
-        // The current run first: under a tight memory budget it is the one about to be read.
-        // A -> B -> A can retire B+1 before B is known to be a second track. On the
-        // confirming return to B there may be no further reads until B+1 is needed.
-        // Admit only that immediate successor; distant probes still observe cooldown.
-        if (activeDepth > 0 &&
-            blockIndex in desired &&
-            !startupReadsOnly &&
-            readHeads.primaryBlock(System.nanoTime()) != null
-        ) {
-            schedulePrefetchBlock(blockIndex)
-        }
-        desired.sorted().filter(retiredPrefetches::maySchedule).forEach(::schedulePrefetchBlock)
-        otherRuns.sorted().filter(retiredPrefetches::maySchedule).forEach(::schedulePrefetchBlock)
+        val paired = activeDepth > 0 && !startupReadsOnly && readHeads.primaryBlock(System.nanoTime()) != null
+        retiredPrefetches.scheduleWindow(desired, otherRuns, blockIndex.takeIf { paired }, ::schedulePrefetchBlock)
     }
 
     private fun otherRunPrefetchBlocks(
