@@ -1201,7 +1201,7 @@ internal class AndroidTransportMediaDataSource(
         // Admit only that immediate successor; distant probes still observe cooldown.
         if (activeDepth > 0 &&
             blockIndex in desired &&
-            otherRuns.isNotEmpty() &&
+            !startupReadsOnly &&
             readHeads.primaryBlock(System.nanoTime()) != null
         ) {
             schedulePrefetchBlock(blockIndex)
