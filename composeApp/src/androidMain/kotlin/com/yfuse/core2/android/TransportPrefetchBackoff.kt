@@ -48,6 +48,19 @@ internal class RetiredPrefetchBlocks(
         retired[index] = nanoTime()
     }
 
+    // A -> B -> A can retire B+1 before B is known to be a second track. On the confirming
+    // return, reserve the immediate successor first. Other probes still observe cooldown.
+    fun scheduleWindow(
+        desired: Set<Long>,
+        otherRuns: Set<Long>,
+        priority: Long?,
+        schedule: (Long) -> Unit,
+    ) {
+        if (priority != null && priority in desired) schedule(priority)
+        desired.sorted().filter(::maySchedule).forEach(schedule)
+        otherRuns.sorted().filter(::maySchedule).forEach(schedule)
+    }
+
     fun maySchedule(index: Long): Boolean {
         val at = retired[index] ?: return true
         if (nanoTime() - at < 1_000_000_000L) return false
