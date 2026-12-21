@@ -400,6 +400,7 @@ private fun DetailPlayKeys(
                     .playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk)
                     .softActionSurface(playInteractions, enabled = !resolving)
                     .then(keyBody)
+                    .floatingLight(CircleShape, !drawing, accent)
                     .waitingPulse(active = resolving, shape = CircleShape, color = actionInk)
                     .softSelectionSurface(
                         interactionSource = playInteractions,

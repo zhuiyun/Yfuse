@@ -1,11 +1,15 @@
 package com.yfuse.feature.player
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -14,18 +18,26 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.SkipMode
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
+import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.SegmentedRow
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -281,6 +293,7 @@ private fun SkipTimeField(
     secondsOnly: Boolean = false,
 ) {
     val accent = rememberAccentColorsForSurface(dark = true)
+    var expanded by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -338,6 +351,16 @@ private fun SkipTimeField(
                 )
             }
             Text(
+                if (expanded) "收起" else "微调",
+                style = AppTypography.caption.strong,
+                color = accent.accent,
+                modifier =
+                    Modifier.noRippleClickable { expanded = !expanded }.padding(
+                        horizontal = 6.dp,
+                        vertical = 12.dp,
+                    ),
+            )
+            Text(
                 "当前",
                 style = AppTypography.caption.strong,
                 color = accent.accent,
@@ -350,6 +373,68 @@ private fun SkipTimeField(
                         ).noRippleClickable(onUseCurrent)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
             )
+        }
+        if (expanded) {
+            val seconds = parseSkipTimestamp(value)
+            if (seconds == null || seconds > 3599999L) {
+                Text("请先输入有效时间（不超过 999:59:59）", style = AppTypography.caption.medium, color = Color.White)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf(3600L to "时", 60L to "分", 1L to "秒").forEach { (step, unit) ->
+                        val number = if (step == 3600L) seconds / step else (seconds / step) % 60L
+                        val threshold = with(LocalDensity.current) { 22.dp.toPx() }
+                        val remainder = remember { floatArrayOf(0f) }
+                        val latest by rememberUpdatedState(onValueChange)
+                        val cursor = remember { longArrayOf(seconds) }
+
+                        fun write(next: Long) {
+                            cursor[0] = next.coerceIn(0L, 3599999L)
+                            latest(if (secondsOnly) cursor[0].toString() else formatSkipTimestamp(cursor[0]))
+                        }
+                        val drag =
+                            rememberDraggableState { delta ->
+                                remainder[0] -= delta
+                                val count = (remainder[0] / threshold).toInt()
+                                if (count != 0) {
+                                    remainder[0] -= count * threshold
+                                    write(cursor[0] + count * step)
+                                }
+                            }
+                        Box(
+                            Modifier
+                                .size(76.dp, 56.dp)
+                                .glass(AppShapes.thumb, accent.container, accent.border)
+                                .floatingLight(AppShapes.thumb, tint = accent.accent)
+                                .draggable(drag, Orientation.Vertical, onDragStarted = {
+                                    cursor[0] = seconds
+                                    remainder[0] = 0f
+                                })
+                                .semantics {
+                                    contentDescription = "$label ${number}$unit"
+                                    customActions =
+                                        listOf(
+                                            CustomAccessibilityAction("增加一$unit") {
+                                                write(seconds + step)
+                                                true
+                                            },
+                                            CustomAccessibilityAction("减少一$unit") {
+                                                write(seconds - step)
+                                                true
+                                            },
+                                        )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RollingNumber(
+                                number.toString().padStart(2, '0') + unit,
+                                AppTypography.body.strong,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+                Text("上下滑动调整时间", style = AppTypography.caption.medium, color = Color.White)
+            }
         }
     }
 }

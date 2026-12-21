@@ -511,6 +511,7 @@ private fun SearchButton(
         animationSpec = Motion.settle<Color>(reduceMotion),
         label = "searchTint",
     )
+    val searchLit = floatingLightEnabled()
     val islandAlphaState =
         animateFloatAsState(
             targetValue = if (selected) 1f else 0f,
@@ -592,6 +593,7 @@ private fun SearchButton(
                 // The island sits just inside the rim, as the tab pill sits inside the bar.
                 val inset = SEARCH_ISLAND_INSET.toPx()
                 val rect = Rect(inset, inset, size.width - inset, size.height - inset)
+                if (searchLit) lightPool(accent.accent, rect.center, rect.width * 0.58f, 0.32f * shown)
                 if (liquid) {
                     drawLensIsland(rect, dark = palette.isDark, accent = accent.accent, alpha = shown)
                 } else {

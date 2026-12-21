@@ -247,7 +247,16 @@ private fun ParticipantRow(participant: WatchParticipant) {
             WatchAvatar(
                 participant.avatarId,
                 28.dp,
-                modifier = Modifier.cinemaReadyRing(participant.cinemaReady(), Brand.Online),
+                modifier =
+                    Modifier
+                        .cinemaReadyRing(
+                            participant.cinemaReady(),
+                            Brand.Online,
+                        ).lightOnChange(
+                            participant.cinemaReady(),
+                            LightEffect.Converge,
+                            emitWhen = participant.cinemaReady(),
+                        ),
             )
         } else {
             Box(

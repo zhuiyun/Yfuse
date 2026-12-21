@@ -90,6 +90,7 @@ internal fun CalendarWeekNavigator(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
+    val lit = floatingLightEnabled()
     val selectionStyle =
         com.yfuse.core.designsystem
             .rememberGlassSelectionStyle()
@@ -102,7 +103,6 @@ internal fun CalendarWeekNavigator(
     ) {
         days.forEach { day ->
             val active = day.date == selectedDate
-            val lit = floatingLightEnabled()
             val underline =
                 animateFloatAsState(
                     if (active) 1f else 0f,
@@ -177,7 +177,7 @@ internal fun CalendarWeekNavigator(
                         Modifier.drawBehind {
                             val alpha = underline.value.coerceIn(0f, 1f)
                             if (lit && alpha > 0f) {
-                                val radius = size.height * 0.62f
+                                val radius = size.height * 0.55f
                                 lightPool(accent.accent, center, radius * 1.35f, 0.25f * alpha)
                                 drawCircle(
                                     accent.accent,

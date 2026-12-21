@@ -39,8 +39,10 @@ internal data class GlassSelectionStyle(
 internal fun rememberGlassSelectionStyle(accent: Color = LocalAccentColors.current.accent): GlassSelectionStyle {
     val palette = LocalPalette.current
     val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
-    return remember(palette, accent, reduceTransparency) {
-        resolveGlassSelectionStyle(palette, accent, reduceTransparency)
+    val useLight = floatingLightEnabled()
+    return remember(palette, accent, reduceTransparency, useLight) {
+        val style = resolveGlassSelectionStyle(palette, accent, reduceTransparency)
+        if (useLight) style else style.copy(light = Color.Transparent)
     }
 }
 

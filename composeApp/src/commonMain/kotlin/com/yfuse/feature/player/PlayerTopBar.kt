@@ -29,6 +29,7 @@ import com.yfuse.core.designsystem.DolbyChip
 import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalHaptics
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.lightOnChange
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -243,6 +244,7 @@ internal fun RefinedTopBar(
                 modifier =
                     Modifier
                         .castListKey(extras, onKeyActivity)
+                        .floatingLight(androidx.compose.foundation.shape.CircleShape, castActive)
                         .semantics { customActions = castKeyActions(extras) },
             )
             CircleControl(

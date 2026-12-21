@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -35,8 +36,12 @@ import com.yfuse.core.data.Anime4KMode
 import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.RollingNumber
 import com.yfuse.core.designsystem.SegmentedRow
+import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.handoff.HandoffController
 import com.yfuse.core.model.MediaSpecBadge
@@ -442,6 +447,34 @@ internal fun MorePanel(
                 PlayerGestureSettingsSection(preferences)
             }
             AdvancedPage.SleepTimer -> {
+                val total = sleepTimer.selected.durationMs
+                val remaining = sleepTimer.remainingMinutes
+                if (total != null && remaining != null) {
+                    val ratio = (remaining * 60000f / total.toFloat()).coerceIn(0f, 1f)
+                    val tint = LocalAccentColors.current.accent
+                    val lit = floatingLightEnabled()
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Canvas(Modifier.size(42.dp)) {
+                            val stroke =
+                                androidx.compose.ui.graphics.drawscope
+                                    .Stroke(3.dp.toPx())
+                            drawCircle(tint.copy(alpha = 0.2f), style = stroke)
+                            drawArc(tint, -90f, 360f * ratio, false, style = stroke)
+                            if (lit && ratio > 0f) {
+                                val angle = (ratio * 2.0 - 0.5) * kotlin.math.PI
+                                val point =
+                                    androidx.compose.ui.geometry
+                                        .Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+                                lightPool(tint, center + point * (size.width / 2f), 9.dp.toPx(), 0.75f)
+                            }
+                        }
+                        RollingNumber(sleepTimer.displayLabel, AppTypography.body.strong, color = tint)
+                    }
+                }
                 if (watch.connected) {
                     GroupLabel(if (watch.isHost) "定时结束时暂停整个房间" else "定时结束时退出一起看并暂停本机")
                 }

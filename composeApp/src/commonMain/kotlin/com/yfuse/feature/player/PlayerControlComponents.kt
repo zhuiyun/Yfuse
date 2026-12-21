@@ -43,6 +43,7 @@ import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.cinemaMotion
 import com.yfuse.core.designsystem.cinemaSelectionTarget
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.softSelectionSurface
@@ -358,5 +359,6 @@ internal fun Modifier.playerChoiceFeedback(
             selected = selected,
             selectedColor = if (opaque) LocalAccentColors.current.container else Color.White.copy(alpha = 0.10f),
             pressedColor = Color.White.copy(alpha = 0.10f),
-        ).semantics { this.selected = selected }
+        ).floatingLight(shape, selected)
+        .semantics { this.selected = selected }
 }

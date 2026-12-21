@@ -31,6 +31,7 @@ fun WatchAvatar(
             .size(size)
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(colors.first, colors.second)))
+            .floatingLight(CircleShape, selected || size >= 48.dp, colors.first, 0.42f)
             .then(
                 if (selected) {
                     Modifier.border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape)

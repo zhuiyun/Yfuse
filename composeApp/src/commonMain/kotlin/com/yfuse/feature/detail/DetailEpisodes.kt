@@ -470,6 +470,7 @@ private fun SeasonRow(
                 selectionColor(accent.copy(alpha = if (selected) 0.12f else 0f)),
                 AppShapes.chip,
             ).detailSelectionOutline(selected, accent, AppShapes.chip)
+            .floatingLight(AppShapes.chip, selected, accent)
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
