@@ -87,6 +87,7 @@ import com.yfuse.core.designsystem.Shadows
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.disclosureRotation
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.heroDurationLabel
 import com.yfuse.core.designsystem.liftAnchor
 import com.yfuse.core.designsystem.liftable
@@ -469,6 +470,7 @@ private fun SeasonRow(
                 selectionColor(accent.copy(alpha = if (selected) 0.12f else 0f)),
                 AppShapes.chip,
             ).detailSelectionOutline(selected, accent, AppShapes.chip)
+            .floatingLight(AppShapes.chip, selected, accent)
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -831,7 +833,8 @@ private fun EpisodeCard(
                         Color.White.copy(alpha = 0.20f)
                     },
                 border = Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.22f),
-            ).then(
+            ).floatingLight(AppShapes.thumb, selected, accent)
+            .then(
                 if (selected) {
                     Modifier.detailSelectionOutline(
                         selected = true,

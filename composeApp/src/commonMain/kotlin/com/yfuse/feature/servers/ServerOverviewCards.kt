@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -46,6 +47,9 @@ import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.dialogControlAnchor
+import com.yfuse.core.designsystem.floatingLight
+import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.rememberDialogControlAnchor
@@ -200,6 +204,7 @@ internal fun ServerCard(
                 onClick = onClick,
             ).clip(AppShapes.card)
             .background(ambientBrush)
+            .floatingLight(AppShapes.card, isCurrent, accent.accent, 0.20f)
             .border(borderWidth, borderColor, AppShapes.card),
     ) {
         val measured = !checking && !signInOnClick && status == ServerHealthStatus.Healthy && health?.latencyMs != null
@@ -213,7 +218,14 @@ internal fun ServerCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ServerAvatar(server, Modifier.size(if (gridMode) 30.dp else 38.dp))
+                val online = !checking && !signInOnClick && status == ServerHealthStatus.Healthy
+                val halo = floatingLightEnabled()
+                ServerAvatar(
+                    server,
+                    Modifier.size(if (gridMode) 30.dp else 38.dp).drawBehind {
+                        if (online && halo) lightPool(Semantic.Success, center, size.minDimension * 0.85f, 0.46f)
+                    },
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         server.serverName,

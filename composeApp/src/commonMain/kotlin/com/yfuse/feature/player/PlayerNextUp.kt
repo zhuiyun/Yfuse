@@ -34,6 +34,8 @@ import com.yfuse.core.designsystem.FallbackImage
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.PlayerTokens
 import com.yfuse.core.designsystem.Shadows
+import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
@@ -178,6 +180,7 @@ internal fun NextUpCard(
                 .size(chromeKeySize(38.dp)),
             contentAlignment = Alignment.Center,
         ) {
+            val illuminated = floatingLightEnabled()
             Canvas(Modifier.fillMaxSize()) {
                 val progress = (remaining.value / windowMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
                 val stroke = 2.5.dp.toPx()
@@ -205,6 +208,12 @@ internal fun NextUpCard(
                     size = Size(radius * 2f, radius * 2f),
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
+                if (illuminated && progress > 0f) {
+                    val angle = (progress * 2.0 - 0.5) * kotlin.math.PI
+                    val end =
+                        center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * radius
+                    lightPool(accent.accent, end, stroke * 3f, 0.66f)
+                }
             }
             Icon(
                 AppIcons.Play,

@@ -86,6 +86,8 @@ import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.drawLensIsland
 import com.yfuse.core.designsystem.drawMotionSweep
 import com.yfuse.core.designsystem.drawPhaseLight
+import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.liquidMotionEnabled
 import com.yfuse.core.designsystem.liquidNavigationGlass
 import com.yfuse.core.designsystem.liquidOutline
@@ -509,6 +511,7 @@ private fun SearchButton(
         animationSpec = Motion.settle<Color>(reduceMotion),
         label = "searchTint",
     )
+    val searchLit = floatingLightEnabled()
     val islandAlphaState =
         animateFloatAsState(
             targetValue = if (selected) 1f else 0f,
@@ -590,6 +593,7 @@ private fun SearchButton(
                 // The island sits just inside the rim, as the tab pill sits inside the bar.
                 val inset = SEARCH_ISLAND_INSET.toPx()
                 val rect = Rect(inset, inset, size.width - inset, size.height - inset)
+                if (searchLit) lightPool(accent.accent, rect.center, rect.width * 0.58f, 0.32f * shown)
                 if (liquid) {
                     drawLensIsland(rect, dark = palette.isDark, accent = accent.accent, alpha = shown)
                 } else {
@@ -654,6 +658,7 @@ internal fun GlassTabBar(
     val tabs = LocalNavigationTabs.current
     MotionPulse(MotionAction.Tab, active)
     val selectedIndex = tabs.indexOfFirst { it.tab == active }
+    val illuminated = floatingLightEnabled()
     val hasSelection = selectedIndex >= 0
     val enhanced = LocalPulseSweepEnabled.current && !reduceMotion
     val highlights = !LocalAccessibilityOptions.current.opaqueGlass && !reduceMotion
@@ -741,6 +746,16 @@ internal fun GlassTabBar(
                 val left = (center - pillWidth / 2f).coerceIn(0f, (size.width - pillWidth).coerceAtLeast(0f))
                 val top = (size.height - pillHeight) / 2f
                 val alpha = indicatorAlpha.value.coerceIn(0f, 1f)
+                if (illuminated) {
+                    lightPool(
+                        accent.accent,
+                        androidx.compose.ui.geometry
+                            .Offset(center, top + pillHeight * 0.78f),
+                        pillWidth * 0.64f,
+                        alpha * 0.38f,
+                        pillHeight / pillWidth.coerceAtLeast(1f) * 0.7f,
+                    )
+                }
                 if (liquid) {
                     drawLensIsland(
                         rect = Rect(left, top, left + pillWidth, top + pillHeight),

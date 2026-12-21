@@ -46,8 +46,11 @@ import com.yfuse.core.designsystem.MediaSharedElementKey
 import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.decorationAllowed
+import com.yfuse.core.designsystem.floatingLight
+import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liftable
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
@@ -138,6 +141,7 @@ private fun HistoryProgressTrack(
     fill: Color,
 ) {
     val progress = historyProgress(row)
+    val lit = floatingLightEnabled()
     Canvas(
         Modifier.fillMaxWidth().height(6.dp).semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(row.progress, 0f..1f)
@@ -150,6 +154,7 @@ private fun HistoryProgressTrack(
         drawRoundRect(track, Offset(0f, y), Size(size.width, height), corner)
         if (width > 0f) {
             drawRoundRect(fill, Offset(0f, y), Size(width, height), corner)
+            if (lit && progress < 1f) lightPool(fill, Offset(width, center.y), height * 2f, 0.45f)
             if (width < height) drawCircle(fill, size.height / 2, Offset(width, size.height / 2))
         }
     }
@@ -184,6 +189,7 @@ private fun HistoryPlayButton(
                 .size(if (featured) 44.dp else 38.dp)
                 .clip(CircleShape)
                 .background(if (featured) colors.accent else tint.copy(alpha = 0.12f).compositeOver(palette.background))
+                .floatingLight(CircleShape, featured, Color.White, 0.18f)
                 .border(Dimens.hairline, tint.copy(alpha = 0.32f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {

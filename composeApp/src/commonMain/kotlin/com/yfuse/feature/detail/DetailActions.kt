@@ -71,12 +71,15 @@ import com.yfuse.core.designsystem.GlassActionPill
 import com.yfuse.core.designsystem.GlassLift
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.InlineLoadingContent
+import com.yfuse.core.designsystem.LightEffect
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PressFeedback
 import com.yfuse.core.designsystem.completionEdge
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glassButtonAlpha
+import com.yfuse.core.designsystem.lightOnChange
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.liquidMotionEnabled
 import com.yfuse.core.designsystem.liquidOutline
@@ -227,6 +230,7 @@ private fun DetailPlayKeys(
                     .fillMaxWidth()
                     .playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk)
                     .liquidGlass(AppShapes.control, renderedPlayFill, playBorder, over = palette.background)
+                    .floatingLight(AppShapes.control, tint = accent)
                     .pressable(enabled = !resolving, focusShape = AppShapes.control, onClick = onPlay)
                     .heightIn(min = DetailPlayButtonHeight)
                     .padding(horizontal = 13.dp, vertical = 10.dp),
@@ -396,6 +400,7 @@ private fun DetailPlayKeys(
                     .playerHandoffKey(corner = 16.dp, tint = accent, ink = actionInk)
                     .softActionSurface(playInteractions, enabled = !resolving)
                     .then(keyBody)
+                    .floatingLight(CircleShape, !drawing, accent)
                     .waitingPulse(active = resolving, shape = CircleShape, color = actionInk)
                     .softSelectionSurface(
                         interactionSource = playInteractions,
@@ -773,6 +778,7 @@ private fun DetailActionKeyTile(
     Column(
         modifier
             .graphicsLayer { alpha = glassButtonAlpha(action.enabled) }
+            .lightOnChange(action.checked, LightEffect.Converge, emitWhen = on && !action.busy)
             .pressable(
                 enabled = action.enabled && !action.busy,
                 pressedScale = PressFeedback.QUIET,
@@ -797,7 +803,8 @@ private fun DetailActionKeyTile(
                     fill = circleFill,
                     border = circleBorder,
                     sheen = if (on) 0.86f else 0.72f,
-                ).then(
+                ).floatingLight(CircleShape, on, accent)
+                .then(
                     if (action.completed != null) {
                         Modifier.completionEdge(action.completionOwner, action.completed)
                     } else {

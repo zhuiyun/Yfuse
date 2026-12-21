@@ -198,6 +198,7 @@ private fun Modifier.paintGlassPanel(
                 1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.012f else 0.018f),
             ),
         ).glassMaterialFinish(optics, dark, opaque)
+        .floatingLight(shape, active = !opaque, strength = 0.14f)
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)

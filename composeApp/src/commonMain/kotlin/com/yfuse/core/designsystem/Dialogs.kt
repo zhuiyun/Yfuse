@@ -861,6 +861,7 @@ fun OverlayOptionRow(
             ).then(if (choice) Modifier.semantics { this.selected = selected } else Modifier)
             .heightIn(min = MinTouchTarget)
             .mutedGlassControl(AppShapes.chip, fill, null)
+            .floatingLight(AppShapes.chip, selected && !destructive, accent.accent)
             .then(
                 if (selected && LocalAccessibilityOptions.current.increaseContrast) {
                     Modifier.border(selectionBorderWidth, selectionBorderColor ?: ink, AppShapes.chip)

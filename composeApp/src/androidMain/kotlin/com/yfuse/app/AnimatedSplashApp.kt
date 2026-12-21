@@ -69,6 +69,8 @@ import com.yfuse.core.designsystem.SplashMark
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.currentAppIconVariant
 import com.yfuse.core.designsystem.drawPhaseLight
+import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.rememberMotionBudget
 import com.yfuse.core.designsystem.rememberPhaseLightCount
 import com.yfuse.core.designsystem.resolveDark
@@ -293,6 +295,7 @@ private fun AnimatedSplashScreen(
     val lightCount = rememberPhaseLightCount(!stillFrame, enhancedOnly = true)
     val entryColor = splashBackground(entryDark)
     val targetColor = choreography.background ?: splashBackground(dark)
+    val showLight = !stillFrame && dark && floatingLightEnabled()
 
     Box(
         modifier =
@@ -346,6 +349,17 @@ private fun AnimatedSplashScreen(
                     .sizeIn(maxWidth = 330.dp)
                     .aspectRatio(1f),
             ) {
+                if (showLight) {
+                    val phase = (clock.value / choreography.fadeStartMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val power = kotlin.math.sin(phase * kotlin.math.PI).toFloat() * 0.18f
+                    val distance = size.width * (1f - phase) * 0.45f
+                    for (side in listOf(-1f, 1f)) {
+                        val at =
+                            androidx.compose.ui.geometry
+                                .Offset(center.x + side * distance, center.y)
+                        lightPool(Color.White, at, size.width * 0.42f, power, 0.26f)
+                    }
+                }
                 with(choreography) { drawMark(clock.value, mark) }
                 if (choreography.showWordmark) {
                     drawPhaseLight(

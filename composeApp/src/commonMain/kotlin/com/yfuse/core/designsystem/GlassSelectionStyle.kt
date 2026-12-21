@@ -32,14 +32,17 @@ internal data class GlassSelectionStyle(
     val topHighlight: Color,
     val shadow: Color,
     val contentColor: Color,
+    val light: Color = Color.Transparent,
 )
 
 @Composable
 internal fun rememberGlassSelectionStyle(accent: Color = LocalAccentColors.current.accent): GlassSelectionStyle {
     val palette = LocalPalette.current
     val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
-    return remember(palette, accent, reduceTransparency) {
-        resolveGlassSelectionStyle(palette, accent, reduceTransparency)
+    val useLight = floatingLightEnabled()
+    return remember(palette, accent, reduceTransparency, useLight) {
+        val style = resolveGlassSelectionStyle(palette, accent, reduceTransparency)
+        if (useLight) style else style.copy(light = Color.Transparent)
     }
 }
 
@@ -90,6 +93,7 @@ internal fun resolveGlassSelectionStyle(
         topHighlight = Color.White.copy(alpha = if (dark) 0.32f else 0.90f),
         shadow = lerp(Color(0xFF52739E), tint, 0.12f).copy(alpha = if (dark) 0.20f else 0.17f),
         contentColor = ink,
+        light = if (reduceTransparency) Color.Transparent else tint,
     )
 }
 
@@ -115,6 +119,15 @@ internal fun DrawScope.drawGlassSelection(
         Brush.verticalGradient(0f to style.top, 0.46f to style.middle, 1f to style.bottom, endY = bounds.height),
     )
     clipPath(path) {
+        if (style.light.alpha > 0f) {
+            lightPool(
+                style.light,
+                Offset(bounds.width / 2f, bounds.height),
+                bounds.width * 0.48f,
+                0.18f,
+                bounds.height / bounds.width.coerceAtLeast(1f),
+            )
+        }
         // The centred stroke is clipped inward: one clean uniform border, never a gradient frame.
         drawOutline(
             outline,

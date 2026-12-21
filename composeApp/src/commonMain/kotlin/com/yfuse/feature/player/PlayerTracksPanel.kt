@@ -36,6 +36,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
+import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareScrollTo
 import com.yfuse.core.designsystem.pressable
@@ -660,7 +661,12 @@ private fun OffsetStepper(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             // Said after each press, so a step is answered with where it landed.
-            modifier = Modifier.weight(1.6f).liveStatus(),
+            modifier =
+                Modifier
+                    .weight(
+                        1.6f,
+                    ).liveStatus()
+                    .floatingLight(androidx.compose.foundation.shape.CircleShape, adjusted, accent.accent),
         )
         listOf(fineStepMs, coarseStepMs).forEach { step ->
             OffsetStep(stepLabel(step), spoken = valueLabel(step)) {

@@ -107,8 +107,10 @@ import com.yfuse.core.designsystem.controlSurface
 import com.yfuse.core.designsystem.coversAll
 import com.yfuse.core.designsystem.dragSelect
 import com.yfuse.core.designsystem.dragSelectRow
+import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.glassSelection
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.motionItems
@@ -1282,6 +1284,7 @@ private fun DownloadProgressTrack(
             label = "downloadComplete",
         )
     val flowing = item.status == DownloadStatus.Downloading && !reduceMotion
+    val lit = floatingLightEnabled() && item.status == DownloadStatus.Downloading
     val flow =
         rememberDecorativePhase(
             enabled = flowing,
@@ -1297,6 +1300,16 @@ private fun DownloadProgressTrack(
                 val amount = collapse.value.coerceIn(0f, 1f)
                 val rtl = layoutDirection == LayoutDirection.Rtl
                 val geometry = downloadTrackGeometry(size.width, progress.value, amount, rtl)
+                if (lit && geometry.fillWidth > 0f) {
+                    val x = geometry.fillLeft + if (rtl) 0f else geometry.fillWidth
+                    lightPool(
+                        accent,
+                        androidx.compose.ui.geometry
+                            .Offset(x, center.y),
+                        11.dp.toPx(),
+                        0.55f,
+                    )
+                }
                 if (geometry.trackWidth > 0f) {
                     if (cachedWidth != geometry.trackWidth) {
                         cachedWidth = geometry.trackWidth

@@ -102,6 +102,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PosterCaption
 import com.yfuse.core.designsystem.cinemaActivationPulse
 import com.yfuse.core.designsystem.cinemaConfirmation
+import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.overlayDismiss
 import com.yfuse.tv.focus.FocusAnchor
@@ -541,6 +542,16 @@ internal fun TvFocusableSurface(
                     drawContent()
                     // Over the artwork and under the edge, inside the clip.
                     if (parallaxCard != null && sweep != null) drawTvFocusSweep(sweep, parallaxCard.sweep.value)
+                    if (!opaquePlate && amount > 0f) {
+                        lightPool(
+                            TvAccent,
+                            androidx.compose.ui.geometry
+                                .Offset(center.x, size.height),
+                            size.width * 0.54f,
+                            amount * 0.3f,
+                            0.42f,
+                        )
+                    }
                     // The clip removes the outer half of a centred stroke, so twice the width
                     // leaves exactly the token inside the shape — what `border` used to draw.
                     val edge = lerp(restEdgeWidth, TvFocusMotion.focusBorder, amount).toPx()

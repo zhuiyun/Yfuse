@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -290,6 +291,7 @@ internal fun PillSwitch(
     val trackTint = Color(0xFF8190A2).copy(alpha = if (palette.isDark) 0.38f else 0.28f)
     val offTrack = if (reduceTransparency) trackTint.compositeOver(palette.background) else trackTint
     val onTrack = activeColor ?: accent.accent
+    val illuminated = floatingLightEnabled()
     val track =
         transition.animateColor(
             transitionSpec = { Motion.settle(reduceMotion) },
@@ -330,6 +332,14 @@ internal fun PillSwitch(
                 val knobWidthPx = 24.dp.toPx() + 6.dp.toPx() * inFlight
                 val travelPx = (size.width - insetPx * 2f - knobWidthPx).coerceAtLeast(0f)
                 val left = insetPx + travelPx * p
+                if (illuminated) {
+                    lightPool(
+                        Color.White,
+                        Offset(left + knobWidthPx / 2f, size.height / 2f),
+                        size.height,
+                        p * 0.38f,
+                    )
+                }
                 val top = (size.height - knobHeightPx) / 2f
                 val knobCorner =
                     androidx.compose.ui.geometry
@@ -528,6 +538,7 @@ internal fun GlassSlider(
         val restingColor = contentColorForSurface(accent.accent)
         // Fixed max-size box with draw-phase sizing/rim so dragging never recomposes the slider.
         val maxThumbWidth = SliderThumb + 12.dp
+        val litSlider = floatingLightEnabled()
         val maxThumbHeight = SliderThumb + 2.dp
         Box(
             Modifier
@@ -538,6 +549,7 @@ internal fun GlassSlider(
                 .height(maxThumbHeight)
                 .drawBehind {
                     val lift = lensLift.value.coerceIn(0f, 1f)
+                    if (litSlider) lightPool(accent.accent, center, size.width, lift * 0.38f)
                     val w = SliderThumb.toPx() + 12.dp.toPx() * lift
                     val h = SliderThumb.toPx() + 2.dp.toPx() * lift
                     val left = (size.width - w) / 2f
