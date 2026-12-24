@@ -265,6 +265,8 @@ internal fun PopupMenuRow(
         Modifier
             .fillMaxWidth()
             .playerChoiceFeedback(selected = selected, plated = false, onClick = onClick)
+            // Keep the full accessibility hit area inside the scroll viewport at either edge.
+            .heightIn(min = 48.dp)
             .padding(horizontal = 3.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
