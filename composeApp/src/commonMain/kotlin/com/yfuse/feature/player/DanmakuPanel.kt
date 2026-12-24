@@ -55,9 +55,6 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalOverlayEntrance
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
-import com.yfuse.core.designsystem.OverlayButton
-import com.yfuse.core.designsystem.OverlayButtonTone
-import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.awaitOverlayEntered
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.motionItems
@@ -195,7 +192,8 @@ internal fun DanmakuTab(
     onOpenSend: () -> Unit,
 ) {
     var displaySettingsVisible by remember { mutableStateOf(false) }
-    var advancedVisible by remember { mutableStateOf(false) }
+    com.yfuse.core.designsystem
+        .PlatformBackHandler(enabled = displaySettingsVisible) { displaySettingsVisible = false }
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
 
     AnimatedContent(
@@ -224,44 +222,36 @@ internal fun DanmakuTab(
                         state.count > 0 -> "已匹配 ${state.count} 条弹幕"
                         else -> "未找到匹配，请尝试手动搜索"
                     }
-                Text(
-                    status,
-                    style = AppTypography.body.medium,
-                    color = if (state.error != null) DarkPalette.error else Color.White.copy(alpha = 0.86f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 13.dp),
-                )
-                Text(
-                    state.matchLabel ?: if (state.searchable) "点击搜索" else "当前来源不可搜索",
-                    style = AppTypography.caption.medium,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
-                )
-                if (state.error != null && !state.loading) {
-                    OptionRow("重试", selected = false, onClick = actions.onRetry)
+                if (state.count == 0 || state.loading || state.error != null) {
+                    Text(
+                        status,
+                        style = AppTypography.caption.medium,
+                        color =
+                            if (state.error !=
+                                null
+                            ) {
+                                DarkPalette.error
+                            } else {
+                                PlayerVideoPalette.sub
+                            },
+                    )
                 }
+                if (state.error != null && !state.loading) OptionRow("重试", false, onClick = actions.onRetry)
+                PanelLink(
+                    "搜索弹幕",
+                    if (state.searchable) state.matchLabel ?: "未匹配" else "不可搜索",
+                ) { if (state.searchable) onOpenSearch() }
                 PopupDivider()
-                PopupMenuRow(
-                    icon = AppIcons.Search,
-                    title = "搜索弹幕",
-                    subtitle = if (state.searchable) "按影片名称手动匹配" else "当前不可搜索",
-                    onClick = { if (state.searchable) onOpenSearch() },
-                )
-                PopupDivider()
-                PopupMenuRow(
-                    icon = AppIcons.Grid,
-                    title = "显示设置",
-                    subtitle = "区域、字号、速度与透明度",
-                    onClick = { displaySettingsVisible = true },
-                )
+                PanelLink("显示设置", "") { displaySettingsVisible = true }
+                if (state.canSend) {
+                    PopupDivider()
+                    PanelLink("发送弹幕", "", onOpenSend)
+                }
             } else {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 34.dp)
                         .pressable(
                             role = androidx.compose.ui.semantics.Role.Button,
                             onClickLabel = "返回弹幕菜单",
@@ -279,15 +269,10 @@ internal fun DanmakuTab(
                     Text("显示设置", style = AppTypography.body.strong, color = Color.White.copy(alpha = 0.92f))
                 }
                 PopupDivider()
-                if (state.canSend) {
-                    PopupMenuRow(
-                        icon = AppIcons.Chat,
-                        title = "发送弹幕",
-                        subtitle = "发送一条当前时间的弹幕",
-                        onClick = onOpenSend,
-                    )
-                    PopupDivider()
-                }
+                PanelSlider("显示区域", state.areaOptions, actions.onSelectArea)
+                PanelSlider("字体大小", state.fontOptions, actions.onSelectFont)
+                PanelSlider("移动速度", state.speedOptions, actions.onSelectSpeed)
+                PanelSlider("透明度", state.opacityOptions, actions.onSelectOpacity)
                 OptionRow("合并重复弹幕", state.mergeDuplicates, onClick = actions.onToggleMerge)
                 if (state.matchPinned) {
                     OptionRow("取消手动匹配", selected = false, onClick = actions.onClearMatch)
@@ -299,36 +284,6 @@ internal fun DanmakuTab(
                         selected = preset.isSelected(state),
                         onClick = { preset.apply(actions) },
                     )
-                }
-                OptionRow(
-                    label = if (advancedVisible) "收起高级设置" else "高级设置",
-                    selected = advancedVisible,
-                    onClick = { advancedVisible = !advancedVisible },
-                )
-
-                val advancedProgress =
-                    com.yfuse.core.designsystem
-                        .rememberDisclosureProgress(advancedVisible)
-                com.yfuse.core.designsystem.DisclosureContent(
-                    expanded = advancedVisible,
-                    progress = advancedProgress,
-                ) {
-                    GroupLabel("显示区域")
-                    state.areaOptions.forEachIndexed { index, (label, selected) ->
-                        OptionRow(label, selected, onClick = { actions.onSelectArea(index) })
-                    }
-                    GroupLabel("字体大小")
-                    state.fontOptions.forEachIndexed { index, (label, selected) ->
-                        OptionRow(label, selected, onClick = { actions.onSelectFont(index) })
-                    }
-                    GroupLabel("移动速度")
-                    state.speedOptions.forEachIndexed { index, (label, selected) ->
-                        OptionRow(label, selected, onClick = { actions.onSelectSpeed(index) })
-                    }
-                    GroupLabel("透明度")
-                    state.opacityOptions.forEachIndexed { index, (label, selected) ->
-                        OptionRow(label, selected, onClick = { actions.onSelectOpacity(index) })
-                    }
                 }
             }
         }
@@ -356,45 +311,13 @@ internal fun DanmakuSearchPanel(
     modifier: Modifier = Modifier,
 ) {
     val search = state.search
-    // Same drawer as 设置 and 房间聊天 — see [PlayerSidePanel]. Dimmed, because this one
-    // is typed into rather than glanced at.
-    PlayerSidePanel(
+    PlayerPopupPanel(
         onDismiss = onDismiss,
         modifier = modifier,
-        dim = true,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        panelWidth = 242.dp,
         paneTitle = "搜索弹幕",
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("搜索弹幕", style = AppTypography.body.strong, color = Color.White)
-            Box(
-                Modifier
-                    .pressableTarget(
-                        CircleShape,
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClickLabel = "关闭",
-                        onClick = onDismiss,
-                    ).size(32.dp)
-                    .glass(
-                        shape = CircleShape,
-                        fill = Color.White.copy(alpha = 0.10f),
-                        border = Color.White.copy(alpha = 0.18f),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppIcons.Close,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.84f),
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
+        PanelHeading("搜索弹幕", "关闭", onDismiss)
         PlayerSearchField(
             value = search.query,
             onValueChange = actions.onQueryChange,
@@ -426,7 +349,7 @@ internal fun DanmakuSearchPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
+                    .heightIn(min = 34.dp)
                     .pressable(
                         role = androidx.compose.ui.semantics.Role.Button,
                         onClickLabel = "返回搜索结果",
@@ -598,18 +521,15 @@ internal fun DanmakuSendDialog(
     val canSend = !sending && draft.isNotBlank() && draft.length <= 120
     val submit: () -> Unit = { if (canSend) onSend(draft.trim()) }
     GlassDialog(onDismiss = onDismiss) {
-        OverlayHeader(
-            title = "发送弹幕",
-            subtitle = matchLabel?.takeIf { it.isNotBlank() }?.let { "发送至 $it · 当前播放位置" } ?: "发送至当前匹配的剧集 · 当前播放位置",
-            onClose = onDismiss,
-        )
+        PanelHeading("发送弹幕", "取消", onDismiss)
+        matchLabel?.let { GroupLabel(it) }
         PlayerSearchField(
             value = draft,
             onValueChange = { draft = it },
             onSubmit = submit,
             autoFocus = true,
             placeholder = "说点什么",
-            action = null,
+            action = if (canSend) AppIcons.Chat else null,
             sendingMessage = true,
         )
         InputLimitHint(draft, 120)
@@ -617,19 +537,7 @@ internal fun DanmakuSendDialog(
             Spacer(Modifier.height(8.dp))
             Text(error, style = AppTypography.caption.medium, color = DarkPalette.error)
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OverlayButton("取消", onDismiss, Modifier.weight(1f))
-            OverlayButton(
-                label = if (sending) "发送中…" else "发送",
-                onClick = submit,
-                modifier = Modifier.weight(1f),
-                tone = OverlayButtonTone.Primary,
-                enabled = canSend,
-            )
-        }
+        if (sending) GroupLabel("发送中…")
     }
 }
 
@@ -688,24 +596,13 @@ internal fun PlayerSearchField(
                     },
             )
         }
-        action?.let { icon ->
-            Box(
-                Modifier
-                    .pressableTarget(
-                        CircleShape,
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClickLabel = "搜索",
-                        onClick = onSubmit,
-                    ).size(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.90f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+        if (action != null) {
+            Text(
+                if (sendingMessage) "发送" else "搜索",
+                color = PlayerChoiceMint,
+                style = AppTypography.caption.strong,
+                modifier = Modifier.pressable(onClick = onSubmit).padding(horizontal = 4.dp, vertical = 6.dp),
+            )
         }
     }
 }
@@ -746,7 +643,7 @@ private fun SearchRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 34.dp)
             .pressable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .glass(
                 shape = AppShapes.thumb,

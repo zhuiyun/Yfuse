@@ -6,6 +6,14 @@ import kotlin.test.assertNull
 
 class EpisodeStripTest {
     @Test
+    fun floating_strip_fits_short_queues_and_caps_long_queues() {
+        assertEquals(126, episodeStripWidth(1))
+        assertEquals(354, episodeStripWidth(3))
+        assertEquals(696, episodeStripWidth(6))
+        assertEquals(episodeStripWidth(6), episodeStripWidth(20))
+    }
+
+    @Test
     fun episode_still_precedes_series_poster() {
         val card = episodeCard(stillUrl = "still", posterUrl = "poster")
 

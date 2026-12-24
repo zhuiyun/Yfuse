@@ -117,7 +117,7 @@ internal fun BoxScope.PlayerBottomChrome(
         }
     }
     ChromeVisibility(
-        visible = chrome.visible || (showPreview && !overlayOpen),
+        visible = !chrome.drawerOpen && (chrome.visible || (showPreview && !overlayOpen)),
         edge = ChromeEdge.Bottom,
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {

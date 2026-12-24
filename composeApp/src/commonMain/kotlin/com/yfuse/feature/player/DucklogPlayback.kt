@@ -3,6 +3,7 @@ package com.yfuse.feature.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.yfuse.core.ducklog.DucklogRepository
@@ -18,6 +19,17 @@ internal class DucklogPlayback {
     private var ended = false
     private var elapsed = 0
     private var lastPosition = 0L
+
+    fun updateDuration(
+        engineMs: Long,
+        hintMs: Long,
+    ) {
+        if (engineMs > 0L) {
+            duration = engineMs
+        } else if (duration <= 0L && hintMs > 0L) {
+            duration = hintMs
+        }
+    }
 
     /** One sample per second. Refresh now-playing periodically and after a seek. */
     fun tick(buffering: Boolean): Boolean {
@@ -64,20 +76,36 @@ internal fun DucklogPlaybackEffect(
     duration: () -> Long,
 ) {
     if (item.isTrailerPlayback) return
-    val ticket = remember(repository, sessionId, item.id) { repository.capture() } ?: return
+    val binding = remember(repository, sessionId, item.id) { mutableStateOf(repository.capture()) }
+    val pendingOwner = remember(binding) { repository.pendingPlaybackOwner() }
+    if (pendingOwner != null && binding.value == null) {
+        LaunchedEffect(binding) { binding.value = repository.captureAfterRestore(pendingOwner) }
+    }
+    val ticket = binding.value ?: return
     val media =
-        remember(item.mediaType, item.providerIds, item.watchKey, item.matchKeys) {
-            ducklogMedia(item.mediaType, item.providerIds, item.matchKeys + item.watchKey)
+        remember(item) {
+            val series = item.seriesKey?.takeIf { it.startsWith("provider:") }?.removePrefix("provider:")
+            val keys = item.matchKeys + item.watchKey
+            val episode = item.episodeNumber
+            val season = item.seasonNumber
+            ducklogMedia(
+                item.mediaType,
+                item.providerIds,
+                if (series != null && episode != null && season != null) keys + "$series/s${season}e$episode" else keys,
+            )
         }
-    val sample = remember(ticket, sessionId, item.id) { DucklogPlayback() }
+    val sample = remember(ticket, sessionId, item.id, media != null) { DucklogPlayback() }
 
+    // Enrichment of this episode can arrive after playback has started. Never reuse the
+    // next episode's identity when the previous sample is disposed.
+    val latestMedia = androidx.compose.runtime.key(sample) { rememberUpdatedState(media) }
+    val hint = rememberUpdatedState(item.durationMsHint)
     val latestPosition = rememberUpdatedState(position)
     val latestDuration = rememberUpdatedState(duration)
     val loading = rememberUpdatedState(buffering)
 
     fun update() {
-        val total = latestDuration.value()
-        if (total > 0) sample.duration = total
+        sample.updateDuration(latestDuration.value(), hint.value)
         sample.position = latestPosition.value().coerceAtLeast(0)
     }
     LaunchedEffect(sample, media) {
@@ -89,7 +117,7 @@ internal fun DucklogPlaybackEffect(
             }
         }
     }
-    LaunchedEffect(sample, playing, buffering, completed) {
+    LaunchedEffect(sample, playing, buffering, completed, item.durationMsHint) {
         update()
         sample.change(playing, buffering, completed)?.let {
             repository.report(ticket, media, it, if (completed) sample.duration else sample.position, sample.duration)
@@ -97,7 +125,7 @@ internal fun DucklogPlaybackEffect(
     }
     DisposableEffect(sample) {
         onDispose {
-            sample.leave()?.let { repository.report(ticket, media, it, sample.position, sample.duration) }
+            sample.leave()?.let { repository.report(ticket, latestMedia.value, it, sample.position, sample.duration) }
         }
     }
 }

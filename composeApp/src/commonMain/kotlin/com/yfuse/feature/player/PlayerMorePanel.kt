@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,11 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.Anime4KMode
 import com.yfuse.core.data.PlaybackPreferences
@@ -43,10 +48,12 @@ import com.yfuse.core.designsystem.SegmentedRow
 import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.overlayAction
+import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.handoff.HandoffController
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ShortDramaMode
 import org.koin.core.context.GlobalContext
+import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** 更多's levels: the list of destinations, and the page behind each of them. */
@@ -78,7 +85,7 @@ internal val AdvancedPage.parentPage: AdvancedPage
  */
 @Composable
 internal fun MorePanel(
-    recentTools: List<AdvancedPage>,
+    onBack: () -> Unit,
     advancedPage: AdvancedPage,
     onAdvancedPage: (AdvancedPage) -> Unit,
     reduceMotion: Boolean,
@@ -132,11 +139,11 @@ internal fun MorePanel(
         popTravelPx = popTravelPx,
         header = { page ->
             if (page == AdvancedPage.Root) {
-                GroupLabel(page.title)
+                PanelHeading(page.title)
             } else {
                 PopupBackLabel(
                     title = page.title,
-                ) { onAdvancedPage(page.parentPage) }
+                ) { onBack() }
             }
         },
     ) { page ->
@@ -148,71 +155,48 @@ internal fun MorePanel(
                 PlayerDeviceHandoffPanel(watch.connected)
             }
             AdvancedPage.Root -> {
-                if (recentTools.isNotEmpty() && !LocalTelevisionChrome.current) {
-                    CompactChoiceGrid(
-                        options = recentTools.map { it.title },
-                        selectedIndex = -1,
-                        columns = recentTools.size,
-                        onSelect = { onAdvancedPage(recentTools[it]) },
-                    )
-                    PopupDivider()
+                val television = LocalTelevisionChrome.current
+                val entries =
+                    buildList<Triple<String, ImageVector, () -> Unit>> {
+                        add(Triple("设备接力", AppIcons.Cast) { onAdvancedPage(AdvancedPage.Handoff) })
+                        add(Triple("时间书签", AppIcons.Bookmark) { onAdvancedPage(AdvancedPage.Bookmarks) })
+                        add(Triple("媒体信息", AppIcons.Info) { onAdvancedPage(AdvancedPage.Media) })
+                        add(Triple("播放设置", AppIcons.Grid) { onAdvancedPage(AdvancedPage.Playback) })
+                        if (!television) {
+                            add(Triple("手势与快捷键", AppIcons.Gesture) { onAdvancedPage(AdvancedPage.Gestures) })
+                        }
+                        add(Triple("画面设置", AppIcons.Movie) { onAdvancedPage(AdvancedPage.Picture) })
+                        add(Triple("睡眠定时", AppIcons.Pause) { onAdvancedPage(AdvancedPage.SleepTimer) })
+                        add(Triple("问题诊断", AppIcons.Info, onOpenProblem))
+                    }
+                entries.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        pair.forEach { (label, image, choose) ->
+                            Row(
+                                Modifier
+                                    .weight(
+                                        1f,
+                                    ).playerChoiceFeedback(
+                                        false,
+                                        onClick = choose,
+                                    ).padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(image, null, tint = PlayerChoiceMint, modifier = Modifier.size(15.dp))
+                                Text(
+                                    label,
+                                    style = AppTypography.caption.medium,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
-                PopupMenuRow(
-                    icon = AppIcons.Cast,
-                    title = "设备接力",
-                    subtitle = "在同账号的另一台设备继续观看",
-                    onClick = { onAdvancedPage(AdvancedPage.Handoff) },
-                )
-                PopupDivider()
-                PopupMenuRow(
-                    icon = AppIcons.Bookmark,
-                    title = "时间书签",
-                    subtitle = "标记片段与备注 · ${bookmarks.items.size} 个",
-                    onClick = { onAdvancedPage(AdvancedPage.Bookmarks) },
-                )
-                PopupDivider()
-                if (transcodeLabel != null) {
-                    PopupMenuRow(
-                        icon = AppIcons.Play,
-                        title = transcodeLabel,
-                        subtitle = "服务器兼容播放模式",
-                        selected = transcodeActive,
-                        onClick = onTranscode,
-                    )
-                    PopupDivider()
-                }
-                PopupMenuRow(
-                    icon = AppIcons.Info,
-                    title = "媒体信息",
-                    subtitle = state.playbackMethodReadoutLabel() ?: "实时播放诊断",
-                    onClick = { onAdvancedPage(AdvancedPage.Media) },
-                )
-                PopupDivider()
-                PopupMenuRow(
-                    icon = AppIcons.Grid,
-                    title = "播放设置",
-                    subtitle =
-                        if (sleepTimer.selected ==
-                            SleepTimerOption.Off
-                        ) {
-                            "定时与播放控制"
-                        } else {
-                            "定时 · ${sleepTimer.displayLabel}"
-                        },
-                    onClick = { onAdvancedPage(AdvancedPage.Playback) },
-                )
-                // On the first page rather than eleven rows into 播放设置: most of what
-                // the picture answers to is invisible until someone says so. A remote
-                // has no touches to explain.
-                if (!LocalTelevisionChrome.current) {
-                    PopupDivider()
-                    PopupMenuRow(
-                        icon = AppIcons.Gesture,
-                        title = "手势与快捷键",
-                        subtitle = "长按画面变速 · 长按后退重听",
-                        onClick = overlayAction(onOpenGestureHelp),
-                    )
-                }
+                if (transcodeLabel != null) OptionRow(transcodeLabel, transcodeActive, onClick = onTranscode)
             }
 
             AdvancedPage.Playback -> {
@@ -373,14 +357,20 @@ internal fun MorePanel(
                     )
                 }
                 if (versions.size > 1) {
-                    GroupLabel("播放版本")
-                    versions.forEach { (id, label) ->
-                        OptionRow(
-                            label,
-                            id == selectedVersionId,
-                            onClick = overlayAction { onSelectVersion(id) },
-                            specBadges = versionBadges[id].orEmpty(),
-                        )
+                    var versionsOpen by remember { mutableStateOf(false) }
+                    PanelLink("播放版本", versions.firstOrNull { it.first == selectedVersionId }?.second.orEmpty()) {
+                        versionsOpen =
+                            !versionsOpen
+                    }
+                    if (versionsOpen) {
+                        versions.forEach { (id, label) ->
+                            OptionRow(
+                                label,
+                                id == selectedVersionId,
+                                onClick = overlayAction { onSelectVersion(id) },
+                                specBadges = versionBadges[id].orEmpty(),
+                            )
+                        }
                     }
                 }
                 PopupDivider()
@@ -410,18 +400,17 @@ internal fun MorePanel(
                 val animeMode by animePreferences.anime4KMode.collectAsState()
                 val showFrameRate by animePreferences.showFrameRate.collectAsState()
                 if (!diagnostics.remoteCast) {
-                    GroupLabel("Anime4K · YCore SDR 动漫")
-                    Anime4KMode.entries.forEach { mode ->
-                        OptionRow(
-                            mode.label,
-                            animeMode == mode,
-                            onClick = { animePreferences.setAnime4KMode(mode) },
-                        )
-                    }
+                    PanelPicker(
+                        "画质增强",
+                        Anime4KMode.entries.map {
+                            it.label
+                        },
+                        animeMode.ordinal,
+                    ) { animePreferences.setAnime4KMode(Anime4KMode.entries[it]) }
                     Text(
-                        "下次播放生效；HDR 与杜比视界保留原始输出",
+                        "下次播放生效，HDR 与杜比视界保留原始输出",
                         style = AppTypography.caption.regular,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = PlayerVideoPalette.sub,
                     )
                 }
                 GroupLabel("画面")
@@ -444,6 +433,7 @@ internal fun MorePanel(
             }
             AdvancedPage.Gestures -> {
                 val preferences = remember { GlobalContext.get().get<PlaybackPreferences>() }
+                OptionRow("查看手势与快捷键说明", false, onClick = overlayAction(onOpenGestureHelp))
                 PlayerGestureSettingsSection(preferences)
             }
             AdvancedPage.SleepTimer -> {
@@ -478,12 +468,13 @@ internal fun MorePanel(
                 if (watch.connected) {
                     GroupLabel(if (watch.isHost) "定时结束时暂停整个房间" else "定时结束时退出一起看并暂停本机")
                 }
-                SleepTimerOption.entries.forEach { option ->
-                    OptionRow(
-                        option.label,
-                        sleepTimer.selected == option,
-                        onClick = { sleepTimerActions.onSelect(option) },
-                    )
+                CompactChoiceGrid(
+                    SleepTimerOption.entries.map { it.label },
+                    sleepTimer.selected.ordinal,
+                    3,
+                    highlighted = true,
+                ) {
+                    sleepTimerActions.onSelect(SleepTimerOption.entries[it])
                 }
             }
 
@@ -599,7 +590,7 @@ private fun PlayerDeviceHandoffPanel(inWatchRoom: Boolean) {
         return
     }
     val state by controller.state.collectAsState()
-    DiagnosticRow("接力规则", "接收设备确认就绪后，本机才会暂停")
+    if (state.devices.isEmpty()) DiagnosticRow("接力规则", "接收设备就绪后本机才会暂停")
     if (!state.online) DiagnosticRow("连接", state.connectionLabel)
     if (state.busy) {
         state.message?.let { DiagnosticRow("进度", it) }
@@ -609,8 +600,8 @@ private fun PlayerDeviceHandoffPanel(inWatchRoom: Boolean) {
         state.devices.forEach { device ->
             PopupMenuRow(
                 icon = AppIcons.Cast,
-                title = "接力到 ${device.name}",
-                subtitle = device.platform,
+                title = device.name,
+                detail = "接力 · ${device.platform}",
                 onClick = { controller.send(device.sessionId) },
             )
         }
@@ -710,8 +701,8 @@ private fun PopupBackLabel(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .noRippleClickable(onBack)
+            .heightIn(min = 32.dp)
+            .pressable(onClick = onBack)
             .padding(horizontal = 3.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

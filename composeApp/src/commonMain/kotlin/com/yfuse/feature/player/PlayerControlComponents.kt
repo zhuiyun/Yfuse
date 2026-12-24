@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -20,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -32,23 +37,19 @@ import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.CinemaSelectionCheck
+import com.yfuse.core.designsystem.GlassSlider
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MediaSpecBadgeRow
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.PillSwitch
 import com.yfuse.core.designsystem.PressFeedback
-import com.yfuse.core.designsystem.cinemaMotion
-import com.yfuse.core.designsystem.cinemaSelectionTarget
-import com.yfuse.core.designsystem.floatingLight
-import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.softSelectionSurface
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaSpecBadge
+import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -103,26 +104,25 @@ internal fun OptionRow(
     enabled: Boolean = true,
 ) {
     val palette = LocalPalette.current
-    val ink = if (selected) palette.text else palette.body
+    val ink = if (selected) PlayerChoiceMint else palette.body
     val detailInk = if (selected) palette.text else palette.sub
     val stackedDetail = detailLabel != null && !busy && actionLabel == null && detailLabel.length > 10
     val hasBadges = specBadges.isNotEmpty()
     Row(
         modifier
             .fillMaxWidth()
-            .cinemaSelectionTarget(selectionKey, selected)
             .then(
                 if (enabled &&
                     !busy
                 ) {
-                    Modifier.playerChoiceFeedback(selected = selected, onClick = onClick)
+                    Modifier.playerChoiceFeedback(selected = selected, plated = false, onClick = onClick)
                 } else {
                     Modifier
                 },
             ).semantics {
                 if (!enabled || busy) disabled()
                 if (busy) stateDescription = "处理中"
-            }.padding(horizontal = 11.dp, vertical = 7.dp),
+            }.padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -193,15 +193,7 @@ internal fun OptionRow(
 
             stackedDetail -> Unit
 
-            cinemaMotion() -> CinemaSelectionCheck(selected, palette.text, Modifier.padding(start = 10.dp))
-
-            selected ->
-                Box(
-                    Modifier
-                        .padding(start = 10.dp)
-                        .size(6.dp)
-                        .background(palette.text, CircleShape),
-                )
+            selected -> Icon(AppIcons.Check, null, tint = PlayerChoiceMint, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -231,7 +223,7 @@ internal fun PopupToggleHeader(
             // A switch, as [com.yfuse.core.designsystem.SwitchRow] is one: read out as 「开关，已开启」
             // rather than as a button with a label, with the same tick when it flips.
             .pressable(role = Role.Switch, haptic = HapticSignal.Select, onClick = onToggle)
-            .touchTarget()
+            .heightIn(min = 34.dp)
             .semantics { toggleableState = ToggleableState(checked) }
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -252,6 +244,7 @@ internal fun PopupToggleHeader(
             activeColor = PlayerChoiceMint,
             checkedThumb = PlayerChoiceInk,
             inactiveColor = Color(0xFF656565),
+            compact = true,
         )
     }
 }
@@ -266,21 +259,21 @@ internal fun PopupMenuRow(
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val ink = if (selected) palette.text else palette.body
+    val ink = if (selected) PlayerChoiceMint else palette.body
     val detailInk = if (selected) palette.text else palette.sub
     Row(
         Modifier
             .fillMaxWidth()
             .playerChoiceFeedback(selected = selected, plated = false, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+            .padding(horizontal = 3.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = ink,
-            modifier = Modifier.size(21.dp),
+            modifier = Modifier.size(17.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -344,7 +337,6 @@ internal fun Modifier.playerChoiceFeedback(
     onClick: () -> Unit,
 ): Modifier {
     val interactions = remember { MutableInteractionSource() }
-    val opaque = LocalAccessibilityOptions.current.opaqueGlass
     return pressable(
         pressedScale = PressFeedback.QUIET,
         lightFeedback = false,
@@ -355,19 +347,122 @@ internal fun Modifier.playerChoiceFeedback(
         // [softSelectionSurface] below paints the pressed colour; a state layer would wash it twice.
         stateLayer = false,
         onClick = onClick,
-    ).touchTarget()
+    ).heightIn(min = 32.dp)
         .then(
-            if (plated) {
-                Modifier.glass(shape, Color.White.copy(alpha = 0.045f), Color.White.copy(alpha = 0.07f))
-            } else {
-                Modifier
+            when {
+                selected && plated ->
+                    Modifier
+                        .background(PlayerChoiceMint.copy(alpha = 0.13f), shape)
+                        .border(0.8.dp, PlayerChoiceMint.copy(alpha = 0.56f), shape)
+                plated -> Modifier.background(Color.White.copy(alpha = 0.065f), shape)
+                else -> Modifier
             },
         ).softSelectionSurface(
             interactionSource = interactions,
             shape = shape,
             selected = selected,
-            selectedColor = if (opaque) LocalAccentColors.current.container else Color.White.copy(alpha = 0.10f),
+            selectedColor = Color.Transparent,
             pressedColor = Color.White.copy(alpha = 0.10f),
-        ).floatingLight(shape, selected)
-        .semantics { this.selected = selected }
+        ).semantics { this.selected = selected }
+}
+
+@Composable
+internal fun PanelHeading(
+    title: String,
+    detail: String = "",
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, style = AppTypography.body.strong, color = Color.White, modifier = Modifier.weight(1f))
+        if (detail.isNotBlank()) {
+            Text(
+                detail,
+                style = AppTypography.caption.medium,
+                color = if (onAction == null) PlayerVideoPalette.sub else PlayerChoiceMint,
+                modifier =
+                    if (onAction ==
+                        null
+                    ) {
+                        Modifier
+                    } else {
+                        Modifier.pressable(onClick = onAction).padding(vertical = 6.dp)
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PanelLink(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 34.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = AppTypography.body.medium, color = Color.White)
+        Text(
+            value,
+            style = AppTypography.caption.medium,
+            color = PlayerChoiceMint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(AppIcons.ChevronRight, null, tint = PlayerVideoPalette.sub, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+internal fun PanelPicker(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    PanelLink(label, options.getOrNull(selected).orEmpty()) { open = !open }
+    if (open) {
+        options.forEachIndexed { index, name ->
+            OptionRow(name, selected == index, onClick = {
+                onSelect(index)
+                open = false
+            })
+        }
+    }
+}
+
+@Composable
+internal fun PanelSlider(
+    label: String,
+    options: List<Pair<String, Boolean>>,
+    onChange: (Int) -> Unit,
+) {
+    if (options.isEmpty()) return
+    val selected = options.indexOfFirst { it.second }.coerceAtLeast(0)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, style = AppTypography.caption.medium, color = Color.White)
+        if (options.size > 1) {
+            GlassSlider(
+                value = selected.toFloat(),
+                onValueChange = { onChange(it.roundToInt().coerceIn(0, options.lastIndex)) },
+                valueRange = 0f..options.lastIndex.toFloat(),
+                steps = options.size - 2,
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
+            )
+        }
+        Text(options[selected].first, style = AppTypography.caption.medium, color = PlayerChoiceMint)
+    }
 }

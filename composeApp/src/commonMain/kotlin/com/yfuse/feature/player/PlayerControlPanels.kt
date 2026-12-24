@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.BackOverlay
 import com.yfuse.core.designsystem.DialogPresence
@@ -76,7 +78,7 @@ internal fun BoxScope.PlayerSettingsLayers(
     val functionPopupModifier =
         Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = 18.dp, bottom = PlayerPopupBottomClearance)
+            .padding(end = 24.dp, bottom = PlayerPopupBottomClearance)
 
     // The popovers and drawers below play their own way in and out; the presence only
     // keeps them composed while they do.
@@ -412,6 +414,7 @@ internal fun BoxScope.PlayerSheetLayers(
             enabled = chrome.drawerOpen,
             onBack = { chrome.drawerOpen = false },
         ) {
+            Box(Modifier.fillMaxSize().pointerInput(chrome) { detectTapGestures { chrome.drawerOpen = false } })
             EpisodeStrip(
                 episodes = transport.episodes,
                 currentIndex = state.currentIndex,
@@ -426,8 +429,7 @@ internal fun BoxScope.PlayerSheetLayers(
                             chrome.drawerOpen = false
                         }
                     },
-                onDismiss = { chrome.drawerOpen = false },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 18.dp),
                 takeFocus = takeFocus,
             )
         }
@@ -450,7 +452,11 @@ internal fun BoxScope.PlayerSheetLayers(
                         },
                     ),
                 onDismiss = { chrome.danmakuSearchOpen = false },
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier =
+                    Modifier
+                        .align(
+                            Alignment.BottomEnd,
+                        ).padding(end = 24.dp, bottom = PlayerPopupBottomClearance),
             )
         }
     }

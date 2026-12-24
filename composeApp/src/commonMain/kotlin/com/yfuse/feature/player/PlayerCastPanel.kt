@@ -68,7 +68,7 @@ internal fun CastPanel(
     LaunchedEffect(castDiscovering) {
         if (castDiscovering) scanStarting = false
     }
-    GroupLabel("局域网投屏设备")
+    PanelHeading("局域网投屏设备", "重新扫描", onDiscoverCast)
     if (cinemaMotion()) {
         CinemaConnectionMark(
             state = castConnection,
@@ -126,7 +126,6 @@ internal fun CastPanel(
             modifier = Modifier.padding(vertical = 8.dp).liveStatus(),
         )
     }
-    OptionRow("重新扫描", false, onClick = onDiscoverCast)
 }
 
 /** Long enough for the manager to report a scan it has started; see the 投屏 page. */

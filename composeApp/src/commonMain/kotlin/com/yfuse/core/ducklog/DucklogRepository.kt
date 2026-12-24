@@ -515,6 +515,17 @@ internal class DucklogRepository(
 
     fun capture(): Any? = current?.takeIf { it.active() && it.binding?.enabled == true }?.generation
 
+    // Wait only for the original owner's initial restore, never a later login or relink.
+    fun pendingPlaybackOwner(): String? =
+        owner.value?.takeIf { it.isNotBlank() && !state.value.signedIn && current == null }
+
+    suspend fun captureAfterRestore(expectedOwner: String): Any? {
+        if (owner.value != expectedOwner) return null
+        state.first { it.signedIn || owner.value != expectedOwner }
+        if (owner.value != expectedOwner || current?.id != expectedOwner) return null
+        return capture()
+    }
+
     fun report(
         ticket: Any?,
         media: DucklogMedia?,

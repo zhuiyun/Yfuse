@@ -85,12 +85,12 @@ internal fun PlaybackBookmarkPanel(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 46.dp)
+                    .heightIn(min = 34.dp)
                     .glass(
                         shape = AppShapes.control,
                         fill = Color.White.copy(alpha = 0.08f),
                         border = Color.White.copy(alpha = 0.20f),
-                    ).padding(horizontal = 12.dp, vertical = 11.dp),
+                    ).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (title.isEmpty()) {
@@ -102,7 +102,7 @@ internal fun PlaybackBookmarkPanel(
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "书签名称" },
     )
     InputLimitHint(title, 80)
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(5.dp))
     Text("备注（可选）", color = Color.White.copy(alpha = 0.78f), style = AppTypography.caption.medium)
     Spacer(Modifier.height(4.dp))
     BasicTextField(
@@ -115,12 +115,12 @@ internal fun PlaybackBookmarkPanel(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 46.dp)
+                    .heightIn(min = 34.dp)
                     .glass(
                         shape = AppShapes.control,
                         fill = Color.White.copy(alpha = 0.08f),
                         border = Color.White.copy(alpha = 0.20f),
-                    ).padding(horizontal = 12.dp, vertical = 11.dp),
+                    ).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (note.isEmpty()) {
@@ -179,12 +179,12 @@ internal fun PlaybackBookmarkPanel(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 34.dp)
                             .pressable(
                                 role = Role.Button,
                                 onClickLabel = "跳转到 ${formatTime(bookmark.positionMs)} ${bookmark.title}",
                                 onClick = { actions.onSeek(bookmark.positionMs) },
-                            ).padding(vertical = 8.dp),
+                            ).padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

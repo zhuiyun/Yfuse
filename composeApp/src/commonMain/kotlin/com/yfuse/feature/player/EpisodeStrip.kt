@@ -2,12 +2,12 @@ package com.yfuse.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,27 +28,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.CinemaSelectionCheck
-import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.EpisodeGridColors
 import com.yfuse.core.designsystem.EpisodeNumberCell
 import com.yfuse.core.designsystem.EpisodeNumberGrid
 import com.yfuse.core.designsystem.FallbackImage
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.PlayerTokens
-import com.yfuse.core.designsystem.cinemaMotion
-import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.prefersEpisodeGrid
-import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** One card in the strip. A projection of [PlayerMediaItem], so the strip needs nothing else. */
@@ -118,13 +111,11 @@ internal fun EpisodeStrip(
     episodes: List<EpisodeCard>,
     currentIndex: Int,
     onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     /** A remote drives the player: the number grid hands focus to what is playing as it opens. */
     takeFocus: Boolean = false,
 ) {
     val listState = rememberLazyListState()
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     LaunchedEffect(currentIndex) {
         runCatching { listState.scrollToItem(currentIndex) }
     }
@@ -134,44 +125,27 @@ internal fun EpisodeStrip(
     var showGrid by remember(gridFits) { mutableStateOf(gridFits) }
     val gridMaxHeight = if (rememberUprightPhoneWindow()) UprightGridMaxHeight else LandscapeGridMaxHeight
 
+    val stripWidth = if (gridFits) 650.dp else episodeStripWidth(episodes.size).dp
     Column(
         modifier
-            .fillMaxWidth()
+            .width(stripWidth)
             .playerPanelGlass(EpisodeStripShape)
-            .padding(top = 4.dp, bottom = 10.dp),
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(vertical = 9.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("剧集列表", style = AppTypography.body.strong, color = Color.White)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (gridFits) {
-                    Text(
-                        if (showGrid) "剧照" else "集数",
-                        style = AppTypography.caption.strong,
-                        color = PlayerVideoPalette.body,
-                        modifier =
-                            Modifier
-                                .pressable(
-                                    onClickLabel = if (showGrid) "按剧照选集" else "按集数选集",
-                                    onClick = { showGrid = !showGrid },
-                                ).touchTarget(),
-                    )
-                }
-                Icon(
-                    AppIcons.Close,
-                    contentDescription = "关闭",
-                    tint = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.noRippleClickable(onDismiss).size(11.dp),
-                )
-            }
+        if (gridFits) {
+            Text(
+                if (showGrid) "切换到剧照" else "切换到集数",
+                style = AppTypography.caption.medium,
+                color = PlayerChoiceMint,
+                modifier =
+                    Modifier
+                        .align(Alignment.End)
+                        .pressable(onClick = { showGrid = !showGrid })
+                        .touchTarget(32.dp)
+                        .padding(horizontal = 12.dp),
+            )
         }
-        Spacer(Modifier.height(4.dp))
         if (showGrid) {
             EpisodeNumberGrid(
                 cells = remember(episodes, currentIndex) { episodes.toNumberCells(currentIndex) },
@@ -186,27 +160,20 @@ internal fun EpisodeStrip(
                         .padding(horizontal = 14.dp),
             )
         } else {
-            CinemaSelectionGroup(rememberAccentColorsForSurface(dark = true).accent) {
-                LazyRow(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    motionItemsIndexed(
-                        items = episodes,
-                        key = { index, episode -> episode.watchKey.ifBlank { "episode-$index" } },
-                    ) { index, episode ->
-                        EpisodeStripCard(
-                            episode = episode,
-                            current = index == currentIndex,
-                            onClick = { onSelect(index) },
-                            modifier =
-                                Modifier.cinemaSelectionTarget(
-                                    episode.watchKey.ifBlank { "episode-$index" },
-                                    index == currentIndex,
-                                ),
-                        )
-                    }
+            LazyRow(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                motionItemsIndexed(
+                    items = episodes,
+                    key = { index, episode -> episode.watchKey.ifBlank { "episode-$index" } },
+                ) { index, episode ->
+                    EpisodeStripCard(
+                        episode = episode,
+                        current = index == currentIndex,
+                        onClick = { onSelect(index) },
+                    )
                 }
             }
         }
@@ -220,6 +187,8 @@ internal fun EpisodeStrip(
 private val UprightGridMaxHeight = 300.dp
 private val LandscapeGridMaxHeight = 150.dp
 
+internal fun episodeStripWidth(count: Int): Int = 20 + 106 * count.coerceIn(1, 6) + 8 * (count - 1).coerceIn(0, 5)
+
 @Composable
 private fun EpisodeStripCard(
     episode: EpisodeCard,
@@ -227,16 +196,15 @@ private fun EpisodeStripCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = rememberAccentColorsForSurface(dark = true)
     Column(
         modifier
-            .width(122.dp)
-            .noRippleClickable(onClick),
+            .width(106.dp)
+            .pressable(onClick = onClick),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(69.dp)
+                .height(60.dp)
                 .clip(AppShapes.thumb)
                 .then(if (current) Modifier.border(1.5.dp, PlayerChoiceMint, AppShapes.thumb) else Modifier)
                 .background(PlayerTokens.drawerFill),
@@ -244,25 +212,9 @@ private fun EpisodeStripCard(
             FallbackImage(
                 urls = episode.artworkUrls(),
                 contentDescription = episode.title,
-                modifier = Modifier.fillMaxWidth().height(69.dp),
+                modifier = Modifier.fillMaxWidth().height(60.dp),
                 fitNarrow = true,
             )
-            if (current) {
-                // The current card is named rather than only outlined: an outline on a
-                // still is easy to lose against a bright frame.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(69.dp)
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("正在播放", style = AppTypography.caption.strong, color = Color.White)
-                }
-            }
-            if (cinemaMotion()) {
-                CinemaSelectionCheck(current, accent.accent, Modifier.align(Alignment.TopEnd).padding(6.dp))
-            }
             episode.progress?.let { progress ->
                 Box(
                     Modifier
@@ -275,18 +227,24 @@ private fun EpisodeStripCard(
                         Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
                             .height(3.dp)
-                            .background(accent.accent),
+                            .background(PlayerChoiceMint),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            episode.title,
-            style = if (current) AppTypography.caption.strong else AppTypography.caption.medium,
-            color = if (current) PlayerChoiceMint else Color.White.copy(alpha = 0.82f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                episode.number?.let { "第 $it 集" } ?: episode.title,
+                style = if (current) AppTypography.caption.strong else AppTypography.caption.medium,
+                color = if (current) PlayerChoiceMint else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (current) Text("播放中", style = AppTypography.caption.medium, color = PlayerChoiceMint)
+        }
     }
 }

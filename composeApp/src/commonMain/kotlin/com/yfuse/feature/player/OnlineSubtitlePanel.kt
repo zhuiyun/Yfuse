@@ -17,7 +17,6 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.touchTarget
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -82,6 +81,7 @@ internal fun OnlineSubtitlePanel(
         OptionRow("取消", false, onClick = actions.onCancel)
     }
     matches.forEach { result ->
+        PopupDivider()
         val applied = result.id == state.appliedId
         Row(verticalAlignment = Alignment.CenterVertically) {
             OptionRow(
@@ -106,7 +106,7 @@ internal fun OnlineSubtitlePanel(
             )
             Text(
                 "翻译",
-                color = rememberAccentColorsForSurface(dark = true).accent,
+                color = PlayerChoiceMint,
                 style = AppTypography.caption.strong,
                 modifier =
                     Modifier
@@ -114,7 +114,7 @@ internal fun OnlineSubtitlePanel(
                             focus.clearFocus()
                             onTranslate(result.id)
                         })
-                        .touchTarget()
+                        .touchTarget(32.dp)
                         .padding(horizontal = 8.dp),
             )
         }

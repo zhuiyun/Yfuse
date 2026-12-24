@@ -277,6 +277,7 @@ internal fun PillSwitch(
     modifier: Modifier = Modifier,
     checkedThumb: Color = Color.White,
     inactiveColor: Color? = null,
+    compact: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -301,8 +302,8 @@ internal fun PillSwitch(
         ) { isChecked -> if (isChecked) onTrack else offTrack }
     Box(
         modifier
-            .width(50.dp)
-            .height(30.dp)
+            .width(if (compact) 38.dp else 50.dp)
+            .height(if (compact) 22.dp else 30.dp)
             .clip(AppShapes.pill)
             .drawBehind {
                 // Draw track + stretched optical lens knob entirely in draw phase (zero per-frame recomposition).
@@ -330,8 +331,8 @@ internal fun PillSwitch(
                 )
                 val inFlight = kotlin.math.sin(kotlin.math.PI * p).toFloat()
                 val insetPx = 3.dp.toPx()
-                val knobHeightPx = 24.dp.toPx()
-                val knobWidthPx = 24.dp.toPx() + 6.dp.toPx() * inFlight
+                val knobHeightPx = size.height - insetPx * 2f
+                val knobWidthPx = knobHeightPx + 6.dp.toPx() * inFlight
                 val travelPx = (size.width - insetPx * 2f - knobWidthPx).coerceAtLeast(0f)
                 val left = insetPx + travelPx * p
                 if (illuminated) {

@@ -138,6 +138,7 @@ internal fun PlayerRootSurface(
             ?: state.diagnostics.videoWidth
                 .takeIf { it > 0 && state.videoHeight > 0 }
                 ?.let { it.toFloat() / state.videoHeight }
+    val commentMask = androidx.compose.runtime.remember { PlayerPanelBounds() }
     val latestPictureAspect by rememberUpdatedState(pictureAspect.takeIf { choices.scaleMode == VideoScaleMode.Fit })
     Box(
         Modifier
@@ -311,6 +312,7 @@ internal fun PlayerRootSurface(
                 // reads as the picture glitching rather than as the window changing shape.
                 AnimatedVisibility(
                     visible = !inPictureInPicture,
+                    modifier = Modifier.outsidePlayerPanels(commentMask),
                     enter = fadeIn(Motion.tween(pictureInPictureFadeMs)),
                     exit = fadeOut(Motion.tween(pictureInPictureFadeMs)),
                 ) {
@@ -351,7 +353,9 @@ internal fun PlayerRootSurface(
             enter = fadeIn(Motion.tween(pictureInPictureFadeMs)),
             exit = ExitTransition.None,
         ) {
-            CompositionLocalProvider(LocalSeekFeedback provides feedback) { controls(ambient) }
+            CompositionLocalProvider(LocalSeekFeedback provides feedback, LocalPlayerPanelBounds provides commentMask) {
+                controls(ambient)
+            }
         }
 
         // Over the chrome: 点弹幕's menu, and whatever a held 聊天 or 投屏 key has open.

@@ -1,12 +1,9 @@
 package com.yfuse.feature.player
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.yfuse.core.data.PlaybackPreferences
 import com.yfuse.core.data.PlayerGestureSettings
 import com.yfuse.core.designsystem.AppTypography
@@ -31,53 +28,24 @@ internal val UNLOCK_CHOICES = listOf("单击", "长按")
 internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
     val gestures by preferences.gestureSettings.collectAsState()
     val steps = PlayerGestureSettings.DOUBLE_TAP_SEEK_CHOICES
-    GroupLabel("手势")
-    GestureSettingCaption("快进快退步长 · 双击和键盘 J / L")
-    CompactChoiceGrid(
-        options = steps.map { "$it 秒" },
-        selectedIndex = steps.indexOf(gestures.doubleTapSeekSeconds),
-        columns = steps.size,
-        onSelect = { index ->
-            preferences.setGestureSettings(gestures.copy(doubleTapSeekSeconds = steps[index]))
-        },
-    )
-    GestureSettingCaption("双击")
-    CompactChoiceGrid(
-        options = DOUBLE_TAP_CHOICES,
-        selectedIndex = if (gestures.doubleTapPausesAnywhere) 1 else 0,
-        columns = DOUBLE_TAP_CHOICES.size,
-        onSelect = { index ->
-            preferences.setGestureSettings(gestures.copy(doubleTapPausesAnywhere = index == 1))
-        },
-    )
-    GestureSettingCaption("画面长按")
-    CompactChoiceGrid(
-        options = CENTER_HOLD_CHOICES,
-        selectedIndex = if (gestures.centerHoldSpeedBoost) 0 else 1,
-        columns = CENTER_HOLD_CHOICES.size,
-        onSelect = { index ->
-            preferences.setGestureSettings(gestures.copy(centerHoldSpeedBoost = index == 0))
-        },
-    )
+    PanelPicker("快进快退步长", steps.map { "$it 秒" }, steps.indexOf(gestures.doubleTapSeekSeconds)) {
+        preferences.setGestureSettings(gestures.copy(doubleTapSeekSeconds = steps[it]))
+    }
+    PanelPicker("双击", DOUBLE_TAP_CHOICES, if (gestures.doubleTapPausesAnywhere) 1 else 0) {
+        preferences.setGestureSettings(gestures.copy(doubleTapPausesAnywhere = it == 1))
+    }
+    PanelPicker("画面长按", CENTER_HOLD_CHOICES, if (gestures.centerHoldSpeedBoost) 0 else 1) {
+        preferences.setGestureSettings(gestures.copy(centerHoldSpeedBoost = it == 0))
+    }
     if (gestures.centerHoldSpeedBoost) {
         val rates = PlayerGestureSettings.HOLD_SPEEDS
-        GestureSettingCaption("长按起始倍率 · 不低于当前播放速度")
-        CompactChoiceGrid(
-            options = rates.map { speedBoostLabel(it) },
-            selectedIndex = rates.indexOf(gestures.holdSpeed).coerceAtLeast(0),
-            columns = rates.size,
-            onSelect = { preferences.setGestureSettings(gestures.copy(holdSpeed = rates[it])) },
-        )
+        PanelPicker("长按起始倍率", rates.map { speedBoostLabel(it) }, rates.indexOf(gestures.holdSpeed)) {
+            preferences.setGestureSettings(gestures.copy(holdSpeed = rates[it]))
+        }
     }
-    GestureSettingCaption("解锁方式 · 锁定后点按左侧锁键")
-    CompactChoiceGrid(
-        options = UNLOCK_CHOICES,
-        selectedIndex = if (gestures.unlockByLongPress) 1 else 0,
-        columns = UNLOCK_CHOICES.size,
-        onSelect = { index ->
-            preferences.setGestureSettings(gestures.copy(unlockByLongPress = index == 1))
-        },
-    )
+    PanelPicker("解锁方式", UNLOCK_CHOICES, if (gestures.unlockByLongPress) 1 else 0) {
+        preferences.setGestureSettings(gestures.copy(unlockByLongPress = it == 1))
+    }
     PopupToggleHeader(
         label = "亮度与音量左右互换",
         checked = gestures.swapBrightnessVolume,
@@ -103,14 +71,4 @@ internal fun PlayerGestureSettingsSection(preferences: PlaybackPreferences) {
             color = Color.White.copy(alpha = 0.6f),
         )
     }
-}
-
-@Composable
-private fun GestureSettingCaption(text: String) {
-    Text(
-        text,
-        style = AppTypography.caption.regular,
-        color = Color.White.copy(alpha = 0.6f),
-        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
-    )
 }

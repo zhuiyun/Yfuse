@@ -27,23 +27,14 @@ internal fun AiSubtitlePanel(
 ) {
     val accent = rememberAccentColorsForSurface(dark = true).accent
     var clearing by remember { mutableStateOf(false) }
-    GroupLabel("AI 字幕翻译")
+    DiagnosticRow("源字幕", state.source ?: "请选择字幕")
+    DiagnosticRow("目标语言", state.target)
     CompactChoiceGrid(
         TranslationMode.entries.map { it.label },
         state.mode.ordinal,
         2,
     ) { actions.onMode(TranslationMode.entries[it]) }
-    TranslationNote(
-        if (state.mode == TranslationMode.Following) {
-            "优先翻译当前和接下来 5 分钟的字幕，拖动进度后会跟随新位置。"
-        } else {
-            "从正在观看的位置开始，完成后补齐前面的字幕。"
-        },
-    )
-    if (state.source != null) {
-        Text(state.source, style = AppTypography.body.medium, color = Color.White, maxLines = 2)
-        TranslationNote("${state.model} · ${state.target}")
-    }
+    if (state.source != null) TranslationNote(state.model)
     if (state.total > 0) {
         val progress = state.completed.toFloat() / state.total
         Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.14f), AppShapes.pill)) {
@@ -107,6 +98,9 @@ internal fun AiSubtitlePanel(
     }
     OptionRow("翻译本地字幕文件", false, onClick = actions.onFile, detailLabel = "SRT / ASS / SSA / VTT")
     TranslationNote("也可在「搜索」中点选迅雷结果旁的「翻译」。暂不支持内嵌轨道和图片字幕。")
+    var advanced by remember { mutableStateOf(false) }
+    PanelLink("翻译设置", if (advanced) "收起" else "展开") { advanced = !advanced }
+    if (!advanced) return
     com.yfuse.core.designsystem.YfFormField(
         value = state.glossary,
         onValueChange = actions.onGlossary,

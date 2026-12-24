@@ -288,6 +288,39 @@ class DucklogTest {
         }
 
     @Test
+    fun coldPlaybackWaitsForTheSameOwnerOnly() =
+        runTest {
+            val owner = MutableStateFlow<String?>("first")
+            val api = Fake()
+            val secure = TestSecureStore()
+            val original = DucklogRepository(api, secure, owner, backgroundScope)
+            runCurrent()
+            original.connect()
+            advanceTimeBy(5001)
+            original.close()
+            val repo = DucklogRepository(api, secure, owner, backgroundScope)
+            val pending = assertNotNull(repo.pendingPlaybackOwner())
+            assertNull(repo.capture())
+            val ticket = assertNotNull(repo.captureAfterRestore(pending))
+            repo.report(ticket, movie, PlaybackEvent.Stop, 25, 100)
+            runCurrent()
+            assertEquals(listOf("A/Stop/25.0"), api.posts)
+            owner.value = "other"
+            assertNull(repo.captureAfterRestore(pending))
+            repo.close()
+        }
+
+    @Test
+    fun serverRuntimeBridgesMissingDurationAndNeverReplacesKnownEngineTime() {
+        val sample = DucklogPlayback()
+        sample.updateDuration(0, 120_000)
+        assertEquals(120_000L, sample.duration)
+        sample.updateDuration(124_000, 120_000)
+        sample.updateDuration(-1, 120_000)
+        assertEquals(124_000L, sample.duration)
+    }
+
+    @Test
     fun nowPlayingHeartbeatsFollowProgressButNeverRunDuringBufferingOrAfterStop() {
         val p = DucklogPlayback()
         p.duration = 180_000L

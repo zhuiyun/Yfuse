@@ -40,7 +40,6 @@ import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
-import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
@@ -108,50 +107,62 @@ internal fun SkipPanel(
         mutableStateOf<String?>(null)
     }
 
-    PopupToggleHeader(
-        label = "跳过片头/片尾",
-        checked = enabled,
-        onToggle = {
-            skipActions.onSelectMode(
-                if (enabled) SkipMode.Off else SkipMode.Button,
+    var manual by remember(skip.seriesName) { mutableStateOf(false) }
+    com.yfuse.core.designsystem
+        .PlatformBackHandler(enabled = manual) { manual = false }
+    if (!manual) {
+        PopupToggleHeader(
+            label = "跳过片头 / 片尾",
+            checked = enabled,
+            onToggle = {
+                skipActions.onSelectMode(
+                    if (enabled) SkipMode.Off else SkipMode.Button,
+                )
+            },
+        )
+        var showExplanation by remember { mutableStateOf(false) }
+        if (enabled) {
+            CompactChoiceGrid(
+                options = listOf("显示跳过按钮", "自动跳过"),
+                selectedIndex = if (skip.mode == SkipMode.Auto) 1 else 0,
+                columns = 2,
+                highlighted = true,
+                onSelect = { skipActions.onSelectMode(if (it == 0) SkipMode.Button else SkipMode.Auto) },
             )
-        },
-    )
-    var showExplanation by remember { mutableStateOf(false) }
-    if (enabled) {
-        CompactChoiceGrid(
-            options = listOf("显示跳过按钮", "自动跳过"),
-            selectedIndex = if (skip.mode == SkipMode.Auto) 1 else 0,
-            columns = 2,
-            highlighted = true,
-            onSelect = { skipActions.onSelectMode(if (it == 0) SkipMode.Button else SkipMode.Auto) },
-        )
-    }
-    Text(
-        "${if (showExplanation) "▾" else "▸"}  仅对${skip.seriesName ?: "本剧"}生效",
-        style = AppTypography.caption.medium,
-        color = Color.White.copy(alpha = 0.86f),
-        modifier = Modifier.fillMaxWidth().pressable(onClick = { showExplanation = !showExplanation }).touchTarget(),
-    )
-    if (showExplanation) {
+        }
         Text(
-            "其他影视沿用「设置 → 播放 → 片头片尾」。自动模式遇到 15 秒内的片头、短剧片头或开场片头会直接跳过，可撤销。",
-            style = AppTypography.caption.regular,
-            color = Color.White.copy(alpha = 0.8f),
+            "${if (showExplanation) "▾" else "▸"}  仅对${skip.seriesName ?: "本剧"}生效",
+            style = AppTypography.caption.medium,
+            color = Color.White.copy(alpha = 0.86f),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .pressable(
+                        onClick = { showExplanation = !showExplanation },
+                    ).padding(vertical = 4.dp),
         )
+        if (showExplanation) {
+            Text(
+                "其他影视沿用「设置 → 播放 → 片头片尾」。自动模式遇到 15 秒内的片头、短剧片头或开场片头会直接跳过，可撤销。",
+                style = AppTypography.caption.regular,
+                color = Color.White.copy(alpha = 0.8f),
+            )
+        }
+        PopupDivider()
+        PanelLink("手动标记", "片头 / 片尾") { manual = true }
+        PopupDivider()
+        PopupToggleHeader(
+            label = "在线获取片头片尾 · 全局",
+            checked = skip.onlineEnabled,
+            onToggle = { skipActions.onSetOnlineEnabled(!skip.onlineEnabled) },
+        )
+        if (skip.onlineEnabled && skip.onlineStatus.isNotBlank()) {
+            Text(skip.onlineStatus, style = AppTypography.caption.regular, color = PlayerVideoPalette.sub)
+        }
+        return
     }
-    PopupDivider()
-    PopupToggleHeader(
-        label = "在线获取片头片尾（全局）",
-        checked = skip.onlineEnabled,
-        onToggle = { skipActions.onSetOnlineEnabled(!skip.onlineEnabled) },
-    )
-    Text(
-        skip.onlineStatus + "。自定义优先，保存 0 表示禁用对应片段。",
-        style = AppTypography.caption.regular,
-        color = Color.White.copy(alpha = 0.6f),
-    )
-    PopupDivider()
+    PanelHeading("手动标记", "返回") { manual = false }
+    Text("自定义优先，保存 0 可禁用对应片段。", style = AppTypography.caption.medium, color = PlayerVideoPalette.sub)
     GroupLabel("片头 · ${skip.introSource}")
     SkipTimeField(
         label = "开始时间",
@@ -324,7 +335,7 @@ private fun SkipTimeField(
                         shape = AppShapes.thumb,
                         fill = Color.White.copy(alpha = 0.055f),
                         border = Color.White.copy(alpha = 0.13f),
-                    ).padding(horizontal = 11.dp, vertical = 10.dp),
+                    ).padding(horizontal = 7.dp, vertical = 6.dp),
             ) {
                 BasicTextField(
                     value = value,
@@ -364,7 +375,7 @@ private fun SkipTimeField(
                 style = AppTypography.caption.strong,
                 color = accent.accent,
                 modifier =
-                    Modifier.noRippleClickable { expanded = !expanded }.padding(
+                    Modifier.pressable(onClick = { expanded = !expanded }).padding(
                         horizontal = 6.dp,
                         vertical = 12.dp,
                     ),

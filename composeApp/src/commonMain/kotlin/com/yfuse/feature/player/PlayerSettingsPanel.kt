@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +17,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -35,21 +34,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaConnection
-import com.yfuse.core.designsystem.CinemaSelectionCheck
-import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
-import com.yfuse.core.designsystem.cinemaMotion
-import com.yfuse.core.designsystem.cinemaSelectionTarget
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.overlayAction
+import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.MediaSpecBadge
 import com.yfuse.core.model.ShortDramaMode
 import kotlin.math.abs
@@ -164,6 +162,12 @@ internal fun SettingsPanel(
         )
     }
     var advancedPage by remember(kind) { mutableStateOf(AdvancedPage.Root) }
+    var backPage by remember(kind) { mutableStateOf(AdvancedPage.Root) }
+
+    fun goBack() {
+        advancedPage = backPage
+        backPage = AdvancedPage.Root
+    }
     var problemOpen by remember { mutableStateOf(false) }
     if (problemOpen) PlaybackProblemDialog(playback) { problemOpen = false }
     val discNavigationRevision = ActiveDiscNavigation.revision.collectAsState()
@@ -171,27 +175,52 @@ internal fun SettingsPanel(
     PlayerPopupPanel(
         onDismiss = onDismiss,
         modifier = modifier,
-        narrow = kind == SettingsPanelKind.Tracks || kind == SettingsPanelKind.Skip,
+        panelWidth =
+            when (kind) {
+                SettingsPanelKind.Tracks -> if (trackPanelMode == TrackPanelMode.Audio) 236.dp else 250.dp
+                SettingsPanelKind.More -> 260.dp
+                SettingsPanelKind.Danmaku, SettingsPanelKind.Cast -> 232.dp
+                SettingsPanelKind.Skip -> 246.dp
+            },
         paneTitle = settingsPanelTitle(kind, trackPanelMode),
     ) {
         PlatformBackHandler(
             enabled =
                 kind == SettingsPanelKind.More && advancedPage != AdvancedPage.Root && !problemOpen,
         ) {
-            advancedPage = advancedPage.parentPage
+            goBack()
         }
         // Two transitions, because this shell has two axes of change: one popup kind hands
         // over to another here, and 更多 goes a level deeper and comes back inside [MorePanel].
         val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
         Column(Modifier.weight(1f, fill = false)) {
             if (kind == SettingsPanelKind.Tracks && trackPanelMode == TrackPanelMode.Subtitle) {
-                CompactChoiceGrid(
-                    options = SubtitlePage.entries.map { it.label },
-                    selectedIndex = subtitlePage.ordinal,
-                    columns = SubtitlePage.entries.size,
-                    highlighted = true,
-                    onSelect = { subtitlePage = SubtitlePage.entries[it] },
-                )
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    SubtitlePage.entries.forEach { page ->
+                        val active = page == subtitlePage
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .pressable(role = Role.Tab, onClick = { subtitlePage = page })
+                                .semantics { selected = active }
+                                .heightIn(min = 34.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                page.label,
+                                style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
+                                color = if (active) PlayerChoiceMint else PlayerVideoPalette.body,
+                            )
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(if (active) 0.50f else 1f)
+                                    .height(if (active) 2.dp else 0.5.dp)
+                                    .background(if (active) PlayerChoiceMint else Color.White.copy(alpha = 0.14f)),
+                            )
+                        }
+                    }
+                }
                 PlatformBackHandler(enabled = subtitlePage != SubtitlePage.Tracks) {
                     subtitlePage = SubtitlePage.Tracks
                 }
@@ -242,8 +271,9 @@ internal fun SettingsPanel(
                     SettingsPanelKind.More ->
                         MorePanel(
                             advancedPage = advancedPage,
-                            recentTools = recentTools,
+                            onBack = { goBack() },
                             onAdvancedPage = {
+                                backPage = advancedPage
                                 rememberTool(it)
                                 advancedPage = it
                             },
@@ -357,7 +387,7 @@ private fun SettingsKindHost(
             }
         Column(
             Modifier.fillMaxWidth().then(sizeAware),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             content(current, currentMode, panelScroll)
         }
@@ -429,73 +459,18 @@ internal fun SourcePickerPopup(
     PlayerPopupPanel(
         onDismiss = onDismiss,
         modifier = modifier,
-        compact = true,
+        panelWidth = 224.dp,
         paneTitle = "播放服务器",
     ) {
-        val palette = LocalPalette.current
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${options.size} 个可用",
-                style = AppTypography.caption.strong,
-                color = Color.White.copy(alpha = 0.86f),
-            )
-            Text(
-                "切换不改变播放进度",
-                style = AppTypography.caption.medium,
-                color = palette.sub,
-            )
-        }
-        CinemaSelectionGroup(palette.text) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                options.sortedByDescending { it.first == selectedId }.forEach { (id, label) ->
-                    androidx.compose.runtime.key(id) {
-                        val selected = id == selectedId
-                        Column(
-                            Modifier
-                                .widthIn(min = 116.dp, max = 150.dp)
-                                .cinemaSelectionTarget(id, selected)
-                                .playerChoiceFeedback(
-                                    selected = selected,
-                                    shape = AppShapes.card,
-                                    role = Role.RadioButton,
-                                    onClickLabel = label,
-                                    onClick = { onSelect(id) },
-                                ).padding(horizontal = 11.dp, vertical = 10.dp),
-                        ) {
-                            if (cinemaMotion()) CinemaSelectionCheck(selected, palette.text)
-                            Text(
-                                label,
-                                style = AppTypography.body.strong,
-                                color = if (selected) palette.text else palette.body,
-                                maxLines = 1,
-                            )
-                            Text(
-                                if (selected) "当前线路" else "可用线路",
-                                style = AppTypography.caption.medium,
-                                color = if (selected) palette.text else palette.sub,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
-                    }
+        PanelHeading("播放线路", "${options.size} 条")
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            options.sortedByDescending { it.first == selectedId }.forEach { (id, label) ->
+                androidx.compose.runtime.key(id) {
+                    PopupDivider()
+                    OptionRow(label, id == selectedId, onClick = { onSelect(id) })
                 }
             }
         }
-        Text(
-            "播放失败时会自动切换到下一条可用线路",
-            style = AppTypography.caption.medium,
-            color = palette.sub,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 9.dp),
-        )
     }
 }
 
@@ -512,10 +487,11 @@ internal fun SpeedPickerPopup(
         onDismiss = onDismiss,
         modifier = modifier,
         compact = true,
-        narrow = true,
+        panelWidth = 204.dp,
         paneTitle = "播放速度",
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            PanelHeading("播放速度", speedLabel(selectedSpeed))
             CompactChoiceGrid(
                 options = speeds.map(::speedLabel),
                 selectedIndex = speeds.indexOf(selectedSpeed),
@@ -545,13 +521,11 @@ internal fun CompactChoiceGrid(
                 rowOptions.forEachIndexed { columnIndex, label ->
                     val index = rowIndex * columns + columnIndex
                     val selected = index == selectedIndex
-                    val shape = if (highlighted) AppShapes.thumb else AppShapes.pill
+                    val shape = AppShapes.thumb
                     Box(
                         Modifier
                             .weight(1f)
-                            .then(
-                                if (highlighted && selected) Modifier.background(PlayerChoiceMint, shape) else Modifier,
-                            ).heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
+                            .heightIn(min = 32.dp)
                             .playerChoiceFeedback(
                                 selected = selected,
                                 shape = shape,
@@ -565,7 +539,7 @@ internal fun CompactChoiceGrid(
                             style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
                             color =
                                 when {
-                                    highlighted && selected -> PlayerChoiceInk
+                                    highlighted && selected -> PlayerChoiceMint
                                     selected -> palette.text
                                     else -> palette.body
                                 },

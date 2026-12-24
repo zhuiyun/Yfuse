@@ -72,10 +72,10 @@ import kotlin.math.abs
 internal val PlayerPanelWidth = 340.dp
 
 /** Compact floating settings popover. Search, chat, and episode lists keep their drawers. */
-internal val PlayerPopupWidth = 320.dp
+internal val PlayerPopupWidth = 250.dp
 internal val PlayerPopupBottomClearance = 66.dp
 
-private val PlayerPopupCompactMaxHeight = 190.dp
+private val PlayerPopupCompactMaxHeight = 195.dp
 
 private val PlayerPopupMaxHeight = 252.dp
 
@@ -88,8 +88,9 @@ private val OpaquePlayerPalette = PlayerVideoMaterial.contentPalette(DarkPalette
 /** The side drawer and episode strip are flush against one edge of the window. */
 internal val PlayerPanelShape =
     RoundedCornerShape(topStart = PlayerPopupShape.radius, bottomStart = PlayerPopupShape.radius)
-internal val EpisodeStripShape =
-    RoundedCornerShape(topStart = PlayerPopupShape.radius, topEnd = PlayerPopupShape.radius)
+internal val EpisodeStripShape = RoundedCornerShape(16.dp)
+private val CompactPanelShape = RoundedCornerShape(17.dp)
+private val CompactPanelMaterial = PlayerVideoMaterial.copy(tintRgb = 0x191918, opacity = 0.92f)
 
 @Composable
 private fun playerPanelPalette(): Palette {
@@ -98,12 +99,12 @@ private fun playerPanelPalette(): Palette {
 }
 
 @Composable
-internal fun Modifier.playerPanelGlass(shape: Shape = PlayerPopupShape): Modifier =
-    mutedGlassPanel(
+internal fun Modifier.playerPanelGlass(shape: Shape = CompactPanelShape): Modifier =
+    excludePlayerComments().mutedGlassPanel(
         shape,
         samplePage = false,
         dark = true,
-        materialOverride = PlayerVideoMaterial,
+        materialOverride = CompactPanelMaterial,
         translucentOverVideo = !LocalMotionBudget.current.reduced,
     )
 
@@ -361,7 +362,7 @@ internal fun PlayerPopupPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    narrow: Boolean = false,
+    panelWidth: androidx.compose.ui.unit.Dp = PlayerPopupWidth,
     /** What a screen reader announces the popup as; see [PlayerSidePanel] for why it needs one. */
     paneTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -464,17 +465,8 @@ internal fun PlayerPopupPanel(
     val shownPaneTitle = paneTitle
     Column(
         modifier
-            .width(
-                playerPanelWidth(
-                    if (narrow && compact) {
-                        244.dp
-                    } else if (narrow) {
-                        292.dp
-                    } else {
-                        PlayerPopupWidth
-                    },
-                ),
-            ).dialogMotion(
+            .width(playerPanelWidth(panelWidth))
+            .dialogMotion(
                 drag = drag.takeIf { !reduceMotionByUser },
                 controlBounds = origin?.takeIf { morph }?.current(),
                 morphControlSize = morph,
@@ -482,7 +474,7 @@ internal fun PlayerPopupPanel(
                 progress() * (1f - backOffset * 0.25f)
             }.heightIn(
                 max = if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight,
-            ).shadow(Shadows.playerSheet, PlayerPopupShape)
+            ).shadow(Shadows.playerSheet, CompactPanelShape)
             .playerPanelGlass()
             .semantics { shownPaneTitle?.let { this.paneTitle = it } }
             // Taps inside the popup must not reach the dismiss catcher behind it.
@@ -490,7 +482,7 @@ internal fun PlayerPopupPanel(
             // Padding only; see [GlassDialog] for why the keyboard is not driven by scroll.
             .imePadding()
             .then(if (reduceMotionByUser) Modifier else Modifier.nestedScroll(drag))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Top,
         content = {
             CompositionLocalProvider(

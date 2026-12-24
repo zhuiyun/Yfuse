@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -23,8 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -33,17 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.liveStatus
-import com.yfuse.core.designsystem.motionAwareScrollTo
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
 import com.yfuse.core.designsystem.touchTarget
-import com.yfuse.core.model.AudioTrackInfo
-import com.yfuse.core.model.MediaSpecBadge
-import com.yfuse.core.model.toSpecBadges
 import com.yfuse.core.playback.AudioEnhancementMode
 import kotlin.math.roundToInt
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -99,44 +91,28 @@ internal fun TracksPanel(
         (state.subtitleTracks.isNotEmpty() || aiVisible)
     ) {
         if (subtitlePage == SubtitlePage.Tracks) {
-            // Where the selected track sits, taken once per opening: in a long list
-            // it is otherwise below the fold, and it is the one row worth seeing.
-            var selectedSubtitleSpan by remember(trackPanelMode) { mutableStateOf<IntRange?>(null) }
-            LaunchedEffect(selectedSubtitleSpan) {
-                val span = selectedSubtitleSpan ?: return@LaunchedEffect
-                val viewport = panelScroll.viewportSize
-                if (viewport > 0 && span.last > viewport) {
-                    val height = span.last - span.first
-                    panelScroll.motionAwareScrollTo(span.first - (viewport - height) / 2, reduceMotion)
-                }
-            }
-            GroupLabel("主字幕")
-            OptionRow(
-                "关闭",
-                !aiVisible && state.subtitleTracks.none { it.selected },
-                onClick = {
-                    remoteSubtitleActions.translation.onHide()
-                    onSelectSubtitle(EngineTrack.OFF)
+            val subtitleNames = listOf("关闭") + state.subtitleTracks.map { it.label }
+            PanelPicker(
+                "主字幕",
+                subtitleNames,
+                if (aiVisible) {
+                    -1
+                } else {
+                    state.subtitleTracks.indexOfFirst { it.selected } +
+                        1
                 },
-            )
-            state.subtitleTracks.forEach { track ->
-                OptionRow(
-                    track.label,
-                    !aiVisible && track.selected,
-                    onClick = {
-                        remoteSubtitleActions.translation.onHide()
-                        onSelectSubtitle(track.id)
-                    },
-                    modifier =
-                        if (!aiVisible && track.selected && selectedSubtitleSpan == null) {
-                            Modifier.onGloballyPositioned { coordinates ->
-                                val top = coordinates.positionInParent().y.roundToInt()
-                                selectedSubtitleSpan = top..(top + coordinates.size.height)
-                            }
-                        } else {
-                            Modifier
-                        },
-                )
+            ) { index ->
+                remoteSubtitleActions.translation.onHide()
+                onSelectSubtitle(state.subtitleTracks.getOrNull(index - 1)?.id ?: EngineTrack.OFF)
+            }
+            if (!aiVisible && subtitleControls.secondarySupported) {
+                PanelPicker(
+                    "第二字幕",
+                    subtitleNames,
+                    state.subtitleTracks.indexOfFirst { it.id == subtitleControls.secondaryTrackId } + 1,
+                ) { index ->
+                    subtitleActions.onSecondaryTrack(state.subtitleTracks.getOrNull(index - 1)?.id ?: EngineTrack.OFF)
+                }
             }
             // 同步 right under the track it moves: a line out of step is the thing
             // people open this panel to fix, and it used to sit below the dual layouts.
@@ -153,28 +129,14 @@ internal fun TracksPanel(
                 )
             }
             if (!aiVisible) {
-                GroupLabel("副字幕")
-                subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
                 if (subtitleControls.secondarySupported) {
-                    OptionRow(
-                        "关闭",
-                        subtitleControls.secondaryTrackId == null,
-                        onClick = { subtitleActions.onSecondaryTrack(EngineTrack.OFF) },
-                    )
-                    state.subtitleTracks.forEach { track ->
-                        OptionRow(
-                            track.label,
-                            subtitleControls.secondaryTrackId == track.id,
-                            onClick = { subtitleActions.onSecondaryTrack(track.id) },
-                        )
-                    }
-                    GroupLabel("双字幕方案 · 主上副下")
-                    DualSubtitleLanguagePair.entries.forEach { pair ->
-                        OptionRow(
-                            pair.label,
-                            selected = false,
-                            onClick = { subtitleActions.onLanguagePair(pair) },
-                        )
+                    var layouts by remember { mutableStateOf(false) }
+                    PanelLink("双字幕方案", "主上副下") { layouts = !layouts }
+                    if (layouts) {
+                        subtitleControls.dualLayoutNote?.let { UnsupportedSubtitleControl(it) }
+                        DualSubtitleLanguagePair.entries.forEach { pair ->
+                            OptionRow(pair.label, false, onClick = { subtitleActions.onLanguagePair(pair) })
+                        }
                     }
                     if (
                         subtitleControls.secondaryTrackId != null &&
@@ -212,10 +174,56 @@ internal fun TracksPanel(
                 )
             }
         } else if (subtitlePage == SubtitlePage.Style) {
-            GroupLabel("字幕样式")
+            if (subtitleControls.scaleAvailable) {
+                val scales = listOf(0.8f, 1f, 1.25f, 1.5f)
+                PanelSlider(
+                    "字号",
+                    scales.map {
+                        "${(it * 100).roundToInt()}%" to (it == subtitleControls.scale)
+                    },
+                ) { subtitleActions.onScale(scales[it]) }
+            }
+            if (subtitleControls.positionAvailable) {
+                val positions = listOf(0.76f, 0.88f, 0.92f, 0.96f)
+                PanelSlider(
+                    "垂直位置",
+                    positions.map {
+                        "${(it * 100).roundToInt()}%" to (it == subtitleControls.position)
+                    },
+                ) { subtitleActions.onPosition(positions[it]) }
+            }
             if (subtitleControls.appearanceAvailable) {
                 val appearance = subtitleControls.appearance
-                val outline = Color(appearance.outlineColorArgb.toInt())
+                val colors = listOf(0xFFFFFFFFL, 0xFFFFF2CCL, 0xFFBFE3FFL, 0xFFBFFFD0L)
+                PanelPicker(
+                    "文字颜色",
+                    listOf("白色", "暖黄", "浅蓝", "浅绿"),
+                    colors.indexOf(appearance.textColorArgb),
+                ) {
+                    subtitleActions.onTextColor(colors[it])
+                }
+                PopupToggleHeader("描边", appearance.outlineWidth > 0f) {
+                    subtitleActions.onOutlineWidth(
+                        if (appearance.outlineWidth >
+                            0f
+                        ) {
+                            0f
+                        } else {
+                            2f
+                        },
+                    )
+                }
+                PopupToggleHeader("背景", appearance.backgroundColorArgb != 0L) {
+                    subtitleActions.onBackgroundColor(
+                        if (appearance.backgroundColorArgb !=
+                            0L
+                        ) {
+                            0L
+                        } else {
+                            0x66000000L
+                        },
+                    )
+                }
                 Text(
                     "字幕预览",
                     color = Color(appearance.textColorArgb.toInt()),
@@ -226,7 +234,11 @@ internal fun TracksPanel(
                                 if (appearance.outlineWidth >
                                     0f
                                 ) {
-                                    Shadow(outline, Offset.Zero, appearance.outlineWidth)
+                                    Shadow(
+                                        Color(appearance.outlineColorArgb.toInt()),
+                                        Offset.Zero,
+                                        appearance.outlineWidth,
+                                    )
                                 } else {
                                     null
                                 },
@@ -234,62 +246,28 @@ internal fun TracksPanel(
                     modifier = Modifier.background(Color(appearance.backgroundColorArgb.toInt())).padding(6.dp),
                 )
             }
-            if (
-                subtitleControls.scaleAvailable &&
+            if (subtitleControls.scaleAvailable &&
                 subtitleControls.brightnessAvailable &&
                 subtitleControls.positionAvailable
             ) {
-                SubtitleStylePreset.entries
-                    .filterNot { it == SubtitleStylePreset.Custom }
-                    .forEach { preset ->
-                        OptionRow(
-                            preset.label,
-                            subtitleControls.stylePreset == preset,
-                            onClick = { subtitleActions.onStylePreset(preset) },
-                        )
-                    }
+                val presets = SubtitleStylePreset.entries.filterNot { it == SubtitleStylePreset.Custom }
+                PanelPicker(
+                    "样式预设",
+                    presets.map {
+                        it.label
+                    },
+                    presets.indexOf(subtitleControls.stylePreset),
+                ) { subtitleActions.onStylePreset(presets[it]) }
             } else {
                 UnsupportedSubtitleControl(subtitleControls.unavailableReason)
             }
-            GroupLabel("字幕区域")
-            SubtitleRegion.entries.forEach { region ->
-                OptionRow(
-                    region.label,
-                    subtitleControls.region == region,
-                    onClick = { subtitleActions.onRegion(region) },
-                )
-            }
-            Text(
-                "黑边不足时回到画面内；部分图片、定位与特效字幕保留原排版。",
-                style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.68f),
-            )
-            GroupLabel("画面内字幕位置")
-            if (subtitleControls.positionAvailable) {
-                listOf(0.76f to "靠上", 0.88f to "居中偏下", 0.92f to "标准", 0.96f to "靠下")
-                    .forEach { (position, label) ->
-                        OptionRow(
-                            label,
-                            subtitleControls.position == position,
-                            onClick = { subtitleActions.onPosition(position) },
-                        )
-                    }
-            } else {
-                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-            }
-            GroupLabel("字幕大小")
-            if (subtitleControls.scaleAvailable) {
-                listOf(0.8f to "小", 1f to "标准", 1.25f to "大", 1.5f to "特大")
-                    .forEach { (scale, label) ->
-                        OptionRow(
-                            label,
-                            subtitleControls.scale == scale,
-                            onClick = { subtitleActions.onScale(scale) },
-                        )
-                    }
-            } else {
-                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
-            }
+            PanelPicker(
+                "字幕区域",
+                SubtitleRegion.entries.map {
+                    it.label
+                },
+                subtitleControls.region.ordinal,
+            ) { subtitleActions.onRegion(SubtitleRegion.entries[it]) }
             if (subtitleControls.secondarySupported || aiVisible) {
                 if (subtitleControls.independentScaleAvailable) {
                     GroupLabel("副字幕字号")
@@ -314,64 +292,40 @@ internal fun TracksPanel(
                     )
                 }
             }
-            GroupLabel("HDR 字幕亮度")
             if (subtitleControls.brightnessAvailable) {
-                listOf(0.4f to "40%", 0.6f to "60%", 0.8f to "80%", 1f to "100%")
-                    .forEach { (brightness, label) ->
-                        OptionRow(
-                            label,
-                            subtitleControls.brightness == brightness,
-                            onClick = { subtitleActions.onBrightness(brightness) },
-                        )
-                    }
-            } else {
-                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+                val levels = listOf(0.4f, 0.6f, 0.8f, 1f)
+                PanelSlider(
+                    "HDR 亮度",
+                    levels.map {
+                        "${(it * 100).roundToInt()}%" to (it == subtitleControls.brightness)
+                    },
+                ) { subtitleActions.onBrightness(levels[it]) }
             }
-            GroupLabel("字幕颜色")
             if (subtitleControls.appearanceAvailable) {
-                listOf(
-                    0xFFFFFFFFL to "白色",
-                    0xFFFFF2CCL to "暖黄",
-                    0xFFBFE3FFL to "浅蓝",
-                    0xFFBFFFD0L to "浅绿",
-                ).forEach { (color, label) ->
-                    OptionRow(
-                        label,
-                        subtitleControls.appearance.textColorArgb == color,
-                        onClick = { subtitleActions.onTextColor(color) },
-                    )
+                val appearance = subtitleControls.appearance
+                val widths = listOf(0f, 1f, 2f, 4f)
+                val backgrounds = listOf(0L, 0x66000000L, 0x99000000L)
+                PanelPicker(
+                    "背景透明度",
+                    listOf("透明", "半透明黑", "深色背景"),
+                    backgrounds.indexOf(appearance.backgroundColorArgb),
+                ) {
+                    subtitleActions.onBackgroundColor(backgrounds[it])
                 }
-                GroupLabel("字幕背景")
-                listOf(
-                    0x00000000L to "透明",
-                    0x66000000L to "半透明黑",
-                    0x99000000L to "深色背景",
-                ).forEach { (color, label) ->
-                    OptionRow(
-                        label,
-                        subtitleControls.appearance.backgroundColorArgb == color,
-                        onClick = { subtitleActions.onBackgroundColor(color) },
-                    )
+                PanelPicker("描边宽度", listOf("关闭", "细", "标准", "粗"), widths.indexOf(appearance.outlineWidth)) {
+                    subtitleActions.onOutlineWidth(widths[it])
                 }
-                GroupLabel("字幕描边")
-                listOf(0f to "关闭", 1f to "细", 2f to "标准", 4f to "粗")
-                    .forEach { (width, label) ->
-                        OptionRow(
-                            label,
-                            subtitleControls.appearance.outlineWidth == width,
-                            onClick = { subtitleActions.onOutlineWidth(width) },
-                        )
-                    }
-                listOf(0xFF000000L to "黑色描边", 0xFFFFFFFFL to "白色描边")
-                    .forEach { (color, label) ->
-                        OptionRow(
-                            label,
-                            subtitleControls.appearance.outlineColorArgb == color,
-                            onClick = { subtitleActions.onOutlineColor(color) },
-                        )
-                    }
-            } else {
-                UnsupportedSubtitleControl(subtitleControls.unavailableReason)
+                PanelPicker(
+                    "描边颜色",
+                    listOf("黑色", "白色"),
+                    if (appearance.outlineColorArgb ==
+                        0xFF000000L
+                    ) {
+                        0
+                    } else {
+                        1
+                    },
+                ) { subtitleActions.onOutlineColor(if (it == 0) 0xFF000000L else 0xFFFFFFFFL) }
             }
         }
     } else if (trackPanelMode == TrackPanelMode.Subtitle &&
@@ -510,22 +464,48 @@ internal fun TracksPanel(
             remoteSubtitles.message?.let { UnsupportedSubtitleControl(it) }
         }
     } else if (state.audioTracks.isNotEmpty()) {
-        CinemaSelectionGroup(rememberAccentColorsForSurface(dark = true).accent) {
-            Column {
-                state.audioTracks.forEach { track ->
-                    androidx.compose.runtime.key(track.id) {
-                        val specBadges = remember(track) { track.toAudioSpecBadges() }
-                        OptionRow(
-                            track.label,
-                            track.selected,
-                            onClick = { onSelectAudio(track.id) },
-                            specBadges = specBadges,
-                            selectionKey = track.id,
-                        )
-                    }
-                }
+        var expanded by remember { mutableStateOf(false) }
+        com.yfuse.core.designsystem
+            .PlatformBackHandler(enabled = expanded) { expanded = false }
+        if (expanded) {
+            PanelHeading("音频增强", "返回") { expanded = false }
+            CompactChoiceGrid(
+                AudioEnhancementMode.entries.map {
+                    it.label
+                },
+                audioControls.enhancement.ordinal,
+                2,
+                highlighted = true,
+            ) {
+                audioActions.onEnhancement(AudioEnhancementMode.entries[it])
             }
+            Text("开启音频增强后将关闭原码直通。", style = AppTypography.caption.medium, color = PlayerVideoPalette.sub)
+            return
         }
+        PanelHeading("音轨", "${state.audioTracks.size} 条")
+        state.audioTracks.forEachIndexed { index, track ->
+            val name =
+                when (track.label.trim().lowercase()) {
+                    "chi", "zho", "zh", "cmn" -> "中文"
+                    "eng", "en" -> "英语"
+                    "jpn", "ja" -> "日语"
+                    else -> track.label.ifBlank { track.language ?: "音轨 ${index + 1}" }
+                }
+            val format =
+                track.codec
+                    ?.substringAfterLast('/')
+                    ?.uppercase()
+                    ?.takeUnless { name.contains(it, true) }
+            PopupDivider()
+            OptionRow(
+                listOfNotNull(name, format).joinToString("  ·  "),
+                track.selected,
+                onClick = { onSelectAudio(track.id) },
+                detailLabel = if (track.selected) null else "音轨 ${index + 1}",
+                selectionKey = track.id,
+            )
+        }
+        PopupDivider()
         if (audioControls.available) {
             // Telemetry, so it is not in the projection the rest of this page
             // reads; derived from the live state here keeps the page itself
@@ -555,7 +535,7 @@ internal fun TracksPanel(
                 coarseStepMs = AUDIO_DELAY_COARSE_STEP_MS,
                 limitMs = AUDIO_DELAY_LIMIT_MS,
                 stepLabel = ::audioDelayStepLabel,
-                valueLabel = ::audioDelayLabel,
+                valueLabel = { if (it == 0L) "0 ms" else audioDelayLabel(it) },
                 onChange = audioActions.onDelay,
             )
         } else {
@@ -565,32 +545,11 @@ internal fun TracksPanel(
                 color = Color.White.copy(alpha = 0.68f),
             )
         }
-        var expanded by remember { mutableStateOf(false) }
-        Text(
-            "音频增强 · ${audioControls.enhancement.label}  ${if (expanded) "▴" else "▾"}",
-            style = AppTypography.body.medium,
-            color = Color.White,
-            modifier = Modifier.fillMaxWidth().pressable(onClick = { expanded = !expanded }).touchTarget(),
-        )
-        if (expanded && audioControls.enhancementAvailable) {
-            AudioEnhancementMode.entries.forEach { mode ->
-                OptionRow(
-                    mode.label,
-                    audioControls.enhancement == mode,
-                    onClick = { audioActions.onEnhancement(mode) },
-                )
-            }
-            Text(
-                "响度均衡会统一不同剧集的主观音量；夜间人声会压缩动态范围。音频增强会关闭原码直通。",
-                style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.68f),
-            )
-        } else if (expanded) {
-            Text(
-                "当前锁定内核不支持音量增强或夜间人声。",
-                style = AppTypography.caption.medium,
-                color = Color.White.copy(alpha = 0.68f),
-            )
+        PopupDivider()
+        if (audioControls.enhancementAvailable) {
+            PanelLink("音频增强", audioControls.enhancement.label) { expanded = true }
+        } else {
+            UnsupportedSubtitleControl("当前播放模式不支持音频增强。")
         }
     } else {
         Text(
@@ -653,7 +612,7 @@ private fun OffsetStepper(
             modifier =
                 Modifier
                     .pressable(enabled = adjusted, onClickLabel = "复位为同步", onClick = { onChange(0L) })
-                    .touchTarget()
+                    .touchTarget(32.dp)
                     .padding(horizontal = Dimens.space.sm, vertical = Dimens.space.xs),
         )
     }
@@ -691,25 +650,10 @@ private fun RowScope.OffsetStep(
         modifier =
             Modifier
                 .weight(1f)
-                .playerChoiceFeedback(selected = false, shape = AppShapes.pill, onClick = onClick)
+                .playerChoiceFeedback(selected = false, shape = AppShapes.thumb, onClick = onClick)
                 .semantics { contentDescription = spoken }
                 .padding(vertical = Dimens.space.sm),
     )
-}
-
-private fun EngineTrack.toAudioSpecBadges(): List<MediaSpecBadge> {
-    val channelHint =
-        when {
-            "7.1" in label -> "7.1"
-            "5.1" in label -> "5.1"
-            else -> null
-        }
-    return AudioTrackInfo(
-        codec = codec,
-        channels = channelHint,
-        language = language,
-        displayTitle = label,
-    ).toSpecBadges()
 }
 
 private const val SUBTITLE_OFFSET_FINE_STEP_MS = 100L
