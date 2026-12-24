@@ -661,7 +661,7 @@ internal fun PlayerSearchField(
                 shape = AppShapes.control,
                 fill = Color.White.copy(alpha = 0.08f),
                 border = Color.White.copy(alpha = 0.20f),
-            ).padding(horizontal = 12.dp, vertical = 10.dp),
+            ).padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

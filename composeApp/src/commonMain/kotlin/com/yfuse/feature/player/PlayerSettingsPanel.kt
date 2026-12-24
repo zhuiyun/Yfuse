@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,6 +171,7 @@ internal fun SettingsPanel(
     PlayerPopupPanel(
         onDismiss = onDismiss,
         modifier = modifier,
+        narrow = kind == SettingsPanelKind.Tracks || kind == SettingsPanelKind.Skip,
         paneTitle = settingsPanelTitle(kind, trackPanelMode),
     ) {
         PlatformBackHandler(
@@ -187,6 +189,7 @@ internal fun SettingsPanel(
                     options = SubtitlePage.entries.map { it.label },
                     selectedIndex = subtitlePage.ordinal,
                     columns = SubtitlePage.entries.size,
+                    highlighted = true,
                     onSelect = { subtitlePage = SubtitlePage.entries[it] },
                 )
                 PlatformBackHandler(enabled = subtitlePage != SubtitlePage.Tracks) {
@@ -509,20 +512,18 @@ internal fun SpeedPickerPopup(
         onDismiss = onDismiss,
         modifier = modifier,
         compact = true,
+        narrow = true,
         paneTitle = "播放速度",
     ) {
-        CompactChoiceGrid(
-            options = speeds.map(::speedLabel),
-            selectedIndex = speeds.indexOf(selectedSpeed),
-            columns = 4,
-            onSelect = { onSelect(speeds[it]) },
-        )
-        Text(
-            "选择后立即生效",
-            style = AppTypography.caption.medium,
-            color = LocalPalette.current.sub,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 9.dp),
-        )
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            CompactChoiceGrid(
+                options = speeds.map(::speedLabel),
+                selectedIndex = speeds.indexOf(selectedSpeed),
+                columns = 3,
+                highlighted = true,
+                onSelect = { onSelect(speeds[it]) },
+            )
+        }
     }
 }
 
@@ -531,6 +532,7 @@ internal fun CompactChoiceGrid(
     options: List<String>,
     selectedIndex: Int,
     columns: Int,
+    highlighted: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -543,13 +545,16 @@ internal fun CompactChoiceGrid(
                 rowOptions.forEachIndexed { columnIndex, label ->
                     val index = rowIndex * columns + columnIndex
                     val selected = index == selectedIndex
+                    val shape = if (highlighted) AppShapes.thumb else AppShapes.pill
                     Box(
                         Modifier
                             .weight(1f)
-                            .heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
+                            .then(
+                                if (highlighted && selected) Modifier.background(PlayerChoiceMint, shape) else Modifier,
+                            ).heightIn(min = com.yfuse.core.designsystem.MinTouchTarget)
                             .playerChoiceFeedback(
                                 selected = selected,
-                                shape = AppShapes.pill,
+                                shape = shape,
                                 role = Role.RadioButton,
                                 onClick = { onSelect(index) },
                             ),
@@ -558,7 +563,12 @@ internal fun CompactChoiceGrid(
                         Text(
                             label,
                             style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
-                            color = if (selected) palette.text else palette.body,
+                            color =
+                                when {
+                                    highlighted && selected -> PlayerChoiceInk
+                                    selected -> palette.text
+                                    else -> palette.body
+                                },
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                         )

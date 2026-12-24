@@ -1,8 +1,6 @@
 package com.yfuse.feature.player
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +39,6 @@ internal fun OnlineSubtitlePanel(
             onApplied()
         }
     }
-    Spacer(Modifier.height(8.dp))
     PlayerSearchField(
         value = state.query,
         onValueChange = actions.onQuery,
@@ -52,7 +49,6 @@ internal fun OnlineSubtitlePanel(
         placeholder = "片名或剧名 S01E01",
         action = if (state.busy) null else AppIcons.Search,
     )
-    Spacer(Modifier.height(6.dp))
     if (state.searching) {
         OptionRow("正在搜索迅雷字幕…", false, onClick = {}, busy = true)
     } else if (state.results.isNotEmpty()) {
@@ -70,12 +66,11 @@ internal fun OnlineSubtitlePanel(
             state.activating -> "正在启用字幕…"
             state.loadingId != null -> "正在下载并校验字幕…"
             state.searching -> null
-            state.results.isEmpty() -> "点搜索后仅将上方关键词发送给迅雷。字幕保存在本机，无需登录。"
+            state.results.isEmpty() -> "仅发送关键词至迅雷，字幕保存在本机。"
             matches.isEmpty() -> "没有符合筛选条件的字幕，可切换到「全部」。"
             else -> "找到 ${matches.size} 条字幕，点选即可在当前影片中使用。"
         }
     if (note != null) {
-        Spacer(Modifier.height(6.dp))
         Text(
             note,
             style = AppTypography.caption.medium,

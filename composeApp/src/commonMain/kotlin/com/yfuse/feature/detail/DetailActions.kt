@@ -99,7 +99,9 @@ import com.yfuse.core.designsystem.ThemeText as Text
 
 private const val EmbyTicksPerSecond = 10_000_000L
 
-internal fun resumeTimeColor(accent: Color): Color = primaryActionContentColor(accent)
+internal fun resumeBadgeFill(accent: Color): Color = lerp(Color.Black, accent.copy(alpha = 1f), 0.30f)
+
+internal fun resumeTimeColor(accent: Color): Color = lerp(Color.White, accent.copy(alpha = 1f), 0.18f)
 
 internal fun formatResumePosition(playPositionTicks: Long): String? {
     if (playPositionTicks <= 0L) return null
@@ -483,7 +485,7 @@ private fun DetailPlayKeys(
                                     .graphicsLayer { alpha = liquid.resumeAlpha(progress = canPlayFromStart) }
                                     .padding(start = 8.dp, end = 5.dp)
                                     .clip(AppShapes.thumb)
-                                    .background(insetFill)
+                                    .background(resumeBadgeFill(accent))
                                     .padding(horizontal = 7.dp, vertical = 3.dp),
                         )
                     }

@@ -130,6 +130,8 @@ sealed interface LibraryIntent {
         val favorite: Boolean,
     ) : LibraryIntent
 
+    data object Resume : LibraryIntent
+
     data object Retry : LibraryIntent
 
     data object Refresh : LibraryIntent
@@ -394,6 +396,12 @@ class LibraryStoreFactory(
             when (intent) {
                 is LibraryIntent.SelectServer -> registry.setDefault(intent.id)
                 is LibraryIntent.ToggleFavorite -> toggleFavorite(intent)
+                LibraryIntent.Resume -> {
+                    val current = state()
+                    if (!current.loading && !current.refreshing && !current.content.isEmpty) {
+                        current.currentServer?.let { load(it, silent = true) }
+                    }
+                }
                 LibraryIntent.Retry, LibraryIntent.Refresh ->
                     state().currentServer?.let {
                         loadedConnection = it.libraryConnection()
@@ -504,11 +512,12 @@ class LibraryStoreFactory(
             server: SavedServer,
             refresh: Boolean = false,
             rotateFeatured: Boolean = false,
+            silent: Boolean = false,
         ) {
             val request = libraryLoad.next()
             val requestCache = ownerCache
             val connection = server.libraryConnection()
-            dispatch(Msg.Loading(refresh = refresh && !state().content.isEmpty))
+            if (!silent) dispatch(Msg.Loading(refresh = refresh && !state().content.isEmpty))
             libraryLoad.launch(request) {
                 var previousCarousel = state().featuredCarousel
                 if (state().content.isEmpty) {
@@ -563,7 +572,7 @@ class LibraryStoreFactory(
                         repo.homeContent(server, initialContent = initialContent) { content ->
                             withContext(mainContext) {
                                 if (ownsLoad(request, connection)) {
-                                    dispatch(Msg.Progress(content.withoutHeldHistory()))
+                                    if (!silent) dispatch(Msg.Progress(content.withoutHeldHistory()))
                                     if (firstProgress) {
                                         firstProgress = false
                                         AppLog.info(
@@ -620,6 +629,7 @@ class LibraryStoreFactory(
                             throwable = error,
                             attributes = mapOf("serverId" to server.id),
                         )
+                        if (silent) return@onFailure
                         val date = currentDate()
                         val currentCarousel = state().featuredCarousel ?: previousCarousel
                         val carousel =

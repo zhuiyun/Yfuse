@@ -216,6 +216,9 @@ internal fun PopupDivider() {
     )
 }
 
+internal val PlayerChoiceMint = Color(0xFF80EFD1)
+internal val PlayerChoiceInk = Color(0xFF10352C)
+
 @Composable
 internal fun PopupToggleHeader(
     label: String,
@@ -236,14 +239,20 @@ internal fun PopupToggleHeader(
     ) {
         Text(
             label,
-            style = AppTypography.section.medium,
+            style = AppTypography.body.medium,
+            modifier = Modifier.weight(1f),
             color = Color.White.copy(alpha = 0.94f),
         )
         // The design system's switch, not Material's: this row is the last place in the player
         // where a stock control was drawing its own knob, its own track and its own ripple over
         // the picture. The row already owns the gesture, which is exactly what [PillSwitch]
         // expects of whoever draws it.
-        PillSwitch(checked)
+        PillSwitch(
+            checked,
+            activeColor = PlayerChoiceMint,
+            checkedThumb = PlayerChoiceInk,
+            inactiveColor = Color(0xFF656565),
+        )
     }
 }
 

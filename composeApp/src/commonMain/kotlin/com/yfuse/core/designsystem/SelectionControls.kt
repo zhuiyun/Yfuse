@@ -275,6 +275,8 @@ internal fun PillSwitch(
     checked: Boolean,
     activeColor: Color? = null,
     modifier: Modifier = Modifier,
+    checkedThumb: Color = Color.White,
+    inactiveColor: Color? = null,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
@@ -289,7 +291,7 @@ internal fun PillSwitch(
             label = "switchKnob",
         ) { isChecked -> if (isChecked) 1f else 0f }
     val trackTint = Color(0xFF8190A2).copy(alpha = if (palette.isDark) 0.38f else 0.28f)
-    val offTrack = if (reduceTransparency) trackTint.compositeOver(palette.background) else trackTint
+    val offTrack = inactiveColor ?: if (reduceTransparency) trackTint.compositeOver(palette.background) else trackTint
     val onTrack = activeColor ?: accent.accent
     val illuminated = floatingLightEnabled()
     val track =
@@ -345,6 +347,10 @@ internal fun PillSwitch(
                     androidx.compose.ui.geometry
                         .CornerRadius(knobHeightPx / 2f)
                 val glassAlpha = if (reduceTransparency) 1f else (1f - 0.42f * inFlight)
+                val thumb =
+                    androidx.compose.ui.graphics
+                        .lerp(Color.White, checkedThumb, p)
+                val lowerThumb = if (checkedThumb == Color.White) Color(0xFFEAF0F7) else thumb
                 // Soft lifted contact shadow under knob
                 drawRoundRect(
                     color = Color(0xFF17263B).copy(alpha = 0.20f),
@@ -358,8 +364,8 @@ internal fun PillSwitch(
                     brush =
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = glassAlpha),
-                                Color(0xFFEAF0F7).copy(alpha = if (reduceTransparency) 1f else glassAlpha * 0.92f),
+                                thumb.copy(alpha = glassAlpha),
+                                lowerThumb.copy(alpha = if (reduceTransparency) 1f else glassAlpha * 0.92f),
                             ),
                             startY = top,
                             endY = top + knobHeightPx,

@@ -75,11 +75,7 @@ internal val PlayerPanelWidth = 340.dp
 internal val PlayerPopupWidth = 320.dp
 internal val PlayerPopupBottomClearance = 66.dp
 
-private val PlayerPopupCompactMinHeight = 124.dp
-
 private val PlayerPopupCompactMaxHeight = 190.dp
-
-private val PlayerPopupMinHeight = 160.dp
 
 private val PlayerPopupMaxHeight = 252.dp
 
@@ -365,6 +361,7 @@ internal fun PlayerPopupPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    narrow: Boolean = false,
     /** What a screen reader announces the popup as; see [PlayerSidePanel] for why it needs one. */
     paneTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -467,15 +464,23 @@ internal fun PlayerPopupPanel(
     val shownPaneTitle = paneTitle
     Column(
         modifier
-            .width(playerPanelWidth(PlayerPopupWidth))
-            .dialogMotion(
+            .width(
+                playerPanelWidth(
+                    if (narrow && compact) {
+                        244.dp
+                    } else if (narrow) {
+                        292.dp
+                    } else {
+                        PlayerPopupWidth
+                    },
+                ),
+            ).dialogMotion(
                 drag = drag.takeIf { !reduceMotionByUser },
                 controlBounds = origin?.takeIf { morph }?.current(),
                 morphControlSize = morph,
             ) {
                 progress() * (1f - backOffset * 0.25f)
             }.heightIn(
-                min = if (compact) PlayerPopupCompactMinHeight else PlayerPopupMinHeight,
                 max = if (compact) PlayerPopupCompactMaxHeight else PlayerPopupMaxHeight,
             ).shadow(Shadows.playerSheet, PlayerPopupShape)
             .playerPanelGlass()
@@ -485,7 +490,7 @@ internal fun PlayerPopupPanel(
             // Padding only; see [GlassDialog] for why the keyboard is not driven by scroll.
             .imePadding()
             .then(if (reduceMotionByUser) Modifier else Modifier.nestedScroll(drag))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Top,
         content = {
             CompositionLocalProvider(

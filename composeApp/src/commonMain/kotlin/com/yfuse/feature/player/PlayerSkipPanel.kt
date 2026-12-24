@@ -36,10 +36,11 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.DarkPalette
 import com.yfuse.core.designsystem.RollingNumber
-import com.yfuse.core.designsystem.SegmentedRow
 import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.rememberAccentColorsForSurface
+import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /**
@@ -116,21 +117,29 @@ internal fun SkipPanel(
             )
         },
     )
-    SegmentedRow(
-        options = listOf("显示跳过按钮", "自动跳过"),
-        selectedIndex = if (skip.mode == SkipMode.Auto) 1 else 0,
-        onSelect = { index ->
-            skipActions.onSelectMode(
-                if (index == 0) SkipMode.Button else SkipMode.Auto,
-            )
-        },
-    )
+    var showExplanation by remember { mutableStateOf(false) }
+    if (enabled) {
+        CompactChoiceGrid(
+            options = listOf("显示跳过按钮", "自动跳过"),
+            selectedIndex = if (skip.mode == SkipMode.Auto) 1 else 0,
+            columns = 2,
+            highlighted = true,
+            onSelect = { skipActions.onSelectMode(if (it == 0) SkipMode.Button else SkipMode.Auto) },
+        )
+    }
     Text(
-        "只对${skip.seriesName ?: "本剧"}生效，其他影视沿用「设置 → 播放 → 片头片尾」。" +
-            "自动跳过遇到 15 秒内的片头、短剧的片头或一开场就是片头时直接跳过，可撤销。",
-        style = AppTypography.caption.regular,
-        color = Color.White.copy(alpha = 0.6f),
+        "${if (showExplanation) "▾" else "▸"}  仅对${skip.seriesName ?: "本剧"}生效",
+        style = AppTypography.caption.medium,
+        color = Color.White.copy(alpha = 0.86f),
+        modifier = Modifier.fillMaxWidth().pressable(onClick = { showExplanation = !showExplanation }).touchTarget(),
     )
+    if (showExplanation) {
+        Text(
+            "其他影视沿用「设置 → 播放 → 片头片尾」。自动模式遇到 15 秒内的片头、短剧片头或开场片头会直接跳过，可撤销。",
+            style = AppTypography.caption.regular,
+            color = Color.White.copy(alpha = 0.8f),
+        )
+    }
     PopupDivider()
     PopupToggleHeader(
         label = "在线获取片头片尾（全局）",

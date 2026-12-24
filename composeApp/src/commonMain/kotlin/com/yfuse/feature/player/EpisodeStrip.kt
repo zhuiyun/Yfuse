@@ -1,6 +1,7 @@
 package com.yfuse.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,10 +138,10 @@ internal fun EpisodeStrip(
         modifier
             .fillMaxWidth()
             .playerPanelGlass(EpisodeStripShape)
-            .padding(top = 14.dp, bottom = 16.dp),
+            .padding(top = 4.dp, bottom = 10.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -170,7 +171,7 @@ internal fun EpisodeStrip(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         if (showGrid) {
             EpisodeNumberGrid(
                 cells = remember(episodes, currentIndex) { episodes.toNumberCells(currentIndex) },
@@ -182,14 +183,14 @@ internal fun EpisodeStrip(
                         .fillMaxWidth()
                         .heightIn(max = gridMaxHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = 14.dp),
             )
         } else {
             CinemaSelectionGroup(rememberAccentColorsForSurface(dark = true).accent) {
                 LazyRow(
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 22.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     motionItemsIndexed(
                         items = episodes,
@@ -229,20 +230,21 @@ private fun EpisodeStripCard(
     val accent = rememberAccentColorsForSurface(dark = true)
     Column(
         modifier
-            .width(140.dp)
+            .width(122.dp)
             .noRippleClickable(onClick),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(79.dp)
+                .height(69.dp)
                 .clip(AppShapes.thumb)
+                .then(if (current) Modifier.border(1.5.dp, PlayerChoiceMint, AppShapes.thumb) else Modifier)
                 .background(PlayerTokens.drawerFill),
         ) {
             FallbackImage(
                 urls = episode.artworkUrls(),
                 contentDescription = episode.title,
-                modifier = Modifier.fillMaxWidth().height(79.dp),
+                modifier = Modifier.fillMaxWidth().height(69.dp),
                 fitNarrow = true,
             )
             if (current) {
@@ -251,7 +253,7 @@ private fun EpisodeStripCard(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(79.dp)
+                        .height(69.dp)
                         .background(Color.Black.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -282,13 +284,9 @@ private fun EpisodeStripCard(
         Text(
             episode.title,
             style = if (current) AppTypography.caption.strong else AppTypography.caption.medium,
-            color = if (current) Color.White else Color.White.copy(alpha = 0.82f),
+            color = if (current) PlayerChoiceMint else Color.White.copy(alpha = 0.82f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        episode.caption?.let {
-            Spacer(Modifier.height(2.dp))
-            Text(it, style = AppTypography.caption.regular, color = PlayerVideoPalette.sub, maxLines = 1)
-        }
     }
 }

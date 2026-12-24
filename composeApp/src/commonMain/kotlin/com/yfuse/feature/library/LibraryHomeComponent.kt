@@ -80,7 +80,7 @@ class LibraryHomeComponent(
 
     init {
         lifecycle.doOnResume {
-            if (store.state.contentSource != LibraryContentSource.None) store.accept(LibraryIntent.Retry)
+            if (store.state.contentSource != LibraryContentSource.None) store.accept(LibraryIntent.Resume)
         }
         lifecycle.doOnDestroy(store::dispose)
     }

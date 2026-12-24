@@ -23,11 +23,10 @@ class DetailActionFormattingTest {
     }
 
     @Test
-    fun darkArtworkAccent_usesContrastSafeResumeClockInk() {
-        val source = Color(0xFF142238)
-        val readable = resumeTimeColor(source)
-        assertEquals(Color.White, readable)
-        assertTrue(detailContrastRatio(readable, source) >= 4.5f)
+    fun resumeClockContrastsWithItsOwnBadge() {
+        for (source in listOf(Color(0xFF142238), Color.White, Color.Black, Color.Yellow, Color.Transparent)) {
+            assertTrue(detailContrastRatio(resumeTimeColor(source), resumeBadgeFill(source)) >= 4.5f)
+        }
     }
 
     @Test

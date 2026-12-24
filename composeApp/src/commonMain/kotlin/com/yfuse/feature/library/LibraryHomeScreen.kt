@@ -1002,17 +1002,28 @@ private fun HeroCarousel(
                             AppShapes.pill,
                             onClickLabel = playLabel,
                             onClick = if (series) openDetail else onPlay,
-                        ).glassControlSurface(
-                            GlassSurfaceRole.Clear,
-                            AppShapes.pill,
-                            artworkBackdrop,
-                            darkSurface = true,
+                        ).then(
+                            if (series) {
+                                Modifier.border(1.dp, Color.White.copy(alpha = 0.78f), AppShapes.pill)
+                            } else {
+                                Modifier.glassControlSurface(
+                                    GlassSurfaceRole.Clear,
+                                    AppShapes.pill,
+                                    artworkBackdrop,
+                                    darkSurface = true,
+                                )
+                            },
                         ).padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Text(playLabel, color = Color.White, style = AppTypography.body.strong, maxLines = 1)
+                Text(
+                    playLabel,
+                    color = Color.White,
+                    style = AppTypography.body.strong.copy(shadow = HeroTextShadow),
+                    maxLines = 1,
+                )
             }
             if (reserveRatingSlot) {
                 Spacer(Modifier.height(10.dp))

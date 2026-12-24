@@ -36,7 +36,6 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaSelectionGroup
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
-import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.motionAwareScrollTo
 import com.yfuse.core.designsystem.pressable
@@ -391,6 +390,7 @@ internal fun TracksPanel(
             if (online != null && remoteSubtitles.searchUnavailableReason == null) {
                 CompactChoiceGrid(
                     options = listOf("迅雷字幕", "服务器"),
+                    highlighted = true,
                     selectedIndex = if (serverSearch) 1 else 0,
                     columns = 2,
                     onSelect = { index ->
@@ -526,7 +526,6 @@ internal fun TracksPanel(
                 }
             }
         }
-        GroupLabel("音频同步")
         if (audioControls.available) {
             // Telemetry, so it is not in the projection the rest of this page
             // reads; derived from the live state here keeps the page itself
@@ -550,7 +549,7 @@ internal fun TracksPanel(
                 )
             }
             OffsetStepper(
-                label = "手动调整",
+                label = "音频同步",
                 valueMs = audioControls.delayMs,
                 fineStepMs = AUDIO_DELAY_FINE_STEP_MS,
                 coarseStepMs = AUDIO_DELAY_COARSE_STEP_MS,
@@ -566,8 +565,14 @@ internal fun TracksPanel(
                 color = Color.White.copy(alpha = 0.68f),
             )
         }
-        GroupLabel("音频增强")
-        if (audioControls.enhancementAvailable) {
+        var expanded by remember { mutableStateOf(false) }
+        Text(
+            "音频增强 · ${audioControls.enhancement.label}  ${if (expanded) "▴" else "▾"}",
+            style = AppTypography.body.medium,
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth().pressable(onClick = { expanded = !expanded }).touchTarget(),
+        )
+        if (expanded && audioControls.enhancementAvailable) {
             AudioEnhancementMode.entries.forEach { mode ->
                 OptionRow(
                     mode.label,
@@ -580,7 +585,7 @@ internal fun TracksPanel(
                 style = AppTypography.caption.medium,
                 color = Color.White.copy(alpha = 0.68f),
             )
-        } else {
+        } else if (expanded) {
             Text(
                 "当前锁定内核不支持音量增强或夜间人声。",
                 style = AppTypography.caption.medium,
@@ -633,6 +638,15 @@ private fun OffsetStepper(
     ) {
         GroupLabel(label)
         Text(
+            valueLabel(valueMs),
+            style = AppTypography.caption.strong,
+            color = PlayerChoiceMint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).liveStatus(),
+        )
+        Text(
             "复位",
             style = AppTypography.caption.strong,
             color = if (adjusted) accent.accent else Color.White.copy(alpha = 0.34f),
@@ -653,21 +667,6 @@ private fun OffsetStepper(
                 onChange(steppedOffsetMs(valueMs, step, limitMs))
             }
         }
-        Text(
-            valueLabel(valueMs),
-            style = AppTypography.caption.strong,
-            color = if (adjusted) accent.accent else Color.White.copy(alpha = 0.86f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            // Said after each press, so a step is answered with where it landed.
-            modifier =
-                Modifier
-                    .weight(
-                        1.6f,
-                    ).liveStatus()
-                    .floatingLight(androidx.compose.foundation.shape.CircleShape, adjusted, accent.accent),
-        )
         listOf(fineStepMs, coarseStepMs).forEach { step ->
             OffsetStep(stepLabel(step), spoken = valueLabel(step)) {
                 onChange(steppedOffsetMs(valueMs, step, limitMs))
