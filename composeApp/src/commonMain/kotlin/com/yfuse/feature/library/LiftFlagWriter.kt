@@ -3,9 +3,12 @@ package com.yfuse.feature.library
 import androidx.compose.runtime.mutableStateMapOf
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.personal.toPersonalMediaRef
 import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.UserStateWriter
 import com.yfuse.core.sync.playback.PlaybackSyncManager
+import com.yfuse.core.sync.setFavorite
+import com.yfuse.core.sync.setPlayed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,9 +103,9 @@ class LiftFlagWriter(
             if (requests[operation] !== request || owner != playbackSync?.playbackScopeToken) return@launch
             val result =
                 if (favorite != null) {
-                    writer.setFavorite(server, item.id, item.title, favorite)
+                    writer.setFavorite(server, item.toPersonalMediaRef(server.id), favorite)
                 } else {
-                    writer.setPlayed(server, item.id, item.title, played ?: return@launch)
+                    writer.setPlayed(server, item.toPersonalMediaRef(server.id), played ?: return@launch)
                 }
             if (requests[operation] !== request || owner != playbackSync?.playbackScopeToken) return@launch
             requests.remove(operation)

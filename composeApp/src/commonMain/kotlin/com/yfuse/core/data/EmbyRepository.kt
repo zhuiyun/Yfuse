@@ -517,6 +517,7 @@ class EmbyRepository(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String = "DirectPlay",
+        event: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
     ): Result<Unit> =
         reportPlayback(
             server = server,
@@ -525,7 +526,7 @@ class EmbyRepository(
             positionTicks = positionTicks,
             isPaused = isPaused,
             playMethod = playMethod,
-            phase = PlaybackReportPhase.Progress,
+            phase = PlaybackReportPhase.Progress(event),
         )
 
     suspend fun reportPlaybackStopped(

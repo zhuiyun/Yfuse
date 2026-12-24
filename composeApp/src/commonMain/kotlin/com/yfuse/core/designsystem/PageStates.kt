@@ -79,7 +79,7 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     retryLabel: String = "重试",
     /** Off when the caller already hands the page over (a search or calendar state swap). */
-    animateEntrance: Boolean = true,
+    animateEntrance: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val entrance = rememberEntranceReveal(animateEntrance)
@@ -120,7 +120,7 @@ fun PageHint(
     onAction: (() -> Unit)? = null,
     icon: ImageVector? = AppIcons.Info,
     /** Off when the caller already hands the page over (a search or calendar state swap). */
-    animateEntrance: Boolean = true,
+    animateEntrance: Boolean = false,
     title: String? = null,
     iconContainerSize: androidx.compose.ui.unit.Dp = 56.dp,
     iconContainerShape: androidx.compose.ui.graphics.Shape = AppShapes.pill,
@@ -128,8 +128,6 @@ fun PageHint(
     actionContent: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
-    // Icon, then words, then the way out: the same staggered arrival as loaded content, so
-    // an empty page still feels like it arrived rather than like nothing happened.
     val entrance = rememberEntranceReveal(animateEntrance)
     PageStateBody(modifier) {
         if (icon != null) {
@@ -137,13 +135,13 @@ fun PageHint(
                 Modifier
                     .size(iconContainerSize)
                     .then(entrance.item(0))
-                    .glass(iconContainerShape, palette.card2, palette.border),
+                    .background(LocalAccentColors.current.container.copy(alpha = 0.52f), iconContainerShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = iconTint ?: palette.sub2.copy(alpha = 0.80f),
+                    tint = iconTint ?: LocalAccentColors.current.accent,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -161,7 +159,7 @@ fun PageHint(
             Text(
                 text,
                 style = AppTypography.body.reading,
-                color = palette.sub,
+                color = if (title.isNullOrBlank()) palette.text else palette.sub,
                 textAlign = TextAlign.Center,
                 modifier = entrance.item(if (title.isNullOrBlank()) 1 else 2).widthIn(max = 480.dp).liveStatus(),
             )

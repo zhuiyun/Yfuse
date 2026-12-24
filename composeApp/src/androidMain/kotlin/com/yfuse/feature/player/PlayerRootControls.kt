@@ -290,6 +290,9 @@ internal fun PlayerRootControls(
                                         aliases = target.matchKeys,
                                         serverId = target.serverId,
                                         serverItemId = target.id,
+                                        mediaType = target.mediaType,
+                                        durationMs = target.durationMsHint,
+                                        serverPositionMs = target.resumePositionMs,
                                     )
                                     ?: target.resumePositionMs
                             }?.coerceAtLeast(0L)

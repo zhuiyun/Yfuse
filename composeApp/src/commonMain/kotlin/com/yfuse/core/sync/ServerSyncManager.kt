@@ -3,12 +3,15 @@ package com.yfuse.core.sync
 import com.russhwolf.settings.Settings
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerRegistry
+import com.yfuse.core.ducklog.DucklogServerLists
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import com.yfuse.core.network.knownUnavailableEndpointReason
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.personal.PersonalCollection
+import com.yfuse.core.personal.PersonalMediaRef
 import com.yfuse.core.sync.playback.PlaybackSyncStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -137,6 +140,7 @@ class ServerSyncManager(
     private val settings: Settings,
     private val progressPreferences: ProgressSyncPreferences = ProgressSyncPreferences(settings),
     private val playbackStore: PlaybackSyncStore? = null,
+    private val serverLists: DucklogServerLists? = null,
 ) : UserStateWriter {
     private companion object {
         const val PENDING_KEY = "sync.pending.v1"
@@ -321,6 +325,25 @@ class ServerSyncManager(
                 .forEach { sync(it, force) }
         }
     }
+
+    override fun prepareListEdit(
+        media: PersonalMediaRef,
+        collection: PersonalCollection,
+        value: Boolean,
+    ): (() -> Unit)? {
+        val mirror = serverLists?.edit(media, collection, value) ?: return null
+        val queued =
+            collection == PersonalCollection.History ||
+                (collection == PersonalCollection.Favorite && kindEnabled(SyncMutationKind.Favorite))
+        if (!queued) return mirror
+        mirror()
+        return null
+    }
+
+    internal fun watchLaterEdit(
+        media: PersonalMediaRef,
+        value: Boolean,
+    ): (() -> Unit)? = serverLists?.edit(media, PersonalCollection.WatchLater, value)
 
     override suspend fun setFavorite(
         server: SavedServer,

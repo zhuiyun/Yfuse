@@ -6,6 +6,8 @@ import com.yfuse.core.account.AccountState
 import com.yfuse.core.account.PersonalAutoSync
 import com.yfuse.core.account.PlaybackVaultCipher
 import com.yfuse.core.data.PlaybackProgressProjection
+import com.yfuse.core.ducklog.DucklogResumeCache
+import com.yfuse.core.ducklog.DucklogServerLists
 import com.yfuse.core.personal.PersonalLibraryRepository
 import com.yfuse.core.security.SecureStore
 import com.yfuse.core.security.createSecureStore
@@ -73,6 +75,23 @@ internal fun accountModule(): Module =
                 scope = session.scope,
             ).also { it.start() }
         } onClose { it?.close() }
+        single { DucklogResumeCache() }
+        single { DucklogServerLists(get(), get(), get()) }
+        single {
+            val session = get<ProductSession>()
+            com.yfuse.core.ducklog.DucklogRepository(
+                api =
+                    com.yfuse.core.ducklog
+                        .HttpDucklogApi(get(named("trakt-http"))),
+                secure = get(),
+                owner = session.owner,
+                scope = session.scope,
+                sink = PersonalTraktImportSink(get()),
+                foreground = session.foreground,
+                serverLists = get(),
+                resume = get(),
+            )
+        } onClose { it?.close() }
         single { ProgressSyncPreferences(get()) }
         single { PlaybackSyncStore(get(), personal = get()) }
         single {
@@ -82,7 +101,7 @@ internal fun accountModule(): Module =
                 progressSyncEnabled = { progressPreferences.enabled.value },
             )
         }
-        single { ServerSyncManager(get(), get(), get(), get(), get()) }
+        single { ServerSyncManager(get(), get(), get(), get(), get(), serverLists = get()) }
         single { PlaybackVaultCipher(get(), get(), get()) }
         single {
             PlaybackSyncManager(
@@ -97,6 +116,7 @@ internal fun accountModule(): Module =
                 // Skips servers the monitor has marked as needing re-login or backing off, and
                 // persists the per-server apply backoff across restarts (see PlaybackSyncManager).
                 serverHealth = get(),
+                ducklogResume = get(),
                 settings = get(),
             )
         } onClose { it?.close() }

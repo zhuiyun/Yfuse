@@ -339,14 +339,12 @@ dependencies {
     // is not pulled in.
     implementation(libs.androidx.tvprovider)
 
-    // Phone-only implementation source is compiled for a single source of truth but
-    // never exposed by the TV manifest. compileOnly prevents camera/QR runtimes
-    // entering the TV artifact.
+    // Ducklog pairing displays a QR code on TV. Only the phone scans codes.
+    implementation(libs.zxing.core)
     compileOnly(libs.androidx.camera.core)
     compileOnly(libs.androidx.camera.camera2)
     compileOnly(libs.androidx.camera.lifecycle)
     compileOnly(libs.androidx.camera.view)
-    compileOnly(libs.zxing.core)
 
     implementation(files(ycoreAar))
 }

@@ -1,12 +1,55 @@
 package com.yfuse.core.personal
 
 import com.yfuse.core.data.EmbyRepository
+import com.yfuse.core.model.Episode
+import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.TmdbItem
+import com.yfuse.core.sync.episodeWatchKey
 import com.yfuse.core.sync.watchKey
 import kotlinx.coroutines.CancellationException
+
+internal fun Episode.toPersonalMediaRef(
+    serverId: String,
+    series: MediaDetail?,
+): PersonalMediaRef {
+    val show = series?.takeIf { it.type.equals("Series", true) }
+    val showIds = show?.providerIds.orEmpty()
+    return PersonalMediaRef(
+        mediaKey =
+            if (showIds.watchKey("").startsWith("emby:")) {
+                providerIds.watchKey(id)
+            } else {
+                episodeWatchKey(providerIds, showIds, seasonNumber, indexNumber, id)
+            },
+        title = listOfNotNull(show?.title, name).joinToString(" · ").take(MAX_PERSONAL_MEDIA_TITLE_CHARS),
+        mediaType = "Episode",
+        tmdbId =
+            providerIds.entries
+                .firstOrNull { it.key.equals("tmdb", true) }
+                ?.value
+                ?.toIntOrNull(),
+        serverId = serverId,
+        serverItemId = id,
+    )
+}
+
+fun MediaDetail.toPersonalMediaRef(serverId: String): PersonalMediaRef =
+    PersonalMediaRef(
+        mediaKey = providerIds.watchKey(id),
+        title = title.take(MAX_PERSONAL_MEDIA_TITLE_CHARS),
+        mediaType = type,
+        tmdbId =
+            providerIds.entries
+                .firstOrNull { it.key.equals("tmdb", true) }
+                ?.value
+                ?.toIntOrNull(),
+        year = year,
+        serverId = serverId,
+        serverItemId = id,
+    )
 
 fun MediaItem.toPersonalMediaRef(serverId: String): PersonalMediaRef =
     PersonalMediaRef(
@@ -37,6 +80,7 @@ fun TmdbItem.toPersonalMediaRef(): PersonalMediaRef =
 suspend fun PersonalLibraryRepository.importServerCollections(
     repo: EmbyRepository,
     servers: List<SavedServer>,
+    stillConnected: () -> Boolean = { true },
 ): Result<Int> =
     runCatching {
         val token = scopeToken
@@ -50,6 +94,7 @@ suspend fun PersonalLibraryRepository.importServerCollections(
                 repeat(10) {
                     if (offset < 0) return@repeat
                     val page = repo.libraryItems(server, id, startIndex = offset, limit = 50).getOrThrow()
+                    if (!stillConnected()) throw CancellationException("Server or authorization changed")
                     check(token == scopeToken) { "资料已切换，已停止导入" }
                     page.items.forEach { item ->
                         if (kind == PersonalCollection.WatchLater) {

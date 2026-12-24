@@ -6,6 +6,21 @@ import androidx.compose.ui.graphics.luminance
 import com.yfuse.core.designsystem.artworkPlayButtonColor
 import kotlin.math.abs
 
+private val captionShade = Color(0xFF090F1B)
+internal val detailCaptionShade = captionShade.copy(alpha = 0.78f)
+
+/** Keep the artwork hue, with a blue fallback for greyscale posters. */
+internal fun detailTitleColor(
+    accent: Color,
+    background: Color,
+): Color {
+    val tone = accent.toDetailHsl()
+    val hue = if (tone.saturation < 0.12f) 204f else tone.hue
+    val lightInk = background.luminance() < 0.18f
+    val tint = DetailHsl(hue, 0.88f, if (lightInk) 0.72f else 0.33f).toDetailColor()
+    return readableStateAccent(tint, background, minimumRatio = 4.5f)
+}
+
 /** Contrast-safe colors for selection and interactive states on dynamically tinted detail pages. */
 internal data class DetailStateColors(
     val surface: Color,

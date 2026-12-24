@@ -392,6 +392,7 @@ data class PlaybackReportDto(
     val IsMuted: Boolean = false,
     val CanSeek: Boolean = true,
     val PlayMethod: String = "DirectPlay",
+    val EventName: String? = null,
 )
 
 fun BaseItemDto.toMediaItem(): MediaItem {

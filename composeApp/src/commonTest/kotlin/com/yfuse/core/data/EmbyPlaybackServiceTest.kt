@@ -2,6 +2,7 @@ package com.yfuse.core.data
 
 import com.yfuse.core.data.dto.PlaybackInfoRequestDto
 import com.yfuse.core.data.dto.PlaybackReportDto
+import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
@@ -49,18 +50,32 @@ class EmbyPlaybackServiceTest {
                 val service = service(client)
 
                 assertTrue(service.reportStarted(server, "item-1", "ps-1", 0L, false, "DirectPlay").isSuccess)
+                assertFalse("EventName" in body)
                 assertTrue(service.reportProgress(server, "item-1", "ps-1", -5L, true, "DirectStream").isSuccess)
                 val report = requestJson.decodeFromString(PlaybackReportDto.serializer(), body)
                 assertEquals("item-1", report.ItemId)
                 assertEquals("ps-1", report.PlaySessionId)
                 assertEquals(0L, report.PositionTicks)
                 assertTrue(report.IsPaused)
+                assertEquals("TimeUpdate", report.EventName)
                 assertEquals("DirectStream", report.PlayMethod)
                 assertTrue(service.reportStopped(server, "item-1", "ps-1", 42L, true, "Transcode").isSuccess)
+                assertFalse("EventName" in body)
                 assertEquals(
                     listOf("/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped"),
                     paths,
                 )
+                service
+                    .reportProgress(
+                        server.copy(kind = MediaServerKind.Jellyfin),
+                        "item-1",
+                        "ps-1",
+                        42L,
+                        true,
+                        "DirectStream",
+                        PlaybackProgressEvent.Pause,
+                    ).getOrThrow()
+                assertFalse("EventName" in body)
             } finally {
                 client.close()
             }

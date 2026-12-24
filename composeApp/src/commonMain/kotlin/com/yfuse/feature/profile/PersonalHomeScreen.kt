@@ -36,6 +36,7 @@ internal fun PersonalSettingsSection(
     onOpenFamily: () -> Unit,
     onOpenHandoff: () -> Unit,
     onOpenTrakt: () -> Unit,
+    onOpenDucklog: () -> Unit,
 ) {
     val state by personal.state.collectAsState()
     val policy by personal.policy.collectAsState()
@@ -115,6 +116,15 @@ internal fun PersonalSettingsSection(
                 )
             }
             if (BackendAccess.Default.enabled) {
+                SettingsDivider()
+                SettingRow(
+                    "Ducklog",
+                    "片单、历史与播放自动同步",
+                    embedded = true,
+                    onClick = onOpenDucklog,
+                    icon = AppIcons.SettingsSync,
+                    iconTint = SettingTint.library,
+                )
                 SettingsDivider()
                 SettingRow(
                     "Trakt",

@@ -23,6 +23,14 @@ private const val MAX_REJECTED_SESSIONS = 32
 private const val INITIAL_RETRY_DELAY_MS = 5_000L
 private const val MAX_RETRY_DELAY_MS = 15L * 60L * 1_000L
 
+/** Reason for a progress report, persisted with the sample across retries. */
+@Serializable
+enum class PlaybackProgressEvent {
+    TimeUpdate,
+    Pause,
+    Unpause,
+}
+
 @Serializable
 enum class PlaybackOutboxEventKind {
     @SerialName("started")
@@ -53,7 +61,11 @@ data class PlaybackOutboxEvent(
     val attemptCount: Int = 0,
     val nextAttemptAtEpochMs: Long = 0L,
     val authenticationRequired: Boolean = false,
-)
+    val progressEvent: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
+) {
+    internal val isTimeUpdate: Boolean
+        get() = kind == PlaybackOutboxEventKind.Progress && progressEvent == PlaybackProgressEvent.TimeUpdate
+}
 
 @Serializable
 private data class PersistedPlaybackOutbox(
@@ -120,8 +132,8 @@ internal fun playbackOutboxBackoffMs(attemptCount: Int): Long {
 /**
  * Settings-backed, process-death-safe playback-event queue.
  *
- * Events are globally ordered but flushed per server. Progress for one playback session is a
- * snapshot and is therefore merged in place. Stopped is terminal: it removes redundant progress,
+ * Events are globally ordered but flushed per server. Merge only adjacent time updates within
+ * each session. Pause and unpause retain their own positions and order. Stop removes snapshots,
  * is never overwritten by a late started/progress event, and is the last event considered by the
  * absolute storage safety valve.
  */
@@ -200,6 +212,7 @@ class PlaybackEventOutbox(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        progressEvent: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
     ): PlaybackOutboxEvent? {
         if (serverId.isBlank() || itemId.isBlank() || sessionId.isBlank()) return null
         return synchronized(stateLock) {
@@ -225,7 +238,11 @@ class PlaybackEventOutbox(
                 return@synchronized stopped
             }
 
-            val existing = current.firstOrNull { sameSession(it) && it.kind == kind }
+            val existing =
+                current.lastOrNull { sameSession(it) && it.kind == kind }?.takeIf {
+                    kind != PlaybackOutboxEventKind.Progress ||
+                        (it.isTimeUpdate && progressEvent == PlaybackProgressEvent.TimeUpdate)
+                }
             val event =
                 if (existing != null) {
                     if (kind == PlaybackOutboxEventKind.Started) {
@@ -243,6 +260,7 @@ class PlaybackEventOutbox(
                     PlaybackOutboxEvent(
                         order = persisted.nextOrder,
                         kind = kind,
+                        progressEvent = progressEvent,
                         serverId = serverId,
                         itemId = itemId,
                         sessionId = sessionId,
@@ -255,7 +273,7 @@ class PlaybackEventOutbox(
 
             if (existing != null) current[current.indexOf(existing)] = event else current += event
             if (kind == PlaybackOutboxEventKind.Stopped) {
-                current.removeAll { sameSession(it) && it.kind == PlaybackOutboxEventKind.Progress }
+                current.removeAll { sameSession(it) && it.isTimeUpdate }
             }
             val bounded = bound(current)
             val lost =
@@ -446,22 +464,20 @@ class PlaybackEventOutbox(
         var terminalEvicted = false
         while (result.size > maxEvents) {
             val removableIndex =
-                result
-                    .indexOfFirst {
-                        it.kind == PlaybackOutboxEventKind.Progress
-                    }.takeIf { it >= 0 } ?: result
-                    .indexOfFirst { candidate ->
-                        candidate.kind == PlaybackOutboxEventKind.Started &&
-                            result.any {
-                                it.serverId == candidate.serverId &&
-                                    it.itemId == candidate.itemId &&
-                                    it.sessionId == candidate.sessionId &&
-                                    it.kind == PlaybackOutboxEventKind.Stopped
-                            }
-                    }.takeIf { it >= 0 } ?: result
-                    .indexOfFirst {
-                        it.kind == PlaybackOutboxEventKind.Started
-                    }.takeIf { it >= 0 } ?: 0.also { terminalEvicted = true }
+                result.indexOfFirst { it.isTimeUpdate }.takeIf { it >= 0 }
+                    ?: result.indexOfFirst { it.kind == PlaybackOutboxEventKind.Progress }.takeIf { it >= 0 }
+                    ?: result
+                        .indexOfFirst { candidate ->
+                            candidate.kind == PlaybackOutboxEventKind.Started &&
+                                result.any {
+                                    it.serverId == candidate.serverId &&
+                                        it.itemId == candidate.itemId &&
+                                        it.sessionId == candidate.sessionId &&
+                                        it.kind == PlaybackOutboxEventKind.Stopped
+                                }
+                        }.takeIf { it >= 0 }
+                    ?: result.indexOfFirst { it.kind == PlaybackOutboxEventKind.Started }.takeIf { it >= 0 }
+                    ?: 0.also { terminalEvicted = true }
             result.removeAt(removableIndex)
         }
         if (terminalEvicted) {

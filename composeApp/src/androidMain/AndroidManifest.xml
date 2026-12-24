@@ -108,6 +108,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="yfuse" android:host="watch" />
             </intent-filter>
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yfuse" android:host="ducklog" android:path="/callback" />
+            </intent-filter>
         </activity-alias>
 
         <activity

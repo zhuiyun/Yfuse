@@ -37,6 +37,8 @@ import com.yfuse.core.designsystem.LocalWindowPosture
 import com.yfuse.core.designsystem.rememberAndroidWindowPosture
 import com.yfuse.core.designsystem.resolveDark
 import com.yfuse.core.designsystem.watchForAppIconSwitch
+import com.yfuse.core.ducklog.DUCKLOG_CALLBACK
+import com.yfuse.core.ducklog.DucklogRepository
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.offline.DownloadStatus
 import com.yfuse.core.offline.OfflineMediaManager
@@ -322,6 +324,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIntent(intent: Intent) {
+        val uri = intent.dataString
+        if (intent.action == Intent.ACTION_VIEW && uri?.startsWith("$DUCKLOG_CALLBACK?") == true) {
+            intent.data = null
+            launchIntentHandled = true
+            GlobalContext.get().get<DucklogRepository>().handleCallback(uri)
+            return
+        }
         intent.getStringExtra("widget_search_query")?.takeIf { it.isNotBlank() }?.let { query ->
             rootComponent?.openSearch(query.take(300))
             intent.removeExtra("widget_search_query")

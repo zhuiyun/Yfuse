@@ -4,6 +4,8 @@ import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.personal.toPersonalMediaRef
+import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.util.LatestWins
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -14,6 +16,7 @@ internal class DetailCollectionActions(
     private val state: () -> DetailState,
     private val dispatch: (DetailMsg) -> Unit,
     private val isVisibleSource: (String, String) -> Boolean,
+    private val syncManager: ServerSyncManager? = null,
 ) {
     private val watchLaterLoad = LatestWins(scope)
     private val organizationLoad = LatestWins(scope)
@@ -56,6 +59,7 @@ internal class DetailCollectionActions(
         val server = current.server ?: return
         if (current.watchLaterMutating) return
         val target = !current.watchLater
+        val mirror = syncManager?.watchLaterEdit(detail.toPersonalMediaRef(server.id), target)
 
         watchLaterLoad.outdate()
         dispatch(DetailMsg.WatchLaterLoading(server.id, detail.id, false))
@@ -70,6 +74,7 @@ internal class DetailCollectionActions(
                 }
             result
                 .onSuccess {
+                    mirror?.invoke()
                     if (isVisibleSource(server.id, detail.id)) {
                         dispatch(DetailMsg.WatchLaterMutating(server.id, detail.id, false, added = target))
                     }

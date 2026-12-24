@@ -75,8 +75,9 @@ internal fun BindPlaybackReporting(
             if (authoritative) currentLocal.withRemoteCast(currentCast, playMethod) else currentLocal
         }.collect { observedState ->
             val items = latestItems.value
-            reporter?.rebind(items, observedState)
-            reporter?.update(observedState)
+            val reportingState = observedState.forProgressReporting(engine.playbackRequested)
+            reporter?.rebind(items, reportingState)
+            reporter?.update(reportingState)
             fanout.dispatch(observedState, items.getOrNull(observedState.currentIndex))
             playbackGate.onPlaybackIndexChanged(observedState.currentIndex)
         }

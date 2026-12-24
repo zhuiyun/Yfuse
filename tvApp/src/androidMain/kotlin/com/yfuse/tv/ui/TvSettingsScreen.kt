@@ -111,6 +111,7 @@ private fun TvSettingsPage.availableInCurrentBuild(): Boolean =
             TvSettingsPage.AccountSessions,
             TvSettingsPage.Handoff,
             TvSettingsPage.WatchTogether,
+            TvSettingsPage.Ducklog,
             TvSettingsPage.Trakt,
         )
 
@@ -147,6 +148,7 @@ private fun TvSettingsPageContent(
         TvSettingsPage.Family,
         TvSettingsPage.SyncStatus,
         TvSettingsPage.Handoff,
+        TvSettingsPage.Ducklog,
         TvSettingsPage.Trakt,
         ->
             TvProductSettingsPage(
@@ -339,6 +341,7 @@ private fun TvSettingsRootPage(
             TvSettingsPage.SyncStatus,
             TvSettingsPage.Handoff,
             TvSettingsPage.PhoneRemote,
+            TvSettingsPage.Ducklog,
             TvSettingsPage.Trakt,
         ).filter { it.availableInCurrentBuild() }.forEach { target ->
             item(key = "settings-product:${target.name}") {
@@ -578,6 +581,7 @@ private val tvSettingsKeywords: Map<TvSettingsPage, String> =
         TvSettingsPage.SyncStatus to "同步 状态 重试 合并 冲突 恢复",
         TvSettingsPage.Handoff to "接力 设备 手机 平板 电视 转移",
         TvSettingsPage.PhoneRemote to "手机 遥控 遥控器 允许 信任 断开 配对",
+        TvSettingsPage.Ducklog to "ducklog 配对码 扫码 续播 进度 授权 自动同步 收藏 想看 上报",
         TvSettingsPage.Trakt to "trakt 历史 想看 待看 收藏 同步 授权 导入 上报",
         TvSettingsPage.Account to "登录 注册 同步 云端 密码 会话",
         TvSettingsPage.AccountSessions to "设备 退出 撤销 登录记录",

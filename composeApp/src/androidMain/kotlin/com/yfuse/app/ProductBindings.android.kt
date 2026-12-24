@@ -42,6 +42,7 @@ actual fun BindProductServices(root: RootComponent) {
     val controller = remember { koin.get<HandoffController>() }
     val sync = remember { koin.get<PlaybackSyncManager>() }
     remember { koin.get<com.yfuse.core.trakt.TraktRepository>() }
+    remember { koin.get<com.yfuse.core.ducklog.DucklogRepository>() }
     val receiver =
         remember(root) {
             AndroidHandoffReceiver(

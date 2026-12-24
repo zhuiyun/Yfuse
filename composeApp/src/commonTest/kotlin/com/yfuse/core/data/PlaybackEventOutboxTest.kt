@@ -17,6 +17,43 @@ import kotlin.test.assertTrue
 
 class PlaybackEventOutboxTest {
     @Test
+    fun coalescingDoesNotMovePositionsAcrossPauseOrResume() {
+        val outbox = PlaybackEventOutbox(MapSettings())
+
+        fun queue(
+            position: Long,
+            paused: Boolean,
+            event: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
+        ) = outbox.enqueue(PlaybackOutboxEventKind.Progress, "a", "m", "s", position, paused, "DirectPlay", event)
+
+        queue(1L, false)
+        queue(2L, false)
+        queue(3L, true, PlaybackProgressEvent.Pause)
+        queue(4L, true)
+        queue(5L, true)
+        queue(6L, false, PlaybackProgressEvent.Unpause)
+        queue(7L, false)
+        assertEquals(listOf(2L, 3L, 5L, 6L, 7L), outbox.events.value.map { it.positionTicks })
+        outbox.enqueue(PlaybackOutboxEventKind.Stopped, "a", "m", "s", 8L, true, "DirectPlay")
+        assertEquals(listOf(3L, 6L, 8L), outbox.events.value.map { it.positionTicks })
+    }
+
+    @Test
+    fun legacyProgressWithoutEventNameIsATimeUpdate() {
+        val settings = MapSettings()
+        settings.putString(
+            "playback.event.outbox.v1",
+            """
+            {"nextOrder":2,"events":[{"order":1,"kind":"progress","serverId":"a","itemId":"m","sessionId":"s",
+            "positionTicks":123,"isPaused":true,"playMethod":"DirectPlay","createdAtEpochMs":1}]}
+            """.trimIndent(),
+        )
+        val event = PlaybackEventOutbox(settings).events.value.single()
+        assertEquals(PlaybackProgressEvent.TimeUpdate, event.progressEvent)
+        assertTrue(event.isPaused)
+    }
+
+    @Test
     fun retry_never_regenerates_a_start_that_the_server_already_acknowledged() =
         runTest {
             val outbox = PlaybackEventOutbox(MapSettings())

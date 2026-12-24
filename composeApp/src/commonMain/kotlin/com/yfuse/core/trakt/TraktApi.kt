@@ -82,6 +82,8 @@ data class TraktListItem(
     val episode: TraktEpisode? = null,
     @SerialName("watched_at") val watchedAt: String? = null,
     @SerialName("listed_at") val listedAt: String? = null,
+    @SerialName("paused_at") val pausedAt: String? = null,
+    val progress: Double? = null,
 )
 
 data class TraktPage(
@@ -114,6 +116,12 @@ private val traktImdbIdPattern = Regex("tt[0-9]{1,16}")
 enum class TraktPlaybackAction { Start, Pause, Stop }
 
 interface TraktApi {
+    suspend fun playback(
+        clientId: String,
+        token: String,
+        page: Int,
+    ): TraktPage = error("Playback list unavailable")
+
     suspend fun favorites(
         clientId: String,
         token: String,
@@ -158,10 +166,27 @@ interface TraktApi {
     )
 }
 
-/** Direct Trakt data requests; fish-account tokens are used only by AccountTraktAuthApi. */
-class HttpTraktApi(
+/** Closed list: an access token must never follow a user-provided base URL. */
+internal enum class TrackingService(
+    val api: String,
+) {
+    Trakt("https://api.trakt.tv"),
+    Ducklog("https://ducklog-api.feifeiduck.cn"),
+}
+
+/** Only library endpoints are shared. Each provider owns its OAuth and playback transport. */
+class HttpTraktApi internal constructor(
     private val client: HttpClient,
+    private val service: TrackingService,
 ) : TraktApi {
+    constructor(client: HttpClient) : this(client, TrackingService.Trakt)
+
+    override suspend fun playback(
+        clientId: String,
+        token: String,
+        page: Int,
+    ) = page(clientId, token, "/sync/playback", page)
+
     override suspend fun favorites(
         clientId: String,
         token: String,
@@ -173,7 +198,7 @@ class HttpTraktApi(
         token: String,
     ): String =
         client
-            .prepareGet("https://api.trakt.tv/sync/last_activities") {
+            .prepareGet("${service.api}/sync/last_activities") {
                 auth(clientId, token)
             }.execute { response ->
                 response.requireSuccess()
@@ -191,6 +216,10 @@ class HttpTraktApi(
         watchedAt: Long?,
     ) {
         require(media.aliases().isNotEmpty())
+        if (service == TrackingService.Ducklog) {
+            require(media.ids.trakt == null && media.showIds?.trakt == null)
+            require(collection != PersonalCollection.WatchLater || media.type in setOf("movie", "show"))
+        }
         require(collection != PersonalCollection.Favorite || media.type in setOf("movie", "show"))
         require(
             collection != PersonalCollection.History ||
@@ -201,7 +230,7 @@ class HttpTraktApi(
         )
         val suffix = if (remove) "/remove" else ""
         client
-            .preparePost("https://api.trakt.tv/sync/${collection.traktPath}$suffix") {
+            .preparePost("${service.api}/sync/${collection.traktPath}$suffix") {
                 auth(clientId, token)
                 setBody(media.body(watchedAt))
             }.execute { response ->
@@ -246,7 +275,7 @@ class HttpTraktApi(
     ): TraktPage {
         require(page in 1..100_000)
         return client
-            .prepareGet("https://api.trakt.tv$path") {
+            .prepareGet("${service.api}$path") {
                 auth(clientId, token)
                 parameter("page", page)
                 parameter("limit", 100)
@@ -261,7 +290,9 @@ class HttpTraktApi(
                 check(pages == null || pages >= 0 && (items.isEmpty() || pages >= page)) {
                     "Trakt 分页信息无效"
                 }
-                TraktPage(items, pages != null && page < pages)
+                val normalized =
+                    if (service == TrackingService.Ducklog) items.map { it.ducklogIdentifiers() } else items
+                TraktPage(normalized, pages != null && page < pages)
             }
     }
 
@@ -273,8 +304,9 @@ class HttpTraktApi(
         progress: Float,
     ) {
         require(media.valid() && progress.isFinite() && progress in 0f..100f)
+        check(service == TrackingService.Trakt)
         client
-            .preparePost("https://api.trakt.tv/scrobble/${action.name.lowercase()}") {
+            .preparePost("${service.api}/scrobble/${action.name.lowercase()}") {
                 auth(clientId, token)
                 setBody(
                     buildJsonObject {
@@ -308,7 +340,7 @@ class HttpTraktApi(
         require(clientId.isNotBlank() && token.isNotBlank())
         header("trakt-api-key", clientId)
         header("trakt-api-version", "2")
-        header("User-Agent", "Yfuse/Trakt")
+        header("User-Agent", "Yfuse/${service.name}")
         bearerAuth(token)
         contentType(ContentType.Application.Json)
     }
@@ -323,14 +355,14 @@ private fun HttpResponse.requireSuccess() {
     }
 }
 
-private suspend fun HttpResponse.boundedText(maxBytes: Int): String {
+internal suspend fun HttpResponse.boundedText(maxBytes: Int): String {
     val output = ByteArrayOutputStream()
     val bytes = ByteArray(8192)
     val channel = bodyAsChannel()
     while (true) {
         val count = channel.readAvailable(bytes)
         if (count < 0) break
-        check(output.size() + count <= maxBytes) { "Trakt 返回内容过大" }
+        check(output.size() + count <= maxBytes) { "响应内容过大" }
         output.write(bytes, 0, count)
     }
     return output.toByteArray().decodeToString(throwOnInvalidSequence = true)

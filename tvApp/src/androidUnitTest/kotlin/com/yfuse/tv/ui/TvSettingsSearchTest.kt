@@ -52,6 +52,9 @@ class TvSettingsSearchTest {
         assertTrue(TvSettingsPage.SyncStatus in searchTvSettings("冲突"))
         assertTrue(TvSettingsPage.Handoff in searchTvSettings("手机"))
         assertTrue(TvSettingsPage.Trakt in searchTvSettings("TRAKT"))
+        assertTrue(TvSettingsPage.Ducklog in searchTvSettings("DUCKLOG"))
+        assertTrue(TvSettingsPage.Ducklog in searchTvSettings("配对码"))
+        assertTrue(TvSettingsPage.Ducklog in searchTvSettings("续播"))
     }
 
     @Test

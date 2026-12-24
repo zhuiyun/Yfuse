@@ -196,7 +196,7 @@ fun WidgetCards(
     }
 }
 
-private data class WidgetRailMetrics(
+internal data class WidgetRailMetrics(
     val width: Dp,
     val imageHeight: Dp,
     val height: Dp,
@@ -205,7 +205,7 @@ private data class WidgetRailMetrics(
 
 /** Sizes depend only on presentation and typography, never on media count or visible text. */
 @Composable
-private fun widgetRailMetrics(
+internal fun widgetRailMetrics(
     style: WidgetStyle,
     compact: Boolean,
     metadata: Boolean,

@@ -12,6 +12,8 @@ class PersonalTraktImportSink(
     TraktLibrarySink {
     override val scopeToken: String get() = personal.scopeToken
     override val ownerIdentity: String get() = personal.externalSyncOwner
+    internal val listRevisions get() = personal.listRevisions
+    internal val canSync get() = personal.policy.value.canManageServers
 
     override fun isCurrent(
         snapshot: TraktLibrarySnapshot,

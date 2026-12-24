@@ -51,19 +51,24 @@ class ArrivalMotion internal constructor(
     private val progress: Animatable<Float, AnimationVector1D>,
     /** 静息: everything fades in together, in place — see [MotionTheme.Calm]. */
     internal val calm: Boolean = false,
+    private val retained: Boolean = false,
 ) {
     /** The shared clock, linear: 0 when the arrival starts, 1 once everything has landed. */
     val rawProgress: Float
         get() = progress.value
 
     fun item(index: Int = 0): Modifier =
-        Modifier.graphicsLayer {
-            if (calm) {
-                alpha = Motion.Curve.transform(progress.value)
-            } else {
-                val amount = staggeredReveal(progress.value, index)
-                alpha = amount
-                translationY = REVEAL_LIFT.toPx() * (1f - amount)
+        if (retained) {
+            Modifier
+        } else {
+            Modifier.graphicsLayer {
+                if (calm) {
+                    alpha = Motion.Curve.transform(progress.value)
+                } else {
+                    val amount = staggeredReveal(progress.value, index)
+                    alpha = amount
+                    translationY = REVEAL_LIFT.toPx() * (1f - amount)
+                }
             }
         }
 }
@@ -130,7 +135,7 @@ fun rememberRefreshReveal(
             progress.animateTo(1f, tween(arrivalMillis(calm), easing = LinearEasing))
         }
     }
-    return remember(progress, calm) { ArrivalMotion(progress, calm) }
+    return remember(progress, calm) { ArrivalMotion(progress, calm, retained = true) }
 }
 
 /**

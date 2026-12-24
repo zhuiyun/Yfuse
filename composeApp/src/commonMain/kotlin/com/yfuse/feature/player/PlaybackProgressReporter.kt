@@ -1,5 +1,6 @@
 package com.yfuse.feature.player
 
+import com.yfuse.core.data.PlaybackProgressEvent
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackMethod
 import com.yfuse.core.sync.playback.PlaybackSyncManager
@@ -69,9 +70,12 @@ internal class PlaybackProgressReporter(
         }
 
     private sealed interface Command {
+        val transition: Boolean get() = false
+
         data class Update(
             val state: PlaybackState,
-            val seeked: Boolean = false,
+            val seeked: Boolean,
+            override val transition: Boolean,
         ) : Command
 
         data class Background(
@@ -82,6 +86,7 @@ internal class PlaybackProgressReporter(
             val items: List<PlayerMediaItem>,
             val state: PlaybackState,
             val seeked: Boolean,
+            override val transition: Boolean,
         ) : Command
 
         data class Close(
@@ -171,7 +176,7 @@ internal class PlaybackProgressReporter(
                                 is Command.Close ->
                                     try {
                                         if (activeIndex >= 0 || !command.state.ended) {
-                                            handleUpdate(command.state)
+                                            handleUpdate(command.state, closing = true)
                                         }
                                     } finally {
                                         stopActive(
@@ -280,11 +285,12 @@ internal class PlaybackProgressReporter(
         observedDurationMs = state.durationMs
 
         val due = currentItem != null && (itemChanged || playStateChanged || endedChanged || seeked || periodic)
+        val transition = !itemChanged && playStateChanged && !state.ended
         if (due) enqueuedPositionMs = state.positionMs
         if (rebind) {
-            enqueue(Command.Rebind(observedItems, state, seeked))
+            enqueue(Command.Rebind(observedItems, state, seeked, transition))
         } else if (due) {
-            enqueue(Command.Update(state, seeked))
+            enqueue(Command.Update(state, seeked, transition))
         }
     }
 
@@ -386,72 +392,46 @@ internal class PlaybackProgressReporter(
     }
 
     /**
-     * Keeps report memory independent of seek frequency and server latency.
-     *
-     * Updates are snapshots, so only the newest pending one after a control command matters.
-     * Background is durable and supersedes stale pending progress. A rebind carries its own state
-     * and supersedes older queued updates/rebinds, but preserves a pending background durability
-     * barrier after the rebind. Close retains at most the latest rebind (its item metadata may be
-     * needed by the final state), discards stale progress, and becomes the next command after any
-     * request already in flight.
+     * Coalesce pending snapshots only after the last pause/resume. Keep the sample before a
+     * transition too: it may be the only start for that item before the actor gets CPU time.
      */
     private fun enqueue(command: Command) {
-        val accepted =
-            synchronized(commandLock) {
-                when (command) {
-                    is Command.Update -> enqueueUpdate(command)
-                    is Command.Background -> {
-                        pendingCommands.removeAll {
-                            it is Command.Update || it is Command.Background
-                        }
-                        pendingCommands.addLast(command)
-                        true
-                    }
-                    is Command.Rebind -> {
-                        val preserveBackground = pendingCommands.any { it is Command.Background }
-                        pendingCommands.removeAll {
-                            it is Command.Update || it is Command.Background || it is Command.Rebind
-                        }
-                        pendingCommands.addLast(command)
-                        if (preserveBackground) {
-                            // Rebind is newer than the original signal and carries the same player
-                            // clock sampled against the new queue, so use it for the durable flush.
-                            pendingCommands.addLast(Command.Background(command.state))
-                        }
-                        true
-                    }
-                    is Command.Close -> {
-                        val latestRebind = pendingCommands.lastOrNull { it is Command.Rebind }
-                        pendingCommands.clear()
-                        latestRebind?.let(pendingCommands::addLast)
-                        pendingCommands.addLast(command)
-                        true
+        synchronized(commandLock) {
+            val last = pendingCommands.lastOrNull()
+            if (command is Command.Update && last is Command.Update && !command.transition && !last.transition) {
+                pendingCommands.removeLast()
+                pendingCommands.addLast(command.copy(seeked = command.seeked || last.seeked))
+            } else {
+                var preserveBackground = false
+                if (command !is Command.Update && !command.transition) {
+                    while (pendingCommands.isNotEmpty()) {
+                        val tail = pendingCommands.last()
+                        if (tail.transition || (tail is Command.Rebind && command !is Command.Rebind)) break
+                        if (tail is Command.Background) preserveBackground = true
+                        pendingCommands.removeLast()
                     }
                 }
+                pendingCommands.addLast(command)
+                if (preserveBackground && command is Command.Rebind) {
+                    pendingCommands.addLast(Command.Background(command.state))
+                }
             }
-        if (accepted) commandWakeups.trySend(Unit)
-    }
-
-    private fun enqueueUpdate(command: Command.Update): Boolean {
-        if (pendingCommands.lastOrNull() is Command.Update) {
-            val previous = pendingCommands.removeLast() as Command.Update
-            pendingCommands.addLast(command.copy(seeked = command.seeked || previous.seeked))
-            return true
+            // Under sustained backpressure prefer dropping snapshots. Keep queue bindings
+            // until their samples have been consumed or removed.
+            while (pendingCommands.size > MAX_PENDING_REPORT_COMMANDS) {
+                val removable =
+                    pendingCommands.indexOfFirst { it is Command.Update && !it.transition }.takeIf { it >= 0 }
+                        ?: pendingCommands.indexOfFirst { it is Command.Update }.coerceAtLeast(0)
+                pendingCommands.removeAt(removable)
+            }
         }
-        if (pendingCommands.size < MAX_PENDING_REPORT_COMMANDS) {
-            pendingCommands.addLast(command)
-            return true
-        }
-        val staleUpdate = pendingCommands.indexOfFirst { it is Command.Update }
-        if (staleUpdate < 0) return false
-        pendingCommands.removeAt(staleUpdate)
-        pendingCommands.addLast(command)
-        return true
+        commandWakeups.trySend(Unit)
     }
 
     private suspend fun handleUpdate(
         state: PlaybackState,
         seeked: Boolean = false,
+        closing: Boolean = false,
     ) {
         val index = state.currentIndex
         if (index !in items.indices) return
@@ -510,6 +490,13 @@ internal class PlaybackProgressReporter(
                     pauseChanged && paused -> PlaybackSyncTrigger.Pause
                     else -> PlaybackSyncTrigger.Periodic
                 }
+            val event =
+                when {
+                    !pauseChanged || closing || state.error != null || state.errorKind != null ->
+                        PlaybackProgressEvent.TimeUpdate
+                    paused -> PlaybackProgressEvent.Pause
+                    else -> PlaybackProgressEvent.Unpause
+                }
             recordCrossPlatform(item, trigger)
             activeSink?.progressWithMethod(
                 item.id,
@@ -517,6 +504,7 @@ internal class PlaybackProgressReporter(
                 state.positionMs.toTicks(),
                 paused,
                 activePlayMethod,
+                event,
             )
         }
     }
@@ -703,6 +691,21 @@ internal class PlaybackProgressReporter(
                 is Command.Close -> "close"
             }
 }
+
+/** A local decoder waiting for data can stop presenting frames while play is still requested. */
+internal fun PlaybackState.forProgressReporting(playbackRequested: Boolean): PlaybackState =
+    if (!playing &&
+        buffering &&
+        playbackRequested &&
+        !ended &&
+        !diagnostics.remoteCast &&
+        error == null &&
+        errorKind == null
+    ) {
+        copy(playing = true)
+    } else {
+        this
+    }
 
 internal fun PlaybackState.playMethodFor(item: PlayerMediaItem): String =
     when {

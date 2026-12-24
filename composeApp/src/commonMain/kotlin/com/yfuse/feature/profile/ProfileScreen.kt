@@ -46,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -119,7 +118,6 @@ import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.WindowWidthTier
 import com.yfuse.core.designsystem.YfChip
-import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.currentAppIconVariant
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.liquidGlass
@@ -127,7 +125,6 @@ import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
-import com.yfuse.core.designsystem.rememberBackdropState
 import com.yfuse.core.designsystem.setAppIconVariant
 import com.yfuse.core.designsystem.settingsSearchAnchor
 import com.yfuse.core.designsystem.windowWidthTier
@@ -229,6 +226,14 @@ private val SettingsSearchDestinations =
             ProfilePage.Handoff,
             icon = AppIcons.SettingsHandoff,
             tint = SettingTint.playback,
+        ),
+        SettingsSearchDestination(
+            "Ducklog",
+            "账号授权与播放同步",
+            "ducklog 登录 授权 进度 历史 同步 emby webhook",
+            ProfilePage.Ducklog,
+            icon = AppIcons.SettingsSync,
+            tint = SettingTint.library,
         ),
         SettingsSearchDestination(
             "Trakt",
@@ -520,6 +525,7 @@ fun ProfileScreen(component: ProfileComponent) {
                                 onOpenFamily = { selectCategory(ProfilePage.Family) },
                                 onOpenHandoff = { selectCategory(ProfilePage.Handoff) },
                                 onOpenTrakt = { selectCategory(ProfilePage.Trakt) },
+                                onOpenDucklog = { selectCategory(ProfilePage.Ducklog) },
                             )
                         }
 
@@ -837,10 +843,17 @@ fun ProfileScreen(component: ProfileComponent) {
 
                         ProfilePage.Personal, ProfilePage.Family, ProfilePage.Sync ->
                             (entry.instance as? ProfileComponent.Child.Personal)?.let { personalPage ->
+                                val availableServers = component.familyServers()
                                 com.yfuse.feature.personal.PersonalCenterScreen(
                                     store = personalPage.store,
-                                    servers = component.familyServers(),
+                                    servers = availableServers,
                                     onBack = component::closePage,
+                                    onBrowse =
+                                        when {
+                                            availableServers.isNotEmpty() -> component.onOpenLibrary
+                                            personalPolicy.canManageServers -> component.onOpenServers
+                                            else -> null
+                                        },
                                     onOpenMedia = component.onOpenPersonalMedia,
                                     initialTab =
                                         when (activePage) {
@@ -867,6 +880,13 @@ fun ProfileScreen(component: ProfileComponent) {
                                         onOpenAccount = { component.openPage(ProfilePage.Account) },
                                     )
                             }
+
+                        ProfilePage.Ducklog ->
+                            DucklogSettingsScreen(
+                                component.ducklog,
+                                onBack = component::closePage,
+                                onAccount = { component.openPage(ProfilePage.Account) },
+                            )
 
                         ProfilePage.Trakt ->
                             (entry.instance as? ProfileComponent.Child.Trakt)?.let { traktPage ->
@@ -1295,74 +1315,38 @@ internal fun SettingsPage(
             locator.ready = true
         }
     }
-    val settingsBackdrop = rememberBackdropState()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val effectiveShowBack = showBackButton && LocalSettingsShowBackButton.current
-    val defaultHeaderReserve = if (subtitle != null) 78.dp else 66.dp
-    var measuredHeaderHeightPx by remember { mutableStateOf(0) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val headerReserve =
-        if (measuredHeaderHeightPx > 0) {
-            with(density) { measuredHeaderHeightPx.toDp() } + SettingsHeaderTop + 10.dp
-        } else {
-            defaultHeaderReserve
-        }
-    Box(
-        modifier = modifier.fillMaxSize().imePadding(),
-    ) {
-        Box(Modifier.fillMaxSize().backdropSource(settingsBackdrop)) {
-            LazyColumn(
-                // Keep list rows out of the fixed title even when the device disables backdrop blur.
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = statusTop + headerReserve - 10.dp)
-                        .clipToBounds(),
-                state = state,
-                contentPadding =
-                    PaddingValues(
-                        top = 10.dp,
-                        bottom = effectiveBottomInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(itemSpacing),
-            ) {
-                // Keep settings-search item indexes stable while the Back control
-                // and page identity remain visible above the scrolling content.
-                item(key = "settings-content-origin") { }
-                content()
-            }
-        }
-        GlassProgressiveBlur(
-            edge = GlassEdge.Top,
-            backdrop = settingsBackdrop,
-            modifier = Modifier.align(Alignment.TopCenter),
-            size = statusTop + headerReserve + 10.dp,
-            blur = 16.dp,
-        )
-        if (bottomBlur) {
-            GlassProgressiveBlur(
-                edge = GlassEdge.Bottom,
-                backdrop = null,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                size = effectiveBottomInset,
-                scrimColor = palette.background,
-            )
-        }
+    // Measure the fixed header and scrolling viewport together, including large system fonts.
+    Column(modifier.fillMaxSize().imePadding().statusBarsPadding()) {
         SettingsPageHeader(
             title = title,
             subtitle = subtitle,
             onBack = onBack,
-            showBackButton = effectiveShowBack,
-            backdrop = settingsBackdrop,
+            showBackButton = showBackButton && LocalSettingsShowBackButton.current,
             actions = headerActions,
             primaryAction = headerPrimaryAction,
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = SettingsHeaderTop)
-                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+            modifier = Modifier.padding(top = SettingsHeaderTop),
         )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                state = state,
+                contentPadding = PaddingValues(top = 10.dp, bottom = effectiveBottomInset),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            ) {
+                // Preserve settings-search item indexes.
+                item(key = "settings-content-origin") { }
+                content()
+            }
+            if (bottomBlur) {
+                GlassProgressiveBlur(
+                    edge = GlassEdge.Bottom,
+                    backdrop = null,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    size = effectiveBottomInset,
+                    scrimColor = palette.background,
+                )
+            }
+        }
     }
 }
 
