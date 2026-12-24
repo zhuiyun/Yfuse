@@ -45,7 +45,6 @@ import com.yfuse.core.data.TmdbSeriesIdentityCandidate
 import com.yfuse.core.data.rankServerSources
 import com.yfuse.core.designsystem.ActionToast
 import com.yfuse.core.designsystem.AnimatedColorContent
-import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ArtworkAccent
 import com.yfuse.core.designsystem.ArtworkPageTheme
 import com.yfuse.core.designsystem.ConfirmDialog
@@ -99,7 +98,6 @@ import com.yfuse.feature.player.PlaybackSelection
 import com.yfuse.feature.player.PlaybackSelectionState
 import com.yfuse.feature.watch.WatchInviteShareSheet
 import kotlinx.coroutines.launch
-import com.yfuse.core.designsystem.ThemeText as Text
 
 /** Height of the collapsing top bar's content row, above the status bar inset. */
 internal val TopBarHeight = 52.dp
@@ -746,6 +744,7 @@ fun DetailScreen(component: DetailComponent) {
                                                 .fillMaxWidth()
                                                 .cinemaDetailArrival()
                                                 .liftOverHero(captionLift)
+                                                .detailCaptionFade()
                                                 .padding(horizontal = Dimens.pageHorizontal)
                                                 .padding(top = SheetGap),
                                             verticalArrangement = Arrangement.spacedBy(SheetGap),
@@ -753,15 +752,7 @@ fun DetailScreen(component: DetailComponent) {
                                             TitleBlock(
                                                 detail = detail,
                                                 title = displayTitle,
-                                                artworkUrl = artworkColorUrl,
-                                                artworkBacking = detailSurface,
-                                                artworkAspectRatio = heroAspectRatio,
-                                                heroHeight = heroHeight,
-                                                captionTop =
-                                                    (
-                                                        (heroHeight - captionLift + SheetGap).value /
-                                                            heroHeight.value
-                                                    ).coerceIn(0f, 1f),
+                                                accent = detailAccent,
                                                 source = state.playSourceDetail?.source ?: detail.source,
                                                 onReadOverview = { overviewExpanded = true },
                                                 // A series has no file of its own, so its 杜比 facts belong to
@@ -812,16 +803,6 @@ fun DetailScreen(component: DetailComponent) {
                                         }
                                     }
 
-                                    if (state.server != null) {
-                                        motionItem(key = "server-list-owner") {
-                                            Text(
-                                                "收藏和稍后看保存至服务器 · 我的片单跟随当前资料",
-                                                style = AppTypography.caption.regular,
-                                                color = LocalPalette.current.sub,
-                                                modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
-                                            )
-                                        }
-                                    }
                                     // A season with no episodes still has a section so other seasons can be picked.
                                     if (detail.type.equals("Series", ignoreCase = true) ||
                                         state.episodes.isNotEmpty() ||

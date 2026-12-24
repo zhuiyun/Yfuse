@@ -53,4 +53,3 @@
 # Phone/legacy adapters are compiled only to keep one shared source tree. The TV runtime selects
 # the YCore system-native path before any of these optional types are loaded.
 -dontwarn androidx.camera.**
--dontwarn com.google.zxing.**

@@ -23,8 +23,11 @@ import com.yfuse.core.model.deduplicateFavoriteItems
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.personal.toPersonalMediaRef
 import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.UserStateWriter
+import com.yfuse.core.sync.setFavorite
+import com.yfuse.core.sync.setPlayed
 import com.yfuse.core.util.LatestWins
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -401,8 +404,13 @@ class LibraryGridStoreFactory(
             scope.launch {
                 val result =
                     when {
-                        favorite != null -> userStateWriter.setFavorite(server, item.id, item.title, favorite)
-                        played != null -> userStateWriter.setPlayed(server, item.id, item.title, played)
+                        favorite != null ->
+                            userStateWriter.setFavorite(
+                                server,
+                                item.toPersonalMediaRef(server.id),
+                                favorite,
+                            )
+                        played != null -> userStateWriter.setPlayed(server, item.toPersonalMediaRef(server.id), played)
                         else -> return@launch
                     }
                 if (favorite != null) {

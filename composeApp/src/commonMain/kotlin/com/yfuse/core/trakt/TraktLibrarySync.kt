@@ -17,6 +17,7 @@ internal class TraktLibrarySync(
     private val write: suspend (PersonalCollection, TraktLibraryMedia, Boolean, Long?, () -> Unit) -> Unit,
     private val ensureCurrent: () -> Unit,
     private val pendingHistory: (TraktLibraryMedia) -> Boolean = { false },
+    private val service: TrackingService = TrackingService.Trakt,
     private val progress: (String) -> Unit,
 ) {
     suspend fun sync(collection: PersonalCollection): TraktSyncResult {
@@ -34,7 +35,7 @@ internal class TraktLibrarySync(
             val next = mutableMapOf<String, TraktSyncMark>()
             for (entry in local) {
                 ensureScope(snapshot)
-                val media = entry.media.traktMedia()
+                val media = entry.media.traktMedia(service)
                 if (media == null ||
                     !supported(collection, media) ||
                     collection == PersonalCollection.History &&
@@ -50,6 +51,11 @@ internal class TraktLibrarySync(
                 var current = entry
                 var present = match != null
                 val baseline = previous[entry.media.identity]
+                // Never apply a tombstone from an unrelated account to a newly linked Ducklog account.
+                if (service == TrackingService.Ducklog && baseline == null && entry.deleted) {
+                    result = result.copy(skipped = result.skipped + 1)
+                    continue
+                }
                 val edited = baseline == null || baseline.stamp != entry.stamp || baseline.deleted != entry.deleted
                 when {
                     collection != PersonalCollection.History &&
@@ -123,7 +129,7 @@ internal class TraktLibrarySync(
                 local
                     .flatMap {
                         it.media
-                            .traktMedia()
+                            .traktMedia(service)
                             ?.aliases()
                             .orEmpty()
                     }.toMutableSet()
@@ -159,11 +165,11 @@ internal class TraktLibrarySync(
                 result = result.copy(imported = result.imported + 1)
             }
             ensureScope(snapshot)
-            checkpoint.write(collection, next)
+            if (previous != next) checkpoint.write(collection, next)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            result = result.copy(error = syncFailure(failure))
+            result = result.copy(error = syncFailure(failure, service))
         }
         return result
     }
@@ -220,20 +226,24 @@ internal class TraktLibrarySync(
         media: TraktLibraryMedia,
     ) = when (collection) {
         PersonalCollection.Favorite -> media.type in setOf("movie", "show")
-        PersonalCollection.WatchLater -> media.type in setOf("movie", "show", "episode")
+        PersonalCollection.WatchLater ->
+            media.type in setOf("movie", "show") || service == TrackingService.Trakt && media.type == "episode"
         PersonalCollection.History -> media.type in setOf("movie", "episode")
     }
 }
 
-internal fun syncFailure(failure: Exception): String =
+internal fun syncFailure(
+    failure: Exception,
+    service: TrackingService = TrackingService.Trakt,
+): String =
     when ((failure as? TraktApiException)?.status) {
         401, 403 -> "授权失效或没有权限，请重新连接后重试"
-        420 -> "已达到 Trakt 账号清单额度；已完成内容保留"
-        429 -> "Trakt 请求过于频繁，请稍后重试"
+        420 -> "已达到 ${service.name} 账号清单额度；已完成内容保留"
+        429 -> "${service.name} 请求过于频繁，请稍后重试"
         else ->
             when (failure.message) {
                 "个人数据过多，请先整理清单" ->
-                    "个人库已达 1,000 条容量上限（含其他家庭资料及删除记录）；未导入内容保留在 Trakt"
+                    "个人库已达 1,000 条容量上限（含其他家庭资料及删除记录）；未导入内容保留在 ${service.name}"
                 "同步期间条目已修改", "同步期间条目已修改，请重试" ->
                     "本机条目在同步期间已修改，请重试；已保留最新修改"
                 "Trakt 清单读取期间发生变化" ->

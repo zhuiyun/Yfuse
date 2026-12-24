@@ -1,6 +1,7 @@
 package com.yfuse.feature.detail
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.yfuse.core.designsystem.resolveArtworkPagePalette
 import kotlin.test.Test
@@ -8,6 +9,30 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class DetailStateColorsTest {
+    @Test
+    fun captionStaysReadableOverExtremePosters() {
+        val brightest = detailCaptionShade.compositeOver(Color.White)
+        for (poster in listOf(Color.White, Color.Black, Color.Red, Color.Yellow, Color.Gray, Color.Blue)) {
+            val caption = detailCaptionShade.compositeOver(poster)
+            val title = detailTitleColor(poster, brightest)
+            assertTrue(maxOf(title.red, title.green, title.blue) - minOf(title.red, title.green, title.blue) > 0.1f)
+            assertTrue(detailContrastRatio(title, caption) >= 4.5f)
+            assertTrue(detailContrastRatio(Color.White, caption) >= 7f)
+        }
+    }
+
+    @Test
+    fun playColorFollowsWarmAndCoolArtworkOnTheSameDetailSurface() {
+        val surface = Color(0xFF141824)
+        val warm = harmonizeDetailPlayButtonColor(Color(0xFFE88742), surface, darkTheme = true)
+        val cool = harmonizeDetailPlayButtonColor(Color(0xFF4288E8), surface, darkTheme = true)
+        assertTrue(warm.red > warm.blue)
+        assertTrue(cool.blue > cool.red)
+        for (fill in listOf(warm, cool)) {
+            assertTrue(detailContrastRatio(primaryActionContentColor(fill), fill) >= 4.5f)
+        }
+    }
+
     @Test
     fun media_info_text_uses_the_painted_card_colour_for_every_poster() {
         val observed = listOf(Color(0xFF584F41), Color(0xFF79654A), Color(0xFFB3AB9E))

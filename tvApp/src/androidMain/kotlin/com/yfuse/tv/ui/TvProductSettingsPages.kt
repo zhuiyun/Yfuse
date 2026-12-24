@@ -47,6 +47,8 @@ internal fun TvProductSettingsPage(
             Box(Modifier.weight(1f).focusGroup()) {
                 when (page) {
                     TvSettingsPage.Handoff -> DeviceHandoffScreen(component.handoff, onBack, onOpenAccount)
+                    TvSettingsPage.Ducklog ->
+                        TvDucklogSettings(component.ducklog, focusMemory, navigationRequester, onOpenAccount)
                     TvSettingsPage.Trakt -> TraktSettingsScreen(component.trakt, onBack, television = true)
                     TvSettingsPage.ViewingStatistics ->
                         com.yfuse.feature.personal.ViewingStatisticsScreen(

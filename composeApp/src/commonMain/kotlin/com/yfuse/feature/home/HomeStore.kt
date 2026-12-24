@@ -31,9 +31,12 @@ import com.yfuse.core.model.featuredSlidesForDay
 import com.yfuse.core.model.selectCarouselBatch
 import com.yfuse.core.network.knownUnavailableEndpointReason
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.personal.toPersonalMediaRef
 import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.sync.UnqueuedFavoriteFailure
 import com.yfuse.core.sync.playback.PlaybackSyncManager
+import com.yfuse.core.sync.setFavorite
+import com.yfuse.core.sync.setPlayed
 import com.yfuse.core.sync.watchKey
 import com.yfuse.core.sync.watchMatchKeys
 import com.yfuse.core.util.LatestWins
@@ -838,11 +841,14 @@ class HomeStoreFactory(
                 .orEmpty()
 
         private fun addToWatchLater(entry: HomeResumeEntry) {
+            val mirror = syncManager?.watchLaterEdit(entry.item.toPersonalMediaRef(entry.server.id), true)
             scope.launch {
                 emby
                     .addToWatchLater(entry.server, entry.item.id)
-                    .onSuccess { dispatch(Msg.ActionMessage("已加入稍后观看")) }
-                    .onFailure {
+                    .onSuccess {
+                        mirror?.invoke()
+                        dispatch(Msg.ActionMessage("已加入稍后观看"))
+                    }.onFailure {
                         AppLog.warning(
                             category = "feature.home",
                             event = "watch_later_failed",
@@ -871,10 +877,10 @@ class HomeStoreFactory(
                 val result =
                     when {
                         favorite != null ->
-                            syncManager?.setFavorite(server, item.id, item.title, favorite)
+                            syncManager?.setFavorite(server, item.toPersonalMediaRef(server.id), favorite)
                                 ?: emby.setFavorite(server, item.id, favorite)
                         played != null ->
-                            syncManager?.setPlayed(server, item.id, item.title, played)
+                            syncManager?.setPlayed(server, item.toPersonalMediaRef(server.id), played)
                                 ?: emby.setPlayed(server, item.id, played)
                         else -> return@launch
                     }
@@ -935,7 +941,7 @@ class HomeStoreFactory(
                     marked
                         .map { (entry, server) ->
                             async {
-                                syncManager?.setPlayed(server, entry.item.id, entry.item.title, value)
+                                syncManager?.setPlayed(server, entry.item.toPersonalMediaRef(server.id), value)
                                     ?: emby.setPlayed(server, entry.item.id, value)
                             }
                         }.awaitAll()
@@ -1223,8 +1229,7 @@ class HomeStoreFactory(
                     val result =
                         syncManager?.setFavorite(
                             server = server,
-                            itemId = match.id,
-                            title = match.title,
+                            media = match.toPersonalMediaRef(server.id),
                             value = true,
                         ) ?: emby.setFavorite(server, match.id, true)
                     result

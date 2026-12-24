@@ -118,6 +118,19 @@ internal fun PlayerAccountBindings(
             store.record(session, owner)
         }
     }
+    val ducklog = remember { GlobalContext.get().getOrNull<com.yfuse.core.ducklog.DucklogRepository>() }
+    if (ducklog != null && item != null && ownerToken != null && personal?.scopeToken == ownerToken) {
+        DucklogPlaybackEffect(
+            repository = ducklog,
+            item = item,
+            sessionId = reportSession,
+            playing = transport.second && !casting,
+            buffering = transport.third && !casting,
+            completed = transport.first == YPlaybackPhase.Ended,
+            position = { player.currentPositionMs() },
+            duration = { player.state.value.durationMs },
+        )
+    }
     if (trakt != null) {
         TraktPlaybackReportingEffect(
             repository = trakt,

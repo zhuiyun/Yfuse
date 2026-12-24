@@ -20,8 +20,11 @@ import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.model.SourceInfo
 import com.yfuse.core.network.toUserMessage
+import com.yfuse.core.personal.toPersonalMediaRef
 import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.sync.UnqueuedFavoriteFailure
+import com.yfuse.core.sync.setFavorite
+import com.yfuse.core.sync.setPlayed
 import com.yfuse.core.sync.watchKey
 import com.yfuse.core.util.LatestWins
 import kotlinx.coroutines.CancellationException
@@ -94,7 +97,7 @@ internal class DetailExecutor(
     }
 
     private val peopleLoad = LatestWins(scope)
-    private val collections = DetailCollectionActions(repo, scope, ::state, ::dispatch, ::isVisibleSource)
+    private val collections = DetailCollectionActions(repo, scope, ::state, ::dispatch, ::isVisibleSource, syncManager)
     private val sourceCoordinator = SourceSelectionCoordinator(repo)
     private val playbackResolver = DetailPlaybackResolver(repo)
     private val progressBatch = DetailProgressBatch()
@@ -1365,7 +1368,7 @@ internal class DetailExecutor(
         dispatch(DetailMsg.FavoriteChanged(server.id, detail.id, target))
         scope.launch {
             sync
-                .setFavorite(server, detail.id, detail.title, target)
+                .setFavorite(server, detail.toPersonalMediaRef(server.id), target)
                 .onSuccess {
                     if (request.isCurrent && isVisibleSource(server.id, detail.id)) {
                         dispatch(DetailMsg.FavoriteSaved(server.id, detail.id, target))
@@ -1391,7 +1394,7 @@ internal class DetailExecutor(
         val sync = syncManager
         dispatch(DetailMsg.PlayedChanged(server.id, detail.id, target))
         scope.launch {
-            val written = sync.setPlayed(server, detail.id, detail.title, target).isSuccess
+            val written = sync.setPlayed(server, detail.toPersonalMediaRef(server.id), target).isSuccess
             if (!isVisibleSource(server.id, detail.id)) return@launch
             if (detail.type.equals("Series", ignoreCase = true)) {
                 // The server marks every episode with the series. A queued write still reaches
@@ -1452,7 +1455,16 @@ internal class DetailExecutor(
                     onProgress = { done ->
                         dispatch(DetailMsg.ProgressSaving(true, completed = done, total = targets.size))
                     },
-                ) { episode -> syncManager.setPlayed(server, episode.id, episode.name, played) }
+                ) { episode ->
+                    syncManager.setPlayed(
+                        server,
+                        episode.toPersonalMediaRef(
+                            server.id,
+                            current.playSourceDetail ?: current.detail,
+                        ),
+                        played,
+                    )
+                }
             val actionLabel =
                 when (action) {
                     EpisodeProgressAction.MarkWatched -> "标记已看"
@@ -1492,7 +1504,14 @@ internal class DetailExecutor(
         scope.launch {
             val queued =
                 progressBatch.write(targets) { episode ->
-                    syncManager.setPlayed(server, episode.id, episode.name, played)
+                    syncManager.setPlayed(
+                        server,
+                        episode.toPersonalMediaRef(
+                            server.id,
+                            current.playSourceDetail ?: current.detail,
+                        ),
+                        played,
+                    )
                 }
             episodesMarkedMessage(targets.size, played, queued)?.let { dispatch(DetailMsg.ActionMessage(it)) }
             if (queued == 0) refreshPlayTarget()

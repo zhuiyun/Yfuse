@@ -59,6 +59,15 @@ class PersonalLibraryRepository(
      */
     val contentRevision: StateFlow<Long> = _contentRevision.asStateFlow()
 
+    // Unlike contentRevision, these are per list and do not echo an incoming service write
+    // or a player's periodic resume position back to the service.
+    private val mutableListRevisions = MutableStateFlow<Map<PersonalCollection, Long>>(emptyMap())
+    internal val listRevisions = mutableListRevisions.asStateFlow()
+
+    private fun listEdited(collection: PersonalCollection) {
+        mutableListRevisions.update { it + (collection to ((it[collection] ?: 0L) + 1L)) }
+    }
+
     private val _namespace = MutableStateFlow(storageNamespace)
     val namespace: StateFlow<String> = _namespace.asStateFlow()
 
@@ -155,10 +164,18 @@ class PersonalLibraryRepository(
 
     fun mergeRemote(remote: PersonalSnapshot) =
         synchronized(lock) {
+            val previous = snapshot.entries
             val merged = mergePersonalSnapshots(snapshot, remote)
             persist(merged)
             snapshot = merged
             publish(pending = merged != remote)
+            for (collection in PersonalCollection.entries) {
+                fun relevant(entry: PersonalEntry) =
+                    entry.profileId == activeId &&
+                        entry.collection == collection &&
+                        (collection != PersonalCollection.History || entry.completed)
+                if (previous.filter(::relevant) != merged.entries.filter(::relevant)) listEdited(collection)
+            }
         }
 
     fun beginSync() {
@@ -429,7 +446,7 @@ class PersonalLibraryRepository(
             require(incoming.media.serverId == null || canAccessServer(incoming.media.serverId))
             val replacement = incoming.copy(stamp = nextStamp())
             // Unlike a button callback, sync must propagate persistence/validation failures to its caller.
-            putEntry(replacement)
+            putEntry(replacement, fromService = true)
             replacement
         }
 
@@ -500,13 +517,16 @@ class PersonalLibraryRepository(
     private fun putEntry(
         entry: PersonalEntry,
         progressOnly: Boolean = false,
-    ) = change(
-        snapshot.copy(
-            entries =
-                snapshot.entries.filterNot { it.identity == entry.identity } + entry,
-        ),
-        progressOnly,
-    )
+        fromService: Boolean = false,
+    ) {
+        change(
+            snapshot.copy(entries = snapshot.entries.filterNot { it.identity == entry.identity } + entry),
+            progressOnly,
+        )
+        if (!fromService && !progressOnly && (entry.collection != PersonalCollection.History || entry.completed)) {
+            listEdited(entry.collection)
+        }
+    }
 
     private suspend fun verifyGuardian(
         pin: CharArray,

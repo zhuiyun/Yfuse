@@ -41,7 +41,7 @@ internal fun Modifier.contentHandoff(phase: Any): Modifier {
         }
     }
     return graphicsLayer {
-        alpha = progress.value
-        translationY = (if (calm) 0f else 6.dp.toPx()) * (1f - progress.value)
+        // Only one tree is drawn. An opacity reset would expose the empty background.
+        translationY = (if (calm) 0f else 2.dp.toPx()) * (1f - progress.value)
     }
 }

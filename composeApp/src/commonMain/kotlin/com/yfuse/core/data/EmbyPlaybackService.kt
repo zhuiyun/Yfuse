@@ -7,6 +7,7 @@ import com.yfuse.core.data.dto.PlaybackReportDto
 import com.yfuse.core.data.dto.YFUSE_LOCAL_DECODE_MAX_AUDIO_CHANNELS
 import com.yfuse.core.data.dto.YFUSE_MAX_STREAMING_BITRATE_BPS
 import com.yfuse.core.logging.AppLog
+import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.normalizeBaseUrl
 import com.yfuse.core.playback.PlaybackDeviceCapabilities
@@ -61,10 +62,12 @@ internal class EmbyPlaybackService(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        event: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
     ): Result<Unit> =
         reportPlayback(
             server = server,
             path = "/Sessions/Playing/Progress",
+            eventName = if (server.kind == MediaServerKind.Emby) event.name else null,
             itemId = itemId,
             playSessionId = playSessionId,
             positionTicks = positionTicks,
@@ -251,6 +254,7 @@ internal class EmbyPlaybackService(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        eventName: String? = null,
     ): Result<Unit> =
         embyApiCall(
             when (path) {
@@ -268,6 +272,7 @@ internal class EmbyPlaybackService(
                         PlaySessionId = playSessionId,
                         PositionTicks = positionTicks.coerceAtLeast(0L),
                         IsPaused = isPaused,
+                        EventName = eventName,
                         PlayMethod = playMethod,
                     ),
                 )

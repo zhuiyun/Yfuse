@@ -805,6 +805,12 @@ class DetailComponent(
                 aliases = identity.aliases,
                 serverId = identity.serverId,
                 serverItemId = identity.itemId,
+                mediaType = state.playTarget?.type.orEmpty(),
+                durationMs =
+                    state.playTarget?.runtimeTicks?.div(TICKS_PER_MILLISECOND)
+                        ?: state.playTarget?.runtimeMinutes?.times(60_000L)
+                        ?: 0L,
+                serverPositionMs = fallbackTicks / TICKS_PER_MILLISECOND,
             ) ?: return fallbackTicks
         return syncedMs.coerceAtMost(Long.MAX_VALUE / TICKS_PER_MILLISECOND) * TICKS_PER_MILLISECOND
     }

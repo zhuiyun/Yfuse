@@ -32,6 +32,7 @@ enum class ProfilePage {
     Sync,
     Handoff,
     Trakt,
+    Ducklog,
     Account,
     AccountSessions,
     Playback,
@@ -59,6 +60,7 @@ internal fun ProfilePage.availableInCurrentBuild(backend: BackendAccess = Backen
             ProfilePage.Handoff,
             ProfilePage.WatchTogether,
             ProfilePage.Trakt,
+            ProfilePage.Ducklog,
         )
 
 /**

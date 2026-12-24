@@ -259,6 +259,7 @@ class PlaybackReportingCoordinator(
                         event.positionTicks,
                         event.isPaused,
                         event.playMethod,
+                        event.progressEvent,
                     )
 
                 PlaybackOutboxEventKind.Stopped ->

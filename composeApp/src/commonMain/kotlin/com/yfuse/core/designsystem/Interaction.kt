@@ -584,18 +584,8 @@ fun LazyItemScope.motionAwareItem(): Modifier =
         !LocalRouteVisible.current
     ) {
         Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
-    } else if (cinemaMotion()) {
-        Modifier.animateItem(
-            fadeInSpec = Motion.tween(CinemaMotion.ITEM_ENTER),
-            placementSpec = Motion.settle(),
-            fadeOutSpec = Motion.tween(CinemaMotion.ITEM_EXIT),
-        )
     } else {
-        Modifier.animateItem(
-            fadeInSpec = Motion.tween(Motion.STANDARD),
-            placementSpec = Motion.settle(),
-            fadeOutSpec = Motion.tween(Motion.QUICK),
-        )
+        Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.settle(), fadeOutSpec = null)
     }
 
 /** [motionAwareItem], for grids. */
@@ -606,16 +596,6 @@ fun LazyGridItemScope.motionAwareItem(): Modifier =
         !LocalRouteVisible.current
     ) {
         Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
-    } else if (cinemaMotion()) {
-        Modifier.animateItem(
-            fadeInSpec = Motion.tween(CinemaMotion.ITEM_ENTER),
-            placementSpec = Motion.settle(),
-            fadeOutSpec = Motion.tween(CinemaMotion.ITEM_EXIT),
-        )
     } else {
-        Modifier.animateItem(
-            fadeInSpec = Motion.tween(Motion.STANDARD),
-            placementSpec = Motion.settle(),
-            fadeOutSpec = Motion.tween(Motion.QUICK),
-        )
+        Modifier.animateItem(fadeInSpec = null, placementSpec = Motion.settle(), fadeOutSpec = null)
     }

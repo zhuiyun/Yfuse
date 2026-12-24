@@ -14,7 +14,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 
-/** Apply item motion at the actual lazy root; retained departing nodes can dissolve in place. */
+/** Apply placement motion at the lazy root without crossfading old and new rows. */
 internal fun LazyListScope.motionItem(
     key: Any? = null,
     arrival: Boolean = true,

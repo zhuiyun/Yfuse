@@ -63,6 +63,7 @@ internal enum class TvSettingsPage(
     SyncStatus("同步状态", "个人数据合并、播放进度与冲突恢复"),
     Handoff("设备接力", "把当前观看转到另一台在线设备"),
     PhoneRemote("手机遥控", "用同一账号的手机遥控这台电视"),
+    Ducklog("Ducklog", "电视配对、自动同步片单、观看记录和续播进度"),
     Trakt("Trakt", "播放记录、收藏与待看一键同步"),
     Account("账号与同步", "登录、加密同步与云端数据"),
     AccountSessions("设备会话", "在其他设备上的登录状态"),

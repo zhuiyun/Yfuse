@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -53,7 +54,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -433,7 +433,7 @@ internal fun DetailTopBar(
             Text(
                 title,
                 style = AppTypography.section.strong,
-                color = palette.text,
+                color = detailTitleColor(accent, surfaceColor),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier =
@@ -619,7 +619,24 @@ private object TopBarKeyFocusShape : Shape {
 
 // ---------------------------------------------------------------- information sheet
 
-/** Caption content leaves the underlying poster pixels unchanged. */
+/** A continuous fade leaves the top of the poster clear, including during trailer playback. */
+internal fun Modifier.detailCaptionFade(): Modifier =
+    drawWithCache {
+        val top = 96.dp.toPx()
+        val end = size.height + 20.dp.toPx()
+        val title = top / (end + top)
+        val gradient =
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                title to detailCaptionShade,
+                (title + (1f - title) * 0.68f) to detailCaptionShade.copy(alpha = 0.86f),
+                1f to Color.Transparent,
+                startY = -top,
+                endY = end,
+            )
+        onDrawBehind { drawRect(gradient, topLeft = Offset(0f, -top), size = Size(size.width, end + top)) }
+    }
+
 @Composable
 internal fun TitleBlock(
     detail: MediaDetail,
@@ -628,35 +645,11 @@ internal fun TitleBlock(
     modifier: Modifier = Modifier,
     onReadOverview: () -> Unit,
     source: SourceInfo?,
-    artworkUrl: String? = null,
-    artworkAspectRatio: Float = 1f,
-    heroHeight: Dp = 600.dp,
-    captionTop: Float = 0.5f,
-    artworkBacking: Color = com.yfuse.core.designsystem.DarkPalette.background,
+    accent: Color,
 ) {
-    // 一镜到底: opened by a lifted card, the words rise into place one row after another once the
-    // card has handed the artwork over (LiftExpansion.kt). Opened any other way they are there.
-    var overviewHeight by remember(detail.id, detail.overview) { mutableStateOf(0.dp) }
-    val overviewBottom = (1f - PlayButtonHeroOverlap.value / heroHeight.value).coerceIn(0f, 1f)
-    val overviewTop = (overviewBottom - overviewHeight.value / heroHeight.value).coerceIn(captionTop, 1f)
-    val primaryInk =
-        com.yfuse.core.designsystem.rememberArtworkRegionInk(
-            artworkUrl,
-            artworkAspectRatio,
-            androidx.compose.ui.geometry
-                .Rect(0.08f, captionTop, 0.92f, overviewTop),
-            backing = artworkBacking,
-        ) ?: ArtworkInk
-    val overviewInk =
-        com.yfuse.core.designsystem.rememberArtworkRegionInk(
-            artworkUrl,
-            artworkAspectRatio,
-            androidx.compose.ui.geometry
-                .Rect(0.08f, overviewTop, 0.92f, overviewBottom),
-            backing = artworkBacking,
-        ) ?: primaryInk
-    val subInk = primaryInk
-    val density = LocalDensity.current
+    val primaryInk = Color.White
+    val subInk = ArtworkInkSub
+    val titleInk = remember(accent) { detailTitleColor(accent, detailCaptionShade.compositeOver(Color.White)) }
     val arrival = rememberOneTakeArrival(detail.id)
     var row = 0
     Column(
@@ -668,7 +661,7 @@ internal fun TitleBlock(
         // A compact text title avoids stacking a second oversized clear-logo over baked-in poster lettering.
         Text(
             title,
-            color = primaryInk,
+            color = titleInk,
             style = AppTypography.hero.strong,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -732,14 +725,7 @@ internal fun TitleBlock(
         }
         detail.overview?.takeIf { it.isNotBlank() }?.let { overview ->
             Spacer(Modifier.height(8.dp))
-            HeroOverview(
-                overview,
-                overviewInk,
-                onReadOverview,
-                Modifier.onSizeChanged {
-                    overviewHeight = with(density) { it.height.toDp() }
-                },
-            )
+            HeroOverview(overview, primaryInk, onReadOverview)
         }
     }
 }
@@ -797,7 +783,6 @@ internal fun primaryActionContentColor(accent: Color): Color {
     return if (whiteContrast >= blackContrast) Color.White else Color.Black
 }
 
-private val ArtworkInk = Color.White
 private val ArtworkInkSub = Color.White.copy(alpha = 0.92f)
 
 /** Headline technical badges surfaced in the Hero title block; Dolby Vision and Atmos take priority. */

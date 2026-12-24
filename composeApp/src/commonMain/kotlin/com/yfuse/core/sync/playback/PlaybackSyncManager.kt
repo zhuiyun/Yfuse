@@ -8,6 +8,7 @@ import com.yfuse.core.account.PlaybackVaultCipher
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerHealthMonitor
 import com.yfuse.core.data.ServerRegistry
+import com.yfuse.core.ducklog.DucklogResumeCache
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyError
@@ -67,6 +68,7 @@ class PlaybackSyncManager(
     serverHealth: ServerHealthMonitor? = null,
     /** Null keeps the per-server backoff in memory only, as it always was before this. */
     settings: Settings? = null,
+    private val ducklogResume: DucklogResumeCache? = null,
 ) {
     internal val playbackScopeToken: String get() = store.scopeToken
 
@@ -328,14 +330,29 @@ class PlaybackSyncManager(
         aliases: List<String> = emptyList(),
         serverId: String? = null,
         serverItemId: String? = null,
-    ): Long? =
-        store.authoritativeStartPositionMs(
-            mediaKey = mediaKey,
-            aliases = aliases,
-            serverId = serverId,
-            serverItemId = serverItemId,
-            completedRatio = COMPLETED_RATIO,
-        )
+        mediaType: String = "",
+        durationMs: Long = 0L,
+        serverPositionMs: Long = 0L,
+    ): Long? {
+        val local =
+            store.authoritativeStartPositionMs(
+                mediaKey = mediaKey,
+                aliases = aliases,
+                serverId = serverId,
+                serverItemId = serverItemId,
+                completedRatio = COMPLETED_RATIO,
+            )
+        // Zero is an explicit restart/completion. A server-only resume has no comparable timestamp.
+        if (local == 0L || (local == null && serverPositionMs > 0L) || ducklogResume == null) return local
+        val state = store.resolveState(mediaKey, aliases, serverId, serverItemId)
+        return ducklogResume.position(
+            mediaType,
+            mediaKey,
+            aliases,
+            durationMs.takeIf { it > 0 } ?: state?.durationMs ?: 0L,
+            state?.lastPlayedAtEpochMs,
+        ) ?: local
+    }
 
     fun resumePositionMs(
         mediaKey: String,

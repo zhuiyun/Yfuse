@@ -57,7 +57,7 @@ internal fun skeletonRowProgress(
     return Motion.Curve.transform(((progress * HANDOFF_REVEAL_MS - delay) / HANDOFF_ROW_REVEAL_MS).coerceIn(0f, 1f))
 }
 
-/** Also supports mixed lazy feeds: animateItem retains their removed skeletons during dissolution. */
+/** Shared settling clock for the first visible rows after a load. */
 @Composable
 internal fun SkeletonArrivalScope(
     loading: Boolean,
@@ -129,8 +129,8 @@ internal fun Modifier.skeletonArrival(key: Any): Modifier {
             ?: return this
     return graphicsLayer {
         val amount = skeletonRowProgress(arrival.progress.value, index)
-        alpha = amount
-        translationY = 12.dp.toPx() * (1f - amount)
+        // The outgoing skeleton already dissolves. Never hide a ready, interactive row.
+        translationY = 4.dp.toPx() * (1f - amount)
     }
 }
 

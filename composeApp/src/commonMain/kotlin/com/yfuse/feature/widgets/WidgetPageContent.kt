@@ -189,7 +189,7 @@ private fun WidgetSectionContent(
             WidgetHomeAction(AppIcons.ChevronRight, "查看${section.title}全部内容", onBrowse)
         }
         if (state.items.isEmpty() && state.error == null && (!state.loaded || state.busy) && lastError == null) {
-            WidgetSectionLoading(WidgetStyle.fromId(section.style), section.compact)
+            WidgetSectionLoading(WidgetStyle.fromId(section.style), section.compact, section.showMetadata)
         }
         if (state.loaded && !state.busy && state.items.isEmpty() && state.error == null) {
             WidgetEmptyState(AppIcons.Movie, "暂无内容", "可以在编辑首页中调整栏目筛选条件。")

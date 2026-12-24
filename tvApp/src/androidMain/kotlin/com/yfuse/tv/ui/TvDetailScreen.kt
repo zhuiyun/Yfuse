@@ -48,6 +48,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.contentHandoff
+import com.yfuse.core.designsystem.rememberArtworkAccentTarget
 import com.yfuse.core.model.Episode
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaItem
@@ -69,6 +70,7 @@ import com.yfuse.feature.detail.DetailComponent
 import com.yfuse.feature.detail.DetailIntent
 import com.yfuse.feature.detail.bestSourcesFirst
 import com.yfuse.feature.detail.describing
+import com.yfuse.feature.detail.detailTitleColor
 import com.yfuse.feature.detail.episodeLiftMenu
 import com.yfuse.feature.detail.episodeStillUrl
 import com.yfuse.feature.detail.relatedLiftMenu
@@ -624,6 +626,8 @@ private fun TvDetailHero(
     profileId: String,
 ) {
     var heroFocused by remember { mutableStateOf(false) }
+    val accent = rememberArtworkAccentTarget(heroUrl, TvAccent, darkTheme = true, identity = detail.id)
+    val titleInk = remember(accent) { detailTitleColor(accent, Color(0xFF383838)) }
     val preview = trailers.firstNotNullOfOrNull { it as? MediaTrailer.Local }
     // Kept whole while focus is anywhere in it: 播放 pivoted on its own would push the title and
     // 返回 off the top on arrival.
@@ -655,7 +659,7 @@ private fun TvDetailHero(
                 .background(
                     Brush.horizontalGradient(
                         0f to Color.Black.copy(alpha = 0.93f),
-                        0.56f to Color.Black.copy(alpha = 0.38f),
+                        0.58f to Color.Black.copy(alpha = 0.78f),
                         1f to Color.Transparent,
                     ),
                 ).background(
@@ -686,7 +690,7 @@ private fun TvDetailHero(
             Spacer(Modifier.height(20.dp))
             Text(
                 detail.title,
-                color = Color.White,
+                color = titleInk,
                 fontSize = TvType.display,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -711,8 +715,8 @@ private fun TvDetailHero(
             Spacer(Modifier.height(12.dp))
             Text(
                 detail.overview.orEmpty(),
-                color = Color.White.copy(alpha = 0.74f),
-                fontSize = TvType.caption,
+                color = Color.White,
+                fontSize = TvType.body,
                 lineHeight = TvType.readingLineHeight,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,

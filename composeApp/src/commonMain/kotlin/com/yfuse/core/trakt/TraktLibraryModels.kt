@@ -83,7 +83,7 @@ data class TraktLibraryMedia(
     }
 }
 
-private fun TraktIds.body() =
+internal fun TraktIds.body() =
     buildJsonObject {
         trakt?.let { put("trakt", it) }
         tmdb?.let { put("tmdb", it) }
@@ -99,7 +99,21 @@ internal fun TraktIds.aliases(): Set<String> =
         imdb?.takeIf { it.matches(Regex("tt[0-9]{1,16}")) }?.let { add("imdb:$it") }
     }
 
-internal fun PersonalMediaRef.traktMedia(): TraktLibraryMedia? {
+// Ducklog's "trakt" is a TMDB alias, never a Trakt identifier. Keep the two namespaces disjoint.
+private fun TraktIds.fromDucklog(): TraktIds {
+    val alias = trakt?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
+    check(alias == null || tmdb == null || alias == tmdb) { "Ducklog 作品编号不一致" }
+    return copy(trakt = null, tmdb = tmdb ?: alias)
+}
+
+internal fun TraktListItem.ducklogIdentifiers() =
+    copy(
+        movie = movie?.copy(ids = movie.ids.fromDucklog()),
+        show = show?.copy(ids = show.ids.fromDucklog()),
+        episode = episode?.copy(ids = episode.ids.fromDucklog()),
+    )
+
+internal fun PersonalMediaRef.traktMedia(service: TrackingService = TrackingService.Trakt): TraktLibraryMedia? {
     val type =
         when (mediaType.lowercase()) {
             "movie" -> "movie"
@@ -112,7 +126,14 @@ internal fun PersonalMediaRef.traktMedia(): TraktLibraryMedia? {
     val value = key.substringAfter(':', "")
     val ids =
         when (key.substringBefore(':').lowercase()) {
-            "trakt" -> TraktIds(trakt = value.toLongOrNull()?.takeIf { it > 0 })
+            "trakt" ->
+                if (service == TrackingService.Ducklog) {
+                    // A coordinate names the show, but tmdbId on a local episode names the episode.
+                    if (coordinate != null) return null
+                    TraktIds(tmdb = tmdbId?.takeIf { it > 0 })
+                } else {
+                    TraktIds(trakt = value.toLongOrNull()?.takeIf { it > 0 })
+                }
             "tmdb" -> TraktIds(tmdb = value.toIntOrNull()?.takeIf { it > 0 })
             "tvdb" -> TraktIds(tvdb = value.toLongOrNull()?.takeIf { it > 0 })
             "imdb" -> TraktIds(imdb = value.takeIf { it.matches(Regex("tt[0-9]{1,16}")) })

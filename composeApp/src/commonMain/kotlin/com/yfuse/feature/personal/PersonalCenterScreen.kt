@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -87,6 +88,7 @@ fun PersonalCenterScreen(
     onBack: () -> Unit,
     onOpenMedia: (PersonalMediaRef) -> Unit,
     initialTab: PersonalCenterTab = PersonalCenterTab.WatchLater,
+    onBrowse: (() -> Unit)? = null,
 ) {
     val state by store.states.collectAsState(store.state)
     // Whether the page has records a finger could swipe now; the tip waits for them.
@@ -105,6 +107,7 @@ fun PersonalCenterScreen(
                 onOpenMedia = onOpenMedia,
                 initialTab = initialTab,
                 onSwipeable = { swipeable = it },
+                onBrowse = onBrowse,
             )
         } else {
             PersonalCenterPage(
@@ -120,7 +123,11 @@ fun PersonalCenterScreen(
             id = Tips.SWIPE_ROW_HISTORY,
             text = "向左滑动记录可以移除，5 秒内可撤销",
             active = swipeable,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Dimens.sectionGap),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = Dimens.sectionGap),
         )
         key(state.removalGeneration) {
             val pending = state.pendingRemoval

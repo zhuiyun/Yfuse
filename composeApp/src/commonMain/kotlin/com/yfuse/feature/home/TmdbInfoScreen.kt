@@ -97,6 +97,7 @@ import com.yfuse.core.model.MediaRating
 import com.yfuse.core.model.RatingSource
 import com.yfuse.core.model.ServerSource
 import com.yfuse.core.network.TmdbImages
+import com.yfuse.feature.detail.detailTitleColor
 import com.yfuse.feature.widgets.WidgetSourceSection
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -247,7 +248,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                 Text(
                                     item.title,
                                     style = AppTypography.section.strong,
-                                    color = palette.text,
+                                    color = detailTitleColor(accent, palette.background),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -420,7 +421,7 @@ fun TmdbInfoScreen(component: TmdbInfoComponent) {
                                 Text(
                                     item.overview,
                                     style = AppTypography.body.reading,
-                                    color = palette.body,
+                                    color = palette.text,
                                 )
                             }
                         }

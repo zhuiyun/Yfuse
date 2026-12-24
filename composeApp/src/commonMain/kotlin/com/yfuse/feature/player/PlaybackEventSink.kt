@@ -3,6 +3,7 @@ package com.yfuse.feature.player
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.PlaybackEventOutbox
 import com.yfuse.core.data.PlaybackOutboxEventKind
+import com.yfuse.core.data.PlaybackProgressEvent
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.PlaybackMethod
 import com.yfuse.core.model.SavedServer
@@ -44,6 +45,7 @@ internal interface PlaybackEventSink {
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        event: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
     ) = progress(itemId, sessionId, positionTicks, isPaused)
 
     suspend fun stoppedWithMethod(
@@ -148,6 +150,7 @@ internal class EmbyPlaybackEventSink(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        event: PlaybackProgressEvent,
     ) {
         repo
             .reportPlaybackProgress(
@@ -157,6 +160,7 @@ internal class EmbyPlaybackEventSink(
                 positionTicks,
                 isPaused,
                 playMethod,
+                event,
             ).getOrThrow()
     }
 
@@ -261,6 +265,7 @@ internal class ReliablePlaybackEventSink(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        event: PlaybackProgressEvent,
     ) = submit(
         PlaybackOutboxEventKind.Progress,
         itemId,
@@ -268,6 +273,7 @@ internal class ReliablePlaybackEventSink(
         positionTicks,
         isPaused,
         playMethod,
+        event,
     )
 
     override suspend fun stoppedWithMethod(
@@ -311,6 +317,7 @@ internal class ReliablePlaybackEventSink(
         positionTicks: Long,
         isPaused: Boolean,
         playMethod: String,
+        event: PlaybackProgressEvent = PlaybackProgressEvent.TimeUpdate,
     ) {
         // The reporter continues persisting Yfuse's local resume state while this remote
         // transport is disabled. Checking at submit time also covers a switch changed mid-play.
@@ -318,6 +325,7 @@ internal class ReliablePlaybackEventSink(
         val accepted =
             outbox.enqueue(
                 kind = kind,
+                progressEvent = event,
                 serverId = serverId,
                 itemId = itemId,
                 sessionId = sessionId,

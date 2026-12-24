@@ -224,6 +224,7 @@ class ProfilePagesTest {
                 ProfilePage.Handoff,
                 ProfilePage.WatchTogether,
                 ProfilePage.Trakt,
+                ProfilePage.Ducklog,
             )
 
         cloudPages.forEach(pages::open)
@@ -251,6 +252,7 @@ class ProfilePagesTest {
         enabled.open(ProfilePage.Handoff)
         enabled.open(ProfilePage.WatchTogether)
         enabled.open(ProfilePage.Trakt)
+        enabled.open(ProfilePage.Ducklog)
         enabled.open(ProfilePage.Sync)
         val created = mutableListOf<ProfilePage>()
 

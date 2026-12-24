@@ -9,7 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -120,47 +123,46 @@ internal fun WidgetHomeAction(
 internal fun WidgetSectionLoading(
     style: WidgetStyle,
     compact: Boolean,
+    metadata: Boolean,
 ) {
     val palette = LocalPalette.current
-    val poster =
-        style in
-            setOf(
-                WidgetStyle.Poster,
-                WidgetStyle.GridTwo,
-                WidgetStyle.GridThree,
-                WidgetStyle.CenterPoster,
-                WidgetStyle.CaptionPoster,
-            )
-    val width =
-        if (poster) {
-            if (compact) 108.dp else 136.dp
-        } else {
-            if (compact) 200.dp else 244.dp
-        }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("正在加载内容…", color = palette.sub, style = AppTypography.caption.medium)
+    // Use the same rail geometry as the loaded cards. A visible loading label shifts every row below it.
+    BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = "正在加载内容" }) {
+        val metrics = widgetRailMetrics(style, compact, metadata, maxWidth)
+        val pager = style == WidgetStyle.CenterPoster || style == WidgetStyle.PeekCarousel
+        val footer =
+            if (pager) {
+                with(LocalDensity.current) {
+                    AppTypography.caption.regular.lineHeight
+                        .toDp() + 6.dp
+                }
+            } else {
+                0.dp
+            }
         LazyRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(bottom = footer).height(metrics.height),
+            contentPadding = PaddingValues(horizontal = if (pager) metrics.pageInset else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact && !pager) 8.dp else 12.dp),
             userScrollEnabled = false,
         ) {
-            items(3) {
-                Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(8) {
+                Column(Modifier.width(metrics.width), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(
-                                if (poster) width / .667f else width / 1.78f,
-                            ).clip(AppShapes.thumb)
+                            .height(metrics.imageHeight.coerceIn(1.dp, metrics.height))
+                            .clip(AppShapes.thumb)
                             .background(palette.controlSurface),
                     )
-                    Box(
-                        Modifier
-                            .fillMaxWidth(.7f)
-                            .height(12.dp)
-                            .clip(AppShapes.chip)
-                            .background(palette.controlSurface),
-                    )
+                    if (metrics.height - metrics.imageHeight >= 20.dp) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(.7f)
+                                .height(12.dp)
+                                .clip(AppShapes.chip)
+                                .background(palette.controlSurface),
+                        )
+                    }
                 }
             }
         }

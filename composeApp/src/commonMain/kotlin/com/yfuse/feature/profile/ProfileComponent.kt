@@ -74,6 +74,12 @@ class ProfileComponent(
             .get()
             .get<com.yfuse.core.handoff.HandoffController>()
     }
+    internal val ducklog by lazy {
+        org.koin.core.context.GlobalContext
+            .get()
+            .get<com.yfuse.core.ducklog.DucklogRepository>()
+    }
+
     val trakt by lazy {
         org.koin.core.context.GlobalContext
             .get()

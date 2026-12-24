@@ -33,10 +33,14 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 
 /** Which of the three session reports a playback event is. */
-internal enum class PlaybackReportPhase {
-    Started,
-    Progress,
-    Stopped,
+internal sealed interface PlaybackReportPhase {
+    data object Started : PlaybackReportPhase
+
+    data class Progress(
+        val event: PlaybackProgressEvent,
+    ) : PlaybackReportPhase
+
+    data object Stopped : PlaybackReportPhase
 }
 
 /**
@@ -587,8 +591,9 @@ internal class EmbyAdapter(
                     isPaused = isPaused,
                     playMethod = playMethod,
                 )
-            PlaybackReportPhase.Progress ->
+            is PlaybackReportPhase.Progress ->
                 playbackService.reportProgress(
+                    event = phase.event,
                     server = server,
                     itemId = itemId,
                     playSessionId = playSessionId,

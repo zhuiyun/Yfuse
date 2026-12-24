@@ -102,6 +102,22 @@ private object KnownArtworkAspects {
     }
 }
 
+internal class ArtworkSelection {
+    private var previous: List<String> = emptyList()
+    private var displayed: String? = null
+
+    fun record(
+        urls: List<String>,
+        url: String,
+    ) {
+        previous = urls
+        displayed = url
+    }
+
+    fun resolve(requested: List<String>): List<String> =
+        if (requested.firstOrNull() == previous.firstOrNull() && displayed in requested) previous else requested
+}
+
 /**
  * An image that is allowed a second (and third) guess.
  *
@@ -156,7 +172,10 @@ fun FallbackImage(
      */
     blurHash: String? = null,
 ) {
-    val candidates = remember(urls) { urls.filterNotNull().filter { it.isNotBlank() }.distinct() }
+    val requested = remember(urls) { urls.filterNotNull().filter { it.isNotBlank() }.distinct() }
+    // Replacing a backup URL should not clear an already displayed primary painter.
+    val lastSuccess = remember(requested.firstOrNull()) { ArtworkSelection() }
+    val candidates = remember(requested) { lastSuccess.resolve(requested) }
     var frameAspect by remember { mutableFloatStateOf(0f) }
     var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
     var loaded by remember(candidates, candidateIndex) { mutableStateOf(false) }
@@ -273,6 +292,7 @@ fun FallbackImage(
                                 if (success.result.dataSource == DataSource.MEMORY_CACHE) instant = true
                                 exhausted = false
                                 loaded = true
+                                lastSuccess.record(candidates, candidate)
                                 onResolvedUrl(candidate)
                             }
                         },
