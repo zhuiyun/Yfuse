@@ -52,6 +52,7 @@ class PersonalSearchNavigationInstrumentedTest {
                                     servers = emptyList(),
                                     onBack = popPage,
                                     onOpenMedia = {},
+                                    onBrowse = null,
                                     initialTab = PersonalCenterTab.WatchLater,
                                     onSwipeable = {},
                                 )
@@ -63,11 +64,11 @@ class PersonalSearchNavigationInstrumentedTest {
                 }
             }
             for ((tab, empty) in listOf(
-                "想看" to "还没有想看的作品。在作品详情中加入想看，留待下次观看。",
-                "收藏" to "还没有收藏。在作品详情中加入收藏，喜欢的作品会留在这里。",
-                "观看历史" to "还没有观看记录。播放后，可以在这里查看已看的作品。",
+                "想看" to "想看什么，先记在这里",
+                "收藏" to "还没有收藏",
+                "历史" to "还没有观看记录",
             )) {
-                tap(tab)
+                tap("$tab，0 项")
                 repeat(3) {
                     tap("搜索片单")
                     await("Search opened on $tab") { node("收起搜索") != null && node(empty) != null }

@@ -366,12 +366,13 @@ class Session:
             time.sleep(1)
         self.tap("我的片单")
         self.wait_label("搜索片单")
+        self.wait_label("想看什么，先记在这里")
         captures = [self.capture("03a-personal-watch-later")]
         # A clean signed-out install has no personal records; each tab must show its own
         # honest empty state rather than filling it with example media or another collection.
         for label, marker, name in (
-            ("收藏", "还没有收藏。在作品详情中加入收藏，喜欢的作品会留在这里。", "03b-personal-favorites"),
-            ("观看历史", "还没有观看记录。播放后，可以在这里查看已看的作品。", "03c-personal-history"),
+            ("收藏，0 项", "还没有收藏", "03b-personal-favorites"),
+            ("历史，0 项", "还没有观看记录", "03c-personal-history"),
         ):
             self.tap(label)
             self.wait_label(marker)

@@ -13,17 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class DetailArtworkReadabilityInstrumentedTest {
     @Test(timeout = 60_000)
-    fun actual_detail_caption_selects_dark_and_light_ink_without_painting_over_the_poster() {
+    fun actual_detail_caption_keeps_colored_title_and_white_overview_on_bright_and_dark_artwork() {
         for (bright in listOf(true, false)) checkActualCaption(bright)
     }
 
@@ -127,10 +124,8 @@ class DetailArtworkReadabilityInstrumentedTest {
                     activity.setContent {
                         YfuseTheme(dark = true, accessibility = AccessibilityOptions(reduceMotion = true)) {
                             CompositionLocalProvider(LocalRouteVisible provides true) {
-                                val density = LocalDensity.current
                                 val surfaceColor = remember(background) { mutableStateOf(Color(background)) }
                                 val scroll = remember { mutableStateOf(0f) }
-                                var captionHeight by remember { mutableStateOf(if (hasOverview) 160.dp else 40.dp) }
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
@@ -157,22 +152,12 @@ class DetailArtworkReadabilityInstrumentedTest {
                                             null,
                                             source = null,
                                             onReadOverview = {},
-                                            artworkUrl = file.toURI().toString(),
-                                            artworkAspectRatio = 0.8f,
-                                            heroHeight = 500.dp,
-                                            captionTop =
-                                                ((500.dp - PlayButtonHeroOverlap - captionHeight).value / 500f)
-                                                    .coerceIn(
-                                                        0f,
-                                                        1f,
-                                                    ),
+                                            accent = if (bright) Color(0xFFE88742) else Color(0xFF4288E8),
                                             modifier =
                                                 Modifier
+                                                    .detailCaptionFade()
                                                     .padding(horizontal = 24.dp)
-                                                    .onGloballyPositioned {
-                                                        captionBounds.set(it.boundsInWindow())
-                                                        captionHeight = with(density) { it.size.height.toDp() }
-                                                    },
+                                                    .onGloballyPositioned { captionBounds.set(it.boundsInWindow()) },
                                         )
                                     }
                                 }
@@ -211,19 +196,29 @@ class DetailArtworkReadabilityInstrumentedTest {
                     assertTrue(done.await(5, TimeUnit.SECONDS))
                     assertEquals(PixelCopy.SUCCESS, result)
                     val caption = captionBounds.get()
-                    val top = ((caption.top + caption.height * 0.5f) - root.top).toInt().coerceAtLeast(0)
+                    val top = (caption.top - root.top).toInt().coerceAtLeast(0)
                     val bottom = (caption.bottom - root.top).toInt().coerceAtMost(pixels.height)
-                    var inkPixels = 0
+                    val middle = (top + bottom) / 2
+                    var titlePixels = 0
+                    var overviewPixels = 0
                     for (y in top until bottom) {
+                        // The fixture is a uniform poster. Its shaded margin gives the background of this row.
+                        val behind = Color(pixels.getPixel(4, y))
                         for (x in pixels.width / 8 until pixels.width * 7 / 8) {
                             val c = pixels.getPixel(x, y)
-                            val sum =
-                                android.graphics.Color.red(c) + android.graphics.Color.green(c) +
-                                    android.graphics.Color.blue(c)
-                            if (if (bright) sum < 180 else sum > 650) inkPixels++
+                            val red = android.graphics.Color.red(c)
+                            val green = android.graphics.Color.green(c)
+                            val blue = android.graphics.Color.blue(c)
+                            val tinted = if (bright) red - blue > 50 && red > 170 else blue - red > 50 && blue > 170
+                            if (tinted && y < middle && detailContrastRatio(Color(c), behind) >= 4.5f) titlePixels++
+                            if (y >= middle && minOf(red, green, blue) > 220 &&
+                                detailContrastRatio(Color(c), behind) >= 4.5f
+                            ) {
+                                overviewPixels++
+                            }
                         }
                     }
-                    matched = inkPixels > 200
+                    matched = titlePixels > 80 && (!hasOverview || overviewPixels > 200)
                     val evidence = File(context.getExternalFilesDir(null), "detail-artwork-evidence").apply { mkdirs() }
                     File(
                         evidence,
@@ -231,13 +226,13 @@ class DetailArtworkReadabilityInstrumentedTest {
                     ).outputStream().use {
                         pixels.compress(Bitmap.CompressFormat.PNG, 100, it)
                     }
-                    // Side of the caption retains its original art; a contrast mask would change it.
-                    val side = pixels.getPixel(4, pixels.height / 2)
+                    // The caption fade must leave the upper artwork untouched.
+                    val side = pixels.getPixel(4, pixels.height / 4)
                     matched = matched && side == background
                     pixels.recycle()
                     if (!matched) SystemClock.sleep(50)
                 }
-                assertTrue("Actual overview failed to choose ${if (bright) "dark" else "light"} ink", matched)
+                assertTrue("Unreadable detail caption or obscured poster (bright=$bright, overview=$hasOverview)", matched)
             }
         } finally {
             file.delete()
