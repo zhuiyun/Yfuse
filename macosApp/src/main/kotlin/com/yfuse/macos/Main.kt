@@ -78,7 +78,15 @@ fun main() =
             title = "Yfuse ${MacBuildConfig.VERSION_NAME}",
             state = windowState,
         ) {
-            YfuseMacApp()
+            val fixture = System.getenv("YFUSE_MAC_SMOKE")
+            if (fixture == null) {
+                YfuseMacApp()
+            } else {
+                LaunchedEffect(Unit) {
+                    smokeTest(fixture)
+                    exitApplication()
+                }
+            }
         }
     }
 

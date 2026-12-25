@@ -56,9 +56,11 @@ internal object YCoreNativeBridge {
             "macos-x64"
         }
         val dirs = buildList {
-            System.getProperty("compose.application.resources.dir")
-                ?.takeIf(String::isNotBlank)
-                ?.let { add(File(it)) }
+            val packaged = System.getProperty("compose.application.resources.dir")
+            if (!packaged.isNullOrBlank()) {
+                add(File(packaged))
+                return@buildList
+            }
             addAll(extraSearchDirs)
             add(File("resources/$normalizedArch"))
             add(File("macosApp/resources/$normalizedArch"))
@@ -80,4 +82,12 @@ internal object YCoreNativeBridge {
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
+}
+
+internal object MacNative {
+    external fun open(uri: String, title: String, start: Long): Boolean
+    external fun state(): LongArray
+    external fun seek(ms: Long)
+    external fun close()
+    external fun secret(op: Int, account: String, value: String?): String?
 }

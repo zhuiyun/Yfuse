@@ -6,104 +6,58 @@ on:
     paths:
       - 'macosApp/**'
       - 'ycore-native/**'
-      - 'scripts/build-macos-dmg.sh'
+      - 'scripts/*macos*'
       - 'version.properties'
+      - 'composeApp/src/commonMain/kotlin/com/yfuse/core/network/IntroDbApi.kt'
+      - 'composeApp/src/commonMain/kotlin/com/yfuse/core/model/PlaybackSegment.kt'
       - '.github/workflows/build-macos.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-
 concurrency:
   group: build-macos-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify-macos-jvm:
-    name: Compile and test macosApp + ycore-native
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Build and test ycore-native host ABI
-        run: |
-          set -euo pipefail
-          cmake -S ycore-native -B build/ycore-native -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/ycore-native
-          ctest --test-dir build/ycore-native --output-on-failure
-
-      - name: Compile and test macosApp
-        run: |
-          set -euo pipefail
-          chmod +x gradlew scripts/build-macos-dmg.sh
-          ./gradlew -p macosApp test --no-daemon
-
-  package-macos-dmg:
-    name: Build and verify macOS DMG
-    needs: verify-macos-jvm
-    runs-on: macos-latest
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-
-      - name: Build and test ycore-native (libycore.dylib)
+      - name: Verify shared version and run macOS tests
         run: |
           set -euo pipefail
-          ARCH="$(uname -m)"
-          if [[ "$ARCH" == "arm64" || "$ARCH" == "aarch64" ]]; then
-            RES_SUBDIR="macos-arm64"
-          else
-            RES_SUBDIR="macos-x64"
-          fi
-          cmake -S ycore-native -B build/ycore-native -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/ycore-native
-          ctest --test-dir build/ycore-native --output-on-failure
-          mkdir -p "macosApp/resources/$RES_SUBDIR"
-          cp build/ycore-native/libycore.dylib "macosApp/resources/$RES_SUBDIR/libycore.dylib"
-          shasum -a 256 "macosApp/resources/$RES_SUBDIR/libycore.dylib"
-
-      - name: Test and package macOS DMG
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          python3 scripts/release_metadata.py
+          chmod +x gradlew
+          bash scripts/build-macos-dmg.sh
+      - name: Verify installed application, native architecture and first video frame
         run: |
           set -euo pipefail
-          chmod +x gradlew scripts/build-macos-dmg.sh
-          ./gradlew -p macosApp test packageDmg --no-daemon
-
-      - name: Verify DMG contents and checksums
-        run: |
-          set -euo pipefail
-          DMG_PATH="$(find macosApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
-          test -n "$DMG_PATH"
+          version=$(sed -n 's/^VERSION_NAME=//p' version.properties)
           mkdir -p dist-macos
-          cp "$DMG_PATH" dist-macos/
+          path="dist-macos/Yfuse-$version-${{ matrix.arch }}.dmg"
+          cp "macosApp/build/compose/binaries/main/dmg/Yfuse-$version.dmg" "$path"
+          bash scripts/verify-macos-dmg.sh "$path"
           (cd dist-macos && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
-
-          MOUNT_DIR="$(mktemp -d)"
-          hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_DIR"
-          trap 'hdiutil detach "$MOUNT_DIR" -force || true' EXIT
-          test -d "$MOUNT_DIR/Yfuse.app"
-          test -f "$MOUNT_DIR/Yfuse.app/Contents/app/resources/libycore.dylib"
-          echo "Verified Yfuse.app and bundled libycore.dylib inside DMG."
-
-      - name: Upload macOS DMG artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: yfuse-macos-arm64-dmg
+          name: yfuse-macos-${{ matrix.arch }}-dmg
           path: dist-macos/
           retention-days: 14

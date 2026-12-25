@@ -92,7 +92,15 @@ val generateMacBuildConfig by tasks.registering {
     }
 }
 
+val sharedMarkers = tasks.register<Sync>("sharedMarkers") {
+    from("../composeApp/src/commonMain/kotlin") {
+        include("com/yfuse/core/network/IntroDbApi.kt", "com/yfuse/core/model/PlaybackSegment.kt")
+    }
+    into(layout.buildDirectory.dir("generated/markers"))
+}
+
 sourceSets.main {
+    kotlin.srcDir(sharedMarkers)
     kotlin.srcDir(generateMacBuildConfig.map { layout.buildDirectory.dir("generated/source/yfuseBuildConfig/main/kotlin") })
 }
 
@@ -107,13 +115,14 @@ compose.desktop {
             description = "Yfuse Media Client for macOS"
             vendor = "Yfuse"
 
-            modules("java.net.http", "java.logging", "jdk.crypto.ec")
+            modules("java.net.http", "java.logging", "jdk.crypto.ec", "java.management", "jdk.unsupported", "java.naming")
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
 
             macOS {
                 bundleID = "com.yfuse.desktop"
                 dockName = "Yfuse"
                 packageBuildVersion = appVersionCode
+                minimumSystemVersion = "13.0"
             }
         }
     }
