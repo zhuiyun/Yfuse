@@ -12,11 +12,16 @@ on:
       - 'composeApp/src/commonMain/kotlin/com/yfuse/core/model/PlaybackSegment.kt'
       - '.github/workflows/build-macos.yml'
   workflow_dispatch:
+    inputs:
+      arm64_macos_15:
+        description: Run only the Apple silicon compatibility check on macOS 15
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 concurrency:
-  group: build-macos-${{ github.ref }}
+  group: build-macos-${{ github.ref }}-${{ inputs.arm64_macos_15 && 'arm15' || 'standard' }}
   cancel-in-progress: true
 
 jobs:
@@ -24,12 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            arch: arm64
-          - os: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.os }}
+        arch: ${{ fromJSON(inputs.arm64_macos_15 && '["arm64"]' || '["arm64", "x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'x86_64' && 'macos-15-intel' || inputs.arm64_macos_15 && 'macos-15' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

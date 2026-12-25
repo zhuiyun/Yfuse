@@ -25,6 +25,8 @@ bash scripts/verify-macos-dmg.sh macosApp/build/compose/binaries/main/dmg/Yfuse-
 
 [Build macOS DMG](../.github/workflows/build-macos.yml) 在两种架构上分别运行原生测试、JVM 测试、挂载验包、版本与签名检查，再启动打包后的主界面。使用独立测试目录和本地生成的视频，检查已解码的视频帧、播放时长和时间推进。测试包用 ad hoc 签名，仅供内部验证。
 
+手动运行时勾选 `arm64_macos_15` 可单独验证 macOS 15 的 Apple 芯片版。该任务与默认双架构构建分开排队。正式签名仍需在主分支使用完整的双架构构建。
+
 发布前还需在最低支持系统和真实服务器上验证登录、跨服切换、转码权限、多音轨和字幕、Ducklog 两端同步、断网重试及安装升级。
 
 ## 正式签名与 Apple 公证
@@ -39,6 +41,6 @@ bash scripts/verify-macos-dmg.sh macosApp/build/compose/binaries/main/dmg/Yfuse-
 | APPLE_ID | 公证用 Apple 账号 |
 | APPLE_APP_PASSWORD | 公证专用的 App 专用密码 |
 
-在主分支运行 [Sign verified macOS DMGs](../.github/workflows/sign-macos.yml)，输入同一提交已通过的 Build macOS DMG 运行编号。工作流校验来源、版本和文件摘要，逐层签署应用和原生组件，分别公证并装订应用及 DMG。签名完成后再次执行启动与首帧验证。成功的产物及校验值保留为私有工作流构建产物，不自动创建公开发布。
+在主分支运行 [Sign verified macOS DMGs](../.github/workflows/sign-macos.yml)，输入同一提交已通过的双架构 Build macOS DMG 运行编号。工作流校验来源、版本和文件摘要，逐层签署应用和原生组件，分别公证并装订应用及 DMG。签名完成后再次执行启动与首帧验证。产物及校验值保存在 GitHub Actions 中，访问范围取决于仓库权限。工作流不会自动创建 GitHub Release。
 
 只有经过正式签名和公证的 DMG 才用于面向用户的发布。发布文件名使用 Yfuse-版本号-arm64.dmg 和 Yfuse-版本号-x86_64.dmg。
