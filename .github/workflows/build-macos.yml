@@ -48,9 +48,9 @@ jobs:
           ./gradlew -p macosApp test --no-daemon
 
   package-macos-dmg:
-    name: Build and verify macOS arm64 DMG
+    name: Build and verify macOS DMG
     needs: verify-macos-jvm
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -66,12 +66,18 @@ jobs:
       - name: Build and test ycore-native (libycore.dylib)
         run: |
           set -euo pipefail
+          ARCH="$(uname -m)"
+          if [[ "$ARCH" == "arm64" || "$ARCH" == "aarch64" ]]; then
+            RES_SUBDIR="macos-arm64"
+          else
+            RES_SUBDIR="macos-x64"
+          fi
           cmake -S ycore-native -B build/ycore-native -DCMAKE_BUILD_TYPE=Release
           cmake --build build/ycore-native
           ctest --test-dir build/ycore-native --output-on-failure
-          mkdir -p macosApp/resources/macos-arm64
-          cp build/ycore-native/libycore.dylib macosApp/resources/macos-arm64/libycore.dylib
-          shasum -a 256 macosApp/resources/macos-arm64/libycore.dylib
+          mkdir -p "macosApp/resources/$RES_SUBDIR"
+          cp build/ycore-native/libycore.dylib "macosApp/resources/$RES_SUBDIR/libycore.dylib"
+          shasum -a 256 "macosApp/resources/$RES_SUBDIR/libycore.dylib"
 
       - name: Test and package macOS DMG
         run: |
