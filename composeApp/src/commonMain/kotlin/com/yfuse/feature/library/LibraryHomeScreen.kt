@@ -31,7 +31,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -40,7 +39,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,7 +99,6 @@ import com.yfuse.core.designsystem.SectionHeader
 import com.yfuse.core.designsystem.SettingRow
 import com.yfuse.core.designsystem.SkeletonArrivalScope
 import com.yfuse.core.designsystem.SkeletonBlock
-import com.yfuse.core.designsystem.SkeletonRail
 import com.yfuse.core.designsystem.StatusBarIconStyle
 import com.yfuse.core.designsystem.ToastAction
 import com.yfuse.core.designsystem.arrivalSweep
@@ -151,13 +148,8 @@ import com.yfuse.core.model.displayRatings
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
-import com.yfuse.feature.history.PlaybackHistoryGridTile
-import com.yfuse.feature.history.PlaybackHistoryRow
-import com.yfuse.feature.history.playbackHistoryLoadWindow
-import com.yfuse.feature.history.rememberHistoryArtwork
 import com.yfuse.feature.history.rememberPlaybackHistoryRows
 import com.yfuse.feature.servers.AddServerAction
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -177,7 +169,7 @@ internal fun libraryHeroHeight(viewportHeight: Dp) =
     viewportHeight * (0.60f + 0.08f * ((500f - viewportHeight.value) / 140f).coerceIn(0f, 1f))
 
 /** Poster rail column width, shared by the real rails and the loading skeleton. */
-private val PosterWidth = MediaSizing.posterRailWidth
+internal val PosterWidth = MediaSizing.posterRailWidth
 
 @Composable
 fun LibraryFeaturedRefreshEffect(
@@ -1542,48 +1534,6 @@ private fun CategorySection(
 }
 
 /**
- * Loading skeleton: a title bar then three poster-and-caption placeholders, sized to the
- * rail it becomes ([PosterWidth]) so the content does not jump a few dp sideways once
- * the real rows arrive.
- */
-@Composable
-private fun SkeletonRow() {
-    SkeletonRail(
-        modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
-        posterWidth = PosterWidth,
-    )
-}
-
-/** Shared poster tile with title/year below, reused by the library grid. */
-@Composable
-internal fun PosterCard(
-    baseUrl: String,
-    accessToken: String,
-    serverId: String?,
-    item: MediaItem,
-    showProgress: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** The poster's 浮起菜单; see [com.yfuse.core.designsystem.liftable]. */
-    liftMenu: (() -> LiftMenu)? = null,
-) {
-    CaptionedPoster(
-        url = EmbyImages.poster(baseUrl, item, accessToken = accessToken),
-        blurHash = item.posterBlurHash,
-        liftMenu = liftMenu,
-        title = item.title,
-        rating = item.communityRating,
-        year = item.year?.toString(),
-        progress = if (showProgress) item.playedPercentage?.let { (it / 100.0).toFloat() } else null,
-        played = item.played,
-        unplayedCount = item.unplayedCount,
-        onClick = onClick,
-        sharedTransitionKey = MediaSharedElementKey(serverId, item.id),
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-/**
  * The skeleton arrival, with the cold-start wave layered in. While the wave runs it replaces the
  * row-by-row skeleton lift for this one appearance; both at once would move every row twice.
  */
@@ -1619,54 +1569,5 @@ private fun LazyListScope.waveItem(
     motionItem(key = key, contentType = contentType) {
         val itemScope = this
         Box(Modifier.padding(top = topSpacing).launchWaveItem()) { itemScope.content() }
-    }
-}
-
-internal fun recentLibraryHistory(rows: List<PlaybackHistoryRow>): List<PlaybackHistoryRow> = rows.take(12)
-
-@Composable
-private fun RecentHistoryShelf(
-    component: LibraryHomeComponent,
-    rows: List<PlaybackHistoryRow>,
-) {
-    val history = component.history
-    val visible = LocalRouteVisible.current
-    val state = history.listState
-    DisposableEffect(history) {
-        onDispose { history.updateVisibleRows(emptyList()) }
-    }
-    LaunchedEffect(history, rows, visible) {
-        if (visible) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
-                .distinctUntilChanged()
-                .collect { history.updateVisibleRows(playbackHistoryLoadWindow(rows, it)) }
-        } else {
-            history.updateVisibleRows(emptyList())
-        }
-    }
-    Column {
-        SectionHeader("观看记录", Modifier.padding(horizontal = Dimens.pageHorizontal), "全部", component.onOpenHistory)
-        LazyRow(
-            state = state,
-            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            motionItems(rows, key = { it.entry.identity }) { row ->
-                PlaybackHistoryGridTile(
-                    row = rememberHistoryArtwork(history, row),
-                    posterState = history.posterState(row),
-                    sharedKey = null,
-                    onContinue =
-                        if (history.canContinue(row)) {
-                            { if (!history.continuePlayback(row)) component.onOpenHistory() }
-                        } else {
-                            null
-                        },
-                    onOpen = { if (!history.open(row)) component.onOpenHistory() },
-                    modifier = Modifier.width(212.dp),
-                    wide = true,
-                )
-            }
-        }
     }
 }
