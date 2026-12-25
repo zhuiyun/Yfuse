@@ -17,14 +17,15 @@ internal object YCoreNativeBridge {
     fun probeAndLoad(extraSearchDirs: List<File> = emptyList()): YCoreNativeStatus {
         val arch = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" }
         val candidates = buildCandidateFiles(arch, extraSearchDirs)
-        val found = candidates.firstOrNull { it.isFile && it.canRead() }
-            ?: return YCoreNativeStatus(
-                loaded = false,
-                architecture = arch,
-                libraryPath = null,
-                sha256 = null,
-                detail = "未检测到 $LIB_NAME（运行 ./scripts/build-macos-dmg.sh 将自动编译并打包）",
-            )
+        val found =
+            candidates.firstOrNull { it.isFile && it.canRead() }
+                ?: return YCoreNativeStatus(
+                    loaded = false,
+                    architecture = arch,
+                    libraryPath = null,
+                    sha256 = null,
+                    detail = "未检测到 $LIB_NAME（运行 ./scripts/build-macos-dmg.sh 将自动编译并打包）",
+                )
         val digest = runCatching { sha256Of(found) }.getOrNull()
         return runCatching {
             System.load(found.absolutePath)
@@ -50,21 +51,27 @@ internal object YCoreNativeBridge {
         arch: String,
         extraSearchDirs: List<File> = emptyList(),
     ): List<File> {
-        val normalizedArch = if (arch.contains("aarch64", ignoreCase = true) || arch.contains("arm64", ignoreCase = true)) {
-            "macos-arm64"
-        } else {
-            "macos-x64"
-        }
-        val dirs = buildList {
-            System.getProperty("compose.application.resources.dir")
-                ?.takeIf(String::isNotBlank)
-                ?.let { add(File(it)) }
-            addAll(extraSearchDirs)
-            add(File("resources/$normalizedArch"))
-            add(File("macosApp/resources/$normalizedArch"))
-            add(File("../build/ycore-native"))
-            add(File("build/ycore-native"))
-        }
+        val normalizedArch =
+            if (arch.contains("aarch64", ignoreCase = true) ||
+                arch.contains("arm64", ignoreCase = true)
+            ) {
+                "macos-arm64"
+            } else {
+                "macos-x64"
+            }
+        val dirs =
+            buildList {
+                val packaged = System.getProperty("compose.application.resources.dir")
+                if (!packaged.isNullOrBlank()) {
+                    add(File(packaged))
+                    return@buildList
+                }
+                addAll(extraSearchDirs)
+                add(File("resources/$normalizedArch"))
+                add(File("macosApp/resources/$normalizedArch"))
+                add(File("../build/ycore-native"))
+                add(File("build/ycore-native"))
+            }
         return dirs.map { File(it, LIB_NAME) }.distinctBy { it.absolutePath }
     }
 
@@ -80,4 +87,24 @@ internal object YCoreNativeBridge {
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
+}
+
+internal object MacNative {
+    external fun open(
+        uri: String,
+        title: String,
+        start: Long,
+    ): Boolean
+
+    external fun state(): LongArray
+
+    external fun seek(ms: Long)
+
+    external fun close()
+
+    external fun secret(
+        op: Int,
+        account: String,
+        value: String?,
+    ): String?
 }

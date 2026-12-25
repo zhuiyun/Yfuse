@@ -8,6 +8,16 @@ target_compile_options(ycore PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_compile_definitions(ycore PRIVATE YCORE_BUILDING_LIBRARY=1)
 set_target_properties(ycore PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 
+option(YCORE_MAC_DESKTOP "Include the macOS YCore playback and Keychain bridge" OFF)
+if(APPLE AND YCORE_MAC_DESKTOP)
+    enable_language(OBJCXX)
+    target_sources(ycore PRIVATE src/mac_desktop.mm)
+    target_include_directories(ycore PRIVATE "$ENV{JAVA_HOME}/include" "$ENV{JAVA_HOME}/include/darwin")
+    set_source_files_properties(src/mac_desktop.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+    target_link_libraries(ycore PRIVATE "-framework AppKit" "-framework AVKit" "-framework AVFoundation"
+        "-framework CoreMedia" "-framework CoreVideo" "-framework Security")
+endif()
+
 option(YCORE_BUILD_TESTS "Build host-side YCore ABI tests" ON)
 if(YCORE_BUILD_TESTS)
     enable_testing()

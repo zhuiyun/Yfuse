@@ -1,6 +1,8 @@
 # YCore native ABI
 
-**Experimental — HarmonyOS port only.** The Android player does not use this module: Android YCore
+The macOS desktop build enables `YCORE_MAC_DESKTOP` to register an AVFoundation backend
+and native window through the same session ABI. See [macOS packaging](../macosApp/README.md).
+The HarmonyOS binding remains experimental. Android YCore
 is the Kotlin `com.yfuse.core2` package with its media libraries in `libycore_demux` and
 `libycore_gpu` (built from `scripts/native`). The HarmonyOS port that binds this ABI has not been
 built into a HAP or run on a device; see `harmonyApp/PORT_STATUS.md`.

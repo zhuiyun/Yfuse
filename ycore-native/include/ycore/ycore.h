@@ -25,7 +25,7 @@ extern "C" {
 #define YCORE_DIAGNOSTIC_TEXT_MAX 96u
 
 /*
- * Experimental: this coordinator is the native boundary of the HarmonyOS port, which has not been
+ * The macOS desktop backend and experimental HarmonyOS port share this coordinator. HarmonyOS has not been
  * built into a HAP or run on a device. The Android player does not use it; Android YCore lives in
  * Kotlin (com.yfuse.core2) with its media libraries in libycore_demux/libycore_gpu.
  *
