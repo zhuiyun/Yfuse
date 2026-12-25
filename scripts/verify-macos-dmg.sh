@@ -38,4 +38,8 @@ fi
 cat "$work/smoke.log"
 wait "$pid"
 grep -q '^YFUSE_FIRST_FRAME_OK' "$work/smoke.log"
+grep -q '^YFUSE_SEEK_OK' "$work/smoke.log"
+if [[ "${YFUSE_SMOKE_KEYCHAIN:-}" == 1 ]]; then
+  grep -q '^YFUSE_KEYCHAIN_OK' "$work/smoke.log"
+fi
 echo "Verified Yfuse $version ($code) $(uname -m)"

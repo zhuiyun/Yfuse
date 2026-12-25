@@ -1,31 +1,54 @@
 package com.yfuse.macos
 
-import androidx.compose.runtime.*
-import kotlinx.coroutines.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.LocalDate
+import kotlinx.coroutines.withContext
 
 internal class ServerRequests {
     private var generation = 0L
+
     fun next() = ++generation
-    fun accepts(request: Long, expected: String, active: String?) = generation == request && expected == active
+
+    fun accepts(
+        request: Long,
+        expected: String,
+        active: String?,
+    ) = generation == request && expected == active
 }
 
 internal fun MacAppSnapshot.serverLists(
-    server: MacServerConfig, favoritesFromServer: List<MacMediaItem>, played: List<MacMediaItem>,
+    server: MacServerConfig,
+    favoritesFromServer: List<MacMediaItem>,
+    played: List<MacMediaItem>,
 ): MacAppSnapshot {
     if (server.id != active?.id) return this
     return copy(favorites = favoritesFromServer + favorites.filterNot { it.serverId == server.id })
         .mergeHistory(played.map { it.history() })
 }
 
-internal class MacController(private val scope: CoroutineScope,private val smoke: Boolean = false) {
+internal class MacController(
+    private val scope: CoroutineScope,
+    private val smoke: Boolean = false,
+) {
     val ycore = YCoreNativeBridge.probeAndLoad()
     val emby = MacEmbyClient()
     private val cloud = MacDucklog()
-    private val playback = MacPlayback(emby,cloud)
+    private val playback = MacPlayback(emby, cloud)
     private val store = MacLocalStore()
     var data by mutableStateOf(MacAppSnapshot())
         private set
@@ -61,32 +84,46 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
     private var nextStart = 0
     private var searchTerm = ""
     private val cloudLock = Mutex()
-    private val writer = scope.launch {
-        for (state in saves) {
-            try {
-                withContext(Dispatchers.IO) { store.save(state) }
-                savingError = false
-            } catch (_: Exception) {
-                ensureActive()
-                savingError = true
+    private var writer = startWriter()
+
+    private fun startWriter() =
+        scope.launch {
+            for (state in saves) {
+                try {
+                    withContext(Dispatchers.IO) { store.save(state) }
+                    savingError = false
+                } catch (_: Exception) {
+                    ensureActive()
+                    savingError = true
+                }
             }
         }
-    }
 
-    fun task(block: suspend () -> Unit) = scope.launch {
-        try { block() } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { status = e.description() }
-    }
+    fun task(block: suspend () -> Unit) =
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = e.description()
+            }
+        }
 
     suspend fun start() {
         try {
             data = withContext(Dispatchers.IO) { store.load() }
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             problem = "无法读取钥匙串或配置。已停止写入，原文件保留在 ${MacLocalStore.defaultStateFile().absolutePath}"
             return
         }
         ready = true
-        if (smoke) { tab = Tab.Servers; return }
+        if (smoke) {
+            tab = Tab.Servers
+            return
+        }
         status = if (store.restored) "已从备份恢复配置，损坏文件已保留" else ""
         if (data.active == null) tab = Tab.Servers else refresh()
         if (data.autoUpdate) checkUpdate(false)
@@ -102,9 +139,19 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         data = transform(data)
         saves.trySend(data)
     }
-    fun retrySave() { saves.trySend(data) }
 
-    fun connect(name: String, raw: String, user: String, pass: String, kind: String, insecure: Boolean) {
+    fun retrySave() {
+        saves.trySend(data)
+    }
+
+    fun connect(
+        name: String,
+        raw: String,
+        user: String,
+        pass: String,
+        kind: String,
+        insecure: Boolean,
+    ) {
         if (connecting) return
         connecting = true
         task {
@@ -113,13 +160,15 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
                 val url = MacEmbyClient.normalizeBaseUrl(raw)
                 require(!url.startsWith("http:") || insecure) { "请确认允许通过 HTTP 发送凭据" }
                 status = "正在验证账号…"
-                val result = emby.authenticate(name,url,user,pass,kind,data.deviceId)
+                val result = emby.authenticate(name, url, user, pass, kind, data.deviceId)
                 val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId }
                 val server = result.copy(id = previous?.id ?: result.id)
-                withContext(Dispatchers.IO) { Keychain.put("server:${server.id}",server.accessToken) }
+                withContext(Dispatchers.IO) { Keychain.put("server:${server.id}", server.accessToken) }
                 change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
                 select(server.id)
-            } finally { connecting = false }
+            } finally {
+                connecting = false
+            }
         }
     }
 
@@ -139,7 +188,10 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
     }
 
     fun delete(id: String) {
-        if (playing || pending.isNotEmpty()) { status = "请先结束播放或等待同步完成"; return }
+        if (playing || pending.isNotEmpty()) {
+            status = "请先结束播放或等待同步完成"
+            return
+        }
         val selected = data.active?.id == id
         change { it.withoutServer(id) }
         if (selected) select(data.active?.id)
@@ -158,21 +210,52 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         }
         loading = true
         status = "正在读取 ${server.name}…"
-        browseJob = task {
+        browseJob =
+            task {
+                try {
+                    check(server.accessToken.isNotEmpty()) { "请重新登录该服务器" }
+                    val result = emby.browse(server, searchTerm, nextStart)
+                    if (!requests.accepts(ticket, server.id, data.active?.id)) return@task
+                    items = (items + result.items).distinctBy { it.key }
+                    nextStart += result.items.size
+                    total = if (result.items.isEmpty()) nextStart else result.total
+                    status = "${server.name}  ·  ${items.size} / $total 部"
+                } finally {
+                    if (requests.accepts(ticket, server.id, data.active?.id)) loading = false
+                }
+            }
+    }
+
+    val hasMore get() = nextStart < total
+
+    private val counting = mutableSetOf<String>()
+
+    fun countMedia(server: MacServerConfig) {
+        if (!counting.add(server.id)) return
+        task {
             try {
-                check(server.accessToken.isNotEmpty()) { "请重新登录该服务器" }
-                val result = emby.browse(server,searchTerm,nextStart)
-                if (!requests.accepts(ticket,server.id,data.active?.id)) return@task
-                items = (items + result.items).distinctBy { it.key }
-                nextStart += result.items.size
-                total = if (result.items.isEmpty()) nextStart else result.total
-                status = "${server.name}  ·  ${items.size} / $total 部"
+                val movies = emby.browse(server, type = "Movie", limit = 1).total
+                val shows = emby.browse(server, type = "Series", limit = 1).total
+                change { d ->
+                    d.copy(
+                        servers =
+                            d.servers.map {
+                                if (it.id == server.id && it.accessToken == server.accessToken) {
+                                    it.copy(movies = movies, series = shows)
+                                } else {
+                                    it
+                                }
+                            },
+                    )
+                }
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (tab == Tab.Servers) status = "${server.name} · ${error.description()}"
             } finally {
-                if (requests.accepts(ticket,server.id,data.active?.id)) loading = false
+                counting.remove(server.id)
             }
         }
     }
-    val hasMore get() = nextStart < total
 
     fun refresh() {
         infoJob?.cancel()
@@ -181,31 +264,38 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         loading = false
         val server = data.active ?: return
         browse()
+        countMedia(server)
         val listVersion = favoriteVersion
-        infoJob = task {
-            coroutineScope {
-                launch {
-                    try {
-                        val movies = async { emby.browse(server,type = "Movie",limit = 1).total }
-                        val shows = async { emby.browse(server,type = "Series",limit = 1).total }
-                        val counts = server.copy(movies = movies.await(),series = shows.await())
+        infoJob =
+            task {
+                coroutineScope {
+                    launch {
+                        val favorites = emby.favorites(server)
+                        val recent = emby.resume(server)
+                        val watched =
+                            emby
+                                .browse(
+                                    server,
+                                    filter = "IsPlayed",
+                                    type = "Movie,Episode",
+                                    limit = 100,
+                                ).items
                         ensureActive()
-                        change { d -> d.copy(servers = d.servers.map { if (it.id == counts.id) counts else it }) }
-                    } catch (e: CancellationException) { throw e }
-                }
-                launch {
-                    val favorites = emby.favorites(server)
-                    val recent = emby.resume(server)
-                    val watched = emby.browse(server,filter = "IsPlayed",type = "Movie,Episode",limit = 100).items
-                    ensureActive()
-                    if (data.active?.id == server.id) change { d ->
-                        if (listVersion == favoriteVersion && pending.isEmpty()) d.serverLists(server,favorites,recent+watched)
-                        else d.mergeHistory((recent+watched).map { it.history() })
+                        if (data.active?.id == server.id) {
+                            change { d ->
+                                if (listVersion == favoriteVersion &&
+                                    pending.isEmpty()
+                                ) {
+                                    d.serverLists(server, favorites, recent + watched)
+                                } else {
+                                    d.mergeHistory((recent + watched).map { it.history() })
+                                }
+                            }
+                        }
+                        sync()
                     }
-                    sync()
                 }
             }
-        }
         loadCalendar()
     }
 
@@ -221,9 +311,9 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         }
     }
 
-    private suspend fun resolve(item: MacMediaItem): Pair<MacServerConfig,MacMediaItem> {
+    private suspend fun resolve(item: MacMediaItem): Pair<MacServerConfig, MacMediaItem> {
         val server = data.servers.find { it.id == item.serverId } ?: data.active ?: error("请先连接媒体服务器")
-        val result = emby.lookup(server,item) ?: error("当前服务器没有匹配片源")
+        val result = emby.lookup(server, item) ?: error("当前服务器没有匹配片源")
         currentCoroutineContext().ensureActive()
         check(data.servers.any { it.id == server.id }) { "该服务器已移除" }
         return server to result
@@ -234,44 +324,68 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         detail = item
         episodes = emptyList()
         if (item == null) return
-        detailJob = task {
-            val (server,found) = resolve(item)
-            detail = found
-            if (found.isSeries) {
-                val list = emby.episodes(server,found)
-                currentCoroutineContext().ensureActive()
-                episodes = list
+        detailJob =
+            task {
+                val (server, found) = resolve(item)
+                detail = found
+                if (found.isSeries) {
+                    val list = emby.episodes(server, found)
+                    currentCoroutineContext().ensureActive()
+                    episodes = list
+                }
             }
-        }
     }
 
-    fun play(item: MacMediaItem, restart: Boolean = false) {
-        if (item.isSeries) { show(item); return }
-        if (playing) { status = "请先结束当前播放"; return }
+    fun play(
+        item: MacMediaItem,
+        restart: Boolean = false,
+    ) {
+        if (item.isSeries) {
+            show(item)
+            return
+        }
+        if (playing) {
+            status = "请先结束当前播放"
+            return
+        }
         playing = true
         show(null)
-        playJob = task {
-            try {
-                check(ycore.loaded) { "原生播放器未加载" }
-                status = "正在获取片源…"
-                val (server,result) = resolve(item)
-                val media = if (result.isEpisode && result.seriesId != null) {
-                    val ids = item.ids.ifEmpty { emby.detail(server,result.seriesId).ids }
-                    result.copy(ids = ids)
-                } else result
-                val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
-                val epoch = authVersion
-                playback.run(server,media,resumeMs(media,saved,restart),data.autoSkip,data.onlineMarkers,
-                    duckActive = { epoch == authVersion && data.ducklogEnabled },
-                    record = { entry -> change { it.mergeHistory(listOf(entry)) } },
-                    message = { status = it },
-                )
-                if (status.startsWith("正在播放")) status = "已结束播放"
-            } finally { playing = false }
-        }
+        playJob =
+            task {
+                try {
+                    check(ycore.loaded) { "原生播放器未加载" }
+                    status = "正在获取片源…"
+                    val (server, result) = resolve(item)
+                    val media =
+                        if (result.isEpisode && result.seriesId != null) {
+                            val ids = item.ids.ifEmpty { emby.detail(server, result.seriesId).ids }
+                            result.copy(ids = ids)
+                        } else {
+                            result
+                        }
+                    val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
+                    val epoch = authVersion
+                    playback.run(
+                        server,
+                        media,
+                        resumeMs(media, saved, restart),
+                        data.autoSkip,
+                        data.onlineMarkers,
+                        duckActive = { epoch == authVersion && data.ducklogEnabled },
+                        record = { entry -> change { it.mergeHistory(listOf(entry)) } },
+                        message = { status = it },
+                    )
+                    if (status.startsWith("正在播放")) status = "已结束播放"
+                } finally {
+                    playing = false
+                }
+            }
     }
 
-    fun toggle(item: MacMediaItem, favorite: Boolean) {
+    fun toggle(
+        item: MacMediaItem,
+        favorite: Boolean,
+    ) {
         if (item.key in pending) return
         pending += item.key
         favoriteVersion++
@@ -281,21 +395,28 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         task {
             try {
                 val server = data.servers.find { it.id == item.serverId }
-                if (favorite && server != null) emby.setFavorite(server,item,add)
+                if (favorite && server != null) emby.setFavorite(server, item, add)
                 if (server != null && data.servers.none { it.id == server.id }) return@task
-                if (item.serverId != DUCK) applyList(item,favorite,add)
+                if (item.serverId != DUCK) applyList(item, favorite, add)
                 if (data.ducklogEnabled && authVersion == epoch) {
                     cloudLock.withLock {
-                        if (epoch == authVersion) cloud.list(item,if (favorite) "favorites" else "watchlist",add)
+                        if (epoch == authVersion) cloud.list(item, if (favorite) "favorites" else "watchlist", add)
                     }
                 }
-                if (item.serverId == DUCK && epoch == authVersion) applyList(item,favorite,add)
+                if (item.serverId == DUCK && epoch == authVersion) applyList(item, favorite, add)
                 status = if (add) "已添加" else "已移除"
-            } finally { pending -= item.key; favoriteVersion++ }
+            } finally {
+                pending -= item.key
+                favoriteVersion++
+            }
         }
     }
 
-    private fun applyList(item: MacMediaItem,favorite: Boolean,add: Boolean) {
+    private fun applyList(
+        item: MacMediaItem,
+        favorite: Boolean,
+        add: Boolean,
+    ) {
         change { d ->
             val before = if (favorite) d.favorites else d.watchlist
             val result = if (add) listOf(item) + before else before.filterNot { it.matches(item) }
@@ -306,53 +427,80 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
     fun pair() {
         if (pairing) return
         pairing = true
-        pairJob = task {
-            try {
-                check(ycore.loaded) { "钥匙串不可用" }
-                val user = withContext(Dispatchers.IO) {
-                    cloud.pair { code -> withContext(Dispatchers.Main) { pairingCode = code } }
+        pairJob =
+            task {
+                try {
+                    check(ycore.loaded) { "钥匙串不可用" }
+                    val user =
+                        withContext(Dispatchers.IO) {
+                            cloud.pair { code -> withContext(Dispatchers.Main) { pairingCode = code } }
+                        }
+                    authVersion++
+                    change { it.copy(ducklogUsername = user, ducklogEnabled = true) }
+                    sync()
+                } finally {
+                    pairingCode = ""
+                    pairing = false
                 }
-                authVersion++
-                change { it.copy(ducklogUsername = user,ducklogEnabled = true) }
-                sync()
-            } finally { pairingCode = ""; pairing = false }
-        }
+            }
     }
-    fun cancelPair() { pairJob?.cancel() }
-    fun setSync(enabled: Boolean, disconnect: Boolean = false) {
+
+    fun cancelPair() {
+        pairJob?.cancel()
+    }
+
+    fun setSync(
+        enabled: Boolean,
+        disconnect: Boolean = false,
+    ) {
         authVersion++
         cloudJob?.cancel()
-        change { d -> d.copy(
-            ducklogEnabled = enabled,ducklogUsername = if (disconnect) null else d.ducklogUsername,
-            history = d.history.filterNot { it.serverId == DUCK },
-            favorites = d.favorites.filterNot { it.serverId == DUCK },
-            watchlist = d.watchlist.filterNot { it.serverId == DUCK },
-        ) }
+        change { d ->
+            d.copy(
+                ducklogEnabled = enabled,
+                ducklogUsername = if (disconnect) null else d.ducklogUsername,
+                history = d.history.filterNot { it.serverId == DUCK },
+                favorites = d.favorites.filterNot { it.serverId == DUCK },
+                watchlist = d.watchlist.filterNot { it.serverId == DUCK },
+            )
+        }
         if (disconnect) task { withContext(Dispatchers.IO) { cloud.disconnect() } }
         if (enabled) sync()
     }
+
     fun sync() {
         if (!data.ducklogEnabled || cloudJob?.isActive == true) return
         val epoch = authVersion
-        cloudJob = task {
-            syncing = true
-            try {
-                cloudLock.withLock {
-                    val remote = withContext(Dispatchers.IO) { cloud.sync() }
-                    if (epoch == authVersion && data.ducklogEnabled) change { it.mergeCloud(remote,items+episodes) }
+        cloudJob =
+            task {
+                syncing = true
+                try {
+                    cloudLock.withLock {
+                        val remote = withContext(Dispatchers.IO) { cloud.sync() }
+                        if (epoch == authVersion &&
+                            data.ducklogEnabled
+                        ) {
+                            change { it.mergeCloud(remote, items + episodes) }
+                        }
+                    }
+                    status = "Ducklog 同步完成"
+                } finally {
+                    syncing = false
                 }
-                status = "Ducklog 同步完成"
-            } finally { syncing = false }
-        }
+            }
     }
 
-    fun checkUpdate(manual: Boolean) = task {
-        val available = try { macUpdate() } catch (e: Exception) {
-            if (manual) throw e else return@task
+    fun checkUpdate(manual: Boolean) =
+        task {
+            val available =
+                try {
+                    macUpdate()
+                } catch (e: Exception) {
+                    if (manual) throw e else return@task
+                }
+            update = available
+            if (manual && available == null) status = "没有更新的 macOS 正式版"
         }
-        update = available
-        if (manual && available == null) status = "没有更新的 macOS 正式版"
-    }
 
     suspend fun shutdown(): Boolean {
         playJob?.cancelAndJoin()
@@ -361,11 +509,19 @@ internal class MacController(private val scope: CoroutineScope,private val smoke
         infoJob?.cancelAndJoin()
         browseJob?.cancelAndJoin()
         detailJob?.cancelAndJoin()
-        if (pending.isNotEmpty() || connecting) { status = "正在保存，请稍后退出"; return false }
+        if (pending.isNotEmpty() || connecting) {
+            status = "正在保存，请稍后退出"
+            return false
+        }
         if (ready) {
             writer.cancelAndJoin()
-            try { withContext(Dispatchers.IO) { store.save(data) } }
-            catch (_: Exception) { savingError = true; return false }
+            try {
+                withContext(Dispatchers.IO) { store.save(data) }
+            } catch (_: Exception) {
+                writer = startWriter()
+                savingError = true
+                return false
+            }
         }
         playback.close()
         emby.close()

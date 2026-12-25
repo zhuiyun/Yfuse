@@ -54,7 +54,7 @@ jobs:
           mkdir -p dist-macos
           path="dist-macos/Yfuse-$version-${{ matrix.arch }}.dmg"
           cp "macosApp/build/compose/binaries/main/dmg/Yfuse-$version.dmg" "$path"
-          bash scripts/verify-macos-dmg.sh "$path"
+          YFUSE_SMOKE_KEYCHAIN=1 bash scripts/verify-macos-dmg.sh "$path"
           (cd dist-macos && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:

@@ -16,9 +16,23 @@ class MacAppCoreTest {
             val store = MacLocalStore(File(tempDir, "state.json"), TestVault())
             val initial =
                 MacAppSnapshot(
-                    servers = listOf(MacServerConfig("s1", "Home Emby", "https://emby.example.com", "alice", "u1", "tok",deviceId="device")),
+                    servers =
+                        listOf(
+                            MacServerConfig(
+                                "s1",
+                                "Home Emby",
+                                "https://emby.example.com",
+                                "alice",
+                                "u1",
+                                "tok",
+                                deviceId = "device",
+                            ),
+                        ),
                     activeServerId = "s1",
-                    history = listOf(MacHistoryEntry("m1", "s1", "Dune", "Movie", 2021, 45.0, false, 1_700_000_000_000L)),
+                    history =
+                        listOf(
+                            MacHistoryEntry("m1", "s1", "Dune", "Movie", 2021, 45.0, false, 1_700_000_000_000L),
+                        ),
                     favorites = listOf(MacMediaItem("m1", "s1", "Dune", "Movie", 2021, isFavorite = true)),
                     watchlist = listOf(MacMediaItem("m2", "s1", "Arrival", "Movie", 2016)),
                     calendar = listOf(MacCalendarEntry("c1", "Severance", "S02E01", "2026-12-25")),

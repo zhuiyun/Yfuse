@@ -2,8 +2,8 @@ package com.yfuse.macos
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
-import java.util.UUID
 import java.time.LocalDate
+import java.util.UUID
 
 @Serializable
 data class MacServerConfig(
@@ -49,9 +49,16 @@ data class MacMediaItem(
     val isEpisode get() = type == "Episode"
     val isSeries get() = type == "Series"
     val episodeLabel get() = if (isEpisode) "S${season ?: 0}E${episode ?: 0}" else ""
-    fun aliases(): Set<String> = ids.map { (k,v) -> "$type:$k:$v:$episodeLabel" }.toSet()
-    fun matches(other: MacMediaItem) = key == other.key ||
-        (ids.isNotEmpty() && aliases().any { it in other.aliases() })
+
+    fun aliases(): Set<String> = ids.map { (k, v) -> "$type:$k:$v:$episodeLabel" }.toSet()
+
+    fun matches(other: MacMediaItem) =
+        key == other.key ||
+            (
+                (serverId == "ducklog" || other.serverId == "ducklog") &&
+                    ids.isNotEmpty() &&
+                    aliases().any { it in other.aliases() }
+            )
 }
 
 @Serializable
@@ -67,13 +74,24 @@ data class MacHistoryEntry(
     val media: MacMediaItem? = null,
 ) {
     fun item() = media ?: MacMediaItem(mediaId, serverId, title, type, year)
+
     val key get() = "$serverId:$mediaId"
+
+    fun historyKeys() = listOf(key) + item().aliases().map { "external:$it" }
 }
 
-internal fun MacMediaItem.history() = MacHistoryEntry(
-    id, serverId, title, type, year, if (played) 100.0 else (playedPercentage ?: 0.0).coerceIn(0.0,100.0),
-    played, lastPlayed, this,
-)
+internal fun MacMediaItem.history() =
+    MacHistoryEntry(
+        id,
+        serverId,
+        title,
+        type,
+        year,
+        if (played) 100.0 else (playedPercentage ?: 0.0).coerceIn(0.0, 100.0),
+        played,
+        lastPlayed,
+        this,
+    )
 
 @Serializable
 data class MacCalendarEntry(
@@ -97,12 +115,13 @@ data class MacAppSnapshot(
     val ducklogUsername: String? = null,
     val ducklogEnabled: Boolean = false,
     val deviceId: String = UUID.randomUUID().toString(),
-    val hiddenHistory: Map<String,Long> = emptyMap(),
+    val hiddenHistory: Map<String, Long> = emptyMap(),
     val autoSkip: Boolean = false,
     val onlineMarkers: Boolean = false,
     val autoUpdate: Boolean = true,
 ) {
     val active get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
+
     fun withoutServer(id: String): MacAppSnapshot {
         val remaining = servers.filterNot { it.id == id }
         return copy(
@@ -116,28 +135,46 @@ data class MacAppSnapshot(
         )
     }
 
-    fun removeHistory(entries: List<MacHistoryEntry>, now: Long): MacAppSnapshot {
+    fun removeHistory(
+        entries: List<MacHistoryEntry>,
+        now: Long,
+    ): MacAppSnapshot {
         val removed = entries.map { it.key }.toSet()
         return copy(
             history = history.filterNot { it.key in removed },
-            hiddenHistory = hiddenHistory + entries.associate { it.key to maxOf(now, it.updatedAtEpochMs) },
+            hiddenHistory =
+                hiddenHistory +
+                    entries.flatMap { entry ->
+                        entry.historyKeys().map { it to maxOf(now, entry.updatedAtEpochMs) }
+                    },
         )
     }
 
     fun mergeHistory(incoming: List<MacHistoryEntry>): MacAppSnapshot {
-        val next = (history + incoming)
-            .filter { hiddenHistory[it.key]?.let { time -> time < it.updatedAtEpochMs } != false }
-            .sortedByDescending { it.updatedAtEpochMs }
-            .distinctBy { it.key }
+        val next =
+            (
+                history +
+                    incoming.filter { entry ->
+                        entry.historyKeys().none { key -> (hiddenHistory[key] ?: -1L) >= entry.updatedAtEpochMs }
+                    }
+            ).sortedByDescending { it.updatedAtEpochMs }
+                .distinctBy { it.key }
         return copy(history = next, hiddenHistory = hiddenHistory - next.map { it.key }.toSet())
     }
 
-    fun recent() = history.sortedByDescending { it.updatedAtEpochMs }.distinctBy {
-        it.media?.seriesId?.let { show -> "${it.serverId}:series:$show" } ?: it.key
-    }.take(12)
+    fun recent() =
+        history
+            .sortedByDescending { it.updatedAtEpochMs }
+            .distinctBy {
+                it.media?.seriesId?.let { show -> "${it.serverId}:series:$show" } ?: it.key
+            }.take(12)
 }
 
-internal fun calendarEntry(title: String, episode: String, date: String): MacCalendarEntry {
+internal fun calendarEntry(
+    title: String,
+    episode: String,
+    date: String,
+): MacCalendarEntry {
     require(title.isNotBlank() && episode.isNotBlank()) { "请填写剧名和集数" }
     val day = runCatching { LocalDate.parse(date.trim()) }.getOrNull() ?: error("日期须为有效的 yyyy-MM-dd")
     return MacCalendarEntry(UUID.randomUUID().toString(), title.trim(), episode.trim(), day.toString())

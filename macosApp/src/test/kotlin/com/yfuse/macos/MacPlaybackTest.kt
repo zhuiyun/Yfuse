@@ -1,0 +1,125 @@
+package com.yfuse.macos
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class MacPlaybackTest {
+    private class ScriptedPlayer(
+        vararg states: PlayerSample,
+    ) : PlayerPort {
+        val opened = mutableListOf<String>()
+        val seeks = mutableListOf<Long>()
+        private val samples = states.iterator()
+
+        override fun open(
+            url: String,
+            title: String,
+            start: Long,
+        ): Boolean {
+            opened += url
+            return true
+        }
+
+        override fun poll(duration: Long) = samples.next()
+
+        override fun seek(ms: Long) {
+            seeks += ms
+        }
+
+        override fun close() = Unit
+    }
+
+    private val closed = PlayerSample(-1, 0, 0, false, false, false)
+    private val playing = PlayerSample(2, 1000, 100000, true, false, true)
+
+    private fun fixture(
+        player: ScriptedPlayer,
+        assertions: (List<MacHistoryEntry>, List<String>) -> Unit,
+    ): Unit =
+        runBlocking {
+            val origin = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            val reports = CopyOnWriteArrayList<String>()
+            origin.createContext("/") { exchange ->
+                val path = exchange.requestURI.path
+                val body = exchange.requestBody.readBytes().decodeToString()
+                val response =
+                    when {
+                        path.endsWith("PlaybackInfo") -> {
+                            if (body.contains("\"EnableDirectPlay\":true")) {
+                                """{"MediaSources":[{"Id":"v","SupportsDirectPlay":true}],"PlaySessionId":"s"}"""
+                            } else {
+                                """{"MediaSources":[{"Id":"v","TranscodingUrl":"/Videos/v/master.m3u8"}],
+                            "PlaySessionId":"s"}"""
+                            }
+                        }
+                        else -> {
+                            reports += path
+                            "{}"
+                        }
+                    }.toByteArray()
+                exchange.sendResponseHeaders(200, response.size.toLong())
+                exchange.responseBody.use { it.write(response) }
+            }
+            origin.start()
+            val server =
+                MacServerConfig(
+                    "s",
+                    "Sample",
+                    "http://127.0.0.1:${origin.address.port}",
+                    "demo",
+                    "user",
+                    "fixture",
+                    deviceId = "device",
+                )
+            val movie = MacMediaItem("v", "s", "Video", durationMs = 100000, introStart = 0, introEnd = 7000)
+            val records = mutableListOf<MacHistoryEntry>()
+            try {
+                MacEmbyClient().use { client ->
+                    MacDucklog(vault = TestVault()).use { cloud ->
+                        MacPlayback(client, cloud, player).use { session ->
+                            session.run(server, movie, 0, true, false, { false }, { records += it }, { })
+                        }
+                    }
+                }
+                assertions(records, reports)
+            } finally {
+                origin.stop(0)
+            }
+        }
+
+    @Test
+    fun closeDuringStartupNeverCreatesHistoryOrPlaybackEvent() {
+        fixture(ScriptedPlayer(playing.copy(frame = false), closed)) { records, reports ->
+            assertTrue(records.isEmpty())
+            assertTrue(reports.isEmpty())
+        }
+    }
+
+    @Test
+    fun directPlayFailureRetriesHlsAndOnlyReportsDecodedFrames() {
+        val player =
+            ScriptedPlayer(
+                playing.copy(phase = 4, frame = false),
+                playing,
+                playing.copy(position = 2000, playing = false),
+                playing.copy(position = 3000),
+                playing.copy(phase = 3, position = 100000, playing = false),
+            )
+        fixture(player) { records, reports ->
+            assertEquals(2, player.opened.size)
+            assertTrue(player.opened.first().contains("/Videos/v/stream?"))
+            assertTrue(player.opened.last().contains("/Videos/v/master.m3u8?"))
+            assertEquals(listOf(7000L), player.seeks)
+            assertEquals(1.0, records.first().progressPercent)
+            assertFalse(records.first().completed)
+            assertTrue(records.last().completed)
+            assertEquals(listOf("", "/Progress", "/Progress", "/Stopped").map { "/Sessions/Playing$it" }, reports)
+        }
+    }
+}

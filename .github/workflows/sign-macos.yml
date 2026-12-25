@@ -1,0 +1,75 @@
+name: Sign verified macOS DMGs
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Build macOS DMG run ID at the current master commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/master'
+    environment: production
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require tested packages from this master commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" | jq -e \
+            --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" \
+            '.path == ".github/workflows/build-macos.yml" and .conclusion == "success"
+            and .head_branch == "master" and .head_sha == $sha and .head_repository.full_name == $repo'
+      - uses: actions/download-artifact@v4
+        with:
+          name: yfuse-macos-${{ matrix.arch }}-dmg
+          path: input
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Stage verified application
+        run: |
+          set -euo pipefail
+          (cd input && shasum -a 256 -c SHA256SUMS.txt)
+          mkdir -p mount stage signed
+          hdiutil attach input/*.dmg -nobrowse -readonly -mountpoint "$PWD/mount"
+          ditto mount/Yfuse.app stage/Yfuse.app
+          hdiutil detach "$PWD/mount"
+          ln -s /Applications stage/Applications
+          echo "DMG=signed/$(basename input/*.dmg)" >> "$GITHUB_ENV"
+      - name: Sign with Developer ID and notarize
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash scripts/sign-macos-dmg.sh "$PWD/stage" "$PWD/$DMG"
+      - name: Launch the notarized application and verify playback
+        run: |
+          bash scripts/verify-macos-dmg.sh "$DMG"
+          (cd signed && shasum -a 256 *.dmg > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yfuse-notarized-${{ matrix.arch }}
+          path: signed/
+          retention-days: 14

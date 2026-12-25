@@ -63,6 +63,7 @@ dependencies {
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.3")
 
     testImplementation(kotlin("test-junit5"))
+    testImplementation("io.ktor:ktor-client-mock:3.6.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
