@@ -1,0 +1,75 @@
+name: Build macOS DMG
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'macosApp/**'
+      - 'ycore-native/**'
+      - 'scripts/build-macos-dmg.sh'
+      - 'version.properties'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-macos-dmg:
+    name: Build and verify macOS arm64 DMG
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build and test ycore-native (libycore.dylib)
+        run: |
+          set -euo pipefail
+          cmake -S ycore-native -B build/ycore-native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/ycore-native
+          ctest --test-dir build/ycore-native --output-on-failure
+          mkdir -p macosApp/resources/macos-arm64
+          cp build/ycore-native/libycore.dylib macosApp/resources/macos-arm64/libycore.dylib
+          shasum -a 256 macosApp/resources/macos-arm64/libycore.dylib
+
+      - name: Test and package macOS DMG
+        run: |
+          set -euo pipefail
+          chmod +x gradlew scripts/build-macos-dmg.sh
+          ./gradlew -p macosApp test packageDmg --no-daemon
+
+      - name: Verify DMG contents and checksums
+        run: |
+          set -euo pipefail
+          DMG_PATH="$(find macosApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          test -n "$DMG_PATH"
+          echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
+          mkdir -p dist-macos
+          cp "$DMG_PATH" dist-macos/
+          (cd dist-macos && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+          MOUNT_DIR="$(mktemp -d)"
+          hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_DIR"
+          trap 'hdiutil detach "$MOUNT_DIR" -force || true' EXIT
+          test -d "$MOUNT_DIR/Yfuse.app"
+          test -f "$MOUNT_DIR/Yfuse.app/Contents/app/resources/libycore.dylib"
+          echo "Verified Yfuse.app and bundled libycore.dylib inside DMG."
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yfuse-macos-arm64-dmg
+          path: dist-macos/
+          retention-days: 14

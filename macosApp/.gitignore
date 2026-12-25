@@ -1,0 +1,4 @@
+build/
+.gradle/
+resources/macos-arm64/libycore.dylib
+resources/macos-x64/libycore.dylib
