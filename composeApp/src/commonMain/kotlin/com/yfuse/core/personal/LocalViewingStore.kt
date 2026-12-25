@@ -105,6 +105,18 @@ class LocalViewingStore(
             true
         }
 
+    fun removeForIdentities(
+        identities: Set<String>,
+        expectedScopeToken: String,
+    ) = synchronized(lock) {
+        if (identities.isEmpty() || expectedScopeToken != scopeToken) return@synchronized
+        val removed = allSessions.filter { it.media.identity in identities }
+        if (removed.isEmpty()) return@synchronized
+        removed.forEach { session -> runCatching { scoped.remove(PREFIX + session.id) } }
+        allSessions = allSessions.filterNot { it.media.identity in identities }
+        publish()
+    }
+
     private fun publish() {
         mutableSessions.value = allSessions.filter { it.media.serverId?.let(personal::canAccessServer) != false }
     }

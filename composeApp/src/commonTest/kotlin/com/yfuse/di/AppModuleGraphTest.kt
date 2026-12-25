@@ -307,6 +307,7 @@ class AppModuleGraphTest {
                 "Singleton com.yfuse.core.data.DanmakuPreferences",
                 "Singleton com.yfuse.core.data.SkipSegmentPreferences",
                 "Singleton io.ktor.client.HttpClient named(theotherdb-http) onClose",
+                "Singleton com.yfuse.core.network.IntroDbApi",
                 "Singleton com.yfuse.core.network.TheOtherDbApi",
                 "Singleton com.yfuse.core.data.TheOtherDbRepository",
                 "Singleton com.yfuse.core.data.PlaybackTrackRequest",

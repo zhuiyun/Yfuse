@@ -361,6 +361,11 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("widget_action")
             return
         }
+        if (action == "open") {
+            rootComponent?.selectTab(com.yfuse.app.RootComponent.Tab.Home)
+            listOf("widget_action", "widget_server", "widget_item", "widget_position").forEach(intent::removeExtra)
+            return
+        }
         val serverId = intent.getStringExtra("widget_server")
         val itemId = intent.getStringExtra("widget_item")
         // A removed account/old launcher PendingIntent must never reopen a different server.
@@ -393,7 +398,7 @@ class MainActivity : ComponentActivity() {
                         current?.positionMs ?: intent.getLongExtra("widget_position", 0L).coerceAtLeast(0L),
                     )
                 }
-            } else if (action == "follow") {
+            } else if (action == "follow" || action == "detail") {
                 rootComponent?.openCalendarTarget(serverId, itemId)
             }
         }

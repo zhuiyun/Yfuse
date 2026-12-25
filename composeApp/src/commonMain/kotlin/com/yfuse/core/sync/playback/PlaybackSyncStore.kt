@@ -176,7 +176,7 @@ class PlaybackSyncStore(
                         ?.let { serverId to it }
                 }.toMap()
         val keys = (document.state.aliases + document.state.mediaKey).filter(String::isNotBlank).toSet()
-        val portableIdentity = keys.any { !it.startsWith("emby:", ignoreCase = true) }
+        val portableIdentity = keys.any { !isServerScopedKey(it) }
         val replaced =
             serverApplies.filter { queued ->
                 val queuedKeys =
@@ -360,11 +360,11 @@ class PlaybackSyncStore(
         val shared = mutableMapOf<Pair<String?, String>, PlaybackStateRecord>()
         val wanted = mediaKeys.values.toHashSet()
 
-        // An Emby-only identity is never portable across servers.
+        // A server-local Emby/Plex identity is never portable across servers.
         fun scoped(
             server: String?,
             key: String,
-        ) = (if (key.startsWith("emby:", ignoreCase = true)) server else null) to key
+        ) = (if (isServerScopedKey(key)) server else null) to key
 
         for (record in records) {
             // Last source binding wins, matching stateForServerItem.
@@ -1044,13 +1044,13 @@ class PlaybackSyncStore(
             lastPlayedAtEpochMs =
                 maxOf(
                     now,
-                    (documents.maxOfOrNull { it.document.state.lastPlayedAtEpochMs } ?: -1L).let {
-                        if (it ==
-                            Long.MAX_VALUE
-                        ) {
+                    (previous?.lastPlayedAtEpochMs ?: -1L).let {
+                        if (it == Long.MAX_VALUE) {
                             it
-                        } else {
+                        } else if (it >= 0L) {
                             it + 1L
+                        } else {
+                            now
                         }
                     },
                 ),
@@ -1132,7 +1132,7 @@ class PlaybackSyncStore(
     ): Int {
         val candidates = (aliases + mediaKey).filter(String::isNotBlank).toSet()
         if (candidates.isEmpty()) return -1
-        val portableIdentity = candidates.any { !it.startsWith("emby:", ignoreCase = true) }
+        val portableIdentity = candidates.any { !isServerScopedKey(it) }
         if (!portableIdentity && serverId.isNullOrBlank()) return -1
         return documents.indices
             .filter { index ->
@@ -1267,10 +1267,15 @@ class PlaybackSyncStore(
     private fun trimDocumentsLocked() {
         documents =
             documents
-                .sortedBy { it.document.state.lastPlayedAtEpochMs }
-                .takeLast(MAX_LOCAL_DOCUMENTS)
+                .sortedWith(
+                    compareBy<StoredPlaybackDocument> { it.dirty }
+                        .thenBy { it.document.state.lastPlayedAtEpochMs },
+                ).takeLast(MAX_LOCAL_DOCUMENTS)
                 .toMutableList()
     }
+
+    private fun isServerScopedKey(key: String): Boolean =
+        key.startsWith("emby:", ignoreCase = true) || key.startsWith("plex:", ignoreCase = true)
 
     private fun persistLocked() {
         runCatching {

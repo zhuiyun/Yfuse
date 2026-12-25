@@ -10,6 +10,9 @@ import com.yfuse.core.security.TestSecureStore
 import com.yfuse.core.sync.ServerSyncManager
 import com.yfuse.core.sync.setFavorite
 import com.yfuse.core.trakt.PersonalTraktImportSink
+import com.yfuse.feature.history.historyProgressText
+import com.yfuse.feature.history.inProgress
+import com.yfuse.feature.history.playbackHistoryRows
 import com.yfuse.feature.json
 import com.yfuse.feature.testRepo
 import io.ktor.client.HttpClient
@@ -230,6 +233,47 @@ class DucklogLibraryTest {
                         .isEmpty(),
                 )
                 assertTrue(f.writes.isEmpty())
+            } finally {
+                f.close()
+            }
+        }
+
+    @Test
+    fun pageRefreshCombinesPausesWithHistoryWithoutEchoingOrRestoringHiddenItems() =
+        runTest {
+            val f = Fixture(this)
+            try {
+                f.login()
+                f.awaitLibrary()
+                f.playbackPage =
+                    """[{"type":"movie","progress":42.5,"paused_at":"2026-01-01T00:00:00Z",
+                        "movie":{"title":"Matrix","ids":{"trakt":603}}}]"""
+                advanceTimeBy(11_000)
+                repeat(3) { f.repo.refreshHistory() }
+                f.awaitLibrary()
+                assertEquals(2, f.paths.count { it == "/sync/playback" })
+                assertEquals(1, f.paths.count { it == "/sync/favorites" })
+
+                fun rows() =
+                    playbackHistoryRows(
+                        f.personal.historyForProjection(),
+                        emptyList(),
+                        emptyList(),
+                        f.personal.policy.value,
+                        ducklog = f.resume.snapshots.value,
+                    )
+                val row = rows().single()
+                assertTrue(row.inProgress)
+                assertEquals("已看 42%", historyProgressText(row))
+                assertEquals("tmdb:603", row.entry.media.mediaKey)
+                assertTrue(
+                    f.personal.removeHistorySnapshot(f.personal.scopeToken, mapOf(row.entry.identity to row.entry)),
+                )
+                assertTrue(rows().isEmpty())
+                assertTrue(f.writes.isEmpty())
+                f.repo.enable(false)
+                runCurrent()
+                assertEquals(null, f.resume.snapshots.value)
             } finally {
                 f.close()
             }

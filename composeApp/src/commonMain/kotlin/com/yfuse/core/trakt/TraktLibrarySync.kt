@@ -133,7 +133,17 @@ internal class TraktLibrarySync(
                             ?.aliases()
                             .orEmpty()
                     }.toMutableSet()
-            for (item in remote) {
+            val importOrder =
+                if (collection == PersonalCollection.History) {
+                    // Import oldest first so newer history entries receive higher Lamport stamps
+                    // and survive snapshot bounding when remote history exceeds local capacity.
+                    remote.sortedBy { item ->
+                        item.watchedAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+                    }
+                } else {
+                    remote
+                }
+            for (item in importOrder) {
                 ensureScope(snapshot)
                 val media = item.libraryMedia()
                 if (item in consumed || media?.aliases()?.any { it in localAliases } == true) continue

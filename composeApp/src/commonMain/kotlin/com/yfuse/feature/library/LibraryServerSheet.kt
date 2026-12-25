@@ -78,6 +78,7 @@ internal fun ServerSheet(
     onOpenUnified: () -> Unit,
     onDismiss: () -> Unit,
     anchorBounds: Rect? = null,
+    stats: Map<String, com.yfuse.core.data.ServerStats> = emptyMap(),
 ) {
     val density = LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -171,6 +172,13 @@ internal fun ServerSheet(
                                 color = palette.sub,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        stats[server.id]?.let { counts ->
+                            Text(
+                                "电影 ${counts.movieCount} 部 · 剧集 ${counts.seriesCount} 部",
+                                style = AppTypography.caption.regular,
+                                color = palette.sub,
                             )
                         }
                     }

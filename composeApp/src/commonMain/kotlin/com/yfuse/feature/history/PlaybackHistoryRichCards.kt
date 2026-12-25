@@ -25,7 +25,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -55,6 +54,8 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
+import com.yfuse.core.network.EmbyImages
+import com.yfuse.core.network.TmdbImages
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -79,7 +80,7 @@ internal fun groupHistoryRowsByRecency(
     val today = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
     val buckets = linkedMapOf<HistoryTimeBucket, MutableList<PlaybackHistoryRow>>()
     rows.forEach { row ->
-        val watchedAt = row.entry.watchedAtEpochMs
+        val watchedAt = row.watchedAt
         val bucket =
             if (watchedAt <= 0L) {
                 HistoryTimeBucket.Earlier
@@ -123,7 +124,8 @@ internal fun historyWatchedTimeLabel(
 
 internal fun historyProgressText(row: PlaybackHistoryRow): String {
     if (row.entry.completed) return "已看完"
-    val position = historyPositionLabel(row.entry.positionMs)
+    if (row.pause != null && row.durationMs <= 0L) return "已看 ${row.pause.percent.toInt()}%"
+    val position = historyPositionLabel(row.resumeMs)
     return if (row.durationMs > 0) "$position / ${historyPositionLabel(row.durationMs)}" else position
 }
 
@@ -167,33 +169,40 @@ private fun HistoryPlayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalPalette.current
     val colors = LocalAccentColors.current
-    val tint = if (row.entry.completed) palette.success else colors.accent
-    val action =
+    val (action, label) =
         when {
-            row.entry.completed -> "重新播放"
-            row.entry.positionMs > 0L -> "继续播放"
-            else -> "播放"
+            row.entry.completed -> "重新播放" to "重播"
+            row.inProgress -> "继续播放" to "续播"
+            else -> "播放" to "播放"
         }
+    val background = if (featured) colors.accent else HeroInk.copy(alpha = 0.88f)
+    val ink = if (featured) colors.onAccent else Color.White
     Box(
-        modifier.size(MinTouchTarget).pressableTarget(
-            shape = CircleShape,
+        modifier.heightIn(min = MinTouchTarget).pressableTarget(
+            shape = AppShapes.pill,
             label = "$action${row.title}",
             onClick = onClick,
         ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Row(
             Modifier
-                .size(if (featured) 44.dp else 38.dp)
-                .clip(CircleShape)
-                .background(if (featured) colors.accent else tint.copy(alpha = 0.12f).compositeOver(palette.background))
-                .floatingLight(CircleShape, featured, Color.White, 0.18f)
-                .border(Dimens.hairline, tint.copy(alpha = 0.32f), CircleShape),
-            contentAlignment = Alignment.Center,
+                .clip(AppShapes.pill)
+                .background(background)
+                .floatingLight(AppShapes.pill, featured, Color.White, 0.18f)
+                .border(Dimens.hairline, Color.White.copy(alpha = 0.24f), AppShapes.pill)
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(AppIcons.Play, null, tint = if (featured) colors.onAccent else tint, modifier = Modifier.size(18.dp))
+            Icon(
+                if (row.entry.completed) AppIcons.Refresh else AppIcons.Play,
+                null,
+                tint = ink,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(label, style = AppTypography.caption.strong, color = ink, maxLines = 1)
         }
     }
 }
@@ -217,7 +226,7 @@ internal fun PlaybackHistoryRichRowCard(
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
     val progressFillColor = if (entry.completed) palette.success else accent
     val trackColor = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.09f)
-    val watchedLabel = remember(entry.watchedAtEpochMs) { historyWatchedTimeLabel(entry.watchedAtEpochMs) }
+    val watchedLabel = remember(row.watchedAt) { historyWatchedTimeLabel(row.watchedAt) }
     val rowMenu =
         if (!editMode && onDelete != null) {
             {
@@ -354,11 +363,24 @@ internal fun PlaybackHistoryGridTile(
     onDelete: (() -> Unit)? = null,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    wide: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
     val entry = row.entry
-    val urls = remember(row) { playbackHistoryPosterUrls(row) }
+    val urls =
+        remember(row, wide) {
+            val server = row.server
+            val detail = row.metadata?.series ?: row.metadata?.item
+            val backdrop =
+                if (wide && server != null && detail != null) {
+                    EmbyImages.backdrop(server.baseUrl, detail, 640, server.accessToken)
+                } else {
+                    null
+                }
+            val catalog = if (wide) TmdbImages.backdrop(row.artwork?.backdropPath, "w780") else null
+            listOfNotNull(backdrop, catalog) + playbackHistoryPosterUrls(row)
+        }
     val shape = AppShapes.card
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
     val tileMenu =
@@ -450,7 +472,12 @@ internal fun PlaybackHistoryGridTile(
             HistoryProgressTrack(row, Color.White.copy(alpha = 0.35f), if (entry.completed) palette.success else accent)
         }
         if (!editMode && onContinue != null) {
-            HistoryPlayButton(row, featured, onContinue, Modifier.align(Alignment.TopEnd).padding(4.dp))
+            HistoryPlayButton(
+                row,
+                featured,
+                onContinue,
+                Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         if (editMode && onDelete != null) {
             Box(

@@ -9,6 +9,18 @@ class OnlineSkipIdentityTest {
     private val item = PlayerMediaItem("one", "url", "url", "剧", seasonNumber = 1, episodeNumber = 2, seriesId = "show")
 
     @Test
+    fun introProvidersOnlyReceiveIdsForTheParentShow() {
+        val own = item.copy(providerIds = mapOf("Imdb" to "tt1234567", "Tvdb" to "42"))
+        assertNull(own.introDbQuery(100_000))
+        val show = own.copy(seriesKey = "provider:tvdb:81189", matchKeys = listOf("imdb:tt0903747/s1e2"))
+        val query = requireNotNull(show.introDbQuery(100_000))
+        assertEquals("tt0903747", query.imdb)
+        assertEquals(81189L, query.tvdb)
+        assertEquals(2, query.episode)
+        assertNull(show.copy(episodeNumber = null).introDbQuery(100_000))
+    }
+
+    @Test
     fun series_tmdb_and_coordinates_are_used_instead_of_episode_owned_id() {
         val episode = item.copy(seriesKey = "provider:tmdb:226045", providerIds = mapOf("Tmdb" to "99999"))
         assertEquals(TheOtherDbQuery(226045, 1, 2), episode.onlineSkipQuery())

@@ -925,28 +925,41 @@ class LibraryGridStoreFactory(
                         retainingPreviousCriteria = true,
                     )
                 is GridMsg.ItemFlagsChanged ->
-                    copy(
-                        items =
-                            items.map { item ->
-                                if (item.id != msg.itemId) {
-                                    item
+                    if (isFavoriteCollection && msg.favorite == false) {
+                        val remaining = items.filterNot { it.id == msg.itemId }
+                        copy(
+                            items = remaining,
+                            totalCount =
+                                if (remaining.size < items.size) {
+                                    (totalCount - 1).coerceAtLeast(remaining.size)
                                 } else {
-                                    item.copy(
-                                        isFavorite = msg.favorite ?: item.isFavorite,
-                                        played = msg.played ?: item.played,
-                                        playedPercentage = if (msg.played != null) null else item.playedPercentage,
-                                        resumePositionTicks =
-                                            if (msg.played !=
-                                                null
-                                            ) {
-                                                null
-                                            } else {
-                                                item.resumePositionTicks
-                                            },
-                                    )
-                                }
-                            },
-                    )
+                                    totalCount
+                                },
+                        )
+                    } else {
+                        copy(
+                            items =
+                                items.map { item ->
+                                    if (item.id != msg.itemId) {
+                                        item
+                                    } else {
+                                        item.copy(
+                                            isFavorite = msg.favorite ?: item.isFavorite,
+                                            played = msg.played ?: item.played,
+                                            playedPercentage = if (msg.played != null) null else item.playedPercentage,
+                                            resumePositionTicks =
+                                                if (msg.played !=
+                                                    null
+                                                ) {
+                                                    null
+                                                } else {
+                                                    item.resumePositionTicks
+                                                },
+                                        )
+                                    }
+                                },
+                        )
+                    }
                 is GridMsg.RemovalRequested -> copy(pendingRemoval = msg.item, actionMessage = null)
                 GridMsg.RemovalCancelled -> copy(pendingRemoval = null)
                 is GridMsg.RemovalStarted -> {

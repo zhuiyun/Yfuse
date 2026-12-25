@@ -31,6 +31,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +40,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -149,7 +151,13 @@ import com.yfuse.core.model.displayRatings
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
+import com.yfuse.feature.history.PlaybackHistoryGridTile
+import com.yfuse.feature.history.PlaybackHistoryRow
+import com.yfuse.feature.history.playbackHistoryLoadWindow
+import com.yfuse.feature.history.rememberHistoryArtwork
+import com.yfuse.feature.history.rememberPlaybackHistoryRows
 import com.yfuse.feature.servers.AddServerAction
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -185,11 +193,21 @@ fun LibraryFeaturedRefreshEffect(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryHomeScreen(component: LibraryHomeComponent) {
+    val history = rememberPlaybackHistoryRows(component.history)
+    val recent = remember(history) { recentLibraryHistory(history) }
     val sharer = rememberPosterCardSharer()
     val state by component.store.states.collectAsState(component.store.state)
     val access by component.access.collectAsState()
     val serverHealth = component.serverHealth.collectAsState()
     val currentServerId = state.currentServer?.id
+    LaunchedEffect(currentServerId, state.content.counts, state.updatedAtEpochMs, state.contentSource) {
+        val counts = state.content.counts ?: return@LaunchedEffect
+        val updated = state.updatedAtEpochMs ?: return@LaunchedEffect
+        val id = currentServerId ?: return@LaunchedEffect
+        if (updated > (component.serverStats.statsFor(id)?.updatedAtEpochMs ?: 0L)) {
+            component.serverStats.record(id, counts, updated)
+        }
+    }
     // Derived, so a probe of some other server does not recompose the page.
     val sessionRefused by remember(currentServerId) {
         derivedStateOf {
@@ -313,35 +331,49 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                 }
             StatusBarIconStyle(darkIcons = (!artworkVisible || lightPageReached) && !palette.isDark)
             when {
-                state.currentServer == null && access.canManageServers ->
-                    PageHint(
-                        "还没有可用的服务器，添加一台就能在这里浏览媒体库",
-                        Modifier.align(Alignment.Center),
-                        actionContent = { AddServerAction(component.onAddServer) },
-                    )
-
-                state.currentServer == null ->
-                    PageHint(
-                        "当前资料没有可用服务器，请由家长关联",
-                        Modifier.align(Alignment.Center),
-                        // A child profile cannot add one itself; a refresh picks up a server a
-                        // parent has linked since, without a restart.
-                        actionLabel = "重试",
-                        onAction = { store.accept(LibraryIntent.Retry) },
-                    )
-
-                state.error != null && state.content.isEmpty ->
-                    ErrorState(
-                        message = state.error!!,
-                        onRetry = recover,
-                        modifier = Modifier.align(Alignment.Center),
-                        retryLabel = if (signInServer != null) "重新登录" else "重试",
-                    )
+                state.currentServer == null || (state.error != null && state.content.isEmpty) ->
+                    LazyColumn(
+                        Modifier.fillMaxSize().statusBarsPadding(),
+                        contentPadding = PaddingValues(top = Dimens.sectionGap, bottom = bottomContentInset),
+                    ) {
+                        if (recent.isNotEmpty()) {
+                            item { RecentHistoryShelf(component, recent) }
+                        }
+                        item {
+                            Box(
+                                Modifier.fillParentMaxWidth().padding(vertical = 64.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    state.currentServer == null && access.canManageServers ->
+                                        PageHint(
+                                            "还没有可用的服务器，添加一台就能在这里浏览媒体库",
+                                            actionContent = { AddServerAction(component.onAddServer) },
+                                        )
+                                    state.currentServer == null ->
+                                        PageHint(
+                                            "当前资料没有可用服务器，请由家长关联",
+                                            actionLabel = "重试",
+                                            onAction = { store.accept(LibraryIntent.Retry) },
+                                        )
+                                    else ->
+                                        ErrorState(
+                                            message = state.error.orEmpty(),
+                                            onRetry = recover,
+                                            retryLabel = if (signInServer != null) "重新登录" else "重试",
+                                        )
+                                }
+                            }
+                        }
+                    }
 
                 else ->
                     PullToRefreshBox(
                         isRefreshing = state.refreshing,
-                        onRefresh = { store.accept(LibraryIntent.Refresh) },
+                        onRefresh = {
+                            component.history.refreshHistory()
+                            store.accept(LibraryIntent.Refresh)
+                        },
                         state = pullState,
                         indicator = {
                             RefreshIndicator(
@@ -505,10 +537,14 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                     }
                                 }
 
-                                // 播放记录 comes straight after the hero (I-04): picking up where one left
-                                // off is the first thing this page is for, and the banner, the smart
-                                // playlists and the categories above it had pushed it to the third, fourth
-                                // or fifth block, depending on which of them were showing.
+                                if (recent.isNotEmpty()) {
+                                    waveItem(
+                                        key = "library-recent-history",
+                                        topSpacing = if (artworkVisible) 8.dp else Dimens.sectionGap,
+                                    ) {
+                                        RecentHistoryShelf(component, recent)
+                                    }
+                                }
                                 val historyLiftMenu: (MediaItem) -> LiftMenu = { item ->
                                     libraryHistoryLiftMenu(
                                         item = item,
@@ -693,7 +729,9 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
             )
 
             if (serverMenuOpen) {
+                val totals by component.serverStats.stats.collectAsState()
                 ServerSheet(
+                    stats = totals,
                     servers = state.servers,
                     currentId = state.currentServer?.id,
                     onSelect = {
@@ -1283,7 +1321,7 @@ private fun PlaybackHistory(
     val ids = remember(items) { items.map { it.id } }
     Column {
         // SectionHeader has no side inset of its own; this lines it up with the rail's padding below.
-        SectionHeader("播放记录", Modifier.padding(horizontal = Dimens.pageHorizontal))
+        SectionHeader("服务器续播", Modifier.padding(horizontal = Dimens.pageHorizontal))
         LazyRow(
             contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1581,5 +1619,54 @@ private fun LazyListScope.waveItem(
     motionItem(key = key, contentType = contentType) {
         val itemScope = this
         Box(Modifier.padding(top = topSpacing).launchWaveItem()) { itemScope.content() }
+    }
+}
+
+internal fun recentLibraryHistory(rows: List<PlaybackHistoryRow>): List<PlaybackHistoryRow> = rows.take(12)
+
+@Composable
+private fun RecentHistoryShelf(
+    component: LibraryHomeComponent,
+    rows: List<PlaybackHistoryRow>,
+) {
+    val history = component.history
+    val visible = LocalRouteVisible.current
+    val state = history.listState
+    DisposableEffect(history) {
+        onDispose { history.updateVisibleRows(emptyList()) }
+    }
+    LaunchedEffect(history, rows, visible) {
+        if (visible) {
+            snapshotFlow { state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+                .distinctUntilChanged()
+                .collect { history.updateVisibleRows(playbackHistoryLoadWindow(rows, it)) }
+        } else {
+            history.updateVisibleRows(emptyList())
+        }
+    }
+    Column {
+        SectionHeader("观看记录", Modifier.padding(horizontal = Dimens.pageHorizontal), "全部", component.onOpenHistory)
+        LazyRow(
+            state = state,
+            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            motionItems(rows, key = { it.entry.identity }) { row ->
+                PlaybackHistoryGridTile(
+                    row = rememberHistoryArtwork(history, row),
+                    posterState = history.posterState(row),
+                    sharedKey = null,
+                    onContinue =
+                        if (history.canContinue(row)) {
+                            { if (!history.continuePlayback(row)) component.onOpenHistory() }
+                        } else {
+                            null
+                        },
+                    onOpen = { if (!history.open(row)) component.onOpenHistory() },
+                    modifier = Modifier.width(212.dp),
+                    wide = true,
+                )
+            }
+        }
     }
 }

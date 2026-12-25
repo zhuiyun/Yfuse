@@ -126,12 +126,15 @@ internal fun mergeCalendarEntries(
         } else {
             LibraryStatus.Missing
         }
+    val fallbackSource =
+        sources.firstOrNull { it.itemId != null }
+            ?: sources.firstOrNull { it.seriesItemId != null }
     return CalendarEntry(
         episode = episode,
         status = best?.status ?: fallbackStatus,
-        itemId = best?.itemId,
-        serverId = best?.serverId,
-        seriesItemId = best?.seriesItemId,
+        itemId = best?.itemId ?: fallbackSource?.itemId,
+        serverId = best?.serverId ?: fallbackSource?.serverId,
+        seriesItemId = best?.seriesItemId ?: fallbackSource?.seriesItemId,
         sources = sources,
         discoveryOnly = candidates.isNotEmpty() && candidates.all(CalendarEntry::discoveryOnly),
         dataIssue =

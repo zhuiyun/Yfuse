@@ -415,14 +415,14 @@ internal fun rememberPlayerSkipController(
                     skipMarkerSource(
                         times?.overridesIntro == true,
                         currentItem?.playbackSegments.orEmpty(),
-                        online.segments,
+                        online.sources,
                         PlaybackSegmentType.Intro,
                     ),
                 creditsSource =
                     skipMarkerSource(
                         times?.overridesCredits == true,
                         currentItem?.playbackSegments.orEmpty(),
-                        online.segments,
+                        online.sources,
                         PlaybackSegmentType.Credits,
                     ),
             ),
@@ -491,14 +491,13 @@ internal fun rememberPlayerSkipController(
 private fun skipMarkerSource(
     overridden: Boolean,
     server: List<PlaybackSegment>,
-    online: List<PlaybackSegment>,
+    online: Map<PlaybackSegmentType, String>,
     type: PlaybackSegmentType,
 ): String =
     when {
         overridden -> "自定义"
         server.any { it.type == type } -> "媒体服务器"
-        online.any { it.type == type } -> "TheOtherDB"
-        else -> "未设置"
+        else -> online[type] ?: "未设置"
     }
 
 /**

@@ -44,7 +44,13 @@ data class PersonalMediaRef(
                     else -> key
                 }
             return "$type:$canonical" +
-                if (canonical.startsWith("emby:", ignoreCase = true)) ":server:${serverId.orEmpty()}" else ""
+                if (canonical.startsWith("emby:", ignoreCase = true) ||
+                    canonical.startsWith("plex:", ignoreCase = true)
+                ) {
+                    ":server:${serverId.orEmpty()}"
+                } else {
+                    ""
+                }
         }
 }
 

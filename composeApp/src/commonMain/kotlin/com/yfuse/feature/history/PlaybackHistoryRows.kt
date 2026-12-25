@@ -1,15 +1,20 @@
 package com.yfuse.feature.history
 
 import androidx.compose.runtime.Immutable
+import com.yfuse.core.ducklog.DucklogResumeCache
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.model.TmdbItem
 import com.yfuse.core.personal.LocalViewingSession
 import com.yfuse.core.personal.PersonalAccessPolicy
 import com.yfuse.core.personal.PersonalCollection
 import com.yfuse.core.personal.PersonalEntry
 import com.yfuse.core.personal.PersonalMediaRef
+import com.yfuse.core.personal.transientHistoryStamp
 import com.yfuse.core.sync.parseEpisodeWatchKey
 import com.yfuse.core.sync.playback.PlaybackStateRecord
+import com.yfuse.core.trakt.TrackingService
+import com.yfuse.core.trakt.traktMedia
 
 internal data class PlaybackHistoryMetadataKey(
     val scopeToken: String,
@@ -32,10 +37,15 @@ internal data class PlaybackHistoryRow(
     val metadata: PlaybackHistoryMetadata? = null,
     val metadataLoaded: Boolean = false,
     val mergedEntries: List<PersonalEntry> = listOf(entry),
+    val pause: DucklogResumeCache.Point? = null,
+    val artwork: TmdbItem? = null,
 ) {
+    val watchedAt: Long get() = pause?.time ?: entry.watchedAtEpochMs
+    val resumeMs: Long get() = pause?.let { (durationMs * (it.percent / 100.0)).toLong() } ?: entry.positionMs
     val title: String get() =
         session?.seriesTitle?.takeIf(String::isNotBlank)
-            ?: metadata?.series?.title ?: metadata?.item?.seriesName?.takeIf(String::isNotBlank) ?: entry.media.title
+            ?: metadata?.series?.title ?: metadata?.item?.seriesName?.takeIf(String::isNotBlank) ?: artwork?.title
+            ?: entry.media.title
     val overview: String? get() =
         metadata?.series?.overview?.takeIf(String::isNotBlank)
             ?: metadata?.item?.overview?.takeIf(String::isNotBlank)
@@ -58,9 +68,38 @@ internal data class PlaybackHistoryRow(
         get() =
             when {
                 entry.completed -> 1f
+                pause != null -> (pause.percent / 100.0).toFloat()
                 durationMs > 0 -> (entry.positionMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
                 else -> 0f
             }
+}
+
+internal fun PlaybackHistoryRow.catalogItem(): TmdbItem? {
+    val media = entry.media
+    val type =
+        when (media.mediaType.lowercase()) {
+            "movie" -> "movie"
+            "series", "tv", "episode" -> "tv"
+            else -> return null
+        }
+    // An episode TMDB id cannot be used to open or illustrate the parent show.
+    val id =
+        if (media.mediaType.equals("episode", true)) {
+            val series = parseEpisodeWatchKey(media.mediaKey)?.seriesKey
+            series?.takeIf { it.startsWith("tmdb:") }?.substringAfter(':')?.toIntOrNull()
+        } else {
+            media.tmdbId
+        }
+    return TmdbItem(
+        id = id?.takeIf { it > 0 } ?: return null,
+        title = media.title,
+        overview = null,
+        posterPath = media.posterPath,
+        backdropPath = null,
+        year = media.year?.toString(),
+        mediaType = type,
+        rating = null,
+    )
 }
 
 internal fun playbackHistoryServer(
@@ -77,6 +116,8 @@ internal fun playbackHistoryRows(
     servers: List<SavedServer>,
     policy: PersonalAccessPolicy,
     metadataByItem: Map<Pair<String, String>, PlaybackHistoryMetadata?> = emptyMap(),
+    ducklog: DucklogResumeCache.Snapshot? = null,
+    pending: Map<String, PersonalEntry> = emptyMap(),
     progressForItem: (serverId: String, itemId: String) -> PlaybackStateRecord? = { _, _ -> null },
 ): List<PlaybackHistoryRow> {
     val metadata =
@@ -84,28 +125,44 @@ internal fun playbackHistoryRows(
             .sortedByDescending { it.lastWatchedAtEpochMs }
             .distinctBy { it.media.serverId to it.media.serverItemId }
             .associateBy { it.media.serverId to it.media.serverItemId }
+    val points = ducklog?.takeIf { !policy.child && it.current() }?.positions.orEmpty()
+    val matched = mutableSetOf<DucklogResumeCache.Point>()
     val rows =
         entries
-            .filter {
-                it.collection == PersonalCollection.History &&
-                    !it.deleted &&
-                    it.profileId == policy.profileId &&
-                    it.media.serverId?.let(policy::allowsServer) != false
-            }.sortedWith(compareByDescending<PersonalEntry> { it.watchedAtEpochMs }.thenByDescending { it.stamp })
-            .map { entry ->
-                val session =
-                    entry.media.serverItemId?.takeIf(String::isNotBlank)?.let {
-                        metadata[entry.media.serverId to it]
-                    }
+            .filter { it.profileId == policy.profileId && it.collection == PersonalCollection.History }
+            .mapNotNull { entry ->
                 val server = playbackHistoryServer(entry.media, servers)
                 val key = server?.let { origin -> entry.media.serverItemId?.let { origin.id to it } }
-                // History owns identity, metadata and ordering; the same exact-item local state
-                // used by detail owns the visible progress, projected onto this source by the shared resolver.
                 val progress =
                     key?.takeIf { policy.allowsServer(it.first) }?.let { (serverId, itemId) ->
                         progressForItem(serverId, itemId)?.takeIf {
                             it.profileId == entry.profileId && it.serverId == serverId && it.serverItemId == itemId
                         }
+                    }
+                val pause =
+                    if (points.isEmpty()) {
+                        null
+                    } else {
+                        val kind = entry.media.mediaType.lowercase()
+                        val aliases =
+                            entry.media
+                                .traktMedia(TrackingService.Ducklog)
+                                ?.aliases()
+                                .orEmpty() +
+                                (progress?.aliases.orEmpty() + listOfNotNull(progress?.mediaKey)).map { "$kind:$it" } +
+                                entry.media.identity
+                        aliases.mapNotNull(points::get).also { matched.addAll(it) }.maxByOrNull { it.time }
+                    }
+                val resolvedServerId = server?.id ?: entry.media.serverId
+                if (entry.deleted ||
+                    pending[entry.identity]?.stamp == entry.stamp ||
+                    resolvedServerId?.let(policy::allowsServer) == false
+                ) {
+                    return@mapNotNull null
+                }
+                val session =
+                    entry.media.serverItemId?.takeIf(String::isNotBlank)?.let { itemId ->
+                        metadata[entry.media.serverId to itemId] ?: metadata[resolvedServerId to itemId]
                     }
                 val projectedEntry =
                     progress?.let {
@@ -121,8 +178,27 @@ internal fun playbackHistoryRows(
                     server,
                     key?.let(metadataByItem::get),
                     key != null && metadataByItem.containsKey(key),
+                    pause =
+                        pause?.takeIf {
+                            !projectedEntry.completed &&
+                                (progress == null || progress.positionMs > 0) &&
+                                it.time > maxOf(entry.watchedAtEpochMs, progress?.lastPlayedAtEpochMs ?: 0L)
+                        },
                 )
-            }
+            }.toMutableList()
+    for (point in points.values.distinct()) {
+        if (point in matched || point.media.title.isBlank() || point.aliases.any { points[it] != point }) continue
+        val remote =
+            PersonalEntry(
+                policy.profileId,
+                PersonalCollection.History,
+                point.media,
+                transientHistoryStamp,
+                watchedAtEpochMs = point.time,
+            )
+        if (remote.identity !in pending) rows.add(PlaybackHistoryRow(remote, null, null, pause = point))
+    }
+    rows.sortWith(compareByDescending<PlaybackHistoryRow> { it.watchedAt }.thenByDescending { it.entry.stamp })
 
     // Several providers can identify a show. Joining aliases also merges groups connected by
     // an older record, while the newest row retains the exact server and episode to open.
@@ -173,7 +249,8 @@ private fun PlaybackHistoryRow.workKeys(): Set<String> {
                 "$provider:$id".externalSeriesKey()?.let { add("movie-provider:$it") }
             }
             if (normalizedTitle != null && !serverScope.isNullOrBlank()) {
-                add("movie-server-title:$serverScope:$normalizedTitle")
+                val yearSuffix = media.year?.let { ":$it" }.orEmpty()
+                add("movie-server-title:$serverScope:$normalizedTitle$yearSuffix")
             }
         }
     }
@@ -198,7 +275,8 @@ private fun PlaybackHistoryRow.workKeys(): Set<String> {
         // (before async Emby metadata arrives), without falsely merging unrelated local-only
         // shows across different servers that lack shared provider IDs.
         if (normalizedTitle != null && !serverScope.isNullOrBlank()) {
-            add("series-server-title:$serverScope:$normalizedTitle")
+            val yearSuffix = media.year?.let { ":$it" }.orEmpty()
+            add("series-server-title:$serverScope:$normalizedTitle$yearSuffix")
         }
     }
 }

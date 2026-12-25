@@ -90,6 +90,7 @@ open class YfuseApp :
                     com.yfuse.app.AndroidAppForegroundState
                         .onActivityStopped(activity)
                     com.yfuse.widget.scheduleWidgetUpdate(this@YfuseApp)
+                    com.yfuse.widget.scheduleTodayAiringWidgetUpdate(this@YfuseApp)
                     com.yfuse.shortcuts.scheduleShortcutUpdate(this@YfuseApp)
                 }
 
@@ -183,6 +184,7 @@ open class YfuseApp :
                 if (BackendAccess.Default.enabled) koinApplication.koin.get<AccountRepository>().start()
                 koinApplication.koin.get<PlaybackSyncManager>().start()
                 koinApplication.koin.get<PersonalAutoSync>().start()
+                koinApplication.koin.get<com.yfuse.core.ducklog.DucklogRepository>()
             },
         )
     }

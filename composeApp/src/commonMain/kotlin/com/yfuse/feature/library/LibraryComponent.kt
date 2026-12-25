@@ -263,6 +263,29 @@ class LibraryComponent(
         )
     }
 
+    private fun historyComponent(
+        context: ComponentContext,
+        config: Config,
+    ) = PlaybackHistoryComponent(
+        tmdb = tmdb,
+        downloads = dependencies.offlineMediaManager,
+        showDownloads = showDownloads,
+        reconnect = { server -> if (server == null) onAddServer() else onReauthenticate(server) },
+        componentContext = context,
+        registry = registry,
+        repo = repo,
+        onBack = ::navigateBack,
+        onOpenItem = {
+                serverId,
+                itemId,
+            ->
+            navigation.openFrom(config, Config.Detail(serverId, itemId))
+        },
+        onContinue = { serverId, itemId, ticks -> openPlayer(Config.Player(serverId, itemId, ticks)) },
+        onOpenMetadata = { onOpenDiscoveryTitle(it, null) },
+        onOpenWidget = onOpenWidgetTitle,
+    )
+
     private fun child(
         config: Config,
         context: ComponentContext,
@@ -271,24 +294,7 @@ class LibraryComponent(
             Config.Unified -> Child.Unified
             Config.History ->
                 Child.History(
-                    PlaybackHistoryComponent(
-                        downloads = dependencies.offlineMediaManager,
-                        showDownloads = showDownloads,
-                        reconnect = { server -> if (server == null) onAddServer() else onReauthenticate(server) },
-                        componentContext = context,
-                        registry = registry,
-                        repo = repo,
-                        onBack = ::navigateBack,
-                        onOpenItem = {
-                                serverId,
-                                itemId,
-                            ->
-                            navigation.openFrom(config, Config.Detail(serverId, itemId))
-                        },
-                        onContinue = { serverId, itemId, ticks -> openPlayer(Config.Player(serverId, itemId, ticks)) },
-                        onOpenMetadata = { onOpenDiscoveryTitle(it, null) },
-                        onOpenWidget = onOpenWidgetTitle,
-                    ),
+                    historyComponent(context, config),
                 )
             Config.Calendar -> {
                 val openItem: (String?, String) -> Unit = { serverId, itemId ->
@@ -358,6 +364,9 @@ class LibraryComponent(
             Config.Home ->
                 Child.Home(
                     LibraryHomeComponent(
+                        history = historyComponent(context, config),
+                        serverStats = dependencies.serverStats,
+                        onOpenHistory = { navigation.openFrom(config, Config.History) },
                         componentContext = context,
                         storeFactory = storeFactory,
                         repo = repo,

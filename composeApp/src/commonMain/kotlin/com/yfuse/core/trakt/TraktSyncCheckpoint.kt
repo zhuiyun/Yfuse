@@ -43,10 +43,18 @@ internal class TraktSyncCheckpoint(
         collection: PersonalCollection,
         marks: Map<String, TraktSyncMark>,
     ) {
-        require(marks.size <= 1_000)
+        val bounded =
+            if (marks.size <= 1_000) {
+                marks
+            } else {
+                marks.entries
+                    .sortedByDescending { it.value.stamp }
+                    .take(1_000)
+                    .associate { it.toPair() }
+            }
         val key = key(collection)
         val previous = readHead(key)
-        val chunks = marks.entries.chunked(50)
+        val chunks = bounded.entries.chunked(50)
         val next = Head(UUID.randomUUID().toString(), chunks.size)
         try {
             chunks.forEachIndexed { index, chunk ->
@@ -82,6 +90,14 @@ internal class TraktSyncCheckpoint(
             store.put(key, bytes)
         } finally {
             bytes.fill(0)
+        }
+    }
+
+    fun clearAll() {
+        PersonalCollection.entries.forEach { collection ->
+            val key = key(collection)
+            runCatching { readHead(key) }.getOrNull()?.let { clean(key, it) }
+            runCatching { store.remove(key) }
         }
     }
 

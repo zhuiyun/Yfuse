@@ -112,6 +112,7 @@ internal class EmbyBrowseService(
         embyApiCall("add_to_watch_later") {
             val playlistId = findWatchLaterPlaylistId(server)
             if (playlistId != null) {
+                if (findWatchLaterMembership(server, itemId)?.matched == true) return@embyApiCall
                 client.post("${server.baseUrl}/Playlists/${embyPath(playlistId)}/Items") {
                     header("X-Emby-Token", server.accessToken)
                     parameter("Ids", itemId)

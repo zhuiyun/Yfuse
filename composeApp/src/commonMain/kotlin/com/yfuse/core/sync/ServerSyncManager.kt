@@ -6,6 +6,7 @@ import com.yfuse.core.data.ServerRegistry
 import com.yfuse.core.ducklog.DucklogServerLists
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.SavedServer
+import com.yfuse.core.model.capabilities
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import com.yfuse.core.network.knownUnavailableEndpointReason
@@ -405,6 +406,9 @@ class ServerSyncManager(
         kind: SyncMutationKind,
         desired: Boolean,
     ): Result<Unit> {
+        if (kind == SyncMutationKind.Favorite && !server.kind.capabilities().favorites) {
+            return Result.failure(UnsupportedOperationException("当前服务器不支持收藏状态同步"))
+        }
         if (!kindEnabled(kind)) {
             val superseded =
                 pending.value.firstOrNull { it.serverId == server.id && it.itemId == itemId && it.kind == kind }

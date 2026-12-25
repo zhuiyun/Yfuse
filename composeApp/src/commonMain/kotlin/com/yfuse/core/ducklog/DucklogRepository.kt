@@ -109,6 +109,7 @@ internal class DucklogRepository(
         var pair: Job? = null
         var pending: BrowserLogin? = null
         var libraryJob: Job? = null
+        var autoSync: DucklogAutoSync? = null
         var serverJob: Job? = null
         var retryAt = 0L
         var nextWrite = 0L
@@ -130,6 +131,7 @@ internal class DucklogRepository(
         }
 
         fun stopSync() {
+            autoSync = null
             libraryJob?.cancel()
             serverJob?.cancel()
             serverLists?.unbind(generation)
@@ -147,14 +149,15 @@ internal class DucklogRepository(
             val ticket = generation
             serverJob =
                 serverLists?.bind(work, ticket) { active() && generation === ticket && binding?.enabled == true }
-            libraryJob =
+            autoSync =
                 DucklogAutoSync(
                     revisions = personal?.listRevisions,
                     foreground = foreground,
                     now = now,
                     retryAt = { retryAt },
                     sync = { batch -> syncLibrary(this, library, saved.link, ticket, batch) },
-                ).start(work)
+                )
+            libraryJob = autoSync?.start(work)
         }
 
         fun display(message: String? = null) {
@@ -280,7 +283,8 @@ internal class DucklogRepository(
             save(Binding(name, grant))
             retryAt = 0L
             nextWrite = 0L
-            display("已连接，正在自动同步")
+            val syncAllowed = (sink as? PersonalTraktImportSink)?.canSync != false
+            display(if (syncAllowed) "已连接，正在自动同步" else "已连接（当前资料不自动同步片单）")
             startSync()
         }
 
@@ -358,6 +362,7 @@ internal class DucklogRepository(
         current?.runOperation {
             val previous = binding ?: return@runOperation
             secure.remove(key)
+            runCatching { TraktSyncCheckpoint(secure, "$key:library:${previous.link}").clearAll() }
             generation = Any()
             binding = null
             display("已在本机断开")
@@ -407,6 +412,9 @@ internal class DucklogRepository(
                 } catch (e: TraktApiException) {
                     if (e.status == 429) s.retryAt = now() + e.retryAfterSeconds.coerceIn(1, 3600) * 1000L
                     throw e
+                } catch (e: DucklogError) {
+                    if (e.status == 429) s.retryAt = now() + e.retrySeconds.coerceIn(1, 3600) * 1000L
+                    throw TraktApiException(e.status, e.retrySeconds)
                 }
             }
         guard()
@@ -511,6 +519,10 @@ internal class DucklogRepository(
             }
         }
         return remaining
+    }
+
+    fun refreshHistory() {
+        current?.takeIf { it.active() && it.binding?.enabled == true }?.autoSync?.refreshHistory()
     }
 
     fun capture(): Any? = current?.takeIf { it.active() && it.binding?.enabled == true }?.generation

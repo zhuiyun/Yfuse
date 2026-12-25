@@ -316,18 +316,16 @@ class ServersTabComponent(
         }
     }
 
-    /**
-     * Reads totals for servers that have none yet.
-     *
-     * Called on first composition, so it deliberately skips servers already cached: opening
-     * the tab must not fire a request per server on every visit when the numbers move by a
-     * handful of titles a week.
-     */
+    /** Keep cached totals visible and refresh them at most once every six hours on tab entry. */
     fun primeStats() {
         scope.launch {
             val missing =
                 registry.data.value.servers
-                    .filter { stats.statsFor(it.id) == null }
+                    .filter { server ->
+                        val saved = stats.statsFor(server.id)
+                        saved == null ||
+                            System.currentTimeMillis() - saved.updatedAtEpochMs !in 0L until 6 * 60 * 60_000L
+                    }
             if (missing.isNotEmpty()) refreshStats(missing.map { it.id })
         }
     }

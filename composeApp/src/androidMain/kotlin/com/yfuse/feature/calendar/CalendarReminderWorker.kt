@@ -221,7 +221,7 @@ class CalendarReminderWorker(
         }
         val calendarResult =
             withTimeoutOrNull(REMINDER_WORK_DEADLINE_MS) {
-                repository.followedCalendar(pastDays = 1, futureDays = 2)
+                repository.followedCalendar(pastDays = 7, futureDays = 2)
             } ?: return Result.retry()
         val days = calendarResult.getOrElse { return Result.retry() }
         followStore.runWithReminderSubscriptions(scopeToken) { follows ->
@@ -244,14 +244,16 @@ class CalendarReminderWorker(
                 val available = entries.filter { it.status in setOf(LibraryStatus.Available, LibraryStatus.InProgress) }
                 if (followed.reminderMode == CalendarReminderMode.WhenAvailable) {
                     val baselineKey = "calendar.reminder.available.baseline.${followed.tmdbId}"
+                    val hasLookupFailure = entries.any { it.status == LibraryStatus.Unknown && it.dataIssue != null }
                     if (!settings.getBoolean(baselineKey, false)) {
-                        // Following an existing show must not announce its entire historical
-                        // library as newly downloaded. The first successful observation is a
-                        // baseline; only later transitions produce notifications.
-                        available.forEach { entry ->
-                            settings.putBoolean(availableSeenKey(followed.tmdbId, entry), true)
+                        // Do not record an empty baseline when library lookups failed; otherwise
+                        // existing episodes will fire false notifications once servers recover.
+                        if (available.isNotEmpty() || !hasLookupFailure) {
+                            available.forEach { entry ->
+                                settings.putBoolean(availableSeenKey(followed.tmdbId, entry), true)
+                            }
+                            settings.putBoolean(baselineKey, true)
                         }
-                        settings.putBoolean(baselineKey, true)
                     } else {
                         val newlyAvailable =
                             available.filterNot { entry ->
@@ -284,10 +286,10 @@ class CalendarReminderWorker(
                         val sample = sameSlot.first().episode
                         val delta = at - now
                         val beforeWindow = followed.remindBeforeMinutes * 60_000L
-                        if (at > now + 5_000L) nextWakeCandidates += at
+                        if (at > now) nextWakeCandidates += at
                         if (
                             followed.reminderMode == CalendarReminderMode.BeforeAndAtBroadcast &&
-                            at - beforeWindow > now + 5_000L
+                            at - beforeWindow > now
                         ) {
                             nextWakeCandidates += at - beforeWindow
                         }

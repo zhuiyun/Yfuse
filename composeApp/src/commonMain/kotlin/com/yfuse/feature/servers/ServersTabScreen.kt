@@ -134,9 +134,9 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     val gridState = rememberLazyGridState()
     val share = rememberShareHandler()
 
-    // Servers whose totals were never read — a first launch, or one added since — are read
-    // once when the tab is first composed rather than on every visit.
-    LaunchedEffect(Unit) { component.primeStats() }
+    LaunchedEffect(routeVisible, state.servers) {
+        if (routeVisible && state.servers.isNotEmpty()) component.primeStats()
+    }
 
     StatusBarIconStyle(darkIcons = !palette.isDark)
     ScrollToTopOnReselect(gridState)

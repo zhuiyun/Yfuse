@@ -70,6 +70,7 @@ class TvApplicationGraph internal constructor(
     }
 
     fun setAppForeground(foreground: Boolean) {
+        koin.get<com.yfuse.app.ProductSession>().foreground.value = foreground
         koin.get<ServerHealthMonitor>().setAppForeground(foreground)
         koin.get<ServerSyncManager>().setAppForeground(foreground)
     }

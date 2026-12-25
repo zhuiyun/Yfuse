@@ -1,8 +1,12 @@
 package com.yfuse.core.ducklog
 
 import com.yfuse.core.personal.PersonalCollection
+import com.yfuse.core.personal.PersonalMediaRef
 import com.yfuse.core.trakt.TraktPage
 import com.yfuse.core.trakt.libraryMedia
+import com.yfuse.core.trakt.toPersonalMedia
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -36,21 +40,25 @@ internal fun JsonObject.activityFor(collection: PersonalCollection?): String? {
  * playback store, and resolve it against the actual version selected at launch.
  */
 class DucklogResumeCache {
-    private data class Point(
+    internal data class Point(
         val time: Long,
         val percent: Double,
+        val media: PersonalMediaRef,
+        val aliases: Set<String>,
     )
 
-    private class Snapshot(
+    internal class Snapshot(
         val ticket: Any,
         val current: () -> Boolean,
         val positions: Map<String, Point>,
     )
 
-    @Volatile private var snapshot: Snapshot? = null
+    private val mutable = MutableStateFlow<Snapshot?>(null)
+    internal val snapshots = mutable.asStateFlow()
 
     internal fun clear(ticket: Any) {
-        if (snapshot?.ticket === ticket) snapshot = null
+        val loaded = mutable.value
+        if (loaded?.ticket === ticket) mutable.compareAndSet(loaded, null)
     }
 
     internal suspend fun replace(
@@ -70,13 +78,16 @@ class DucklogResumeCache {
                 val timestamp = item.pausedAt ?: continue
                 val time = runCatching { Instant.parse(timestamp).toEpochMilli() }.getOrNull() ?: continue
                 if (time <= 0 || time > now + 300_000L) continue
-                val point = Point(time, progress)
-                for (key in item.libraryMedia()?.aliases().orEmpty()) {
+                val aliases = item.libraryMedia()?.aliases() ?: continue
+                val ref = item.toPersonalMedia() ?: continue
+                val media = if (ref.title.isBlank()) ref.copy(title = ref.mediaKey) else ref
+                val point = Point(time, progress, media, aliases)
+                for (key in aliases) {
                     if ((points[key]?.time ?: 0L) < time) points[key] = point
                 }
             }
             if (!response.hasNext) {
-                if (current()) snapshot = Snapshot(ticket, current, points)
+                if (current()) mutable.value = Snapshot(ticket, current, points)
                 return
             }
         }
@@ -90,7 +101,7 @@ class DucklogResumeCache {
         durationMs: Long,
         localTime: Long?,
     ): Long? {
-        val loaded = snapshot ?: return null
+        val loaded = mutable.value ?: return null
         if (durationMs <= 0L || !loaded.current()) return null
         val kind = type.lowercase()
         val latest =

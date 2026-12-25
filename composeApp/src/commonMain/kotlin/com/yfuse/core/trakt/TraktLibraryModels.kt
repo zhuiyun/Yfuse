@@ -102,7 +102,6 @@ internal fun TraktIds.aliases(): Set<String> =
 // Ducklog's "trakt" is a TMDB alias, never a Trakt identifier. Keep the two namespaces disjoint.
 private fun TraktIds.fromDucklog(): TraktIds {
     val alias = trakt?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
-    check(alias == null || tmdb == null || alias == tmdb) { "Ducklog 作品编号不一致" }
     return copy(trakt = null, tmdb = tmdb ?: alias)
 }
 
@@ -135,8 +134,16 @@ internal fun PersonalMediaRef.traktMedia(service: TrackingService = TrackingServ
                     TraktIds(trakt = value.toLongOrNull()?.takeIf { it > 0 })
                 }
             "tmdb" -> TraktIds(tmdb = value.toIntOrNull()?.takeIf { it > 0 })
-            "tvdb" -> TraktIds(tvdb = value.toLongOrNull()?.takeIf { it > 0 })
-            "imdb" -> TraktIds(imdb = value.takeIf { it.matches(Regex("tt[0-9]{1,16}")) })
+            "tvdb" ->
+                TraktIds(
+                    tmdb = if (coordinate == null) tmdbId?.takeIf { it > 0 } else null,
+                    tvdb = value.toLongOrNull()?.takeIf { it > 0 },
+                )
+            "imdb" ->
+                TraktIds(
+                    tmdb = if (coordinate == null) tmdbId?.takeIf { it > 0 } else null,
+                    imdb = value.takeIf { it.matches(Regex("tt[0-9]{1,16}")) },
+                )
             else -> TraktIds(tmdb = tmdbId?.takeIf { it > 0 })
         }
     if (ids.aliases().isEmpty()) return null

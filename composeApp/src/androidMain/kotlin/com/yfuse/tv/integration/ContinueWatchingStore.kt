@@ -111,7 +111,7 @@ internal class SharedPreferencesContinueWatchingStore(
         synchronized(PROCESS_LOCK) {
             val current = load()
             val retained = current.entries.filterNot { it.identity.scope == scope }
-            if (retained.size == current.entries.size && current.publishedRevision != current.revision) {
+            if (retained.size == current.entries.size && current.publishedRevision == current.revision) {
                 return@synchronized false
             }
             persist(
@@ -126,7 +126,7 @@ internal class SharedPreferencesContinueWatchingStore(
     override fun clearAll(): Boolean =
         synchronized(PROCESS_LOCK) {
             val current = load()
-            if (current.entries.isEmpty() && current.publishedRevision != current.revision) {
+            if (current.entries.isEmpty() && current.publishedRevision == current.revision) {
                 return@synchronized false
             }
             persist(

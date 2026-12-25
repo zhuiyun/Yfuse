@@ -63,7 +63,12 @@ class PlaybackProgressProjection(
                         positionMs
                             .takeIf { state != null && !state.played && it > 0L }
                             ?.let(::millisecondsToTicks),
-                    LastPlayedDate = null,
+                    LastPlayedDate =
+                        state
+                            ?.lastPlayedAtEpochMs
+                            ?.takeIf { it > 0L }
+                            ?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                            ?: item.UserData?.LastPlayedDate,
                     Played = state?.played == true,
                     IsFavorite = favorite,
                     UnplayedItemCount = unplayedItemCount,

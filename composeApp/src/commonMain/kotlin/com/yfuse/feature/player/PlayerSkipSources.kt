@@ -14,15 +14,17 @@ import com.yfuse.core.data.TheOtherDbRepository
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.PlaybackSegment
 import com.yfuse.core.model.mergeOnlineSkipSegments
+import com.yfuse.core.network.IntroDbApi
 import org.koin.core.Koin
 
 internal data class PlayerSkipDependencies(
     val preferences: SkipSegmentPreferences,
     val online: TheOtherDbRepository,
+    val intro: IntroDbApi,
 )
 
 /** Resolved by the activity once; the composables receive explicit dependencies. */
-internal fun Koin.playerSkipDependencies(): PlayerSkipDependencies = PlayerSkipDependencies(get(), get())
+internal fun Koin.playerSkipDependencies(): PlayerSkipDependencies = PlayerSkipDependencies(get(), get(), get())
 
 internal data class PlayerSkipSources(
     val current: PlayerMediaItem?,
@@ -58,10 +60,16 @@ internal fun rememberPlayerSkipSources(
         }
     }
     val enabled by dependencies.preferences.onlineEnabled.collectAsState()
-    val online = rememberOnlineSkipMarkers(current, durationMs, enabled, dependencies.online)
+    val online = rememberOnlineSkipMarkers(current, durationMs, enabled, dependencies.online, dependencies.intro)
     val nextSource = next?.withMediaSegments(serverCache)
     val nextOnline =
-        rememberOnlineSkipMarkers(nextSource, nextSource?.durationMsHint ?: 0L, enabled, dependencies.online)
+        rememberOnlineSkipMarkers(
+            nextSource,
+            nextSource?.durationMsHint ?: 0L,
+            enabled,
+            dependencies.online,
+            dependencies.intro,
+        )
     return PlayerSkipSources(
         current = current?.withMediaSegments(serverCache),
         next =

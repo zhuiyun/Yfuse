@@ -90,8 +90,15 @@ internal fun BoxScope.RemovalHost(
             action = ToastAction("撤销") { state.take(batch) },
             onDismiss = {
                 if (state.take(batch)) {
-                    if (batch.history.isNotEmpty() && !batch.owner.removeHistorySnapshot(batch.token, batch.history)) {
-                        state.failure = "部分记录已更新或未能删除，请重新查看"
+                    if (batch.history.isNotEmpty()) {
+                        if (!batch.owner.removeHistorySnapshot(batch.token, batch.history)) {
+                            state.failure = "部分记录已更新或未能删除，请重新查看"
+                        } else {
+                            org.koin.core.context.GlobalContext
+                                .getOrNull()
+                                ?.getOrNull<com.yfuse.core.personal.LocalViewingStore>()
+                                ?.removeForIdentities(batch.history.keys, batch.token)
+                        }
                     }
                     val targets =
                         manager.items.value.filter {

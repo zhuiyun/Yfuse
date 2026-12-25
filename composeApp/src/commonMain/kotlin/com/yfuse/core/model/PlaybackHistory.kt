@@ -49,10 +49,14 @@ private fun sameHistoryWork(
         if (sharedProviders.isNotEmpty()) return sharedProviders.all { idsA[it] == idsB[it] }
     }
 
-    // A title alone is not enough to merge remakes or unidentified items from other servers.
+    // A title alone is not enough to merge remakes, generic episode titles, or unidentified items.
     val title = a.title.historyTitle()
-    return title.isNotEmpty() && title == b.title.historyTitle() && a.year != null && a.year == b.year
+    if (title.isEmpty() || (kindA == "series" && GenericEpisodeTitleRegex.matches(title))) return false
+    return title == b.title.historyTitle() && a.year != null && a.year == b.year
 }
+
+private val GenericEpisodeTitleRegex =
+    Regex("""^(pilot|第\s*\d+\s*集|ep(?:isode)?\s*\d+|s\d+\s*e\d+)$""", RegexOption.IGNORE_CASE)
 
 private fun MediaItem.historyKind(): String =
     when (type.lowercase()) {

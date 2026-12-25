@@ -209,6 +209,7 @@ class CalendarStoreFactory(
     private inner class ExecutorImpl :
         CoroutineExecutor<CalendarIntent, Action, CalendarState, Msg, Nothing>() {
         private var loadJob: Job? = null
+        private var loadingForceRefresh = false
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -230,25 +231,33 @@ class CalendarStoreFactory(
         }
 
         private fun load(forceRefresh: Boolean) {
+            // Do not let an in-flight auto-follow reconciliation reload cancel an active Refresh
+            // or restart an already running Reload.
+            if (!forceRefresh && loadJob?.isActive == true) return
             loadJob?.cancel()
+            loadingForceRefresh = forceRefresh
             dispatch(Msg.Loading(repository.selection()))
             loadJob =
                 scope.launch {
-                    loadCalendarWithDeadline {
-                        repository.calendar(
-                            forceRefresh = forceRefresh,
-                            onPreview = { preview -> dispatch(Msg.PreviewLoaded(preview)) },
-                        )
-                    }.onSuccess { dispatch(Msg.Loaded(it, repository.foreignChartRefreshFailed)) }
-                        .onFailure {
-                            AppLog.warning(
-                                category = "feature.calendar",
-                                event = "load_failed",
-                                message = "Airing calendar failed to load",
-                                throwable = it,
+                    try {
+                        loadCalendarWithDeadline {
+                            repository.calendar(
+                                forceRefresh = forceRefresh,
+                                onPreview = { preview -> dispatch(Msg.PreviewLoaded(preview)) },
                             )
-                            dispatch(Msg.Failed(it.toUserMessage("日历加载失败")))
-                        }
+                        }.onSuccess { dispatch(Msg.Loaded(it, repository.foreignChartRefreshFailed)) }
+                            .onFailure {
+                                AppLog.warning(
+                                    category = "feature.calendar",
+                                    event = "load_failed",
+                                    message = "Airing calendar failed to load",
+                                    throwable = it,
+                                )
+                                dispatch(Msg.Failed(it.toUserMessage("日历加载失败")))
+                            }
+                    } finally {
+                        loadingForceRefresh = false
+                    }
                 }
         }
     }

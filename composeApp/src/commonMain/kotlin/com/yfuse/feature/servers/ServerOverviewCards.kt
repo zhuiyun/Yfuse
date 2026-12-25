@@ -276,6 +276,24 @@ internal fun ServerCard(
                         Text("使用中", style = AppTypography.caption.strong, color = accent.accent)
                     }
                 }
+                if (stats != null) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            "电影 ${formattedCount(stats.movieCount)}",
+                            style = AppTypography.caption.medium,
+                            color = palette.sub,
+                        )
+                        Text(
+                            "剧集 ${formattedCount(stats.seriesCount)}",
+                            style = AppTypography.caption.medium,
+                            color = palette.sub,
+                        )
+                    }
+                }
             } else {
                 androidx.compose.foundation.layout.FlowRow(
                     Modifier.fillMaxWidth(),

@@ -12,11 +12,15 @@ import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.LibraryCache
 import com.yfuse.core.data.ServerHealth
 import com.yfuse.core.data.ServerRegistry
+import com.yfuse.core.data.ServerStatsStore
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.personal.PersonalLibraryRepository
+import com.yfuse.core.personal.toPersonalMediaRef
 import com.yfuse.core.sync.ServerSyncManager
+import com.yfuse.core.sync.setPlayed
 import com.yfuse.core.sync.playback.PlaybackSyncManager
+import com.yfuse.feature.history.PlaybackHistoryComponent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.context.GlobalContext
@@ -26,6 +30,9 @@ class LibraryHomeComponent(
     storeFactory: StoreFactory,
     repo: EmbyRepository,
     registry: ServerRegistry,
+    val history: PlaybackHistoryComponent,
+    val serverStats: ServerStatsStore,
+    val onOpenHistory: () -> Unit,
     val onSeeAll: (libraryId: String, title: String) -> Unit,
     val onOpenItem: (itemId: String) -> Unit,
     val onPlayItem: (itemId: String) -> Unit,
@@ -72,7 +79,10 @@ class LibraryHomeComponent(
                     { serverId, itemId -> playbackSync.forgetResume(serverId, itemId) }
                 },
             playedWriter = { server, item, value ->
-                GlobalContext.get().get<ServerSyncManager>().setPlayed(server, item.id, item.title, value)
+                GlobalContext
+                    .get()
+                    .get<ServerSyncManager>()
+                    .setPlayed(server, item.toPersonalMediaRef(server.id), value)
             },
             playbackSync = playbackSync,
             profileNamespace = GlobalContext.get().get<PersonalLibraryRepository>().namespace,

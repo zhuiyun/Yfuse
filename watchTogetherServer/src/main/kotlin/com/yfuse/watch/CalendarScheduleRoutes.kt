@@ -105,7 +105,7 @@ internal class CalendarScheduleSigner private constructor(
     /** Signed bytes belong to this key, never to a process-wide publication cache. */
     @Synchronized
     fun envelopeJson(publication: CalendarPublication): String {
-        if (cachedPublication == publication) {
+        if (cachedPublication === publication) {
             cachedEnvelopeJson?.let { return it }
         }
         val payload = calendarJson.encodeToString(CalendarPayload(publication.schedules, publication.supplemental))

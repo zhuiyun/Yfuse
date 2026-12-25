@@ -9,6 +9,7 @@ import com.yfuse.core.data.PlaybackTrackRequest
 import com.yfuse.core.data.SkipSegmentPreferences
 import com.yfuse.core.data.TheOtherDbRepository
 import com.yfuse.core.data.UserAgentPreferences
+import com.yfuse.core.network.IntroDbApi
 import com.yfuse.core.network.TheOtherDbApi
 import com.yfuse.core.offline.OfflineMediaManager
 import com.yfuse.core.offline.createOfflineMediaManager
@@ -36,6 +37,7 @@ internal fun playbackModule(appVersion: String): Module =
     module {
         single { PlaybackPreferences(get()) }
         single { SkipSegmentPreferences(get()) }
+        single { IntroDbApi(get(named("theotherdb-http"))) }
         single { TheOtherDbApi(get(named("theotherdb-http"))) }
         single { TheOtherDbRepository(get(), get<TheOtherDbApi>()::versions) }
         single { DanmakuPreferences(get()) }

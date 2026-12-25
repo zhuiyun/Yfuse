@@ -171,7 +171,19 @@ class CalendarFollowStore(
                 _followed.value.mapNotNull { existing ->
                     val candidate = candidates[existing.tmdbId]
                     when {
-                        existing.trackingOrigin == CalendarTrackingOrigin.Manual -> existing
+                        existing.trackingOrigin == CalendarTrackingOrigin.Manual ->
+                            if (candidate != null && existing.seriesItemId == null && candidate.seriesItemId != null) {
+                                val enriched =
+                                    existing.copy(
+                                        posterPath = existing.posterPath ?: candidate.posterPath,
+                                        serverId = candidate.serverId ?: existing.serverId,
+                                        seriesItemId = candidate.seriesItemId,
+                                    )
+                                if (enriched != existing) updated += 1
+                                enriched
+                            } else {
+                                existing
+                            }
                         candidate != null -> {
                             val refreshed =
                                 existing.copy(

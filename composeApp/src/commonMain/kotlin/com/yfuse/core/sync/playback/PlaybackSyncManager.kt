@@ -1172,7 +1172,8 @@ private class EmbyCompatiblePlaybackStateApplier(
     fun targetServerIds(document: PlaybackSyncDocument): List<String> {
         val state = document.state
         val keys = listOf(state.mediaKey) + state.aliases
-        val hasPortableIdentity = keys.any { !it.startsWith("emby:", ignoreCase = true) }
+        val hasPortableIdentity =
+            keys.any { !it.startsWith("emby:", ignoreCase = true) && !it.startsWith("plex:", ignoreCase = true) }
         val candidates =
             if (hasPortableIdentity) {
                 registry
@@ -1304,6 +1305,16 @@ internal fun playbackLookupKeys(
     val keys = (listOf(mediaKey) + aliases).filter(String::isNotBlank).distinct()
     val isOrigin = originServerId == targetServerId
     return keys
-        .filter { isOrigin || !it.startsWith("emby:", ignoreCase = true) }
-        .sortedBy { key -> if (isOrigin && key.startsWith("emby:", ignoreCase = true)) 0 else 1 }
+        .filter {
+            isOrigin ||
+                (!it.startsWith("emby:", ignoreCase = true) && !it.startsWith("plex:", ignoreCase = true))
+        }.sortedBy { key ->
+            if (isOrigin &&
+                (key.startsWith("emby:", ignoreCase = true) || key.startsWith("plex:", ignoreCase = true))
+            ) {
+                0
+            } else {
+                1
+            }
+        }
 }

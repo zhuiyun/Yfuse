@@ -458,13 +458,18 @@ class EmbyRepository(
         itemId: String,
         playlistItemId: String? = null,
     ): Result<Unit> =
-        adapterFor(server).removeItemFromMediaContainer(
-            server,
-            containerId,
-            kind,
-            itemId,
-            playlistItemId,
-        )
+        adapterFor(server)
+            .removeItemFromMediaContainer(
+                server,
+                containerId,
+                kind,
+                itemId,
+                playlistItemId,
+            ).onSuccess {
+                if (kind == MediaContainerKind.Playlist) {
+                    watchLaterMembership.invalidate { it == (server to itemId) }
+                }
+            }
 
     suspend fun addToWatchLater(
         server: SavedServer,

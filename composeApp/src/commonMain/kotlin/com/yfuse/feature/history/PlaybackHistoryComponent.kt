@@ -5,6 +5,9 @@ import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import com.yfuse.core.data.EmbyRepository
 import com.yfuse.core.data.ServerRegistry
+import com.yfuse.core.data.TmdbRepository
+import com.yfuse.core.ducklog.DucklogRepository
+import com.yfuse.core.ducklog.DucklogResumeCache
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.TmdbItem
@@ -41,6 +44,7 @@ class PlaybackHistoryComponent(
     internal val downloads: com.yfuse.core.offline.OfflineMediaManager? = null,
     internal val showDownloads: (String) -> Unit = {},
     internal val reconnect: (com.yfuse.core.model.SavedServer?) -> Unit = {},
+    private val tmdb: TmdbRepository? = null,
     private val onOpenWidget: ((com.yfuse.core.widget.WidgetSourceContext) -> Unit)? = null,
 ) : ComponentContext by componentContext {
     // Detail covers this route without destroying its scroll position.
@@ -55,6 +59,14 @@ class PlaybackHistoryComponent(
     private val posterStates = mutableMapOf<String, PlaybackHistoryPosterState>()
     private val loadedMetadata = MutableStateFlow<Map<PlaybackHistoryMetadataKey, PlaybackHistoryMetadata?>>(emptyMap())
     internal val metadata = loadedMetadata.asStateFlow()
+    private val ducklog = GlobalContext.getOrNull()?.getOrNull<DucklogRepository>()
+    private val resume = GlobalContext.getOrNull()?.getOrNull<DucklogResumeCache>()
+    internal val pauses = resume?.snapshots ?: MutableStateFlow<DucklogResumeCache.Snapshot?>(null)
+
+    internal fun refreshHistory() {
+        ducklog?.refreshHistory()
+    }
+
     internal val progressChanges = progress?.changes ?: MutableStateFlow(0L).asStateFlow()
 
     init {
@@ -244,7 +256,16 @@ class PlaybackHistoryComponent(
         val key = metadataKey(row) ?: return false
         val synced = progressForItem(key.serverId, key.itemId)
         val completed = synced?.played ?: row.entry.completed
-        val position = synced?.positionMs ?: row.entry.positionMs
+        val pause = row.pause
+        val position =
+            if (pause != null &&
+                pauses.value?.let { it.current() && pause.aliases.any { key -> it.positions[key] == pause } } == true &&
+                (synced == null || (synced.positionMs > 0 && synced.lastPlayedAtEpochMs < pause.time))
+            ) {
+                row.resumeMs
+            } else {
+                synced?.positionMs ?: row.entry.positionMs
+            }
         play(key.serverId, key.itemId, historyResumeTicks(position, completed))
         return true
     }
@@ -266,25 +287,29 @@ class PlaybackHistoryComponent(
                 return true
             }
         }
-        val tmdbId = media.tmdbId?.takeIf { it > 0 } ?: return false
-        val type =
-            when (media.mediaType.lowercase()) {
-                "movie" -> "movie"
-                "series", "tv" -> "tv"
-                else -> return false
-            }
-        onOpenMetadata(
-            TmdbItem(
-                id = tmdbId,
-                title = media.title,
-                overview = null,
-                posterPath = media.posterPath,
-                backdropPath = null,
-                year = media.year?.toString(),
-                mediaType = type,
-                rating = null,
-            ),
-        )
+        if (media.serverId != null && media.mediaType.equals("episode", true)) return false
+        val item = row.catalogItem() ?: return false
+        onOpenMetadata(item)
         return true
+    }
+
+    private val catalog = mutableMapOf<Pair<String, Int>, TmdbItem>()
+
+    internal suspend fun artwork(row: PlaybackHistoryRow): TmdbItem? {
+        val source = tmdb ?: return null
+        val token = personal.scopeToken
+        if (row.entry.profileId != personal.activeProfileId || personal.policy.value.child) return null
+        val item = row.catalogItem() ?: return null
+        val id = item.mediaType to item.id
+        catalog[id]?.let { return it }
+        return metadataSlots.withPermit {
+            if (token != personal.scopeToken) return@withPermit null
+            val result = source.detail(item).getOrNull()?.item ?: return@withPermit null
+            currentCoroutineContext().ensureActive()
+            if (token != personal.scopeToken) return@withPermit null
+            if (catalog.size >= 64) catalog.remove(catalog.keys.first())
+            catalog[id] = result
+            result
+        }
     }
 }

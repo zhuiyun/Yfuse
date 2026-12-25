@@ -61,15 +61,13 @@ import kotlinx.coroutines.flow.map
 import com.yfuse.core.designsystem.ThemeText as Text
 
 @Composable
-fun PlaybackHistoryScreen(
-    component: PlaybackHistoryComponent,
-    rootTab: Boolean = false,
-    contentEntries: (@Composable () -> Unit)? = null,
-) {
+internal fun rememberPlaybackHistoryRows(component: PlaybackHistoryComponent): List<PlaybackHistoryRow> {
     val personal by component.personal.state.collectAsState()
     val policy by component.personal.policy.collectAsState()
     val sessions by component.viewing.sessions.collectAsState()
     val servers by component.registry.data.collectAsState()
+    val snapshot by component.pauses.collectAsState()
+    val revision by component.personal.contentRevision.collectAsState()
     val progressRevision by component.progressChanges.collectAsState()
     // Metadata enriches one card at a time. Reconcile deduplication only after the list settles,
     // so new provider aliases cannot remove or reshape rows halfway through a fling.
@@ -104,18 +102,24 @@ fun PlaybackHistoryScreen(
                 }
             component.historyProgress(mediaKeys)
         }
+    val entries =
+        remember(personal.history, snapshot, revision, scopeToken) {
+            if (snapshot == null) personal.history else component.personal.historyForProjection()
+        }
     val rows =
-        remember(personal.history, pending, sessions, servers, policy, metadata, scopeToken, progressByItem) {
+        remember(entries, pending, sessions, servers, policy, metadata, scopeToken, progressByItem, snapshot) {
             val currentMetadata =
                 metadata
                     .filterKeys { it.scopeToken == scopeToken }
                     .mapKeys { it.key.serverId to it.key.itemId }
             playbackHistoryRows(
-                personal.history.filterNot { pending[it.identity]?.stamp == it.stamp },
+                entries,
                 sessions,
                 servers.servers,
                 policy,
                 currentMetadata,
+                ducklog = snapshot,
+                pending = pending,
             ) { serverId, itemId ->
                 progressByItem[serverId to itemId]
             }
@@ -124,6 +128,24 @@ fun PlaybackHistoryScreen(
     DisposableEffect(component) {
         onDispose { component.updateVisibleRows(emptyList()) }
     }
+    LaunchedEffect(component, scopeToken, visible) {
+        if (visible) component.refreshHistory()
+    }
+    return rows
+}
+
+@Composable
+fun PlaybackHistoryScreen(
+    component: PlaybackHistoryComponent,
+    rootTab: Boolean = false,
+    contentEntries: (@Composable () -> Unit)? = null,
+) {
+    val rows = rememberPlaybackHistoryRows(component)
+    val personal by component.personal.state.collectAsState()
+    val policy by component.personal.policy.collectAsState()
+    val scopeToken = component.personal.scopeToken
+    val removals = com.yfuse.app.LocalRemovals.current
+    val visible = LocalRouteVisible.current
     var notice by remember { mutableStateOf<String?>(null) }
     var linkOpen by remember(scopeToken) { mutableStateOf(false) }
     var linkEntry by remember(scopeToken) { mutableStateOf<PersonalEntry?>(null) }
@@ -470,14 +492,14 @@ private fun HistoryItem(
             component.metadata.map { cache -> cache[key] to cache.containsKey(key) }.distinctUntilChanged()
         }
     val loaded by rowMetadata.collectAsState(component.metadata.value.let { it[key] to it.containsKey(key) })
-    val enriched = remember(row, loaded) { row.copy(metadata = loaded.first, metadataLoaded = loaded.second) }
+    val enriched = rememberHistoryArtwork(component, row.copy(metadata = loaded.first, metadataLoaded = loaded.second))
     val sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) }
     val link = row.entry.media.isStreamLink
     val play: (() -> Unit)? =
         when {
             link -> onOpenLink
             component.canContinue(row) -> {
-                { if (!component.continuePlayback(row)) onNotice("请重新连接来源服务器") }
+                { if (!component.continuePlayback(enriched)) onNotice("请重新连接来源服务器") }
             }
             else -> null
         }
@@ -580,7 +602,9 @@ internal val PlaybackHistoryRow.isSeries: Boolean
     get() = episodeLabel != null || entry.media.mediaType.lowercase() in setOf("tv", "series", "episode")
 
 internal val PlaybackHistoryRow.inProgress: Boolean
-    get() = !entry.completed && entry.positionMs > 0 && (durationMs <= 0 || entry.positionMs < durationMs)
+    get() =
+        !entry.completed &&
+            (pause != null || (entry.positionMs > 0 && (durationMs <= 0 || entry.positionMs < durationMs)))
 
 internal fun List<PlaybackHistoryRow>.firstResumeRow(): PlaybackHistoryRow? = firstOrNull { it.inProgress }
 
@@ -595,6 +619,21 @@ internal fun historyGridKeys(
             }
         }
     }
+
+@Composable
+internal fun rememberHistoryArtwork(
+    component: PlaybackHistoryComponent,
+    row: PlaybackHistoryRow,
+): PlaybackHistoryRow {
+    if (row.entry.media.serverId != null || row.entry.media.posterPath != null || !LocalRouteVisible.current) return row
+    return androidx.compose.runtime.key(component, component.personal.scopeToken, row.entry.identity) {
+        val artwork by produceState<com.yfuse.core.model.TmdbItem?>(null) {
+            delay(120L)
+            value = component.artwork(row)
+        }
+        row.copy(artwork = artwork)
+    }
+}
 
 internal fun playbackHistoryPosterUrls(row: PlaybackHistoryRow): List<String?> {
     val media = row.entry.media
@@ -624,7 +663,8 @@ internal fun playbackHistoryPosterUrls(row: PlaybackHistoryRow): List<String?> {
                     it.accessToken,
                 )
             }
-    return listOf(poster, TmdbImages.poster(media.posterPath, "w185"), TmdbImages.media(media.posterPath, "w185"))
+    val path = media.posterPath ?: row.artwork?.posterPath
+    return listOf(poster, TmdbImages.poster(path, "w185"), TmdbImages.media(path, "w185"))
 }
 
 internal fun historyPositionLabel(positionMs: Long): String {

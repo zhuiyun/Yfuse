@@ -1,6 +1,7 @@
 package com.yfuse.tv.ui
 
 import android.view.KeyEvent
+import com.yfuse.core.model.capabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -214,6 +215,7 @@ internal fun TvDetailScreen(
                             store.accept(DetailIntent.PlayFromStart)
                         },
                         onToggleFavorite = { store.accept(DetailIntent.ToggleFavorite) },
+                        favoriteAvailable = state.server?.kind?.capabilities()?.favorites != false,
                         // A series is every episode's watched state and resume point in one press,
                         // so it is asked first, as on the phone; a film or an episode changes at once.
                         onTogglePlayed = {
@@ -607,6 +609,7 @@ private fun TvDetailHero(
     onPlay: () -> Unit,
     onPlayFromStart: () -> Unit,
     onToggleFavorite: () -> Unit,
+    favoriteAvailable: Boolean = true,
     onTogglePlayed: () -> Unit,
     watchLater: Boolean,
     watchLaterBusy: Boolean,
@@ -780,18 +783,20 @@ private fun TvDetailHero(
                         )
                     }
                 }
-                item(key = "favorite") {
-                    TvActionButton(
-                        label = if (detail.isFavorite) "服务器已收藏" else "服务器收藏",
-                        stableId = "detail:${detail.id}:favorite",
-                        focusScope = "detail:${detail.id}:hero",
-                        focusMemory = focusMemory,
-                        onClick = onToggleFavorite,
-                        icon = if (detail.isFavorite) AppIcons.HeartFilled else AppIcons.Heart,
-                        selected = detail.isFavorite,
-                        serverId = serverId,
-                        profileId = profileId,
-                    )
+                if (favoriteAvailable) {
+                    item(key = "favorite") {
+                        TvActionButton(
+                            label = if (detail.isFavorite) "服务器已收藏" else "服务器收藏",
+                            stableId = "detail:${detail.id}:favorite",
+                            focusScope = "detail:${detail.id}:hero",
+                            focusMemory = focusMemory,
+                            onClick = onToggleFavorite,
+                            icon = if (detail.isFavorite) AppIcons.HeartFilled else AppIcons.Heart,
+                            selected = detail.isFavorite,
+                            serverId = serverId,
+                            profileId = profileId,
+                        )
+                    }
                 }
                 item(key = "played") {
                     TvActionButton(

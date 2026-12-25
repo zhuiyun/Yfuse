@@ -127,9 +127,16 @@ fun boundPersonalSnapshot(
                     stamp = PersonalEntry::stamp,
                     tiers =
                         listOfNotNull(
-                            { entry: PersonalEntry -> entry.deleted },
+                            // Evict History tombstones and old History entries before Favorite/WatchLater
+                            // tombstones so routine watching never resurrects deleted curated items.
+                            { entry: PersonalEntry ->
+                                entry.deleted && entry.collection == PersonalCollection.History
+                            },
                             { entry: PersonalEntry ->
                                 !entry.deleted && entry.collection == PersonalCollection.History
+                            },
+                            { entry: PersonalEntry ->
+                                entry.deleted && entry.collection != PersonalCollection.History
                             },
                             { entry: PersonalEntry -> !entry.deleted && entry.collection != PersonalCollection.History }
                                 .takeIf { dropLiveCurated },

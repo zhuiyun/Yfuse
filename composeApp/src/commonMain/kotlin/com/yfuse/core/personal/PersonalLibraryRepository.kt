@@ -17,6 +17,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
 
+internal val transientHistoryStamp = PersonalStamp(0, "ducklog")
 internal val newGuardianPinLength = 6..12
 internal const val MAX_PROFILE_NAME_LENGTH = 40
 
@@ -143,7 +144,10 @@ class PersonalLibraryRepository(
                 for (profile in snapshot.profiles.filterNot { it.deleted }) {
                     val source = PersonalScopedSettings(settings) { "anonymous.${profile.id}" }
                     val target = PersonalScopedSettings(settings) { "$next.${profile.id}" }
-                    for (key in listOf("search.recent", "media.smartPlaylists.v1", "playback.bookmarks.v1")) {
+                    val keysToMigrate =
+                        listOf("search.recent", "media.smartPlaylists.v1", "playback.bookmarks.v1") +
+                            source.keys.filter { it.startsWith("viewing.session.") }
+                    for (key in keysToMigrate) {
                         val saved = source.getStringOrNull(key) ?: continue
                         if (target.getStringOrNull(key) == null) target.putString(key, saved)
                         if (target.getStringOrNull(key) == saved) source.remove(key)
@@ -308,6 +312,12 @@ class PersonalLibraryRepository(
 
     fun removeHistory(media: PersonalMediaRef) = setEntry(PersonalCollection.History, media, true)
 
+    /** Include tombstones when reconciling the active profile with a transient remote list. */
+    internal fun historyForProjection(): List<PersonalEntry> =
+        synchronized(lock) {
+            snapshot.entries.filter { it.profileId == activeId && it.collection == PersonalCollection.History }
+        }
+
     /** Only remove the versions shown at confirmation. A new session wins even within the undo window. */
     internal fun removeHistorySnapshot(
         expectedScopeToken: String,
@@ -334,7 +344,19 @@ class PersonalLibraryRepository(
                             entry
                         }
                     }
-                if (removed > 0) change(snapshot.copy(entries = updated))
+                // A Ducklog-only pause has no persistent entry. Hide it locally without
+                // deleting remote history or replacing a new session during the undo window.
+                val hidden =
+                    entries.values
+                        .filter {
+                            it.profileId == activeId &&
+                                it.collection == PersonalCollection.History &&
+                                it.stamp == transientHistoryStamp &&
+                                it.media.serverId == null &&
+                                findEntry(PersonalCollection.History, it.media) == null
+                        }.map { it.copy(deleted = true, stamp = stamp) }
+                removed += hidden.size
+                if (removed > 0) change(snapshot.copy(entries = updated + hidden))
             } &&
                 removed == entries.size
         }

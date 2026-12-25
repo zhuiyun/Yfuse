@@ -157,6 +157,11 @@ internal fun SkipPanel(
             onToggle = { skipActions.onSetOnlineEnabled(!skip.onlineEnabled) },
         )
         if (skip.onlineEnabled && skip.onlineStatus.isNotBlank()) {
+            Text(
+                "TheOtherDB · TheIntroDB · IntroDB",
+                style = AppTypography.caption.regular,
+                color = PlayerVideoPalette.sub,
+            )
             Text(skip.onlineStatus, style = AppTypography.caption.regular, color = PlayerVideoPalette.sub)
         }
         return

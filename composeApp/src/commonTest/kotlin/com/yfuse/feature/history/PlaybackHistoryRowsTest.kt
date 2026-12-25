@@ -4,6 +4,7 @@ import com.russhwolf.settings.MapSettings
 import com.yfuse.core.data.PlaybackProgressProjection
 import com.yfuse.core.data.dto.BaseItemDto
 import com.yfuse.core.data.dto.toMediaDetail
+import com.yfuse.core.ducklog.DucklogResumeCache
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.personal.LocalViewingSession
@@ -16,12 +17,79 @@ import com.yfuse.core.sync.playback.PlaybackMutationKind
 import com.yfuse.core.sync.playback.PlaybackStateRecord
 import com.yfuse.core.sync.playback.PlaybackSyncStore
 import com.yfuse.core.sync.playback.PlaybackSyncTrigger
+import com.yfuse.feature.library.recentLibraryHistory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaybackHistoryRowsTest {
+    @Test
+    fun libraryTakesTwelveDistinctWorksAfterCombiningEpisodes() {
+        val entries = (1..14).map { episode("tmdb:$it/s1e1", "$it", it.toLong()) }
+        val latest = episode("tmdb:14/s1e2", "latest", 15)
+        val all = playbackHistoryRows(entries + latest, emptyList(), listOf(first), policy)
+        val shelf = recentLibraryHistory(all)
+        assertEquals(14, all.size)
+        assertEquals(12, shelf.size)
+        assertEquals(
+            "latest",
+            shelf
+                .first()
+                .entry.media.serverItemId,
+        )
+        assertEquals(14, shelf.first().catalogItem()?.id)
+        assertEquals(
+            "3",
+            shelf
+                .last()
+                .entry.media.serverItemId,
+        )
+    }
+
+    @Test
+    fun newerDucklogPointReordersSeriesAndKeepsTheExactSourceAndOriginalRemovalStamp() {
+        val local = episode("tmdb:7/s1e1", "a", 10)
+        val next = episode("tmdb:7/s1e2", "b", 20)
+        val other = episode("tmdb:8/s1e1", "c", 25)
+        val alias = "episode:tmdb:7/s1e1"
+        val point = DucklogResumeCache.Point(30, 50.0, local.media.copy(serverId = null), setOf(alias))
+        var current = true
+        val snapshot = DucklogResumeCache.Snapshot(Any(), { current }, mapOf(alias to point))
+
+        fun rows(entry: PersonalEntry) =
+            playbackHistoryRows(
+                listOf(entry, next, other),
+                emptyList(),
+                listOf(first),
+                policy,
+                ducklog = snapshot,
+            )
+        val merged = rows(local)
+        assertEquals(2, merged.size)
+        val top = merged.first()
+        assertEquals("a", top.entry.media.serverItemId)
+        assertEquals(120_000L, top.resumeMs)
+        assertEquals(30L, top.watchedAt)
+        assertEquals(0.5f, top.progress)
+        assertEquals("2:00 / 4:00", historyProgressText(top))
+        assertEquals(local, top.mergedEntries.first())
+        assertEquals(
+            "c",
+            rows(local.copy(completed = true))
+                .first()
+                .entry.media.serverItemId,
+        )
+        assertEquals(60_000L, rows(local.copy(watchedAtEpochMs = 31)).first().resumeMs)
+        current = false
+        assertEquals(
+            "c",
+            rows(local)
+                .first()
+                .entry.media.serverItemId,
+        )
+    }
+
     @Test
     fun historyAndDetailUseTheSameLatestStoreProgressWithoutRewritingHistory() {
         val entry = episode("tmdb:7/s1e1", "a", 10)

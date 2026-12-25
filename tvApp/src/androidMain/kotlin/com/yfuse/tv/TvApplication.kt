@@ -138,6 +138,7 @@ open class TvApplication :
                 if (BackendAccess.Default.enabled) koinApplication.koin.get<AccountRepository>().start()
                 koinApplication.koin.get<PlaybackSyncManager>().start()
                 koinApplication.koin.get<PersonalAutoSync>().start()
+                koinApplication.koin.get<com.yfuse.core.ducklog.DucklogRepository>()
                 koinApplication.koin.get<PlaybackReportingCoordinator>().flushPending()
                 TvContinueWatchingRuntime.refresh(this)
                 applicationScope.launch {

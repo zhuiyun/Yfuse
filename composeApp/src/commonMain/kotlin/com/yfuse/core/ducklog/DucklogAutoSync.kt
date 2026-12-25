@@ -22,6 +22,12 @@ internal class DucklogAutoSync(
     private val retryAt: () -> Long,
     private val sync: suspend (Set<PersonalCollection>) -> Set<PersonalCollection>,
 ) {
+    private val historyRequests = Channel<Unit>(Channel.CONFLATED)
+
+    fun refreshHistory() {
+        historyRequests.trySend(Unit)
+    }
+
     fun start(scope: CoroutineScope): Job =
         scope.launch {
             val wake = Channel<Unit>(Channel.CONFLATED)
@@ -33,6 +39,14 @@ internal class DucklogAutoSync(
                 wake.trySend(Unit)
             }
             request(PersonalCollection.entries)
+            launch {
+                var lastRequest = now()
+                for (ignored in historyRequests) {
+                    if (now() - lastRequest < 10_000L) continue
+                    lastRequest = now()
+                    request(listOf(PersonalCollection.History))
+                }
+            }
             if (revisions != null) {
                 var previous = revisions.value
                 launch {
