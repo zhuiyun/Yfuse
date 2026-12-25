@@ -1,7 +1,9 @@
 package com.yfuse.macos
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import java.util.UUID
+import java.time.LocalDate
 
 @Serializable
 data class MacServerConfig(
@@ -10,9 +12,14 @@ data class MacServerConfig(
     val baseUrl: String,
     val username: String = "",
     val userId: String = "",
-    val accessToken: String = "",
+    @Transient val accessToken: String = "",
     val serverKind: String = "Emby",
-)
+    val movies: Int? = null,
+    val series: Int? = null,
+    val deviceId: String = "",
+) {
+    override fun toString() = "MacServerConfig($id, $serverKind)"
+}
 
 @Serializable
 data class MacMediaItem(
@@ -25,7 +32,27 @@ data class MacMediaItem(
     val isFavorite: Boolean = false,
     val played: Boolean = false,
     val playedPercentage: Double? = null,
-)
+    val durationMs: Long = 0,
+    val positionMs: Long = 0,
+    val lastPlayed: Long = 0,
+    val ids: Map<String, String> = emptyMap(),
+    val seriesId: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val imageId: String = id,
+    val premiere: String? = null,
+    val introStart: Long? = null,
+    val introEnd: Long? = null,
+    val creditsStart: Long? = null,
+) {
+    val key get() = "$serverId:$id"
+    val isEpisode get() = type == "Episode"
+    val isSeries get() = type == "Series"
+    val episodeLabel get() = if (isEpisode) "S${season ?: 0}E${episode ?: 0}" else ""
+    fun aliases(): Set<String> = ids.map { (k,v) -> "$type:$k:$v:$episodeLabel" }.toSet()
+    fun matches(other: MacMediaItem) = key == other.key ||
+        (ids.isNotEmpty() && aliases().any { it in other.aliases() })
+}
 
 @Serializable
 data class MacHistoryEntry(
@@ -37,6 +64,15 @@ data class MacHistoryEntry(
     val progressPercent: Double = 0.0,
     val completed: Boolean = false,
     val updatedAtEpochMs: Long = 0L,
+    val media: MacMediaItem? = null,
+) {
+    fun item() = media ?: MacMediaItem(mediaId, serverId, title, type, year)
+    val key get() = "$serverId:$mediaId"
+}
+
+internal fun MacMediaItem.history() = MacHistoryEntry(
+    id, serverId, title, type, year, if (played) 100.0 else (playedPercentage ?: 0.0).coerceIn(0.0,100.0),
+    played, lastPlayed, this,
 )
 
 @Serializable
@@ -47,6 +83,7 @@ data class MacCalendarEntry(
     val airDate: String,
     val platform: String = "",
     val inLibrary: Boolean = false,
+    val serverId: String? = null,
 )
 
 @Serializable
@@ -59,44 +96,49 @@ data class MacAppSnapshot(
     val calendar: List<MacCalendarEntry> = emptyList(),
     val ducklogUsername: String? = null,
     val ducklogEnabled: Boolean = false,
-)
+    val deviceId: String = UUID.randomUUID().toString(),
+    val hiddenHistory: Map<String,Long> = emptyMap(),
+    val autoSkip: Boolean = false,
+    val onlineMarkers: Boolean = false,
+    val autoUpdate: Boolean = true,
+) {
+    val active get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
+    fun withoutServer(id: String): MacAppSnapshot {
+        val remaining = servers.filterNot { it.id == id }
+        return copy(
+            servers = remaining,
+            activeServerId = remaining.firstOrNull { it.id == active?.id }?.id ?: remaining.firstOrNull()?.id,
+            history = history.filterNot { it.serverId == id },
+            favorites = favorites.filterNot { it.serverId == id },
+            watchlist = watchlist.filterNot { it.serverId == id },
+            calendar = calendar.filterNot { it.serverId == id },
+            hiddenHistory = hiddenHistory.filterKeys { !it.startsWith("$id:") },
+        )
+    }
 
-@Serializable
-internal data class EmbyAuthRequest(
-    @SerialName("Username") val username: String,
-    @SerialName("Pw") val password: String,
-)
+    fun removeHistory(entries: List<MacHistoryEntry>, now: Long): MacAppSnapshot {
+        val removed = entries.map { it.key }.toSet()
+        return copy(
+            history = history.filterNot { it.key in removed },
+            hiddenHistory = hiddenHistory + entries.associate { it.key to maxOf(now, it.updatedAtEpochMs) },
+        )
+    }
 
-@Serializable
-internal data class EmbyAuthResponse(
-    @SerialName("AccessToken") val accessToken: String? = null,
-    @SerialName("User") val user: EmbyUserDto? = null,
-)
+    fun mergeHistory(incoming: List<MacHistoryEntry>): MacAppSnapshot {
+        val next = (history + incoming)
+            .filter { hiddenHistory[it.key]?.let { time -> time < it.updatedAtEpochMs } != false }
+            .sortedByDescending { it.updatedAtEpochMs }
+            .distinctBy { it.key }
+        return copy(history = next, hiddenHistory = hiddenHistory - next.map { it.key }.toSet())
+    }
 
-@Serializable
-internal data class EmbyUserDto(
-    @SerialName("Id") val id: String? = null,
-    @SerialName("Name") val name: String? = null,
-)
+    fun recent() = history.sortedByDescending { it.updatedAtEpochMs }.distinctBy {
+        it.media?.seriesId?.let { show -> "${it.serverId}:series:$show" } ?: it.key
+    }.take(12)
+}
 
-@Serializable
-internal data class EmbyItemsResponse(
-    @SerialName("Items") val items: List<EmbyItemDto> = emptyList(),
-)
-
-@Serializable
-internal data class EmbyItemDto(
-    @SerialName("Id") val id: String = "",
-    @SerialName("Name") val name: String = "",
-    @SerialName("Type") val type: String = "Movie",
-    @SerialName("ProductionYear") val productionYear: Int? = null,
-    @SerialName("Overview") val overview: String? = null,
-    @SerialName("UserData") val userData: EmbyUserDataDto? = null,
-)
-
-@Serializable
-internal data class EmbyUserDataDto(
-    @SerialName("IsFavorite") val isFavorite: Boolean = false,
-    @SerialName("Played") val played: Boolean = false,
-    @SerialName("PlayedPercentage") val playedPercentage: Double? = null,
-)
+internal fun calendarEntry(title: String, episode: String, date: String): MacCalendarEntry {
+    require(title.isNotBlank() && episode.isNotBlank()) { "请填写剧名和集数" }
+    val day = runCatching { LocalDate.parse(date.trim()) }.getOrNull() ?: error("日期须为有效的 yyyy-MM-dd")
+    return MacCalendarEntry(UUID.randomUUID().toString(), title.trim(), episode.trim(), day.toString())
+}

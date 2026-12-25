@@ -13,10 +13,10 @@ class MacAppCoreTest {
     fun localStoreRoundTripsServersHistoryListsAndCalendar() {
         val tempDir = Files.createTempDirectory("yfuse-macos-store").toFile()
         try {
-            val store = MacLocalStore(File(tempDir, "state.json"))
+            val store = MacLocalStore(File(tempDir, "state.json"), TestVault())
             val initial =
                 MacAppSnapshot(
-                    servers = listOf(MacServerConfig("s1", "Home Emby", "https://emby.example.com", "alice", "u1", "tok")),
+                    servers = listOf(MacServerConfig("s1", "Home Emby", "https://emby.example.com", "alice", "u1", "tok",deviceId="device")),
                     activeServerId = "s1",
                     history = listOf(MacHistoryEntry("m1", "s1", "Dune", "Movie", 2021, 45.0, false, 1_700_000_000_000L)),
                     favorites = listOf(MacMediaItem("m1", "s1", "Dune", "Movie", 2021, isFavorite = true)),

@@ -24,10 +24,21 @@ cp "$DYLIB_SRC" "$DYLIB_DST"
 shasum -a 256 "$DYLIB_DST"
 
 echo "==> Running macosApp tests and packaging DMG"
-"$ROOT_DIR/gradlew" -p "$ROOT_DIR/macosApp" test packageDmg --no-daemon --rerun-tasks
+"$ROOT_DIR/gradlew" -p "$ROOT_DIR/macosApp" test createDistributable --no-daemon --rerun-tasks
 
 VERSION="$(sed -n 's/^VERSION_NAME=//p' "$ROOT_DIR/version.properties" | tr -d '\r')"
 DMG_FILE="$ROOT_DIR/macosApp/build/compose/binaries/main/dmg/Yfuse-$VERSION.dmg"
+mkdir -p "$(dirname "$DMG_FILE")"
+stage=$(mktemp -d)
+ditto "$ROOT_DIR/macosApp/build/compose/binaries/main/app/Yfuse.app" "$stage/Yfuse.app"
+ln -s /Applications "$stage/Applications"
+if [[ "${YFUSE_SIGN_MAC:-false}" == true ]]; then
+  bash "$ROOT_DIR/scripts/sign-macos-dmg.sh" "$stage" "$DMG_FILE"
+else
+  codesign --force --deep --sign - "$stage/Yfuse.app"
+  codesign --verify --strict --verbose "$stage/Yfuse.app"
+  hdiutil create -ov -volname Yfuse -srcfolder "$stage" -format UDZO "$DMG_FILE"
+fi
 if [[ ! -s "$DMG_FILE" ]]; then
   echo "ERROR: DMG artifact was not produced" >&2
   exit 1

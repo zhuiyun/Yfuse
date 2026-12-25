@@ -1,806 +1,327 @@
 package com.yfuse.macos
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
-import kotlinx.coroutines.launch
-import java.awt.Desktop
-import java.net.URI
-import java.util.UUID
+import androidx.compose.ui.window.*
+import kotlinx.coroutines.*
+import org.jetbrains.skia.Image as SkiaImage
 
-private enum class MacTab(val label: String) {
-    Library("媒体库"),
-    History("播放记录"),
-    Lists("收藏与待看"),
-    Calendar("追剧日历"),
-    Servers("服务器与内核"),
+internal enum class Tab(val label: String) {
+    Library("媒体库"), History("观看记录"), Lists("收藏与待看"), Calendar("追剧日历"), Servers("服务器与设置")
 }
 
-private val YfuseDarkColors =
-    darkColorScheme(
-        primary = Color(0xFF4C8DFF),
-        background = Color(0xFF0E1117),
-        surface = Color(0xFF161B22),
-        surfaceVariant = Color(0xFF1F2630),
-        onBackground = Color(0xFFF0F4F8),
-        onSurface = Color(0xFFF0F4F8),
-    )
+internal val muted = Color(0xff9aaec5)
+internal val panel = Color(0xff182331)
+internal val accent = Color(0xff8bbdff)
+private val colors = darkColorScheme(
+    primary = accent, onPrimary = Color(0xff072448), background = Color(0xff0c121b),
+    surface = Color(0xff111a26),surfaceVariant = panel, onSurface = Color(0xffedf4ff),
+)
 
-fun main() =
-    application {
-        val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
-        Window(
-            onCloseRequest = ::exitApplication,
-            title = "Yfuse ${MacBuildConfig.VERSION_NAME}",
-            state = windowState,
-        ) {
-            val fixture = System.getenv("YFUSE_MAC_SMOKE")
-            if (fixture == null) {
-                YfuseMacApp()
-            } else {
-                LaunchedEffect(Unit) {
+fun main() = application {
+    val scope = rememberCoroutineScope()
+    val fixture = System.getenv("YFUSE_MAC_SMOKE")
+    val app = remember { MacController(scope,fixture!=null) }
+    var closing by remember { mutableStateOf(false) }
+    Window(
+        onCloseRequest = {
+            if (!closing) {
+                closing = true
+                scope.launch {
+                    if (app.shutdown()) exitApplication()
+                    closing = false
+                }
+            }
+        },
+        state = rememberWindowState(width = 1190.dp,height = 788.dp),
+        title = "Yfuse · ${MacBuildConfig.VERSION_NAME}",
+    ) {
+        LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900,630) }
+        MaterialTheme(colorScheme = colors) {
+            LaunchedEffect(Unit) {
+                app.start()
+                if (fixture != null) {
+                    check(app.ready && app.ycore.loaded)
+                    withFrameNanos { }
                     smokeTest(fixture)
+                    check(app.shutdown())
                     exitApplication()
                 }
             }
-        }
-    }
-
-@Composable
-internal fun YfuseMacApp() {
-    val store = remember { MacLocalStore() }
-    val emby = remember { MacEmbyClient() }
-    val ycore = remember { YCoreNativeBridge.probeAndLoad() }
-    val scope = rememberCoroutineScope()
-
-    var snapshot by remember { mutableStateOf(store.load()) }
-    var activeTab by remember { mutableStateOf(MacTab.Library) }
-    var libraryItems by remember { mutableStateOf<List<MacMediaItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose { emby.close() }
-    }
-
-    fun updateSnapshot(transform: (MacAppSnapshot) -> MacAppSnapshot) {
-        val next = transform(snapshot)
-        snapshot = next
-        runCatching { store.save(next) }
-    }
-
-    val activeServer = snapshot.servers.firstOrNull { it.id == snapshot.activeServerId } ?: snapshot.servers.firstOrNull()
-
-    fun refreshActiveServer() {
-        val server = activeServer ?: return
-        scope.launch {
-            loading = true
-            statusMessage = "正在同步 ${server.name}…"
-            val recent = emby.fetchRecentItems(server)
-            val resume = emby.fetchResumeItems(server)
-            recent
-                .onSuccess { items ->
-                    libraryItems = items
-                    val remoteFavs = items.filter { it.isFavorite }
-                    if (remoteFavs.isNotEmpty()) {
-                        updateSnapshot { current ->
-                            val merged = (remoteFavs + current.favorites).distinctBy { "${it.serverId}:${it.id}" }
-                            current.copy(favorites = merged)
-                        }
-                    }
-                    statusMessage = "已加载 ${items.size} 部作品"
-                }.onFailure { error ->
-                    statusMessage = "拉取媒体库失败：${error.message}"
-                }
-            resume.onSuccess { resumeItems ->
-                if (resumeItems.isNotEmpty()) {
-                    val now = System.currentTimeMillis()
-                    updateSnapshot { current ->
-                        val incoming =
-                            resumeItems.map { item ->
-                                MacHistoryEntry(
-                                    mediaId = item.id,
-                                    serverId = item.serverId,
-                                    title = item.title,
-                                    type = item.type,
-                                    year = item.year,
-                                    progressPercent = item.playedPercentage ?: 0.0,
-                                    completed = item.played,
-                                    updatedAtEpochMs = now,
-                                )
-                            }
-                        val merged = (incoming + current.history).distinctBy { "${it.serverId}:${it.mediaId}" }
-                        current.copy(history = merged)
-                    }
-                }
-            }
-            loading = false
-        }
-    }
-
-    LaunchedEffect(activeServer?.id) {
-        if (activeServer != null) refreshActiveServer()
-    }
-
-    MaterialTheme(colorScheme = YfuseDarkColors) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Sidebar(
-                    activeTab = activeTab,
-                    activeServer = activeServer,
-                    ycore = ycore,
-                    onSelect = { activeTab = it },
-                )
-                Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(24.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text(
-                                text = activeTab.label,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            statusMessage?.let {
-                                Text(
-                                    text = it,
-                                    fontSize = 13.sp,
-                                    color = Color(0xFF9BA8B8),
-                                )
-                            }
-                        }
-                        if (activeServer != null && activeTab == MacTab.Library) {
-                            Button(onClick = ::refreshActiveServer, enabled = !loading) {
-                                Text(if (loading) "刷新中…" else "刷新媒体库")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    when (activeTab) {
-                        MacTab.Library ->
-                            LibraryPane(
-                                server = activeServer,
-                                items = libraryItems,
-                                favorites = snapshot.favorites,
-                                watchlist = snapshot.watchlist,
-                                onToggleFavorite = { item ->
-                                    val isFav = snapshot.favorites.any { it.serverId == item.serverId && it.id == item.id }
-                                    updateSnapshot { cur ->
-                                        val nextFavs =
-                                            if (isFav) {
-                                                cur.favorites.filterNot { it.serverId == item.serverId && it.id == item.id }
-                                            } else {
-                                                listOf(item.copy(isFavorite = true)) + cur.favorites
-                                            }
-                                        cur.copy(favorites = nextFavs)
-                                    }
-                                    activeServer?.let { srv ->
-                                        scope.launch { emby.setFavorite(srv, item.id, !isFav) }
-                                    }
-                                },
-                                onToggleWatchlist = { item ->
-                                    val inList = snapshot.watchlist.any { it.serverId == item.serverId && it.id == item.id }
-                                    updateSnapshot { cur ->
-                                        val nextList =
-                                            if (inList) {
-                                                cur.watchlist.filterNot { it.serverId == item.serverId && it.id == item.id }
-                                            } else {
-                                                listOf(item) + cur.watchlist
-                                            }
-                                        cur.copy(watchlist = nextList)
-                                    }
-                                },
-                                onPlay = { item ->
-                                    val now = System.currentTimeMillis()
-                                    updateSnapshot { cur ->
-                                        val entry =
-                                            MacHistoryEntry(
-                                                mediaId = item.id,
-                                                serverId = item.serverId,
-                                                title = item.title,
-                                                type = item.type,
-                                                year = item.year,
-                                                progressPercent = item.playedPercentage ?: 5.0,
-                                                completed = false,
-                                                updatedAtEpochMs = now,
-                                            )
-                                        cur.copy(
-                                            history =
-                                                listOf(entry) +
-                                                    cur.history.filterNot {
-                                                        it.serverId == item.serverId && it.mediaId == item.id
-                                                    },
-                                        )
-                                    }
-                                    activeServer?.let { srv ->
-                                        val url = "${srv.baseUrl}/web/index.html#!/item?id=${item.id}"
-                                        runCatching {
-                                            if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(URI(url))
-                                        }
-                                    }
-                                },
-                                onGoServers = { activeTab = MacTab.Servers },
-                            )
-                        MacTab.History ->
-                            HistoryPane(
-                                history = snapshot.history,
-                                onRemove = { entry ->
-                                    updateSnapshot { cur ->
-                                        cur.copy(
-                                            history =
-                                                cur.history.filterNot {
-                                                    it.serverId == entry.serverId && it.mediaId == entry.mediaId
-                                                },
-                                        )
-                                    }
-                                },
-                                onClearAll = { updateSnapshot { it.copy(history = emptyList()) } },
-                            )
-                        MacTab.Lists ->
-                            ListsPane(
-                                favorites = snapshot.favorites,
-                                watchlist = snapshot.watchlist,
-                                onRemoveFavorite = { item ->
-                                    updateSnapshot { cur ->
-                                        cur.copy(
-                                            favorites =
-                                                cur.favorites.filterNot {
-                                                    it.serverId == item.serverId && it.id == item.id
-                                                },
-                                        )
-                                    }
-                                },
-                                onRemoveWatchlist = { item ->
-                                    updateSnapshot { cur ->
-                                        cur.copy(
-                                            watchlist =
-                                                cur.watchlist.filterNot {
-                                                    it.serverId == item.serverId && it.id == item.id
-                                                },
-                                        )
-                                    }
-                                },
-                            )
-                        MacTab.Calendar ->
-                            CalendarPane(
-                                entries = snapshot.calendar,
-                                onAdd = { title, episode, date ->
-                                    updateSnapshot { cur ->
-                                        cur.copy(
-                                            calendar =
-                                                listOf(
-                                                    MacCalendarEntry(
-                                                        id = UUID.randomUUID().toString(),
-                                                        title = title,
-                                                        episodeLabel = episode,
-                                                        airDate = date,
-                                                    ),
-                                                ) + cur.calendar,
-                                        )
-                                    }
-                                },
-                                onRemove = { id ->
-                                    updateSnapshot { cur ->
-                                        cur.copy(calendar = cur.calendar.filterNot { it.id == id })
-                                    }
-                                },
-                            )
-                        MacTab.Servers ->
-                            ServersPane(
-                                servers = snapshot.servers,
-                                activeServerId = activeServer?.id,
-                                ycore = ycore,
-                                onSelect = { id -> updateSnapshot { it.copy(activeServerId = id) } },
-                                onDelete = { id ->
-                                    updateSnapshot { cur ->
-                                        val remaining = cur.servers.filterNot { it.id == id }
-                                        cur.copy(
-                                            servers = remaining,
-                                            activeServerId = remaining.firstOrNull()?.id,
-                                        )
-                                    }
-                                },
-                                onConnect = { name, url, user, pass, kind ->
-                                    scope.launch {
-                                        loading = true
-                                        statusMessage = "正在连接服务器…"
-                                        emby
-                                            .authenticate(name, url, user, pass, kind)
-                                            .onSuccess { server ->
-                                                updateSnapshot { cur ->
-                                                    cur.copy(
-                                                        servers = cur.servers + server,
-                                                        activeServerId = server.id,
-                                                    )
-                                                }
-                                                statusMessage = "已连接 ${server.name}"
-                                                activeTab = MacTab.Library
-                                            }.onFailure { error ->
-                                                statusMessage = "连接失败：${error.message}"
-                                            }
-                                        loading = false
-                                    }
-                                },
-                            )
-                    }
-                }
-            }
+            DesktopHome(app)
         }
     }
 }
 
 @Composable
-private fun Sidebar(
-    activeTab: MacTab,
-    activeServer: MacServerConfig?,
-    ycore: YCoreNativeStatus,
-    onSelect: (MacTab) -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier
-                .width(240.dp)
-                .fillMaxHeight()
-                .background(Color(0xFF131720))
-                .padding(18.dp),
-    ) {
-        Text("Yfuse", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text(
-            "macOS · v${MacBuildConfig.VERSION_NAME} (${MacBuildConfig.VERSION_CODE})",
-            fontSize = 12.sp,
-            color = Color(0xFF8B98A8),
-        )
-        Spacer(Modifier.height(22.dp))
-        MacTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Color(0xFF23324D) else Color.Transparent)
-                        .clickable { onSelect(tab) }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-            ) {
-                Text(
-                    text = tab.label,
-                    color = if (selected) Color(0xFF84B6FF) else Color(0xFFD0D8E2),
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    fontSize = 14.sp,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1A202C)),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text(
-                    text = activeServer?.name ?: "未连接媒体服务器",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (ycore.loaded) "YCore 原生内核已就绪 (${ycore.architecture})" else "YCore 仅元数据模式",
-                    fontSize = 11.sp,
-                    color = if (ycore.loaded) Color(0xFF4ADE80) else Color(0xFFFBBF24),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryPane(
-    server: MacServerConfig?,
-    items: List<MacMediaItem>,
-    favorites: List<MacMediaItem>,
-    watchlist: List<MacMediaItem>,
-    onToggleFavorite: (MacMediaItem) -> Unit,
-    onToggleWatchlist: (MacMediaItem) -> Unit,
-    onPlay: (MacMediaItem) -> Unit,
-    onGoServers: () -> Unit,
-) {
-    if (server == null) {
-        EmptyPane("尚未配置 Emby / Jellyfin 服务器", "添加服务器") { onGoServers() }
-        return
-    }
-    if (items.isEmpty()) {
-        EmptyPane("暂无媒体内容，点击右上角刷新媒体库", null, null)
-        return
-    }
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        items(items, key = { "${it.serverId}:${it.id}" }) { item ->
-            val isFav = favorites.any { it.serverId == item.serverId && it.id == item.id }
-            val inWatch = watchlist.any { it.serverId == item.serverId && it.id == item.id }
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            "${item.type}${item.year?.let { " · $it" }.orEmpty()}",
-                            fontSize = 12.sp,
-                            color = Color(0xFF8B98A8),
-                        )
-                        if (item.overview.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                item.overview,
-                                fontSize = 12.sp,
-                                color = Color(0xFFB3C0D0),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+private fun DesktopHome(app: MacController) {
+    val data = app.data
+    val srv = data.active
+    Surface(Modifier.fillMaxSize(),color = colors.background) {
+        Row {
+            Column(Modifier.width(210.dp).fillMaxHeight().background(colors.surface).padding(18.dp)) {
+                Text("Yfuse",fontSize = 27.sp,fontWeight = FontWeight.Bold)
+                Text("macOS   ${MacBuildConfig.VERSION_NAME}",color = muted,fontSize = 12.sp)
+                Spacer(Modifier.height(28.dp))
+                Tab.entries.forEach { dest ->
+                    val active = app.tab == dest
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                        .background(if (active) Color(0xff203959) else Color.Transparent)
+                        .clickable(enabled = app.ready) {
+                            app.show(null)
+                            app.tab = dest
+                            if (dest == Tab.Library || dest == Tab.History || dest == Tab.Lists) app.sync()
+                            if (dest == Tab.Calendar) app.loadCalendar()
+                        }.padding(horizontal = 14.dp,vertical = 13.dp)) {
+                        Text(dest.label,color = if (active) accent else Color.White,fontWeight = FontWeight.Medium)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onToggleFavorite(item) }) {
-                            Text(if (isFav) "已收藏" else "收藏")
-                        }
-                        OutlinedButton(onClick = { onToggleWatchlist(item) }) {
-                            Text(if (inWatch) "已待看" else "待看")
-                        }
-                        Button(onClick = { onPlay(item) }) {
-                            Text("播放")
-                        }
+                }
+                Spacer(Modifier.weight(1f))
+                app.update?.let { u -> TextButton(onClick = { u.open() }) { Text("下载新版 ${u.version}") } }
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(panel)
+                    .clickable { app.tab = Tab.Servers }.padding(13.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(srv?.name ?: "添加服务器",maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        Text(srv?.counts() ?: "Emby / Jellyfin",color = muted,fontSize = 12.sp)
+                        Text(if (app.ycore.loaded) "YCore · ${app.ycore.architecture}" else "内核加载失败",fontSize = 12.sp,color = accent)
+                        if (data.ducklogEnabled) Text(if (app.syncing) "Ducklog 同步中…" else "Ducklog 已启用",fontSize = 12.sp,color = muted)
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 26.dp,vertical = 22.dp),verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(app.tab.label,fontSize = 26.sp,fontWeight = FontWeight.SemiBold)
+                        if (app.status.isNotBlank()) Text(app.status,fontSize = 13.sp,color = muted,maxLines = 2,overflow = TextOverflow.Ellipsis)
+                    }
+                    if (app.tab == Tab.Library && srv != null) {
+                        OutlinedTextField(app.query,{app.query=it},Modifier.width(245.dp),singleLine = true,
+                            placeholder = { Text("搜索电影和剧集") },shape = RoundedCornerShape(14.dp),
+                            keyboardActions = KeyboardActions(onDone = { app.browse() },onSearch = { app.browse() }))
+                        TextButton(onClick = { app.browse() }) { Text("搜索") }
+                        OutlinedButton(onClick = { app.query=""; app.refresh(); app.sync() },enabled = !app.loading) { Text("刷新") }
+                    }
+                }
+                if (app.savingError) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("保存失败，请检查钥匙串和磁盘权限。", color = colors.error)
+                    TextButton(onClick = app::retrySave) { Text("重新保存") }
+                }
+                when {
+                    app.problem != null -> Text(app.problem.orEmpty(),color = colors.error)
+                    !app.ready -> LinearProgressIndicator()
+                    else -> when (app.tab) {
+                        Tab.Library -> Library(app)
+                        Tab.History -> History(app)
+                        Tab.Lists -> Lists(app)
+                        Tab.Calendar -> CalendarPane(app)
+                        Tab.Servers -> Servers(app)
                     }
                 }
             }
         }
     }
+    app.detail?.let { Detail(app,it) }
 }
 
 @Composable
-private fun HistoryPane(
-    history: List<MacHistoryEntry>,
-    onRemove: (MacHistoryEntry) -> Unit,
-    onClearAll: () -> Unit,
-) {
-    if (history.isEmpty()) {
-        EmptyPane("暂无播放记录", null, null)
-        return
-    }
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            OutlinedButton(onClick = onClearAll) { Text("清空记录") }
+private fun Library(app: MacController) {
+    val recent = app.data.recent()
+    val server = app.data.active
+    val grid = rememberLazyGridState()
+    LaunchedEffect(server?.id,app.items.firstOrNull()?.key) { grid.scrollToItem(0) }
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Adaptive(151.dp),Modifier.fillMaxSize(),state = grid,
+            contentPadding = PaddingValues(end=14.dp,bottom=18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (recent.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("观看记录",Modifier.weight(1f),fontSize = 19.sp,fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { app.tab=Tab.History; app.sync() }) { Text("全部记录  ›") }
+                    }
+                    val row = rememberLazyListState()
+                    LazyRow(state = row,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(recent,key = { it.key }) { entry ->
+                            Row(Modifier.width(269.dp).height(107.dp).clip(RoundedCornerShape(13.dp)).background(panel)
+                                .clickable { app.play(entry.item()) },verticalAlignment = Alignment.CenterVertically) {
+                                Poster(app,entry.item(),Modifier.width(72.dp).fillMaxHeight())
+                                Column(Modifier.weight(1f).padding(12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(entry.title,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                                    Text("▶  ${entry.label()}   ${entry.item().episodeLabel}",fontSize = 13.sp,color = accent)
+                                    Progress(entry)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalScrollbar(rememberScrollbarAdapter(row),Modifier.fillMaxWidth().height(9.dp))
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (app.query.isBlank()) "最近入库" else "搜索结果",fontSize = 19.sp,fontWeight = FontWeight.SemiBold)
+                    if (server == null) Button(onClick = {app.tab=Tab.Servers}) {Text("连接媒体服务器")}
+                    else if (!app.loading && app.items.isEmpty()) Text("暂无可显示的作品",color = muted)
+                    if (app.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+            items(app.items,key = { it.key }) { item ->
+                Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { app.show(item) }) {
+                    Poster(app,item,Modifier.fillMaxWidth().aspectRatio(0.69f))
+                    Text(item.title,Modifier.padding(top=9.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,fontWeight = FontWeight.Medium)
+                    Text(listOfNotNull(if (item.isSeries) "剧集" else "电影",item.year?.toString()).joinToString(" · "),color = muted,fontSize = 13.sp)
+                }
+            }
+            if (app.hasMore) item(span = { GridItemSpan(maxLineSpan) }) {
+                OutlinedButton(onClick = {app.browse(true)},enabled = !app.loading) {Text("加载更多 · 已显示 ${app.items.size} / ${app.total}")}
+            }
         }
-        Spacer(Modifier.height(10.dp))
+        VerticalScrollbar(rememberScrollbarAdapter(grid),Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@Composable
+internal fun Poster(app: MacController, item: MacMediaItem, modifier: Modifier) {
+    val server = app.data.servers.find { it.id == item.serverId }
+    val bitmap by produceState<ImageBitmap?>(null,server?.id,item.imageId) {
+        value = null
+        if (server != null) try {
+            value = withContext(Dispatchers.IO) { SkiaImage.makeFromEncoded(app.emby.poster(server,item)).toComposeImageBitmap() }
+        } catch (e: Exception) { currentCoroutineContext().ensureActive() }
+    }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xff20334b)),contentAlignment = Alignment.Center) {
+        bitmap?.let { Image(it,item.title,Modifier.fillMaxSize(),contentScale = ContentScale.Crop) }
+            ?: Text(item.title.take(1),fontSize = 25.sp,color = accent)
+    }
+}
+
+internal fun MacHistoryEntry.label() = when {
+    completed -> "重播"
+    progressPercent > 0 -> "续播 ${progressPercent.toInt()}%"
+    else -> "播放"
+}
+
+@Composable
+private fun Progress(entry: MacHistoryEntry) {
+    LinearProgressIndicator(progress = { (entry.progressPercent / 100).toFloat().coerceIn(0f,1f) },modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Detail(app: MacController,item: MacMediaItem) {
+    val history = app.data.history.firstOrNull { it.key == item.key }
+    val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
+    var season by remember(choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
+    val favorite = app.data.favorites.any { it.matches(item) }
+    val later = app.data.watchlist.any { it.matches(item) }
+    AlertDialog(onDismissRequest = { app.show(null) },title = {Text(item.title,maxLines=2,overflow=TextOverflow.Ellipsis)},
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                    Poster(app,item,Modifier.width(108.dp).height(155.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(listOfNotNull(item.year?.toString(),item.episodeLabel).joinToString(" "),color = accent)
+                        Text(item.overview.ifBlank { "暂无简介" },maxLines = 6,overflow = TextOverflow.Ellipsis,fontSize = 14.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {app.toggle(item,true)},enabled = item.key !in app.pending) { Text(if (favorite) "取消收藏" else "收藏") }
+                    OutlinedButton(onClick = {app.toggle(item,false)},enabled = item.key !in app.pending) { Text(if (later) "移出待看" else "加入待看") }
+                }
+                if (item.isSeries) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(choices.keys.toList()) { s -> FilterChip(season==s,{season=s},{Text(if(s==0)"特别篇" else "第 $s 季")}) }
+                    }
+                    LazyColumn(Modifier.heightIn(max = 215.dp)) {
+                        items(choices[season].orEmpty(),key={it.key}) { ep ->
+                            TextButton(onClick = {app.play(ep)},modifier=Modifier.fillMaxWidth(),enabled = !app.playing) {
+                                Text("▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ','·')}",Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                Text(app.status,color=muted,fontSize=12.sp,maxLines=2)
+            }
+        },
+        confirmButton = {
+            if (!item.isSeries) Button(onClick = {app.play(item)},enabled = !app.playing) {
+                Text("▶  ${history?.label() ?: if (item.positionMs>0) "续播" else "播放"}")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {app.show(null)}) {Text("关闭")}
+            if (!item.isSeries && (history != null || item.positionMs > 0)) TextButton(onClick={app.play(item,true)}) {Text("从头播放")}
+        })
+}
+
+@Composable
+private fun History(app: MacController) {
+    var clear by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    val history = app.data.history.filter { it.title.contains(search,true) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(search,{search=it},Modifier.weight(1f),singleLine = true,placeholder={Text("搜索观看记录")})
+            TextButton(onClick={app.refresh();app.sync()}) {Text("同步")}
+            TextButton(onClick={clear=true},enabled=history.isNotEmpty()) {Text("清空记录")}
+        }
+        if (history.isEmpty()) Text("暂无观看记录",color= muted)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(history, key = { "${it.serverId}:${it.mediaId}" }) { entry ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { (entry.progressPercent / 100.0).toFloat().coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(0.6f),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                if (entry.completed) "已看完" else "进度 ${entry.progressPercent.toInt()}%",
-                                fontSize = 12.sp,
-                                color = Color(0xFF8B98A8),
-                            )
-                        }
-                        OutlinedButton(onClick = { onRemove(entry) }) { Text("移除") }
+            items(history,key={it.key}) { entry ->
+                val item=entry.item()
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(panel).padding(12.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                    Poster(app,item,Modifier.width(62.dp).height(89.dp).clickable {app.show(item)})
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text(entry.title,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text((app.data.servers.find { it.id==entry.serverId }?.name ?: "Ducklog")+"   "+item.episodeLabel,color=muted)
+                        Progress(entry)
                     }
+                    Button(onClick={app.play(item)},enabled=!app.playing) {Text("▶  ${entry.label()}")}
+                    TextButton(onClick={app.change {it.removeHistory(listOf(entry),System.currentTimeMillis())}}) {Text("移除")}
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ListsPane(
-    favorites: List<MacMediaItem>,
-    watchlist: List<MacMediaItem>,
-    onRemoveFavorite: (MacMediaItem) -> Unit,
-    onRemoveWatchlist: (MacMediaItem) -> Unit,
-) {
-    var showFavorites by remember { mutableStateOf(true) }
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { showFavorites = true },
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = if (showFavorites) Color(0xFF4C8DFF) else Color(0xFF1F2630),
-                    ),
-            ) {
-                Text("收藏 (${favorites.size})")
-            }
-            Button(
-                onClick = { showFavorites = false },
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = if (!showFavorites) Color(0xFF4C8DFF) else Color(0xFF1F2630),
-                    ),
-            ) {
-                Text("待看 (${watchlist.size})")
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        val list = if (showFavorites) favorites else watchlist
-        if (list.isEmpty()) {
-            EmptyPane(if (showFavorites) "暂无收藏作品" else "暂无待看作品", null, null)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(list, key = { "${it.serverId}:${it.id}" }) { item ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text(item.title, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${item.type}${item.year?.let { " · $it" }.orEmpty()}",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF8B98A8),
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    if (showFavorites) onRemoveFavorite(item) else onRemoveWatchlist(item)
-                                },
-                            ) {
-                                Text("移除")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    if(clear) Confirm("清空全部本地观看记录？","云端记录将保留。",{clear=false}) {
+        app.change { it.removeHistory(it.history,System.currentTimeMillis()) };clear=false
     }
 }
 
 @Composable
-private fun CalendarPane(
-    entries: List<MacCalendarEntry>,
-    onAdd: (title: String, episode: String, date: String) -> Unit,
-    onRemove: (String) -> Unit,
-) {
-    var title by remember { mutableStateOf("") }
-    var episode by remember { mutableStateOf("S01E01") }
-    var date by remember { mutableStateOf("2026-12-25") }
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("剧集名称") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = episode,
-                onValueChange = { episode = it },
-                label = { Text("集数") },
-                singleLine = true,
-                modifier = Modifier.width(120.dp),
-            )
-            OutlinedTextField(
-                value = date,
-                onValueChange = { date = it },
-                label = { Text("播出日期") },
-                singleLine = true,
-                modifier = Modifier.width(150.dp),
-            )
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onAdd(title.trim(), episode.trim(), date.trim())
-                        title = ""
-                    }
-                },
-            ) {
-                Text("添加追剧")
-            }
+private fun Lists(app: MacController) {
+    var fav by remember { mutableStateOf(true) }
+    val data=app.data
+    val entries=if(fav)data.favorites else data.watchlist
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            FilterChip(fav,{fav=true},{Text("收藏  ${data.favorites.size}")})
+            FilterChip(!fav,{fav=false},{Text("待看  ${data.watchlist.size}")})
         }
-        Spacer(Modifier.height(14.dp))
-        if (entries.isEmpty()) {
-            EmptyPane("暂无追剧排期，可在上方添加关注的剧集", null, null)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(entries, key = { it.id }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("${entry.title} · ${entry.episodeLabel}", fontWeight = FontWeight.SemiBold)
-                                Text("播出日期：${entry.airDate}", fontSize = 12.sp, color = Color(0xFF8B98A8))
-                            }
-                            OutlinedButton(onClick = { onRemove(entry.id) }) { Text("取消追剧") }
-                        }
-                    }
+        if(entries.isEmpty()) Text("还没有添加作品",color=muted)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(entries,key={it.key}) { item ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(panel).clickable{app.show(item)}.padding(12.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Poster(app,item,Modifier.width(50.dp).height(72.dp))
+                    Text(item.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                    TextButton(onClick={app.toggle(item,fav)},enabled=item.key !in app.pending) {Text("移除")}
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServersPane(
-    servers: List<MacServerConfig>,
-    activeServerId: String?,
-    ycore: YCoreNativeStatus,
-    onSelect: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onConnect: (name: String, url: String, user: String, pass: String, kind: String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("http://") }
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("YCore 原生运行时", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text("状态：${ycore.detail}", fontSize = 13.sp, color = Color(0xFFB3C0D0))
-                    ycore.libraryPath?.let { Text("路径：$it", fontSize = 12.sp, color = Color(0xFF8B98A8)) }
-                    ycore.sha256?.let { Text("SHA-256：$it", fontSize = 12.sp, color = Color(0xFF8B98A8)) }
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("添加 Emby / Jellyfin 服务器", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text("名称") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = url,
-                            onValueChange = { url = it },
-                            label = { Text("服务器地址") },
-                            singleLine = true,
-                            modifier = Modifier.weight(2f),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = user,
-                            onValueChange = { user = it },
-                            label = { Text("用户名") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = pass,
-                            onValueChange = { pass = it },
-                            label = { Text("密码") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = { onConnect(name, url, user, pass, "Emby") },
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        ) {
-                            Text("登录并连接")
-                        }
-                    }
-                }
-            }
-        }
-        items(servers, key = { it.id }) { server ->
-            val selected = server.id == activeServerId
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(
-                            "${server.name}${if (selected) "（当前）" else ""}",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text("${server.baseUrl} · ${server.username}", fontSize = 12.sp, color = Color(0xFF8B98A8))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!selected) {
-                            Button(onClick = { onSelect(server.id) }) { Text("切换") }
-                        }
-                        OutlinedButton(onClick = { onDelete(server.id) }) { Text("删除") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyPane(
-    message: String,
-    actionLabel: String?,
-    onAction: (() -> Unit)?,
-) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(message, color = Color(0xFF8B98A8), fontSize = 15.sp)
-            if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onAction) { Text(actionLabel) }
             }
         }
     }

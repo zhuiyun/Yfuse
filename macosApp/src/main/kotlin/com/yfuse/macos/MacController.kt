@@ -1,0 +1,375 @@
+package com.yfuse.macos
+
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
+
+internal class ServerRequests {
+    private var generation = 0L
+    fun next() = ++generation
+    fun accepts(request: Long, expected: String, active: String?) = generation == request && expected == active
+}
+
+internal fun MacAppSnapshot.serverLists(
+    server: MacServerConfig, favoritesFromServer: List<MacMediaItem>, played: List<MacMediaItem>,
+): MacAppSnapshot {
+    if (server.id != active?.id) return this
+    return copy(favorites = favoritesFromServer + favorites.filterNot { it.serverId == server.id })
+        .mergeHistory(played.map { it.history() })
+}
+
+internal class MacController(private val scope: CoroutineScope,private val smoke: Boolean = false) {
+    val ycore = YCoreNativeBridge.probeAndLoad()
+    val emby = MacEmbyClient()
+    private val cloud = MacDucklog()
+    private val playback = MacPlayback(emby,cloud)
+    private val store = MacLocalStore()
+    var data by mutableStateOf(MacAppSnapshot())
+        private set
+    var ready by mutableStateOf(false)
+    var problem by mutableStateOf<String?>(null)
+    var status by mutableStateOf("正在读取本地资料…")
+    var tab by mutableStateOf(Tab.Library)
+    var items by mutableStateOf<List<MacMediaItem>>(emptyList())
+    var total by mutableStateOf(0)
+    var query by mutableStateOf("")
+    var loading by mutableStateOf(false)
+    var connecting by mutableStateOf(false)
+    var savingError by mutableStateOf(false)
+    var pending by mutableStateOf(emptySet<String>())
+    var detail by mutableStateOf<MacMediaItem?>(null)
+    var episodes by mutableStateOf<List<MacMediaItem>>(emptyList())
+    var calendar by mutableStateOf<List<MacCalendarEntry>>(emptyList())
+    var pairingCode by mutableStateOf("")
+    var pairing by mutableStateOf(false)
+    var syncing by mutableStateOf(false)
+    var playing by mutableStateOf(false)
+    var update by mutableStateOf<MacUpdate?>(null)
+    private val saves = Channel<MacAppSnapshot>(Channel.CONFLATED)
+    private val requests = ServerRequests()
+    private var browseJob: Job? = null
+    private var detailJob: Job? = null
+    private var infoJob: Job? = null
+    private var cloudJob: Job? = null
+    private var pairJob: Job? = null
+    private var playJob: Job? = null
+    private var authVersion = 0L
+    private var favoriteVersion = 0L
+    private var nextStart = 0
+    private var searchTerm = ""
+    private val cloudLock = Mutex()
+    private val writer = scope.launch {
+        for (state in saves) {
+            try {
+                withContext(Dispatchers.IO) { store.save(state) }
+                savingError = false
+            } catch (_: Exception) {
+                ensureActive()
+                savingError = true
+            }
+        }
+    }
+
+    fun task(block: suspend () -> Unit) = scope.launch {
+        try { block() } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { status = e.description() }
+    }
+
+    suspend fun start() {
+        try {
+            data = withContext(Dispatchers.IO) { store.load() }
+        } catch (_: Throwable) {
+            problem = "无法读取钥匙串或配置。已停止写入，原文件保留在 ${MacLocalStore.defaultStateFile().absolutePath}"
+            return
+        }
+        ready = true
+        if (smoke) { tab = Tab.Servers; return }
+        status = if (store.restored) "已从备份恢复配置，损坏文件已保留" else ""
+        if (data.active == null) tab = Tab.Servers else refresh()
+        if (data.autoUpdate) checkUpdate(false)
+        sync()
+        while (currentCoroutineContext().isActive) {
+            delay(300_000)
+            sync()
+        }
+    }
+
+    fun change(transform: (MacAppSnapshot) -> MacAppSnapshot) {
+        if (!ready) return
+        data = transform(data)
+        saves.trySend(data)
+    }
+    fun retrySave() { saves.trySend(data) }
+
+    fun connect(name: String, raw: String, user: String, pass: String, kind: String, insecure: Boolean) {
+        if (connecting) return
+        connecting = true
+        task {
+            try {
+                check(ycore.loaded) { "请先恢复本机原生组件，无法访问钥匙串" }
+                val url = MacEmbyClient.normalizeBaseUrl(raw)
+                require(!url.startsWith("http:") || insecure) { "请确认允许通过 HTTP 发送凭据" }
+                status = "正在验证账号…"
+                val result = emby.authenticate(name,url,user,pass,kind,data.deviceId)
+                val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId }
+                val server = result.copy(id = previous?.id ?: result.id)
+                withContext(Dispatchers.IO) { Keychain.put("server:${server.id}",server.accessToken) }
+                change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
+                select(server.id)
+            } finally { connecting = false }
+        }
+    }
+
+    fun select(id: String?) {
+        if (id != null && data.servers.none { it.id == id }) return
+        detailJob?.cancel()
+        detail = null
+        episodes = emptyList()
+        calendar = emptyList()
+        query = ""
+        items = emptyList()
+        total = 0
+        nextStart = 0
+        change { it.copy(activeServerId = id) }
+        tab = if (id == null) Tab.Servers else Tab.Library
+        refresh()
+    }
+
+    fun delete(id: String) {
+        if (playing || pending.isNotEmpty()) { status = "请先结束播放或等待同步完成"; return }
+        val selected = data.active?.id == id
+        change { it.withoutServer(id) }
+        if (selected) select(data.active?.id)
+    }
+
+    fun browse(append: Boolean = false) {
+        val server = data.active ?: return
+        if (append && loading) return
+        val ticket = requests.next()
+        browseJob?.cancel()
+        if (!append) {
+            items = emptyList()
+            nextStart = 0
+            total = 0
+            searchTerm = query.trim()
+        }
+        loading = true
+        status = "正在读取 ${server.name}…"
+        browseJob = task {
+            try {
+                check(server.accessToken.isNotEmpty()) { "请重新登录该服务器" }
+                val result = emby.browse(server,searchTerm,nextStart)
+                if (!requests.accepts(ticket,server.id,data.active?.id)) return@task
+                items = (items + result.items).distinctBy { it.key }
+                nextStart += result.items.size
+                total = if (result.items.isEmpty()) nextStart else result.total
+                status = "${server.name}  ·  ${items.size} / $total 部"
+            } finally {
+                if (requests.accepts(ticket,server.id,data.active?.id)) loading = false
+            }
+        }
+    }
+    val hasMore get() = nextStart < total
+
+    fun refresh() {
+        infoJob?.cancel()
+        browseJob?.cancel()
+        requests.next()
+        loading = false
+        val server = data.active ?: return
+        browse()
+        val listVersion = favoriteVersion
+        infoJob = task {
+            coroutineScope {
+                launch {
+                    try {
+                        val movies = async { emby.browse(server,type = "Movie",limit = 1).total }
+                        val shows = async { emby.browse(server,type = "Series",limit = 1).total }
+                        val counts = server.copy(movies = movies.await(),series = shows.await())
+                        ensureActive()
+                        change { d -> d.copy(servers = d.servers.map { if (it.id == counts.id) counts else it }) }
+                    } catch (e: CancellationException) { throw e }
+                }
+                launch {
+                    val favorites = emby.favorites(server)
+                    val recent = emby.resume(server)
+                    val watched = emby.browse(server,filter = "IsPlayed",type = "Movie,Episode",limit = 100).items
+                    ensureActive()
+                    if (data.active?.id == server.id) change { d ->
+                        if (listVersion == favoriteVersion && pending.isEmpty()) d.serverLists(server,favorites,recent+watched)
+                        else d.mergeHistory((recent+watched).map { it.history() })
+                    }
+                    sync()
+                }
+            }
+        }
+        loadCalendar()
+    }
+
+    fun loadCalendar() {
+        val server = data.active ?: return
+        task {
+            try {
+                val rows = emby.upcoming(server)
+                if (data.active?.id == server.id) calendar = rows
+            } catch (e: ApiProblem) {
+                if (tab == Tab.Calendar && data.active?.id == server.id) status = "服务器未提供追剧日程，可手动添加"
+            }
+        }
+    }
+
+    private suspend fun resolve(item: MacMediaItem): Pair<MacServerConfig,MacMediaItem> {
+        val server = data.servers.find { it.id == item.serverId } ?: data.active ?: error("请先连接媒体服务器")
+        val result = emby.lookup(server,item) ?: error("当前服务器没有匹配片源")
+        currentCoroutineContext().ensureActive()
+        check(data.servers.any { it.id == server.id }) { "该服务器已移除" }
+        return server to result
+    }
+
+    fun show(item: MacMediaItem?) {
+        detailJob?.cancel()
+        detail = item
+        episodes = emptyList()
+        if (item == null) return
+        detailJob = task {
+            val (server,found) = resolve(item)
+            detail = found
+            if (found.isSeries) {
+                val list = emby.episodes(server,found)
+                currentCoroutineContext().ensureActive()
+                episodes = list
+            }
+        }
+    }
+
+    fun play(item: MacMediaItem, restart: Boolean = false) {
+        if (item.isSeries) { show(item); return }
+        if (playing) { status = "请先结束当前播放"; return }
+        playing = true
+        show(null)
+        playJob = task {
+            try {
+                check(ycore.loaded) { "原生播放器未加载" }
+                status = "正在获取片源…"
+                val (server,result) = resolve(item)
+                val media = if (result.isEpisode && result.seriesId != null) {
+                    val ids = item.ids.ifEmpty { emby.detail(server,result.seriesId).ids }
+                    result.copy(ids = ids)
+                } else result
+                val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
+                val epoch = authVersion
+                playback.run(server,media,resumeMs(media,saved,restart),data.autoSkip,data.onlineMarkers,
+                    duckActive = { epoch == authVersion && data.ducklogEnabled },
+                    record = { entry -> change { it.mergeHistory(listOf(entry)) } },
+                    message = { status = it },
+                )
+                if (status.startsWith("正在播放")) status = "已结束播放"
+            } finally { playing = false }
+        }
+    }
+
+    fun toggle(item: MacMediaItem, favorite: Boolean) {
+        if (item.key in pending) return
+        pending += item.key
+        favoriteVersion++
+        val old = if (favorite) data.favorites else data.watchlist
+        val add = old.none { it.matches(item) }
+        val epoch = authVersion
+        task {
+            try {
+                val server = data.servers.find { it.id == item.serverId }
+                if (favorite && server != null) emby.setFavorite(server,item,add)
+                if (server != null && data.servers.none { it.id == server.id }) return@task
+                if (item.serverId != DUCK) applyList(item,favorite,add)
+                if (data.ducklogEnabled && authVersion == epoch) {
+                    cloudLock.withLock {
+                        if (epoch == authVersion) cloud.list(item,if (favorite) "favorites" else "watchlist",add)
+                    }
+                }
+                if (item.serverId == DUCK && epoch == authVersion) applyList(item,favorite,add)
+                status = if (add) "已添加" else "已移除"
+            } finally { pending -= item.key; favoriteVersion++ }
+        }
+    }
+
+    private fun applyList(item: MacMediaItem,favorite: Boolean,add: Boolean) {
+        change { d ->
+            val before = if (favorite) d.favorites else d.watchlist
+            val result = if (add) listOf(item) + before else before.filterNot { it.matches(item) }
+            if (favorite) d.copy(favorites = result) else d.copy(watchlist = result)
+        }
+    }
+
+    fun pair() {
+        if (pairing) return
+        pairing = true
+        pairJob = task {
+            try {
+                check(ycore.loaded) { "钥匙串不可用" }
+                val user = withContext(Dispatchers.IO) {
+                    cloud.pair { code -> withContext(Dispatchers.Main) { pairingCode = code } }
+                }
+                authVersion++
+                change { it.copy(ducklogUsername = user,ducklogEnabled = true) }
+                sync()
+            } finally { pairingCode = ""; pairing = false }
+        }
+    }
+    fun cancelPair() { pairJob?.cancel() }
+    fun setSync(enabled: Boolean, disconnect: Boolean = false) {
+        authVersion++
+        cloudJob?.cancel()
+        change { d -> d.copy(
+            ducklogEnabled = enabled,ducklogUsername = if (disconnect) null else d.ducklogUsername,
+            history = d.history.filterNot { it.serverId == DUCK },
+            favorites = d.favorites.filterNot { it.serverId == DUCK },
+            watchlist = d.watchlist.filterNot { it.serverId == DUCK },
+        ) }
+        if (disconnect) task { withContext(Dispatchers.IO) { cloud.disconnect() } }
+        if (enabled) sync()
+    }
+    fun sync() {
+        if (!data.ducklogEnabled || cloudJob?.isActive == true) return
+        val epoch = authVersion
+        cloudJob = task {
+            syncing = true
+            try {
+                cloudLock.withLock {
+                    val remote = withContext(Dispatchers.IO) { cloud.sync() }
+                    if (epoch == authVersion && data.ducklogEnabled) change { it.mergeCloud(remote,items+episodes) }
+                }
+                status = "Ducklog 同步完成"
+            } finally { syncing = false }
+        }
+    }
+
+    fun checkUpdate(manual: Boolean) = task {
+        val available = try { macUpdate() } catch (e: Exception) {
+            if (manual) throw e else return@task
+        }
+        update = available
+        if (manual && available == null) status = "没有更新的 macOS 正式版"
+    }
+
+    suspend fun shutdown(): Boolean {
+        playJob?.cancelAndJoin()
+        pairJob?.cancelAndJoin()
+        cloudJob?.cancelAndJoin()
+        infoJob?.cancelAndJoin()
+        browseJob?.cancelAndJoin()
+        detailJob?.cancelAndJoin()
+        if (pending.isNotEmpty() || connecting) { status = "正在保存，请稍后退出"; return false }
+        if (ready) {
+            writer.cancelAndJoin()
+            try { withContext(Dispatchers.IO) { store.save(data) } }
+            catch (_: Exception) { savingError = true; return false }
+        }
+        playback.close()
+        emby.close()
+        cloud.close()
+        return true
+    }
+}
