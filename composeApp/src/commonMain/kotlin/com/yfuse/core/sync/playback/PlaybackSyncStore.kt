@@ -1032,6 +1032,14 @@ class PlaybackSyncStore(
         overrides: (base: PlaybackStateRecord) -> PlaybackStateRecord,
     ): PlaybackStateRecord {
         val canonicalMediaKey = previous?.mediaKey?.takeIf(String::isNotBlank) ?: mediaKey
+        val localMonotonicFloor =
+            documents
+                .asSequence()
+                .map { it.document.state.lastPlayedAtEpochMs }
+                .filter { it <= now + 10_000L }
+                .maxOrNull()
+                ?: -1L
+        val timestampFloor = maxOf(localMonotonicFloor, previous?.lastPlayedAtEpochMs ?: -1L)
         return PlaybackStateRecord(
             profileId = activeProfileId,
             mediaKey = canonicalMediaKey,
@@ -1044,14 +1052,10 @@ class PlaybackSyncStore(
             lastPlayedAtEpochMs =
                 maxOf(
                     now,
-                    (previous?.lastPlayedAtEpochMs ?: -1L).let {
-                        if (it == Long.MAX_VALUE) {
-                            it
-                        } else if (it >= 0L) {
-                            it + 1L
-                        } else {
-                            now
-                        }
+                    when {
+                        timestampFloor == Long.MAX_VALUE -> timestampFloor
+                        timestampFloor >= 0L -> timestampFloor + 1L
+                        else -> now
                     },
                 ),
             progressEpoch = previous?.progressEpoch ?: 0L,

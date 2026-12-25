@@ -1,7 +1,6 @@
 package com.yfuse.tv.ui
 
 import android.view.KeyEvent
-import com.yfuse.core.model.capabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import com.yfuse.core.model.Episode
 import com.yfuse.core.model.MediaDetail
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.model.MediaTrailer
+import com.yfuse.core.model.capabilities
 import com.yfuse.core.model.displayRatings
 import com.yfuse.core.model.episodePositionForNumber
 import com.yfuse.core.model.episodeRangeIndex
@@ -215,7 +215,11 @@ internal fun TvDetailScreen(
                             store.accept(DetailIntent.PlayFromStart)
                         },
                         onToggleFavorite = { store.accept(DetailIntent.ToggleFavorite) },
-                        favoriteAvailable = state.server?.kind?.capabilities()?.favorites != false,
+                        favoriteAvailable =
+                            state.server
+                                ?.kind
+                                ?.capabilities()
+                                ?.favorites != false,
                         // A series is every episode's watched state and resume point in one press,
                         // so it is asked first, as on the phone; a film or an episode changes at once.
                         onTogglePlayed = {
