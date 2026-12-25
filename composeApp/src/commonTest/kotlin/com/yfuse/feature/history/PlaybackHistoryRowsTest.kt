@@ -397,6 +397,70 @@ class PlaybackHistoryRowsTest {
     }
 
     @Test
+    fun wideHistoryWithholdsPostersUntilSeriesArtworkIsKnown() {
+        val entry = episode("tmdb:7/s1e1", "one", 10)
+        val session = LocalViewingSession("s", entry.media, posterItemId = "series", startedAtEpochMs = 1)
+        val pending = PlaybackHistoryRow(entry, session, first)
+        assertTrue(playbackHistoryPosterUrls(pending).first()!!.contains("/Items/series/Images/Primary"))
+        assertTrue(playbackHistoryWideUrls(pending).filterNotNull().isEmpty())
+
+        val artwork = pending.catalogItem()!!.copy(backdropPath = "/wide.jpg", posterPath = "/poster.jpg")
+        val known = playbackHistoryWideUrls(pending.copy(artwork = artwork)).filterNotNull()
+        assertTrue(known.single().endsWith("/wide.jpg"))
+
+        val item =
+            BaseItemDto(
+                Id = "one",
+                Type = "Episode",
+                SeriesId = "series",
+                BackdropImageTags = listOf("still"),
+            ).toMediaDetail()
+        val series = BaseItemDto(Id = "series", Type = "Series", BackdropImageTags = listOf("wide")).toMediaDetail()
+        val loaded = pending.copy(metadata = PlaybackHistoryMetadata(item, series), metadataLoaded = true)
+        val urls = playbackHistoryWideUrls(loaded).filterNotNull()
+        assertTrue(urls.first().contains("/Items/series/Images/Backdrop/0"))
+        assertTrue(urls.drop(1).any { it.contains("/Items/series/Images/Primary") })
+    }
+
+    @Test
+    fun wideHistoryFallsBackToPostersAfterLookupFailureOrWithoutAServerItem() {
+        val entry = episode("tmdb:7/s1e1", "one", 10)
+        val failed = PlaybackHistoryRow(entry, null, first, metadataLoaded = true)
+        assertTrue(playbackHistoryWideUrls(failed).filterNotNull().first().contains("/Items/one/Images/Primary"))
+
+        val media = entry.media.copy(serverId = null, serverItemId = null, posterPath = "/local.jpg")
+        val local = entry.copy(media = media)
+        val row = PlaybackHistoryRow(local, null, null)
+        assertTrue(playbackHistoryWideUrls(row).filterNotNull().first().endsWith("/local.jpg"))
+        val noItem = row.copy(entry = local.copy(media = media.copy(serverId = first.id)), server = first)
+        assertEquals(playbackHistoryWideUrls(row), playbackHistoryWideUrls(noItem))
+    }
+
+    @Test
+    fun wideHistoryUsesOnlyPlexArtworkWhenTheServerIsPlex() {
+        val entry = episode("tmdb:7/s1e1", "one", 10)
+        val server = first.copy(kind = MediaServerKind.Plex)
+        val item = BaseItemDto(Id = "one", Type = "Episode", SeriesId = "series").toMediaDetail()
+        val series =
+            BaseItemDto(
+                Id = "series",
+                Type = "Series",
+                ImageTags = mapOf("Primary" to "plex:/library/metadata/9/thumb"),
+            ).toMediaDetail()
+
+        fun urls(tag: String?): List<String> {
+            val metadata = PlaybackHistoryMetadata(item, series.copy(backdropTag = tag))
+            val row = PlaybackHistoryRow(entry, null, server, metadata, metadataLoaded = true)
+            return playbackHistoryWideUrls(row).filterNotNull()
+        }
+
+        assertTrue(urls(null).single().contains("/photo/:/transcode"))
+        val images = urls("plex:/library/metadata/9/art/series-wide")
+        assertTrue(images.first().contains("/photo/:/transcode") && images.first().contains("series-wide"))
+        assertTrue(images.none { it.contains("/Items/") })
+    }
+
+    @Test
     fun renamedServersResolveByAliasAndPlexArtworkNeverUsesAnEmbyEndpoint() {
         val renamed = first.copy(id = "new", previousIds = setOf("first"), kind = MediaServerKind.Plex)
         val entry = episode("tmdb:7/s1e1", "a", 10)

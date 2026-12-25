@@ -487,12 +487,7 @@ private fun HistoryItem(
     modifier: Modifier = Modifier,
 ) {
     val key = component.metadataKey(row)
-    val rowMetadata =
-        remember(component, key) {
-            component.metadata.map { cache -> cache[key] to cache.containsKey(key) }.distinctUntilChanged()
-        }
-    val loaded by rowMetadata.collectAsState(component.metadata.value.let { it[key] to it.containsKey(key) })
-    val enriched = rememberHistoryArtwork(component, row.copy(metadata = loaded.first, metadataLoaded = loaded.second))
+    val enriched = rememberHistoryArtwork(component, row, key)
     val sharedKey = key?.let { MediaSharedElementKey(it.serverId, it.itemId) }
     val link = row.entry.media.isStreamLink
     val play: (() -> Unit)? =
@@ -624,7 +619,24 @@ internal fun historyGridKeys(
 internal fun rememberHistoryArtwork(
     component: PlaybackHistoryComponent,
     row: PlaybackHistoryRow,
+    metadataKey: PlaybackHistoryMetadataKey? = component.metadataKey(row),
 ): PlaybackHistoryRow {
+    // Both the library rail and the full history can paint this item as soon as its detail arrives.
+    // Only list deduplication needs to wait for scrolling to settle.
+    if (metadataKey != null) {
+        return androidx.compose.runtime.key(component, metadataKey) {
+            val metadata =
+                remember {
+                    component.metadata
+                        .map { cache -> cache[metadataKey] to cache.containsKey(metadataKey) }
+                        .distinctUntilChanged()
+                }
+            val loaded by metadata.collectAsState(
+                component.metadata.value.let { it[metadataKey] to it.containsKey(metadataKey) },
+            )
+            row.copy(metadata = loaded.first, metadataLoaded = loaded.second)
+        }
+    }
     if (row.entry.media.serverId != null || row.entry.media.posterPath != null || !LocalRouteVisible.current) return row
     return androidx.compose.runtime.key(component, component.personal.scopeToken, row.entry.identity) {
         val artwork by produceState<com.yfuse.core.model.TmdbItem?>(null) {

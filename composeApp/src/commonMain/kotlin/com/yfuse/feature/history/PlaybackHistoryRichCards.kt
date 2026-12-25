@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.data.plexArtworkPath
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -54,6 +55,7 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
+import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
 import java.time.Instant
@@ -351,6 +353,27 @@ internal fun PlaybackHistoryRichRowCard(
     }
 }
 
+/** A cropped portrait placeholder would zoom back out as soon as the library backdrop arrives. */
+internal fun playbackHistoryWideUrls(row: PlaybackHistoryRow): List<String?> {
+    val server = row.server
+    val detail = row.metadata?.series ?: row.metadata?.item
+    val backdrop =
+        if (server != null &&
+            detail != null &&
+            (server.kind != MediaServerKind.Plex || detail.backdropTag.plexArtworkPath() != null)
+        ) {
+            EmbyImages.backdrop(server.baseUrl, detail, 640, server.accessToken)
+        } else {
+            null
+        }
+    val catalog = TmdbImages.backdrop(row.artwork?.backdropPath, "w780")
+    val backdrops = listOfNotNull(backdrop, catalog)
+    // On failure or without a server item there is no reason to delay the poster fallback.
+    val itemId = row.entry.media.serverItemId
+    if (server != null && !itemId.isNullOrBlank() && detail == null && !row.metadataLoaded) return backdrops
+    return backdrops + playbackHistoryPosterUrls(row)
+}
+
 /** Keep the action above the text block even on a two-column phone grid. */
 @Composable
 internal fun PlaybackHistoryGridTile(
@@ -368,19 +391,7 @@ internal fun PlaybackHistoryGridTile(
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current.accent
     val entry = row.entry
-    val urls =
-        remember(row, wide) {
-            val server = row.server
-            val detail = row.metadata?.series ?: row.metadata?.item
-            val backdrop =
-                if (wide && server != null && detail != null) {
-                    EmbyImages.backdrop(server.baseUrl, detail, 640, server.accessToken)
-                } else {
-                    null
-                }
-            val catalog = if (wide) TmdbImages.backdrop(row.artwork?.backdropPath, "w780") else null
-            listOfNotNull(backdrop, catalog) + playbackHistoryPosterUrls(row)
-        }
+    val urls = remember(row, wide) { if (wide) playbackHistoryWideUrls(row) else playbackHistoryPosterUrls(row) }
     val shape = AppShapes.card
     val cardBorder = palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
     val tileMenu =

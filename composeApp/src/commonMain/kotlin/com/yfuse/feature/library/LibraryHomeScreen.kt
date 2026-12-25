@@ -530,11 +530,11 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                 }
 
                                 if (recent.isNotEmpty()) {
-                                    waveItem(
-                                        key = "library-recent-history",
-                                        topSpacing = if (artworkVisible) 8.dp else Dimens.sectionGap,
-                                    ) {
-                                        RecentHistoryShelf(component, recent)
+                                    motionItem(key = "library-recent-history") {
+                                        val spacing = if (artworkVisible) 8.dp else Dimens.sectionGap
+                                        Box(Modifier.padding(top = spacing)) {
+                                            RecentHistoryShelf(component, recent)
+                                        }
                                     }
                                 }
                                 val historyLiftMenu: (MediaItem) -> LiftMenu = { item ->
