@@ -17,10 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos-arm64:
-    name: macOS arm64 (YCore HDR/Dolby + DMG + First Frame)
-    runs-on: macos-15
-    timeout-minutes: 30
+  apple-macos-and-ios:
+    name: Apple arm64 (macOS YCore/DMG + iOS YCore/SwiftPM/Xcode)
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,35 +30,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Verify metadata and Apple HDR structure
+      - name: Verify metadata and Apple HDR/iOS structure
         run: |
           set -euo pipefail
           python3 scripts/release_metadata.py
           python3 scripts/verify-apple-hdr-ios.py
-      - name: Build macOS YCore native, run tests, and package DMG
-        run: |
-          set -euo pipefail
-          chmod +x gradlew
-          bash scripts/build-macos-dmg.sh
-      - name: Verify DMG, architecture, Keychain and first video frame
-        run: |
-          set -euo pipefail
-          version=$(sed -n 's/^VERSION_NAME=//p' version.properties)
-          mkdir -p dist-macos
-          path="dist-macos/Yfuse-$version-arm64.dmg"
-          cp "macosApp/build/compose/binaries/main/dmg/Yfuse-$version.dmg" "$path"
-          YFUSE_SMOKE_KEYCHAIN=1 bash scripts/verify-macos-dmg.sh "$path"
-
-  ios-simulator:
-    name: iOS Simulator (YCore iOS + SwiftPM + Xcode)
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify Apple HDR & iOS structure
-        run: python3 scripts/verify-apple-hdr-ios.py
       - name: Build ycore-native for iOS Simulator (arm64)
         run: |
           set -euo pipefail
@@ -73,12 +49,11 @@ jobs:
           test -f build/ycore-ios/libycore.a
       - name: Run YfuseIOSCore SwiftPM unit tests
         run: swift test --package-path iosApp
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        run: xcodegen generate --spec iosApp/project.yml
-      - name: Build YfuseIOS for iOS Simulator (unsigned)
+      - name: Install XcodeGen and build YfuseIOS for iOS Simulator (unsigned)
         run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec iosApp/project.yml
           xcodebuild \
             -project iosApp/YfuseIOS.xcodeproj \
             -scheme YfuseIOS \
@@ -86,6 +61,19 @@ jobs:
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build-for-testing
+      - name: Build macOS YCore native (HDR/Dolby), run tests, and package DMG
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          bash scripts/build-macos-dmg.sh
+      - name: Verify macOS DMG, architecture, Keychain and first video frame
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^VERSION_NAME=//p' version.properties)
+          mkdir -p dist-macos
+          path="dist-macos/Yfuse-$version-arm64.dmg"
+          cp "macosApp/build/compose/binaries/main/dmg/Yfuse-$version.dmg" "$path"
+          YFUSE_SMOKE_KEYCHAIN=1 bash scripts/verify-macos-dmg.sh "$path"
 
   windows-x64:
     name: Windows x64 (YCore MF DLL + DPAPI + windowsApp Tests)
