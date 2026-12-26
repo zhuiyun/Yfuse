@@ -130,6 +130,9 @@ data class MacAppSnapshot(
     val autoSkip: Boolean = false,
     val onlineMarkers: Boolean = false,
     val autoUpdate: Boolean = true,
+    val hdrOutput: Boolean = true,
+    val dolbyVisionOutput: Boolean = true,
+    val spatialAudioOutput: Boolean = true,
     val viewingSessions: List<com.yfuse.core.personal.LocalViewingSession> = emptyList(),
     val appearance: MacAppearance = MacAppearance(),
 ) {

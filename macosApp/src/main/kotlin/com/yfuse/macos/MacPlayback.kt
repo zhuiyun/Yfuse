@@ -55,6 +55,9 @@ internal data class PlayerSample(
     val playing: Boolean,
     val buffering: Boolean,
     val frame: Boolean,
+    val audioVerified: Boolean = false,
+    val dolbyVisionVerified: Boolean = false,
+    val dolbyAtmosVerified: Boolean = false,
 ) {
     val ended get() = phase == 3L
     val closed get() = phase == -1L
@@ -96,6 +99,8 @@ internal interface PlayerPort {
 
     fun setVolume(volume: Float, muted: Boolean) = Unit
 
+    fun setHdrPreferences(hdr: AppleHdrNegotiation) = Unit
+
     fun close()
 }
 
@@ -108,7 +113,17 @@ internal object DesktopPlayer : PlayerPort {
 
     override fun poll(duration: Long) =
         MacNative.state().let {
-            PlayerSample(it[0], it[1], it[2].takeIf { n -> n > 0 } ?: duration, it[3] == 1L, it[4] == 1L, it[5] == 1L)
+            PlayerSample(
+                phase = it[0],
+                position = it[1],
+                duration = it[2].takeIf { n -> n > 0 } ?: duration,
+                playing = it[3] == 1L,
+                buffering = it[4] == 1L,
+                frame = it[5] == 1L,
+                audioVerified = it.size > 6 && it[6] == 1L,
+                dolbyVisionVerified = it.size > 7 && it[7] == 1L,
+                dolbyAtmosVerified = it.size > 8 && it[8] == 1L,
+            )
         }
 
     override fun seek(ms: Long) = MacNative.seek(ms)
@@ -118,6 +133,9 @@ internal object DesktopPlayer : PlayerPort {
     override fun setSpeed(speed: Float) = MacNative.setSpeed(speed)
 
     override fun setVolume(volume: Float, muted: Boolean) = MacNative.setVolume(volume, muted)
+
+    override fun setHdrPreferences(hdr: AppleHdrNegotiation) =
+        MacNative.setHdrPreferences(hdr.hdrEnabled, hdr.dolbyVisionEnabled, hdr.spatialAudioEnabled)
 
     override fun close() = MacNative.close()
 }
@@ -192,14 +210,16 @@ internal class MacPlayback(
         record: (MacHistoryEntry) -> Unit,
         message: (String) -> Unit,
         observe: (PlayerSample, Long, Long) -> Unit = { _, _, _ -> },
+        hdr: AppleHdrNegotiation = AppleHdrNegotiation(),
     ) = coroutineScope {
         require(item.serverId == server.id && !item.isSeries)
+        player.setHdrPreferences(hdr)
         var markers = markerList(item, emptyList())
         val query =
             launch {
                 if (skip && lookup) markers = markerList(item, withTimeoutOrNull(6000) { online(item) }.orEmpty())
             }
-        var stream = emby.stream(server, item, false)
+        var stream = emby.stream(server, item, false, hdr)
         var previous: PlayerSample? = null
         val events = Channel<Pair<String, PlayerSample>>(Channel.UNLIMITED)
 
@@ -248,7 +268,7 @@ internal class MacPlayback(
                     if (previous == null && !stream.transcode) {
                         player.close()
                         message("正在切换到服务器转码")
-                        stream = emby.stream(server, item, true)
+                        stream = emby.stream(server, item, true, hdr)
                         open()
                         opened = System.nanoTime()
                         continue

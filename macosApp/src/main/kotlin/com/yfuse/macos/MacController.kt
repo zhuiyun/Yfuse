@@ -423,6 +423,9 @@ internal class MacController(
         playJob =
             task {
                 try {
+                    DesktopPlayer.setHdrPreferences(
+                        AppleHdrNegotiation(data.hdrOutput, data.dolbyVisionOutput, data.spatialAudioOutput),
+                    )
                     playStreamLink(link) { status = "正在播放外部链接" }
                     if (status.startsWith("正在播放")) status = "已结束播放"
                 } finally {
@@ -462,6 +465,7 @@ internal class MacController(
                     val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
                     val epoch = authVersion
                     val tracker = MacViewingTracker(media)
+                    val hdr = AppleHdrNegotiation(data.hdrOutput, data.dolbyVisionOutput, data.spatialAudioOutput)
                     playback.run(
                         server,
                         media,
@@ -472,6 +476,7 @@ internal class MacController(
                         record = { entry -> change { it.recordLocalPlayback(entry, tracker.snapshot(entry.completed)) } },
                         message = { status = it },
                         observe = tracker::observe,
+                        hdr = hdr,
                     )
                     if (status.startsWith("正在播放")) status = "已结束播放"
                 } finally {

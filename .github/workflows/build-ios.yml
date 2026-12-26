@@ -1,0 +1,60 @@
+name: Build iOS (Simulator + SwiftPM + YCore)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "iosApp/**"
+      - "ycore-native/**"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
+    paths:
+      - "iosApp/**"
+      - "ycore-native/**"
+      - ".github/workflows/build-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Apple HDR & iOS structure
+        run: python3 scripts/verify-apple-hdr-ios.py
+
+      - name: Build ycore-native for iOS Simulator (arm64)
+        run: |
+          cmake -S ycore-native -B build/ycore-ios \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DYCORE_IOS=ON \
+            -DYCORE_BUILD_TESTS=OFF
+          cmake --build build/ycore-ios --target ycore --parallel
+          test -f build/ycore-ios/libycore.a
+
+      - name: Run YfuseIOSCore SwiftPM unit tests
+        run: swift test --package-path iosApp
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec iosApp/project.yml
+
+      - name: Build YfuseIOS for iOS Simulator (unsigned)
+        run: |
+          xcodebuild \
+            -project iosApp/YfuseIOS.xcodeproj \
+            -scheme YfuseIOS \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build-for-testing

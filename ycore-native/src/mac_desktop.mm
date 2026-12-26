@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 #include "ycore/ycore.h"
+#include "ycore/ycore_apple.h"
+#include "apple_hdr_dolby.h"
 
 static void onMain(dispatch_block_t action) {
     if (NSThread.isMainThread) action();
@@ -21,53 +23,6 @@ static NSString *text(JNIEnv *env, jstring value) {
     return s;
 }
 
-static int64_t millis(CMTime t) {
-    double seconds = CMTimeGetSeconds(t);
-    return std::isfinite(seconds) && seconds > 0 ? (int64_t)(seconds * 1000) : 0;
-}
-
-static NSDictionary<NSString *, NSString *> *parseHeaders(const char *headersJson) {
-    if (!headersJson || headersJson[0] == '\0') return nil;
-    NSData *data = [NSData dataWithBytes:headersJson length:std::strlen(headersJson)];
-    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![parsed isKindOfClass:[NSDictionary class]]) return nil;
-    NSMutableDictionary<NSString *, NSString *> *headers = [NSMutableDictionary dictionary];
-    [(NSDictionary *)parsed enumerateKeysAndObjectsUsingBlock:^(id key, id val, BOOL *stop) {
-        (void)stop;
-        if ([key isKindOfClass:[NSString class]] && [val isKindOfClass:[NSString class]]) {
-            headers[(NSString *)key] = (NSString *)val;
-        }
-    }];
-    return headers.count > 0 ? headers : nil;
-}
-
-static int32_t classifyAvError(NSError *error) {
-    if (!error) return YCORE_FAILURE_UNKNOWN;
-    if ([error.domain isEqualToString:NSURLErrorDomain]) {
-        if (error.code == NSURLErrorUserAuthenticationRequired || error.code == NSURLErrorNoPermissionsToReadFile) {
-            return YCORE_FAILURE_AUTHORIZATION;
-        }
-        return YCORE_FAILURE_NETWORK;
-    }
-    if ([error.domain isEqualToString:AVFoundationErrorDomain]) {
-        switch (error.code) {
-            case AVErrorFileFormatNotRecognized:
-            case AVErrorFileFailedToParse:
-                return YCORE_FAILURE_CONTAINER;
-            case AVErrorDecoderNotFound:
-            case AVErrorDecoderTemporarilyUnavailable:
-            case AVErrorDecodeFailed:
-                return YCORE_FAILURE_DECODER;
-            case AVErrorContentIsProtected:
-            case AVErrorApplicationIsNotAuthorized:
-                return YCORE_FAILURE_DRM;
-            default:
-                break;
-        }
-    }
-    return YCORE_FAILURE_UNKNOWN;
-}
-
 @interface YFMovie : NSObject <NSWindowDelegate>
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) AVPlayerView *view;
@@ -77,6 +32,8 @@ static int32_t classifyAvError(NSError *error) {
 @property(nonatomic, copy) NSString *title;
 @property(nonatomic) BOOL closed, ended, seenFrame;
 @property(nonatomic) ycore_session_t *session;
+@property(nonatomic) ycore_apple_display_caps_t displayCaps;
+@property(nonatomic) ycore_apple_hdr_preferences_t hdrPrefs;
 @end
 
 @implementation YFMovie
@@ -89,27 +46,39 @@ static int32_t classifyAvError(NSError *error) {
     ycore_session_set_speed(self.session, button.selectedItem.tag / 100.f);
 }
 - (void)showMovie:(NSURL *)url headers:(NSDictionary<NSString *, NSString *> *)headers start:(int64_t)start {
+    ycore_apple_display_caps_t caps = {};
+    caps.struct_size = sizeof(caps);
+    ycore_apple_query_display_caps(&caps);
+    self.displayCaps = caps;
+
     NSDictionary *options = headers.count > 0 ? @{AVURLAssetHTTPHeaderFieldsKey: headers} : nil;
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:options];
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
-    self.probe = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:nil];
-    [item addOutput:self.probe];
+    self.probe = ycore_apple_create_frame_probe(&caps);
+    if (self.probe) [item addOutput:self.probe];
     self.player = [AVPlayer playerWithPlayerItem:item];
+    ycore_apple_configure_player_item(self.player, item, &self.hdrPrefs);
+
     self.view = [[AVPlayerView alloc] initWithFrame:NSMakeRect(0, 0, 960, 540)];
     self.view.controlsStyle = AVPlayerViewControlsStyleFloating;
     self.view.showsFullScreenToggleButton = YES;
+    self.view.allowsPictureInPicturePlayback = YES;
     self.view.player = self.player;
+
     self.window = [[NSWindow alloc] initWithContentRect:self.view.bounds
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable |
         NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
     self.window.releasedWhenClosed = NO;
     self.window.delegate = self;
     self.window.title = self.title;
+    // Allow extended dynamic range (EDR) composition on ProMotion / XDR / external HDR displays.
+    self.window.colorSpace = [NSColorSpace extendedSRGBColorSpace];
     self.window.contentView = self.view;
     self.window.contentMinSize = NSMakeSize(440, 250);
     self.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
-    NSPopUpButton *rates = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,92,26) pullsDown:NO];
-    for (NSNumber *rate in @[@50,@75,@100,@125,@150,@175,@200]) {
+
+    NSPopUpButton *rates = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 92, 26) pullsDown:NO];
+    for (NSNumber *rate in @[@50, @75, @100, @125, @150, @175, @200]) {
         [rates addItemWithTitle:[NSString stringWithFormat:@"%g×", rate.doubleValue / 100]];
         rates.lastItem.tag = rate.integerValue;
     }
@@ -122,6 +91,7 @@ static int32_t classifyAvError(NSError *error) {
     [self.window addTitlebarAccessoryViewController:accessory];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
+
     __weak YFMovie *weakSelf = self;
     self.endObserver = [NSNotificationCenter.defaultCenter
         addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item
@@ -129,13 +99,20 @@ static int32_t classifyAvError(NSError *error) {
             (void)note;
             weakSelf.ended = YES;
         }];
-    if (start > 0) [self.player seekToTime:CMTimeMake(start, 1000)
-        toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+    if (start > 0) {
+        [self.player seekToTime:CMTimeMake(start, 1000)
+                toleranceBefore:kCMTimeZero
+                 toleranceAfter:kCMTimeZero];
+    }
 }
 - (void)shutdown {
     if (self.endObserver) [NSNotificationCenter.defaultCenter removeObserver:self.endObserver];
     self.endObserver = nil;
     [self.player pause];
+    if (self.probe && self.player.currentItem) {
+        [self.player.currentItem removeOutput:self.probe];
+    }
+    self.probe = nil;
     self.view.player = nil;
     [self.player replaceCurrentItemWithPlayerItem:nil];
     self.window.delegate = nil;
@@ -146,11 +123,13 @@ static int32_t classifyAvError(NSError *error) {
 
 // Single active video. All YCore session access and AppKit callbacks run on the main queue.
 static YFMovie *movie;
+static ycore_apple_hdr_preferences_t macHdrPrefs = {1, 1, 1};
+
 static YFMovie *owner(void *ctx) { return (__bridge YFMovie *)ctx; }
 static int32_t openMovie(void *ctx, const ycore_media_request_t *req) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:req->uri]];
     if (!url) return YCORE_ERROR_INVALID_ARGUMENT;
-    [owner(ctx) showMovie:url headers:parseHeaders(req->headers_json) start:req->start_position_ms];
+    [owner(ctx) showMovie:url headers:ycore_apple_parse_headers_json(req->headers_json) start:req->start_position_ms];
     return YCORE_OK;
 }
 static int32_t startMovie(void *ctx) { [owner(ctx).player play]; return YCORE_OK; }
@@ -169,44 +148,64 @@ static int32_t pollMovie(void *ctx, ycore_state_t *s) {
     YFMovie *m = owner(ctx);
     AVPlayerItem *item = m.player.currentItem;
     CMTime now = m.player.currentTime;
-    if (!m.seenFrame && [m.probe hasNewPixelBufferForItemTime:now]) {
+    if (!m.seenFrame && m.probe && [m.probe hasNewPixelBufferForItemTime:now]) {
         CVPixelBufferRef frame = [m.probe copyPixelBufferForItemTime:now itemTimeForDisplay:nullptr];
         if (frame) {
             CVPixelBufferRelease(frame);
             m.seenFrame = YES;
+            // Remove frame probe immediately so AVPlayerView renders via native hardware EDR/Dolby path.
             [item removeOutput:m.probe];
             m.probe = nil;
         }
     }
-    int64_t buffered = 0;
-    for (NSValue *rangeValue in item.loadedTimeRanges) {
-        CMTimeRange range = rangeValue.CMTimeRangeValue;
-        int64_t endMs = millis(CMTimeRangeGetEnd(range));
-        if (endMs > buffered) buffered = endMs;
-    }
-    s->position_ms = millis(now);
-    s->duration_ms = millis(item.duration);
-    s->buffered_position_ms = buffered;
-    s->speed = m.player.rate > 0 ? m.player.rate : (m.player.defaultRate > 0 ? m.player.defaultRate : 1.0f);
-    s->playing = m.player.timeControlStatus == AVPlayerTimeControlStatusPlaying;
-    s->buffering = m.player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
-    s->video_output_verified = m.seenFrame;
-    if (item.status == AVPlayerItemStatusFailed || m.player.status == AVPlayerStatusFailed) {
-        NSError *err = item.error ?: m.player.error;
-        s->phase = YCORE_PHASE_FAILED;
-        s->failure_category = classifyAvError(err);
-        if (err.localizedDescription.UTF8String) {
-            std::strncpy(s->reason, err.localizedDescription.UTF8String, sizeof(s->reason) - 1);
-            s->reason[sizeof(s->reason) - 1] = '\0';
+    ycore_apple_display_caps_t caps = {};
+    caps.struct_size = sizeof(caps);
+    ycore_apple_query_display_caps(&caps);
+    if (m.window.screen) {
+        caps.potential_edr_headroom = static_cast<float>(m.window.screen.maximumPotentialExtendedDynamicRangeColorComponentValue);
+        caps.current_edr_headroom = static_cast<float>(m.window.screen.maximumExtendedDynamicRangeColorComponentValue);
+        if (caps.eligible_for_hdr && caps.potential_edr_headroom > 1.01f) {
+            caps.supports_dolby_vision = 1;
         }
-    } else if (m.ended) s->phase = YCORE_PHASE_ENDED;
-    else s->phase = m.seenFrame ? YCORE_PHASE_READY : YCORE_PHASE_PREPARING;
+    }
+    m.displayCaps = caps;
+    ycore_apple_populate_media_state(m.player, item, m.seenFrame, m.ended, &caps, &m.hdrPrefs, s);
     return YCORE_OK;
 }
 static void closeMovie(void *ctx) { [owner(ctx) shutdown]; }
 static void releaseMovie() {
     if (movie) ycore_session_destroy(movie.session);
     movie = nil;
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_displayCaps(JNIEnv *env, jobject) {
+    __block ycore_apple_display_caps_t caps = {};
+    caps.struct_size = sizeof(caps);
+    onMain(^{ ycore_apple_query_display_caps(&caps); });
+    jlong values[] = {
+        caps.eligible_for_hdr,
+        caps.supports_dolby_vision,
+        caps.supports_dolby_atmos,
+        static_cast<jlong>(std::llround(caps.potential_edr_headroom * 100.0)),
+        static_cast<jlong>(std::llround(caps.current_edr_headroom * 100.0)),
+        caps.hdr_mode_mask
+    };
+    jlongArray result = env->NewLongArray(6);
+    if (result) env->SetLongArrayRegion(result, 0, 6, values);
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setHdrPreferences(
+    JNIEnv *, jobject, jboolean hdrEnabled, jboolean dolbyVisionEnabled, jboolean spatialAudioEnabled) {
+    onMain(^{
+        macHdrPrefs.hdr_enabled = hdrEnabled ? 1 : 0;
+        macHdrPrefs.dolby_vision_enabled = dolbyVisionEnabled ? 1 : 0;
+        macHdrPrefs.spatial_audio_enabled = spatialAudioEnabled ? 1 : 0;
+        if (movie) {
+            movie.hdrPrefs = macHdrPrefs;
+            ycore_apple_configure_player_item(movie.player, movie.player.currentItem, &macHdrPrefs);
+        }
+    });
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_open(
@@ -220,13 +219,24 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_open(
             movie = [YFMovie new];
             movie.session = ycore_session_create();
             movie.title = name;
+            movie.hdrPrefs = macHdrPrefs;
+
+            ycore_apple_display_caps_t caps = {};
+            caps.struct_size = sizeof(caps);
+            ycore_apple_query_display_caps(&caps);
+            ycore_capabilities_t engineCaps =
+                YCORE_CAP_REMOTE_URL | YCORE_CAP_REQUEST_HEADERS |
+                YCORE_CAP_HARDWARE_VIDEO | YCORE_CAP_NATIVE_WINDOW;
+            if (caps.eligible_for_hdr && macHdrPrefs.hdr_enabled) engineCaps |= YCORE_CAP_HDR_OUTPUT;
+            if (caps.supports_dolby_vision && macHdrPrefs.dolby_vision_enabled) engineCaps |= YCORE_CAP_DOLBY_VISION_OUTPUT;
+            if (caps.supports_dolby_atmos && macHdrPrefs.spatial_audio_enabled) engineCaps |= YCORE_CAP_ENCODED_AUDIO_OUTPUT;
+
             ycore_engine_registration_t engine = {};
             engine.struct_size = sizeof(engine);
             engine.abi_version = YCORE_ABI_VERSION;
             engine.name = "YCore macOS";
             engine.route = YCORE_ROUTE_SYSTEM;
-            engine.capabilities = YCORE_CAP_REMOTE_URL | YCORE_CAP_REQUEST_HEADERS |
-                YCORE_CAP_HARDWARE_VIDEO | YCORE_CAP_NATIVE_WINDOW;
+            engine.capabilities = engineCaps;
             engine.context = (__bridge void *)movie;
             engine.vtable.struct_size = sizeof(engine.vtable);
             engine.vtable.abi_version = YCORE_ABI_VERSION;
@@ -258,11 +268,37 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_state(JNI
             ycore_session_get_state(movie.session, &state);
         }
     });
-    jlong values[] = {closed ? -1 : state.phase, state.position_ms, state.duration_ms, state.playing,
-                      state.buffering, state.video_output_verified};
-    jlongArray result = env->NewLongArray(6);
-    if (result) env->SetLongArrayRegion(result, 0, 6, values);
+    jlong values[] = {
+        closed ? -1 : state.phase,
+        state.position_ms,
+        state.duration_ms,
+        state.playing,
+        state.buffering,
+        state.video_output_verified,
+        state.audio_output_verified,
+        state.dolby_vision_output_verified,
+        state.dolby_atmos_output_verified
+    };
+    jlongArray result = env->NewLongArray(9);
+    if (result) env->SetLongArrayRegion(result, 0, 9, values);
     return result;
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_yfuse_macos_MacNative_diagnostics(JNIEnv *env, jobject) {
+    @autoreleasepool {
+        __block NSString *summary = @"";
+        onMain(^{
+            if (!movie) return;
+            ycore_state_t state = {};
+            state.struct_size = sizeof(state);
+            state.abi_version = YCORE_ABI_VERSION;
+            if (ycore_session_get_state(movie.session, &state) == YCORE_OK) {
+                summary = [NSString stringWithFormat:@"%s | %s", state.decoder, state.renderer];
+            }
+        });
+        NSData *utf16 = [summary dataUsingEncoding:NSUTF16LittleEndianStringEncoding];
+        return env->NewString((const jchar *)utf16.bytes, (jsize)(utf16.length / 2));
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_seek(JNIEnv *, jobject, jlong ms) {

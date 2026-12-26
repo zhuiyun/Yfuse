@@ -110,6 +110,134 @@ internal data class StreamChoice(
 
 internal const val PAGE = 48
 
+internal data class AppleHdrNegotiation(
+    val hdrEnabled: Boolean = true,
+    val dolbyVisionEnabled: Boolean = true,
+    val spatialAudioEnabled: Boolean = true,
+)
+
+internal fun appleDeviceProfile(
+    clientName: String,
+    forceHls: Boolean,
+    hdr: AppleHdrNegotiation = AppleHdrNegotiation(),
+): JsonObject =
+    buildJsonObject {
+        put("Name", clientName)
+        val audioCodecs =
+            if (hdr.spatialAudioEnabled) {
+                "aac,ac3,eac3,alac,flac,mp3"
+            } else {
+                "aac,alac,flac,mp3"
+            }
+        val videoCodecs = if (hdr.hdrEnabled) "hevc,h264,av1" else "h264,hevc"
+        putJsonArray("DirectPlayProfiles") {
+            if (!forceHls) {
+                addJsonObject {
+                    put("Container", "mp4,m4v,mov")
+                    put("Type", "Video")
+                    put("VideoCodec", videoCodecs)
+                    put("AudioCodec", audioCodecs)
+                }
+                addJsonObject {
+                    put("Container", "hls,m3u8")
+                    put("Type", "Video")
+                    put("VideoCodec", videoCodecs)
+                    put("AudioCodec", audioCodecs)
+                }
+            }
+        }
+        putJsonArray("TranscodingProfiles") {
+            if (hdr.hdrEnabled) {
+                // Apple AVFoundation requires fMP4 HLS segments for HEVC 10-bit HDR10, HLG, Dolby Vision & EAC3 Atmos.
+                addJsonObject {
+                    put("Type", "Video")
+                    put("Protocol", "hls")
+                    put("Context", "Streaming")
+                    put("Container", "mp4")
+                    put("VideoCodec", "hevc,h264")
+                    put("AudioCodec", if (hdr.spatialAudioEnabled) "eac3,ac3,aac" else "aac")
+                    put("SegmentLength", 6)
+                    put("MinSegments", 2)
+                    put("BreakOnNonKeyFrames", true)
+                }
+            }
+            addJsonObject {
+                put("Type", "Video")
+                put("Protocol", "hls")
+                put("Context", "Streaming")
+                put("Container", "ts")
+                put("VideoCodec", "h264")
+                put("AudioCodec", "aac")
+            }
+        }
+        putJsonArray("CodecProfiles") {
+            addJsonObject {
+                put("Type", "Video")
+                put("Codec", "hevc")
+                putJsonArray("Conditions") {
+                    addJsonObject {
+                        put("Condition", "LessThanEqual")
+                        put("Property", "VideoBitDepth")
+                        put("Value", if (hdr.hdrEnabled) "10" else "8")
+                        put("IsRequired", false)
+                    }
+                    val ranges =
+                        buildList {
+                            add("SDR")
+                            if (hdr.hdrEnabled) {
+                                add("HDR10")
+                                add("HLG")
+                                if (hdr.dolbyVisionEnabled) {
+                                    add("DOVI")
+                                    add("DOVIWithHDR10")
+                                    add("DOVIWithHLG")
+                                    add("DOVIWithSDR")
+                                    add("DOVIWithEL")
+                                    add("DOVIWithHDR10Plus")
+                                }
+                            }
+                        }.joinToString("|")
+                    addJsonObject {
+                        put("Condition", "EqualsAny")
+                        put("Property", "VideoRangeType")
+                        put("Value", ranges)
+                        put("IsRequired", false)
+                    }
+                    addJsonObject {
+                        put("Condition", "EqualsAny")
+                        put("Property", "VideoCodecTag")
+                        put("Value", if (hdr.dolbyVisionEnabled && hdr.hdrEnabled) "hvc1|dvh1|dvhe" else "hvc1")
+                        put("IsRequired", false)
+                    }
+                }
+            }
+            if (hdr.spatialAudioEnabled) {
+                addJsonObject {
+                    put("Type", "VideoAudio")
+                    put("Codec", "eac3,ac3")
+                    putJsonArray("Conditions") {
+                        addJsonObject {
+                            put("Condition", "LessThanEqual")
+                            put("Property", "AudioChannels")
+                            put("Value", "8")
+                            put("IsRequired", false)
+                        }
+                    }
+                }
+            }
+        }
+        putJsonArray("SubtitleProfiles") {
+            addJsonObject {
+                put("Format", "vtt")
+                put("Method", "Hls")
+            }
+            addJsonObject {
+                put("Format", "srt")
+                put("Method", "Encode")
+            }
+        }
+    }
+
 internal class MacEmbyClient(
     private val client: HttpClient = httpClient(),
 ) : AutoCloseable {
@@ -311,6 +439,7 @@ internal class MacEmbyClient(
         server: MacServerConfig,
         item: MacMediaItem,
         forceHls: Boolean,
+        hdr: AppleHdrNegotiation = AppleHdrNegotiation(),
     ): StreamChoice {
         require(item.serverId == server.id && !item.isSeries)
         val id = item.id.requireId()
@@ -324,43 +453,11 @@ internal class MacEmbyClient(
                             put("UserId", server.userId)
                             put("IsPlayback", true)
                             put("AutoOpenLiveStream", true)
-                            put("MaxStreamingBitrate", 80_000_000)
+                            put("MaxStreamingBitrate", 140_000_000)
                             put("EnableDirectPlay", !forceHls)
                             put("EnableDirectStream", !forceHls)
                             put("EnableTranscoding", true)
-                            putJsonObject("DeviceProfile") {
-                                put("Name", "Yfuse macOS")
-                                putJsonArray("DirectPlayProfiles") {
-                                    if (!forceHls) {
-                                        addJsonObject {
-                                            put("Container", "mp4,m4v,mov")
-                                            put("Type", "Video")
-                                            put("VideoCodec", "h264,hevc")
-                                            put("AudioCodec", "aac,ac3,eac3,alac")
-                                        }
-                                    }
-                                }
-                                putJsonArray("TranscodingProfiles") {
-                                    addJsonObject {
-                                        put("Type", "Video")
-                                        put("Protocol", "hls")
-                                        put("Context", "Streaming")
-                                        put("Container", "ts")
-                                        put("VideoCodec", "h264")
-                                        put("AudioCodec", "aac")
-                                    }
-                                }
-                                putJsonArray("SubtitleProfiles") {
-                                    addJsonObject {
-                                        put("Format", "vtt")
-                                        put("Method", "Hls")
-                                    }
-                                    addJsonObject {
-                                        put("Format", "srt")
-                                        put("Method", "Encode")
-                                    }
-                                }
-                            }
+                            put("DeviceProfile", appleDeviceProfile("Yfuse macOS", forceHls, hdr))
                         },
                     )
                 }.objectBody()
@@ -386,9 +483,9 @@ internal class MacEmbyClient(
                     if (!hls) {
                         fallback("Static", "true")
                     } else if (source.str("TranscodingUrl") == null) {
-                        fallback("VideoCodec", "h264")
-                        fallback("AudioCodec", "aac")
-                        fallback("SegmentContainer", "ts")
+                        fallback("VideoCodec", if (hdr.hdrEnabled) "hevc,h264" else "h264")
+                        fallback("AudioCodec", if (hdr.spatialAudioEnabled) "eac3,ac3,aac" else "aac")
+                        fallback("SegmentContainer", if (hdr.hdrEnabled) "mp4" else "ts")
                     }
                 }.buildString()
         return StreamChoice(url, session, sourceId, hls)

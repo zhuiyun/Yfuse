@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(ycore_native LANGUAGES C CXX)
 
-add_library(ycore SHARED src/ycore.cpp src/ycore_build.cpp)
+option(YCORE_IOS "Include the iOS YCore AVFoundation/EDR/Dolby backend" OFF)
+if(APPLE AND YCORE_IOS)
+    add_library(ycore STATIC src/ycore.cpp src/ycore_build.cpp)
+else()
+    add_library(ycore SHARED src/ycore.cpp src/ycore_build.cpp)
+endif()
+
 target_include_directories(ycore PUBLIC include)
 target_compile_features(ycore PUBLIC cxx_std_17)
 if(MSVC)
@@ -12,14 +18,29 @@ endif()
 target_compile_definitions(ycore PRIVATE YCORE_BUILDING_LIBRARY=1)
 set_target_properties(ycore PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 
-option(YCORE_MAC_DESKTOP "Include the macOS YCore playback and Keychain bridge" OFF)
+option(YCORE_MAC_DESKTOP "Include the macOS YCore playback, EDR HDR/Dolby, and Keychain bridge" OFF)
 if(APPLE AND YCORE_MAC_DESKTOP)
     enable_language(OBJCXX)
-    target_sources(ycore PRIVATE src/mac_desktop.mm)
-    target_include_directories(ycore PRIVATE "$ENV{JAVA_HOME}/include" "$ENV{JAVA_HOME}/include/darwin")
-    set_source_files_properties(src/mac_desktop.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
-    target_link_libraries(ycore PRIVATE "-framework AppKit" "-framework AVKit" "-framework AVFoundation"
+    target_sources(ycore PRIVATE src/apple_hdr_dolby.mm src/mac_desktop.mm)
+    target_include_directories(ycore PRIVATE src "$ENV{JAVA_HOME}/include" "$ENV{JAVA_HOME}/include/darwin")
+    set_source_files_properties(src/apple_hdr_dolby.mm src/mac_desktop.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+    target_link_libraries(ycore PRIVATE
+        "-framework AppKit" "-framework AVKit" "-framework AVFoundation"
+        "-framework AudioToolbox" "-framework CoreAudio"
         "-framework CoreMedia" "-framework CoreVideo" "-framework Security")
+endif()
+
+if(APPLE AND YCORE_IOS)
+    enable_language(OBJCXX)
+    target_sources(ycore PRIVATE src/apple_hdr_dolby.mm src/ios_player.mm)
+    target_include_directories(ycore PRIVATE src)
+    set_source_files_properties(src/apple_hdr_dolby.mm src/ios_player.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+    target_link_libraries(ycore PRIVATE
+        "-framework UIKit" "-framework AVKit" "-framework AVFoundation"
+        "-framework AudioToolbox" "-framework CoreMedia"
+        "-framework CoreVideo" "-framework QuartzCore" "-framework Security")
 endif()
 
 option(YCORE_WIN_DESKTOP "Include the Windows Media Foundation YCore backend" OFF)
@@ -30,7 +51,7 @@ if(WIN32 AND YCORE_WIN_DESKTOP)
 endif()
 
 option(YCORE_BUILD_TESTS "Build host-side YCore ABI tests" ON)
-if(YCORE_BUILD_TESTS)
+if(YCORE_BUILD_TESTS AND NOT YCORE_IOS)
     enable_testing()
     add_executable(ycore_test tests/ycore_test.cpp)
     target_link_libraries(ycore_test PRIVATE ycore)

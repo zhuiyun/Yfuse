@@ -253,9 +253,25 @@ internal fun Servers(app: MacController) {
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SettingsCard {
-                            Text("播放与更新", fontSize = 18.sp)
+                            Text("播放与 HDR / 杜比", fontSize = 18.sp)
                             Text("Yfuse  ${MacBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}", color = accent)
                             Text(app.ycore.detail, color = muted, fontSize = 13.sp)
+                            Text(
+                                "显示与音频能力：${app.ycore.displayCaps.summary}",
+                                color = muted,
+                                fontSize = 13.sp,
+                            )
+                            Setting("系统级 HDR 输出（EDR 动态元数据）", data.hdrOutput) { value ->
+                                app.change { it.copy(hdrOutput = value) }
+                            }
+                            if (data.hdrOutput) {
+                                Setting("杜比视界直通（Profile 5 / 8 · fMP4 HLS）", data.dolbyVisionOutput) { value ->
+                                    app.change { it.copy(dolbyVisionOutput = value) }
+                                }
+                            }
+                            Setting("空间音频与杜比全景声（EAC3 / 多声道）", data.spatialAudioOutput) { value ->
+                                app.change { it.copy(spatialAudioOutput = value) }
+                            }
                             Setting("自动跳过片头片尾", data.autoSkip) { value -> app.change { it.copy(autoSkip = value) } }
                             if (data.autoSkip) {
                                 Setting("使用 TheIntroDB / IntroDB 补充标记", data.onlineMarkers) { value ->

@@ -3,6 +3,8 @@
 - 合并云端 macOS 与 Windows x64 客户端分支，修复 Windows CI 对 KMP JUnit `[jvm]` 测试名后缀的校验问题。
 - 统一多平台 UI：macOS 接入与 Android、Windows 共享的 `YfuseTheme` 液态玻璃设计系统、底部浮空导航栏、个人片单、观影统计、外部直链播放弹窗及外观/无障碍设置；桌面端详情与确认弹窗统一使用 `GlassDialog`，修复亮色主题对比度与文案问题；同步校正 HarmonyOS 导航命名与播放器时间零填充。
 - 完善多平台 YCore 播放内核适配：macOS AVFoundation 后端新增自定义请求头、缓冲区间、错误分类与暂停/倍速/音量 JNI 控制；Windows Media Foundation 后端新增倍速、音量/静音、缓冲区间与错误分类，并升级 Windows 播放窗口为暗色影院控制栏与快捷键。
+- 适配 Apple 系统级 HDR / EDR、杜比视界与杜比全景声：新增跨 macOS/iOS 共享原生层（`ycore_apple.h` / `apple_hdr_dolby.mm`），检测系统 EDR 峰值、`AVPlayer.eligibleForHDRPlayback` / `availableHDRModes`、10-bit EDR 帧探测、`appliesPerFrameHDRDisplayMetadata` 及空间音频多声道输出；Emby/Jellyfin 协商升级为 fMP4 HLS（HEVC 10-bit + `dvh1|dvhe` + EAC3 8 声道），并在设置与诊断页提供实时开关与能力遥测。
+- 新增 iOS 客户端模块（`iosApp/`）：采用与多端一致的液态玻璃视觉体系与浮空胶囊导航栏，接入 iOS 钥匙串凭据存储、Emby/Jellyfin Apple HDR 协商、`ycore-native`（`YCORE_IOS=ON`）AVFoundation/AVKit 画中画与 HDR/杜比播放桥接、SwiftPM 单元测试及 iOS CI 工作流。
 - macOS 应用图标与导航栏使用 Android 默认的「水火既济」标志。
 
 3.1.8

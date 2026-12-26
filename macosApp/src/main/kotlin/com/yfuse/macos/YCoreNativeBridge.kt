@@ -3,12 +3,49 @@ package com.yfuse.macos
 import java.io.File
 import java.security.MessageDigest
 
+internal data class AppleDisplayCapabilities(
+    val eligibleForHdr: Boolean = false,
+    val supportsDolbyVision: Boolean = false,
+    val supportsDolbyAtmos: Boolean = false,
+    val potentialEdrHeadroom: Float = 1.0f,
+    val currentEdrHeadroom: Float = 1.0f,
+    val hdrModeMask: Int = 0,
+) {
+    val summary: String
+        get() =
+            buildList {
+                if (eligibleForHdr) {
+                    add("EDR %.2f×".format(potentialEdrHeadroom))
+                    if (supportsDolbyVision) add("杜比视界")
+                    else add("HDR10 / HLG")
+                } else {
+                    add("SDR 显示器")
+                }
+                if (supportsDolbyAtmos) add("空间音频 / 杜比全景声")
+            }.joinToString(" · ")
+
+    companion object {
+        fun fromNative(raw: LongArray?): AppleDisplayCapabilities {
+            if (raw == null || raw.size < 6) return AppleDisplayCapabilities()
+            return AppleDisplayCapabilities(
+                eligibleForHdr = raw[0] != 0L,
+                supportsDolbyVision = raw[1] != 0L,
+                supportsDolbyAtmos = raw[2] != 0L,
+                potentialEdrHeadroom = (raw[3] / 100f).coerceAtLeast(1.0f),
+                currentEdrHeadroom = (raw[4] / 100f).coerceAtLeast(1.0f),
+                hdrModeMask = raw[5].toInt(),
+            )
+        }
+    }
+}
+
 internal data class YCoreNativeStatus(
     val loaded: Boolean,
     val architecture: String,
     val libraryPath: String?,
     val sha256: String?,
     val detail: String,
+    val displayCaps: AppleDisplayCapabilities = AppleDisplayCapabilities(),
 )
 
 internal object YCoreNativeBridge {
@@ -29,12 +66,15 @@ internal object YCoreNativeBridge {
         val digest = runCatching { sha256Of(found) }.getOrNull()
         return runCatching {
             System.load(found.absolutePath)
+            val caps = runCatching { AppleDisplayCapabilities.fromNative(MacNative.displayCaps()) }
+                .getOrDefault(AppleDisplayCapabilities())
             YCoreNativeStatus(
                 loaded = true,
                 architecture = arch,
                 libraryPath = found.absolutePath,
                 sha256 = digest,
-                detail = "已加载原生内核 ($arch)",
+                detail = "已加载原生内核 ($arch) · ${caps.summary}",
+                displayCaps = caps,
             )
         }.getOrElse { error ->
             YCoreNativeStatus(
@@ -90,6 +130,14 @@ internal object YCoreNativeBridge {
 }
 
 internal object MacNative {
+    external fun displayCaps(): LongArray
+
+    external fun setHdrPreferences(
+        hdrEnabled: Boolean,
+        dolbyVisionEnabled: Boolean,
+        spatialAudioEnabled: Boolean,
+    )
+
     external fun open(
         uri: String,
         title: String,
@@ -97,6 +145,8 @@ internal object MacNative {
     ): Boolean
 
     external fun state(): LongArray
+
+    external fun diagnostics(): String
 
     external fun seek(ms: Long)
 

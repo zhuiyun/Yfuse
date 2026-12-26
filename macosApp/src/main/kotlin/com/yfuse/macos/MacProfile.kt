@@ -230,8 +230,11 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
                 Text("同步范围包含观看历史、续播点、收藏和想看。", color = muted)
             }
             Tab.Diagnostics -> {
+                val caps = app.ycore.displayCaps
                 Text("YCore · ${app.ycore.architecture}")
                 Text(app.ycore.detail, color = muted)
+                Text("系统 HDR / EDR：${if (caps.eligibleForHdr) "已支持 (%.2f× / 峰值 %.2f×)".format(caps.currentEdrHeadroom, caps.potentialEdrHeadroom) else "SDR"}")
+                Text("杜比视界：${if (caps.supportsDolbyVision) "显示器支持" else "未检测到"} · 杜比全景声 / 空间音频：${if (caps.supportsDolbyAtmos) "已支持" else "未检测到"}", color = muted)
                 app.ycore.sha256?.let { Text("SHA-256: $it", color = muted, style = AppTypography.caption.regular) }
                 Text("本次运行的动效次数 ${DesktopMotion.samples.get()}")
                 Text(if (app.savingError) "最近一次保存失败" else "未检测到保存错误")
