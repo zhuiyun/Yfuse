@@ -35,13 +35,13 @@ jobs:
           set -euo pipefail
           python3 scripts/release_metadata.py
           python3 scripts/verify-apple-hdr-ios.py
-      - name: Build ycore-native for iOS Simulator (arm64)
+      - name: Build ycore-native for iOS Simulator (arm64 + x86_64)
         run: |
           set -euo pipefail
           cmake -S ycore-native -B build/ycore-ios \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
             -DYCORE_IOS=ON \
             -DYCORE_BUILD_TESTS=OFF

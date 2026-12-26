@@ -67,11 +67,11 @@ final class IOSAppController: ObservableObject {
     init(
         emby: IOSEmbyClient = IOSEmbyClient(),
         store: IOSLocalStore = IOSLocalStore(fileURL: IOSLocalStore.defaultStateURL(), vault: AppleKeychainVault()),
-        player: YCoreIOSPlayerBridge = YCoreIOSPlayerBridge()
+        player: YCoreIOSPlayerBridge? = nil
     ) {
         self.emby = emby
         self.store = store
-        self.player = player
+        self.player = player ?? YCoreIOSPlayerBridge()
         self.snapshot = (try? store.load()) ?? IOSAppSnapshot()
         syncHDRPreferencesToPlayer()
     }
