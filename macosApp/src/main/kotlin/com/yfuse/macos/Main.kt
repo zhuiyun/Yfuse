@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,9 +30,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -45,6 +49,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,6 +59,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -82,14 +88,14 @@ internal enum class Tab(
     Servers("服务器与设置"),
 }
 
-internal val muted = Color(0xff9aaec5)
-internal val panel = Color(0xff182331)
+internal val muted = Color(0xffb4bfd2)
+internal val panel = Color(0xff171f2e)
 internal val accent = Color(0xff8bbdff)
 private val colors =
     darkColorScheme(
         primary = accent,
         onPrimary = Color(0xff072448),
-        background = Color(0xff0c121b),
+        background = Color(0xff090c13),
         surface = Color(0xff111a26),
         surfaceVariant = panel,
         onSurface = Color(0xffedf4ff),
@@ -121,6 +127,7 @@ fun main() =
                     if (fixture != null) {
                         check(app.ready && app.ycore.loaded)
                         withFrameNanos { }
+                        app.smokePages()
                         smokeTest(fixture)
                         check(app.shutdown())
                         exitApplication()
@@ -136,69 +143,53 @@ private fun DesktopHome(app: MacController) {
     val data = app.data
     val srv = data.active
     Surface(Modifier.fillMaxSize(), color = colors.background) {
-        Row {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xff162339), colors.background), endY = 850f),
+            ),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val compact = maxWidth < 1050.dp
             Column(
-                Modifier
-                    .width(210.dp)
-                    .fillMaxHeight()
-                    .background(colors.surface)
-                    .padding(18.dp),
+                Modifier.widthIn(max = 1520.dp).fillMaxSize().padding(horizontal = if (compact) 18.dp else 32.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Yfuse", fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                Text("macOS   ${MacBuildConfig.VERSION_NAME}", color = muted, fontSize = 12.sp)
-                Spacer(Modifier.height(28.dp))
-                Tab.entries.forEach { dest ->
-                    val active = app.tab == dest
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (active) Color(0xff203959) else Color.Transparent)
-                            .clickable(enabled = app.ready) {
-                                app.show(null)
-                                app.tab = dest
-                                if (dest == Tab.Library || dest == Tab.History || dest == Tab.Lists) app.sync()
-                                if (dest == Tab.Calendar) app.loadCalendar()
-                            }.padding(horizontal = 14.dp, vertical = 13.dp),
-                    ) {
-                        Text(dest.label, color = if (active) accent else Color.White, fontWeight = FontWeight.Medium)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                app.update?.let { u -> TextButton(onClick = { app.task { u.open() } }) { Text("下载新版 ${u.version}") } }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(panel)
-                        .clickable { app.tab = Tab.Servers }
-                        .padding(13.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(srv?.name ?: "添加服务器", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(srv?.counts() ?: "Emby / Jellyfin", color = muted, fontSize = 12.sp)
-                        Text(
-                            if (app.ycore.loaded) "YCore · ${app.ycore.architecture}" else "内核加载失败",
-                            fontSize = 12.sp,
-                            color = accent,
-                        )
-                        if (data.ducklogEnabled) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Yfuse", color = accent, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.glass(28).padding(4.dp)) {
+                        Tab.entries.forEach { dest ->
+                            val active = app.tab == dest
                             Text(
-                                if (app.syncing) "Ducklog 同步中…" else "Ducklog 已启用",
-                                fontSize = 12.sp,
-                                color = muted,
+                                dest.label,
+                                Modifier.clip(RoundedCornerShape(50))
+                                    .background(if (active) accent else Color.Transparent)
+                                    .clickable(enabled = app.ready) {
+                                        app.show(null)
+                                        app.tab = dest
+                                        if (dest == Tab.Library || dest == Tab.History || dest == Tab.Lists) app.sync()
+                                        if (dest == Tab.Calendar) app.loadCalendar()
+                                    }.padding(horizontal = if (compact) 12.dp else 19.dp, vertical = 9.dp),
+                                color = if (active) colors.onPrimary else Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { app.tab = Tab.Servers }, enabled = app.ready) {
+                        Text(srv?.name ?: "添加服务器", Modifier.widthIn(max = if (compact) 112.dp else 180.dp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-            }
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(horizontal = 26.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(app.tab.label, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(app.tab.label, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                            if (app.tab == Tab.Library && srv != null && !compact && app.update == null) {
+                                Text(srv.counts(), Modifier.padding(start = 12.dp), color = muted, fontSize = 12.sp)
+                            }
+                        }
                         if (app.status.isNotBlank()) {
                             Text(
                                 app.status,
@@ -209,6 +200,14 @@ private fun DesktopHome(app: MacController) {
                             )
                         }
                     }
+                    if (!app.ycore.loaded) {
+                        Text("内核加载失败", color = colors.error, fontSize = 12.sp)
+                    } else if (data.ducklogEnabled && (!compact || app.tab != Tab.Library)) {
+                        Text(if (app.syncing) "Ducklog 同步中…" else "Ducklog 已启用", color = muted, fontSize = 12.sp)
+                    }
+                    app.update?.let { u ->
+                        TextButton(onClick = { app.task { u.open() } }) { Text("下载新版 ${u.version}") }
+                    }
                     if (app.tab == Tab.Library && srv != null) {
                         OutlinedTextField(
                             app.query,
@@ -216,7 +215,7 @@ private fun DesktopHome(app: MacController) {
                             Modifier.width(245.dp),
                             singleLine = true,
                             placeholder = { Text("搜索电影和剧集") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(28.dp),
                             keyboardActions = KeyboardActions(onDone = { app.browse() }, onSearch = { app.browse() }),
                         )
                         TextButton(onClick = { app.browse() }) { Text("搜索") }
@@ -266,7 +265,11 @@ private fun Library(app: MacController) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (recent.isNotEmpty()) {
+            if (app.searchTerm.isBlank() && app.items.isNotEmpty()) {
+                val slides = app.items.take(6)
+                item(span = { GridItemSpan(maxLineSpan) }) { Feature(app, slides) }
+            }
+            if (app.searchTerm.isBlank() && recent.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,29 +282,7 @@ private fun Library(app: MacController) {
                         val row = rememberLazyListState()
                         LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(recent, key = { it.key }) { entry ->
-                                Row(
-                                    Modifier
-                                        .width(269.dp)
-                                        .height(107.dp)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(panel)
-                                        .clickable { app.play(entry.item()) },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Poster(app, entry.item(), Modifier.width(72.dp).fillMaxHeight())
-                                    Column(
-                                        Modifier.weight(1f).padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            "▶  ${entry.label()}   ${entry.item().episodeLabel}",
-                                            fontSize = 13.sp,
-                                            color = accent,
-                                        )
-                                        Progress(entry)
-                                    }
-                                }
+                                RecentCard(app, entry)
                             }
                         }
                         HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
@@ -311,8 +292,8 @@ private fun Library(app: MacController) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        if (app.query.isBlank()) "最近入库" else "搜索结果",
-                        fontSize = 19.sp,
+                        if (app.searchTerm.isBlank()) "最近入库" else "搜索结果 · ${app.searchTerm}",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (server == null) {
@@ -324,21 +305,7 @@ private fun Library(app: MacController) {
                 }
             }
             items(app.items, key = { it.key }) { item ->
-                Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { app.show(item) }) {
-                    Poster(app, item, Modifier.fillMaxWidth().aspectRatio(0.69f))
-                    Text(
-                        item.title,
-                        Modifier.padding(top = 9.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        listOfNotNull(if (item.isSeries) "剧集" else "电影", item.year?.toString()).joinToString(" · "),
-                        color = muted,
-                        fontSize = 13.sp,
-                    )
-                }
+                MediaTile(app, item)
             }
             if (app.hasMore) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -357,24 +324,27 @@ internal fun Poster(
     app: MacController,
     item: MacMediaItem,
     modifier: Modifier,
+    artwork: Artwork = Artwork.Poster,
 ) {
     val server = app.data.servers.find { it.id == item.serverId }
-    val bitmap by produceState<ImageBitmap?>(null, server?.id, item.imageId) {
-        value = null
-        if (server != null) {
-            try {
-                value =
-                    withContext(
-                        Dispatchers.IO,
-                    ) { SkiaImage.makeFromEncoded(app.emby.poster(server, item)).toComposeImageBitmap() }
-            } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
+    key(server?.id, item.imageId, artwork) {
+        val bitmap by produceState<ImageBitmap?>(null) {
+            if (server != null) {
+                try {
+                    value = withContext(Dispatchers.IO) {
+                        loadArtwork(artwork) { kind ->
+                            SkiaImage.makeFromEncoded(app.emby.poster(server, item, kind)).toComposeImageBitmap()
+                        }
+                    }
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                }
             }
         }
-    }
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xff20334b)), contentAlignment = Alignment.Center) {
-        bitmap?.let { Image(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: Text(item.title.take(1), fontSize = 25.sp, color = accent)
+        Box(modifier.clip(RoundedCornerShape(12.dp)).background(panel), contentAlignment = Alignment.Center) {
+            bitmap?.let { Image(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                ?: Text(item.title.take(1), fontSize = 25.sp, color = accent)
+        }
     }
 }
 
@@ -386,7 +356,7 @@ internal fun MacHistoryEntry.label() =
     }
 
 @Composable
-private fun Progress(entry: MacHistoryEntry) {
+internal fun Progress(entry: MacHistoryEntry) {
     LinearProgressIndicator(progress = {
         (entry.progressPercent / 100).toFloat().coerceIn(0f, 1f)
     }, modifier = Modifier.fillMaxWidth())
@@ -404,20 +374,27 @@ private fun Detail(
     val later = app.data.watchlist.any { it.matches(item) }
     AlertDialog(
         onDismissRequest = { app.show(null) },
-        title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        containerColor = colors.background,
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-                    Poster(app, item, Modifier.width(108.dp).height(155.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(item.year?.toString(), item.episodeLabel).joinToString(" "), color = accent)
-                        Text(
-                            item.overview.ifBlank { "暂无简介" },
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = 14.sp,
-                        )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(188.dp).glass()) {
+                    Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+                    Column(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf0090c13))))
+                            .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
+                    ) {
+                        Text(item.title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.facts(), color = Color.White, fontSize = 13.sp)
+                        if (history != null) Progress(history)
                     }
+                }
+                var expanded by remember(item.key) { mutableStateOf(false) }
+                Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                if (item.overview.isNotBlank()) {
+                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = {
@@ -428,7 +405,8 @@ private fun Detail(
                     }, enabled = item.key !in app.pending) { Text(if (later) "移出待看" else "加入待看") }
                 }
                 if (item.isSeries) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val seasons = rememberLazyListState()
+                    LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(choices.keys.toList()) { s ->
                             FilterChip(season == s, { season = s }, {
                                 Text(
@@ -443,7 +421,10 @@ private fun Detail(
                             })
                         }
                     }
-                    LazyColumn(Modifier.heightIn(max = 215.dp)) {
+                    HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
+                    val episodes = rememberLazyListState()
+                    LaunchedEffect(season) { episodes.scrollToItem(0) }
+                    LazyColumn(Modifier.heightIn(max = 215.dp), state = episodes) {
                         items(choices[season].orEmpty(), key = { it.key }) { ep ->
                             TextButton(
                                 onClick = { app.play(ep) },
@@ -485,7 +466,10 @@ private fun Detail(
 private fun History(app: MacController) {
     var clear by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-    val history = app.data.history.filter { it.title.contains(search, true) }
+    val groups = remember(app.data.history, search) {
+        app.data.history.filter { it.title.contains(search, true) }
+            .sortedByDescending { it.updatedAtEpochMs }.groupBy { it.day() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -499,40 +483,47 @@ private fun History(app: MacController) {
                 app.refresh()
                 app.sync()
             }) { Text("同步") }
-            TextButton(onClick = { clear = true }, enabled = history.isNotEmpty()) { Text("清空记录") }
+            TextButton(onClick = { clear = true }, enabled = groups.isNotEmpty()) { Text("清空记录") }
         }
-        if (history.isEmpty()) Text("暂无观看记录", color = muted)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(history, key = { it.key }) { entry ->
-                val item = entry.item()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(panel)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Poster(app, item, Modifier.width(62.dp).height(89.dp).clickable { app.show(item) })
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            (
-                                app.data.servers
-                                    .find { it.id == entry.serverId }
-                                    ?.name ?: "Ducklog"
-                            ) + "   " + item.episodeLabel,
-                            color = muted,
-                        )
-                        Progress(entry)
+        if (groups.isEmpty()) Text("暂无观看记录", color = muted)
+        val scroll = rememberLazyListState()
+        LaunchedEffect(search) { scroll.scrollToItem(0) }
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEach { (day, records) ->
+                    item { Text(if (day == java.time.LocalDate.now().toString()) "今天" else day, color = accent) }
+                    items(records, key = { it.key }) { entry ->
+                        val item = entry.item()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .glass()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Poster(app, item, Modifier.width(160.dp).height(90.dp).clickable { app.show(item) }, Artwork.Card)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    (
+                                        app.data.servers
+                                            .find { it.id == entry.serverId }
+                                            ?.name ?: "Ducklog"
+                                    ) + "   " + item.episodeLabel,
+                                    color = muted,
+                                )
+                                Progress(entry)
+                            }
+                            Button(onClick = { app.play(item) }, enabled = !app.playing) { Text("▶  ${entry.label()}") }
+                            TextButton(
+                                onClick = { app.change { it.removeHistory(listOf(entry), System.currentTimeMillis()) } },
+                            ) { Text("移除") }
+                        }
                     }
-                    Button(onClick = { app.play(item) }, enabled = !app.playing) { Text("▶  ${entry.label()}") }
-                    TextButton(
-                        onClick = { app.change { it.removeHistory(listOf(entry), System.currentTimeMillis()) } },
-                    ) { Text("移除") }
                 }
             }
+            VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
     if (clear) {
@@ -547,30 +538,27 @@ private fun History(app: MacController) {
 private fun Lists(app: MacController) {
     var fav by remember { mutableStateOf(true) }
     val data = app.data
-    val entries = if (fav)data.favorites else data.watchlist
+    val entries = if (fav) data.favorites else data.watchlist
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(fav, { fav = true }, { Text("收藏  ${data.favorites.size}") })
             FilterChip(!fav, { fav = false }, { Text("待看  ${data.watchlist.size}") })
         }
         if (entries.isEmpty()) Text("还没有添加作品", color = muted)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(entries, key = { it.key }) { item ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(
-                            RoundedCornerShape(12.dp),
-                        ).background(panel)
-                        .clickable { app.show(item) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+        key(fav) {
+            val grid = rememberLazyGridState()
+            Box(Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    GridCells.Adaptive(151.dp), Modifier.fillMaxSize(), state = grid,
+                    contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Poster(app, item, Modifier.width(50.dp).height(72.dp))
-                    Text(item.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { app.toggle(item, fav) }, enabled = item.key !in app.pending) { Text("移除") }
+                    items(entries, key = { it.key }) { item ->
+                        MediaTile(app, item) { app.toggle(item, fav) }
+                    }
                 }
+                VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
             }
         }
     }

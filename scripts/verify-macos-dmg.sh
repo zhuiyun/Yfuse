@@ -37,6 +37,7 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 cat "$work/smoke.log"
 wait "$pid"
+grep -q '^YFUSE_PAGES_OK' "$work/smoke.log"
 grep -q '^YFUSE_FIRST_FRAME_OK' "$work/smoke.log"
 grep -q '^YFUSE_SEEK_OK' "$work/smoke.log"
 if [[ "${YFUSE_SMOKE_KEYCHAIN:-}" == 1 ]]; then

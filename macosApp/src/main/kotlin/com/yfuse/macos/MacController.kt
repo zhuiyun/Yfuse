@@ -82,7 +82,8 @@ internal class MacController(
     private var authVersion = 0L
     private var favoriteVersion = 0L
     private var nextStart = 0
-    private var searchTerm = ""
+    var searchTerm by mutableStateOf("")
+        private set
     private val cloudLock = Mutex()
     private var writer = startWriter()
 
@@ -121,6 +122,13 @@ internal class MacController(
         }
         ready = true
         if (smoke) {
+            items = smokeMedia()
+            data = MacAppSnapshot(
+                history = items.drop(1).map { it.history() },
+                favorites = items,
+                watchlist = items.take(2),
+                calendar = listOf(calendarEntry("播放检查", "S01E01", "2026-12-26")),
+            )
             tab = Tab.Servers
             return
         }
@@ -179,6 +187,7 @@ internal class MacController(
         episodes = emptyList()
         calendar = emptyList()
         query = ""
+        searchTerm = ""
         items = emptyList()
         total = 0
         nextStart = 0

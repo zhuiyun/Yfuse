@@ -293,13 +293,14 @@ internal class MacEmbyClient(
     suspend fun poster(
         server: MacServerConfig,
         item: MacMediaItem,
+        artwork: Artwork = Artwork.Poster,
     ): ByteArray {
         require(server.id == item.serverId)
         val response =
             client
-                .get("${server.baseUrl}/Items/${item.imageId.requireId()}/Images/Primary") {
+                .get("${server.baseUrl}/Items/${item.imageId.requireId()}/Images/${artwork.path}") {
                     auth(server)
-                    parameter("maxWidth", 360)
+                    parameter("maxWidth", artwork.width)
                     parameter("quality", 86)
                 }.checked()
         require((response.contentLength() ?: 0) <= 4_194_304)

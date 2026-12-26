@@ -44,3 +44,37 @@ internal suspend fun smokeTest(file: String) =
             MacNative.close()
         }
     }
+
+// No configured server, network, or user artwork is needed to exercise the packaged layouts.
+internal fun smokeMedia() =
+    (1..12).map { n ->
+        MacMediaItem(
+            id = "demo$n",
+            serverId = "fixture",
+            title = "播放检查 · 第 $n 部",
+            type = if (n == 1) "Series" else "Movie",
+            overview = "简介与长标题排版检查。".repeat(12),
+            year = 2026,
+            playedPercentage = 42.0,
+            lastPlayed = 1_700_000_000_000L - n * 86_400_000L,
+        )
+    }
+
+internal suspend fun MacController.smokePages() {
+    check(System.getenv("YFUSE_MAC_SMOKE") != null)
+    suspend fun settle() {
+        repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+    }
+    for (page in Tab.entries) {
+        tab = page
+        settle()
+        if (page == Tab.Library) {
+            detail = items.first()
+            episodes = listOf(MacMediaItem("ep", "fixture", "第一集", "Episode", season = 1, episode = 1))
+            settle()
+            show(null)
+            settle()
+        }
+    }
+    println("YFUSE_PAGES_OK")
+}
