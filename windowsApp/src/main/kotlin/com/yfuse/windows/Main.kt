@@ -1,0 +1,522 @@
+package com.yfuse.windows
+
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import com.yfuse.core.designsystem.GlassSearchField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yfuse.app.LocalWideWindow
+import com.yfuse.core.designsystem.AppBackdrop
+import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.resolveDark
+import com.yfuse.core.designsystem.useDualPaneLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.yfuse.core.designsystem.AppIcons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
+
+internal val muted: Color @Composable get() = LocalPalette.current.sub
+internal val panel: Color @Composable get() = LocalPalette.current.card2
+internal val accent: Color @Composable get() = LocalAccentColors.current.accent
+internal val colors @Composable get() = MaterialTheme.colorScheme
+
+internal fun loadBrandMark(): ImageBitmap {
+    val bytes = checkNotNull(Tab::class.java.getResourceAsStream("/yfuse-mark.png")).use { it.readBytes() }
+    return SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}
+
+fun main() =
+    application {
+        check(System.getProperty("os.name").startsWith("Windows") || System.getenv("YFUSE_WINDOWS_SMOKE") == "1")
+        val scope = rememberCoroutineScope()
+        val fixture = System.getenv("YFUSE_WINDOWS_SMOKE")
+        val app = remember { WinController(scope, fixture != null) }
+        var closing by remember { mutableStateOf(false) }
+        val mark = remember { loadBrandMark() }
+        Window(
+            icon = remember(mark) { BitmapPainter(mark) },
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape &&
+                    app.detail == null && app.previous.isNotEmpty()
+                ) {
+                    app.back()
+                    true
+                } else false
+            },
+            onCloseRequest = {
+                if (!closing) {
+                    closing = true
+                    scope.launch {
+                        if (app.shutdown()) exitApplication()
+                        closing = false
+                    }
+                }
+            },
+            state = rememberWindowState(width = 1190.dp, height = 788.dp),
+            title = "Yfuse · ${WinBuildConfig.VERSION_NAME}",
+        ) {
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 630) }
+            LaunchedEffect(Unit) {
+                app.start()
+                if (fixture != null) {
+                    check(app.ready)
+                    withFrameNanos { }
+                    app.smokePages()
+                    println("YFUSE_WINDOWS_UI_SMOKE_OK")
+                    check(app.shutdown())
+                    exitApplication()
+                }
+            }
+            DesktopHome(app, mark)
+        }
+    }
+
+@Composable
+internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
+    YfuseTheme(
+        dark = app.themeMode.resolveDark(isSystemInDarkTheme()),
+        accessibility = app.accessibility,
+        glassStyle = app.glassStyle,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = useDualPaneLayout(maxWidth, maxHeight)
+            val backdrop = rememberBackdropState()
+            CompositionLocalProvider(LocalWideWindow provides wide, androidx.compose.material3.LocalContentColor provides LocalPalette.current.text) {
+                // Capture only the page, never the glass dock that samples it.
+                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                    Column(
+                        Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
+                            .padding(horizontal = if (wide) 20.dp else 0.dp, vertical = 10.dp)
+                            .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val settings = app.tab in settingsPages
+                        if (!settings) PageHeader(app, mark)
+                        if (app.savingError) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("保存失败，请检查Windows 凭据和磁盘权限。", color = colors.error)
+                                TextButton(onClick = app::retrySave) { Text("重新保存") }
+                            }
+                        }
+                        when {
+                            app.problem != null -> Text(app.problem.orEmpty(), color = colors.error)
+                            !app.ready -> LinearProgressIndicator()
+                            settings -> PersonalCenter(app)
+                            else -> key(app.tab) {
+                                when (app.tab) {
+                                    Tab.Library -> Library(app)
+                                    Tab.Home, Tab.Discover -> Showcase(app)
+                                    Tab.History -> Watching(app)
+                                    Tab.Calendar -> CalendarPane(app)
+                                    Tab.Servers -> Servers(app)
+                                    Tab.Search -> SearchPane(app)
+                                    else -> error("Unhandled page: ${app.tab}")
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
+                app.detail?.let { Detail(app, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Library(app: WinController) {
+    val recent = app.data.recent()
+    val server = app.data.active
+    if (server == null && recent.isEmpty() && app.items.isEmpty()) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
+            com.yfuse.core.designsystem.PageHint(
+                "还没有可用的服务器，添加一台就能在这里浏览媒体库",
+                actionContent = {
+                    com.yfuse.core.designsystem.PrimaryToolbarPill(
+                        icon = AppIcons.Add,
+                        label = "添加服务器",
+                        contentDescription = "添加服务器",
+                        onClick = { app.navigate(Tab.Servers, add = true) },
+                    )
+                },
+            )
+        }
+        return
+    }
+    val grid = rememberLazyGridState()
+    LaunchedEffect(server?.id, app.items.firstOrNull()?.key) { grid.scrollToItem(0) }
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(app.posterWidth.dp),
+            Modifier.fillMaxSize(),
+            state = grid,
+            contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (app.showFeature && app.searchTerm.isBlank() && app.items.isNotEmpty()) {
+                val slides = app.items.take(6)
+                item(span = { GridItemSpan(maxLineSpan) }) { Feature(app, slides) }
+            }
+            if (app.searchTerm.isBlank() && recent.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = {
+                                app.navigate(Tab.History)
+                            }) { Text("全部记录  ›") }
+                        }
+                        val row = rememberLazyListState()
+                        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(recent, key = { it.key }) { entry ->
+                                RecentCard(app, entry)
+                            }
+                        }
+                        HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
+                    }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (app.searchTerm.isBlank()) "最近入库" else "搜索结果 · ${app.searchTerm}",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (server == null) {
+                        Button(onClick = { app.navigate(Tab.Servers) }) { Text("连接媒体服务器") }
+                    } else if (!app.loading && app.items.isEmpty()) {
+                        Text("暂无可显示的作品", color = muted)
+                    }
+                    if (app.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+            items(app.items, key = { it.key }) { item ->
+                MediaTile(app, item)
+            }
+            if (app.hasMore) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedButton(onClick = {
+                        app.browse(true)
+                    }, enabled = !app.loading) { Text("加载更多 · 已显示 ${app.items.size} / ${app.total}") }
+                }
+            }
+        }
+        VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@Composable
+internal fun Poster(
+    app: WinController,
+    item: WinMediaItem,
+    modifier: Modifier,
+    artwork: Artwork = Artwork.Poster,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val server = app.data.servers.find { it.id == item.serverId }
+    key(server?.id, item.imageId, artwork) {
+        val bitmap by produceState<ImageBitmap?>(null) {
+            if (server != null) {
+                try {
+                    value = withContext(Dispatchers.IO) {
+                        loadArtwork(artwork) { kind ->
+                            SkiaImage.makeFromEncoded(app.emby.poster(server, item, kind)).toComposeImageBitmap()
+                        }
+                    }
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        }
+        Box(modifier.clip(RoundedCornerShape(12.dp)).background(panel), contentAlignment = Alignment.Center) {
+            val image = bitmap
+            if (image != null) {
+                Image(image, item.title, Modifier.fillMaxSize(), contentScale = contentScale)
+            } else {
+                val position = when (artwork) {
+                    Artwork.Feature -> Alignment.CenterEnd
+                    Artwork.Card -> Alignment.TopEnd
+                    Artwork.Poster -> Alignment.Center
+                }
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colors.primaryContainer, panel)))
+                    .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp), contentAlignment = position) {
+                    Icon(
+                        if (item.isSeries || item.isEpisode) AppIcons.Series else AppIcons.Movie, null,
+                        Modifier.size(if (artwork == Artwork.Feature) 76.dp else 28.dp),
+                        tint = muted.copy(alpha = .48f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun WinHistoryEntry.label() =
+    when {
+        completed -> "重播"
+        progressPercent > 0 -> "续播 ${progressPercent.toInt()}%"
+        else -> "播放"
+    }
+
+@Composable
+internal fun Progress(entry: WinHistoryEntry) {
+    LinearProgressIndicator(progress = {
+        (entry.progressPercent / 100).toFloat().coerceIn(0f, 1f)
+    }, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Detail(
+    app: WinController,
+    item: WinMediaItem,
+) {
+    val history = app.data.history.firstOrNull { it.key == item.key }
+    val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
+    var season by remember(choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
+    val favorite = app.data.favorites.any { it.matches(item) }
+    val later = app.data.watchlist.any { it.matches(item) }
+    AlertDialog(
+        onDismissRequest = { app.show(null) },
+        containerColor = colors.background,
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(188.dp).glass()) {
+                    Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+                    Column(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf0090c13))))
+                            .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
+                    ) {
+                        Text(item.title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.facts(), color = Color.White, fontSize = 13.sp)
+                        if (history != null) Progress(history)
+                    }
+                }
+                var expanded by remember(item.key) { mutableStateOf(false) }
+                Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                if (item.overview.isNotBlank()) {
+                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {
+                        app.toggle(item, true)
+                    }, enabled = item.key !in app.pending) {
+                        Icon(if (favorite) AppIcons.HeartFilled else AppIcons.Heart, null, Modifier.size(18.dp))
+                        Text(if (favorite) "  取消收藏" else "  收藏")
+                    }
+                    OutlinedButton(onClick = {
+                        app.toggle(item, false)
+                    }, enabled = item.key !in app.pending) {
+                        Icon(if (later) AppIcons.BookmarkFilled else AppIcons.Bookmark, null, Modifier.size(18.dp))
+                        Text(if (later) "  移出想看" else "  想看")
+                    }
+                }
+                if (item.isSeries) {
+                    val seasons = rememberLazyListState()
+                    LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(choices.keys.toList()) { s ->
+                            FilterChip(season == s, { season = s }, {
+                                Text(
+                                    if (s ==
+                                        0
+                                    ) {
+                                        "特别篇"
+                                    } else {
+                                        "第 $s 季"
+                                    },
+                                )
+                            })
+                        }
+                    }
+                    HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
+                    val episodes = rememberLazyListState()
+                    LaunchedEffect(season) { episodes.scrollToItem(0) }
+                    LazyColumn(Modifier.heightIn(max = 215.dp), state = episodes) {
+                        items(choices[season].orEmpty(), key = { it.key }) { ep ->
+                            TextButton(
+                                onClick = { app.play(ep) },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !app.playing && app.ycore.loaded,
+                            ) {
+                                Text(
+                                    "▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ','·')}",
+                                    Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(app.status, color = muted, fontSize = 12.sp, maxLines = 2)
+            }
+        },
+        confirmButton = {
+            if (!item.isSeries) {
+                Button(onClick = { app.play(item) }, enabled = !app.playing && (item.isSeries || app.ycore.loaded)) {
+                    Text("▶  ${history?.label() ?: if (item.positionMs > 0) "续播" else "播放"}")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { app.show(null) }) { Text("关闭") }
+            if (!item.isSeries &&
+                (history != null || item.positionMs > 0)
+            ) {
+                TextButton(enabled = app.ycore.loaded, onClick = { app.play(item, true) }) { Text("从头播放") }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun History(app: WinController) {
+    var clear by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    val groups = remember(app.data.history, search) {
+        app.data.history.filter { it.title.contains(search, true) }
+            .sortedByDescending { it.updatedAtEpochMs }.groupBy { it.day() }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassSearchField(search, { search = it }, "搜索观看记录", Modifier.weight(1f))
+            TextButton(onClick = {
+                app.refresh()
+                app.sync()
+            }) { Text("同步") }
+            TextButton(onClick = { clear = true }, enabled = groups.isNotEmpty()) {
+                Text(if (search.isBlank()) "清空记录" else "清空筛选结果")
+            }
+        }
+        if (groups.isEmpty()) Text("未找到匹配的记录", color = muted)
+        val scroll = rememberLazyListState()
+        LaunchedEffect(search) { scroll.scrollToItem(0) }
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), state = scroll, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEach { (day, records) ->
+                    item { Text(if (day == java.time.LocalDate.now().toString()) "今天" else day, color = accent) }
+                    items(records, key = { it.key }) { entry ->
+                        val item = entry.item()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .glass()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Poster(app, item, Modifier.width(160.dp).height(90.dp).clickable { app.show(item) }, Artwork.Card)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    (
+                                        app.data.servers
+                                            .find { it.id == entry.serverId }
+                                            ?.name ?: if (entry.serverId == DUCK) "Ducklog" else "本机记录"
+                                    ) + "   " + item.episodeLabel,
+                                    color = muted,
+                                )
+                                Progress(entry)
+                            }
+                            Button(onClick = { app.play(item) }, enabled = !app.playing && (item.isSeries || app.ycore.loaded)) { Text("▶  ${entry.label()}") }
+                            TextButton(
+                                onClick = { app.change { it.removeHistory(listOf(entry), System.currentTimeMillis()) } },
+                            ) { Text("移除") }
+                        }
+                    }
+                }
+            }
+            VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
+    }
+    if (clear) {
+        Confirm(if (search.isBlank()) "清空全部本地观看记录？" else "清空筛选出的观看记录？",
+            "相应的本机观影统计也会移除，云端记录将保留。", { clear = false }) {
+            app.change { it.removeHistory(groups.values.flatten(), System.currentTimeMillis()) }
+            clear = false
+        }
+    }
+}
