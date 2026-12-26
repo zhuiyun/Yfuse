@@ -5,19 +5,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,20 +32,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,6 +60,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +72,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.yfuse.app.LocalWideWindow
+import com.yfuse.core.designsystem.AppBackdrop
+import com.yfuse.core.designsystem.AppIcons
+import com.yfuse.core.designsystem.GlassSearchField
+import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PlayerSurfaceColors
+import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.designsystem.backdropSource
+import com.yfuse.core.designsystem.rememberBackdropState
+import com.yfuse.core.designsystem.resolveDark
+import com.yfuse.core.designsystem.useDualPaneLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -80,28 +91,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
 
-internal enum class Tab(
-    val label: String,
-) {
-    Library("媒体库"),
-    History("观看记录"),
-    Lists("收藏与待看"),
-    Calendar("追剧日历"),
-    Servers("服务器与设置"),
-}
+internal val muted: Color @Composable get() = LocalPalette.current.sub
+internal val panel: Color @Composable get() = LocalPalette.current.card2
+internal val accent: Color @Composable get() = LocalAccentColors.current.accent
+internal val colors @Composable get() = MaterialTheme.colorScheme
 
-internal val muted = Color(0xffb4bfd2)
-internal val panel = Color(0xff171f2e)
-internal val accent = Color(0xff8bbdff)
-private val colors =
-    darkColorScheme(
-        primary = accent,
-        onPrimary = Color(0xff072448),
-        background = Color(0xff090c13),
-        surface = Color(0xff111a26),
-        surfaceVariant = panel,
-        onSurface = Color(0xffedf4ff),
-    )
+internal fun loadBrandMark(): ImageBitmap {
+    val bytes = checkNotNull(Tab::class.java.getResourceAsStream("/yfuse-mark.png")).use { it.readBytes() }
+    return SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}
 
 fun main() =
     application {
@@ -109,12 +107,17 @@ fun main() =
         val fixture = System.getenv("YFUSE_MAC_SMOKE")
         val app = remember { MacController(scope, fixture != null) }
         var closing by remember { mutableStateOf(false) }
-        val mark = remember {
-            val bytes = checkNotNull(Tab::class.java.getResourceAsStream("/yfuse-mark.png")).use { it.readBytes() }
-            SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
-        }
+        val mark = remember { loadBrandMark() }
         Window(
             icon = remember(mark) { BitmapPainter(mark) },
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape &&
+                    app.detail == null && app.previous.isNotEmpty()
+                ) {
+                    app.back()
+                    true
+                } else false
+            },
             onCloseRequest = {
                 if (!closing) {
                     closing = true
@@ -128,153 +131,107 @@ fun main() =
             title = "Yfuse · ${MacBuildConfig.VERSION_NAME}",
         ) {
             LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 630) }
-            MaterialTheme(colorScheme = colors) {
-                LaunchedEffect(Unit) {
-                    app.start()
-                    if (fixture != null) {
-                        check(app.ready && app.ycore.loaded)
-                        withFrameNanos { }
-                        app.smokePages()
-                        smokeTest(fixture)
-                        check(app.shutdown())
-                        exitApplication()
-                    }
+            LaunchedEffect(Unit) {
+                app.start()
+                if (fixture != null) {
+                    check(app.ready && app.ycore.loaded)
+                    withFrameNanos { }
+                    app.smokePages()
+                    smokeTest(fixture)
+                    check(app.shutdown())
+                    exitApplication()
                 }
-                DesktopHome(app, mark)
             }
+            DesktopHome(app, mark)
         }
     }
 
 @Composable
-private fun DesktopHome(app: MacController, mark: ImageBitmap) {
-    val data = app.data
-    val srv = data.active
-    Surface(Modifier.fillMaxSize(), color = colors.background) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xff162339), colors.background), endY = 850f),
-            ),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val compact = maxWidth < 1050.dp
-            Column(
-                Modifier.widthIn(max = 1520.dp).fillMaxSize().padding(horizontal = if (compact) 18.dp else 32.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+internal fun DesktopHome(app: MacController, mark: ImageBitmap) {
+    YfuseTheme(
+        dark = app.themeMode.resolveDark(isSystemInDarkTheme()),
+        accessibility = app.accessibility,
+        glassStyle = app.glassStyle,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = useDualPaneLayout(maxWidth, maxHeight)
+            val backdrop = rememberBackdropState()
+            CompositionLocalProvider(
+                LocalWideWindow provides wide,
+                androidx.compose.material3.LocalContentColor provides LocalPalette.current.text,
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(mark, contentDescription = null, modifier = Modifier.size(33.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Text("Yfuse", color = accent, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Row(Modifier.glass(28).padding(4.dp)) {
-                        Tab.entries.forEach { dest ->
-                            val active = app.tab == dest
-                            Text(
-                                dest.label,
-                                Modifier.clip(RoundedCornerShape(50))
-                                    .background(if (active) accent else Color.Transparent)
-                                    .clickable(enabled = app.ready) {
-                                        app.show(null)
-                                        app.tab = dest
-                                        if (dest == Tab.Library || dest == Tab.History || dest == Tab.Lists) app.sync()
-                                        if (dest == Tab.Calendar) app.loadCalendar()
-                                    }.padding(horizontal = if (compact) 12.dp else 19.dp, vertical = 9.dp),
-                                color = if (active) colors.onPrimary else Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { app.tab = Tab.Servers }, enabled = app.ready) {
-                        Text(srv?.name ?: "添加服务器", Modifier.widthIn(max = if (compact) 112.dp else 180.dp),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(app.tab.label, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                            if (app.tab == Tab.Library && srv != null && !compact && app.update == null) {
-                                Text(srv.counts(), Modifier.padding(start = 12.dp), color = muted, fontSize = 12.sp)
+                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                    Column(
+                        Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
+                            .padding(horizontal = if (wide) 20.dp else 0.dp, vertical = 10.dp)
+                            .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val settings = app.tab in settingsPages
+                        if (!settings) PageHeader(app, mark)
+                        if (app.savingError) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("保存失败，请检查钥匙串和磁盘权限。", color = colors.error)
+                                TextButton(onClick = app::retrySave) { Text("重新保存") }
                             }
                         }
-                        if (app.status.isNotBlank()) {
-                            Text(
-                                app.status,
-                                fontSize = 13.sp,
-                                color = muted,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        when {
+                            app.problem != null -> Text(app.problem.orEmpty(), color = colors.error)
+                            !app.ready -> LinearProgressIndicator()
+                            settings -> PersonalCenter(app)
+                            else -> key(app.tab) {
+                                when (app.tab) {
+                                    Tab.Library -> Library(app)
+                                    Tab.Home, Tab.Discover -> Showcase(app)
+                                    Tab.History -> Watching(app)
+                                    Tab.Calendar -> CalendarPane(app)
+                                    Tab.Servers -> Servers(app)
+                                    Tab.Search -> SearchPane(app)
+                                    else -> error("Unhandled page: ${app.tab}")
+                                }
+                            }
                         }
                     }
-                    if (!app.ycore.loaded) {
-                        Text("内核加载失败", color = colors.error, fontSize = 12.sp)
-                    } else if (data.ducklogEnabled && (!compact || app.tab != Tab.Library)) {
-                        Text(if (app.syncing) "Ducklog 同步中…" else "Ducklog 已启用", color = muted, fontSize = 12.sp)
-                    }
-                    app.update?.let { u ->
-                        TextButton(onClick = { app.task { u.open() } }) { Text("下载新版 ${u.version}") }
-                    }
-                    if (app.tab == Tab.Library && srv != null) {
-                        OutlinedTextField(
-                            app.query,
-                            { app.query = it },
-                            Modifier.width(245.dp),
-                            singleLine = true,
-                            placeholder = { Text("搜索电影和剧集") },
-                            shape = RoundedCornerShape(28.dp),
-                            keyboardActions = KeyboardActions(onDone = { app.browse() }, onSearch = { app.browse() }),
-                        )
-                        TextButton(onClick = { app.browse() }) { Text("搜索") }
-                        OutlinedButton(onClick = {
-                            app.query = ""
-                            app.refresh()
-                            app.sync()
-                        }, enabled = !app.loading) { Text("刷新") }
-                    }
                 }
-                if (app.savingError) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("保存失败，请检查钥匙串和磁盘权限。", color = colors.error)
-                        TextButton(onClick = app::retrySave) { Text("重新保存") }
-                    }
-                }
-                when {
-                    app.problem != null -> Text(app.problem.orEmpty(), color = colors.error)
-                    !app.ready -> LinearProgressIndicator()
-                    else ->
-                        when (app.tab) {
-                            Tab.Library -> Library(app)
-                            Tab.History -> History(app)
-                            Tab.Lists -> Lists(app)
-                            Tab.Calendar -> CalendarPane(app)
-                            Tab.Servers -> Servers(app)
-                        }
-                }
+                Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
+                app.detail?.let { Detail(app, it) }
             }
         }
     }
-    app.detail?.let { Detail(app, it) }
 }
 
 @Composable
 private fun Library(app: MacController) {
     val recent = app.data.recent()
     val server = app.data.active
+    if (server == null && recent.isEmpty() && app.items.isEmpty()) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
+            com.yfuse.core.designsystem.PageHint(
+                "还没有可用的服务器，添加一台就能在这里浏览媒体库",
+                actionContent = {
+                    com.yfuse.core.designsystem.PrimaryToolbarPill(
+                        icon = AppIcons.Add,
+                        label = "添加服务器",
+                        contentDescription = "添加服务器",
+                        onClick = { app.navigate(Tab.Servers, add = true) },
+                    )
+                },
+            )
+        }
+        return
+    }
     val grid = rememberLazyGridState()
     LaunchedEffect(server?.id, app.items.firstOrNull()?.key) { grid.scrollToItem(0) }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            GridCells.Adaptive(151.dp),
+            GridCells.Adaptive(app.posterWidth.dp),
             Modifier.fillMaxSize(),
             state = grid,
             contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (app.searchTerm.isBlank() && app.items.isNotEmpty()) {
+            if (app.showFeature && app.searchTerm.isBlank() && app.items.isNotEmpty()) {
                 val slides = app.items.take(6)
                 item(span = { GridItemSpan(maxLineSpan) }) { Feature(app, slides) }
             }
@@ -283,10 +240,7 @@ private fun Library(app: MacController) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = {
-                                app.tab = Tab.History
-                                app.sync()
-                            }) { Text("全部记录  ›") }
+                            TextButton(onClick = { app.navigate(Tab.History) }) { Text("全部记录  ›") }
                         }
                         val row = rememberLazyListState()
                         LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -306,7 +260,7 @@ private fun Library(app: MacController) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (server == null) {
-                        Button(onClick = { app.tab = Tab.Servers }) { Text("连接媒体服务器") }
+                        Button(onClick = { app.navigate(Tab.Servers) }) { Text("连接媒体服务器") }
                     } else if (!app.loading && app.items.isEmpty()) {
                         Text("暂无可显示的作品", color = muted)
                     }
@@ -334,6 +288,7 @@ internal fun Poster(
     item: MacMediaItem,
     modifier: Modifier,
     artwork: Artwork = Artwork.Poster,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val server = app.data.servers.find { it.id == item.serverId }
     key(server?.id, item.imageId, artwork) {
@@ -351,8 +306,27 @@ internal fun Poster(
             }
         }
         Box(modifier.clip(RoundedCornerShape(12.dp)).background(panel), contentAlignment = Alignment.Center) {
-            bitmap?.let { Image(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                ?: Text(item.title.take(1), fontSize = 25.sp, color = accent)
+            val image = bitmap
+            if (image != null) {
+                Image(image, item.title, Modifier.fillMaxSize(), contentScale = contentScale)
+            } else {
+                val position = when (artwork) {
+                    Artwork.Feature -> Alignment.CenterEnd
+                    Artwork.Card -> Alignment.TopEnd
+                    Artwork.Poster -> Alignment.Center
+                }
+                Box(
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colors.primaryContainer, panel)))
+                        .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp),
+                    contentAlignment = position,
+                ) {
+                    Icon(
+                        if (item.isSeries || item.isEpisode) AppIcons.Series else AppIcons.Movie, null,
+                        Modifier.size(if (artwork == Artwork.Feature) 76.dp else 28.dp),
+                        tint = muted.copy(alpha = .48f),
+                    )
+                }
+            }
         }
     }
 }
@@ -381,98 +355,102 @@ private fun Detail(
     var season by remember(choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
     val favorite = app.data.favorites.any { it.matches(item) }
     val later = app.data.watchlist.any { it.matches(item) }
-    AlertDialog(
-        onDismissRequest = { app.show(null) },
-        containerColor = colors.background,
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(188.dp).glass()) {
-                    Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+    val dismiss = { app.show(null) }
+    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, maxWidth = 640.dp) {
+        com.yfuse.core.designsystem.OverlayHeader(
+            title = item.title,
+            subtitle = item.facts().ifBlank { null },
+            onClose = dismiss,
+        )
+        val scroll = rememberScrollState()
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(196.dp).glass()) {
+                Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+                if (history != null) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf0090c13))))
-                            .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.92f))))
+                            .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 12.dp),
                     ) {
-                        Text(item.title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
-                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(item.facts(), color = Color.White, fontSize = 13.sp)
-                        if (history != null) Progress(history)
+                        Text(history.label(), color = Color.White, fontSize = 13.sp)
+                        Progress(history)
                     }
                 }
-                var expanded by remember(item.key) { mutableStateOf(false) }
-                Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-                if (item.overview.isNotBlank()) {
-                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
+            }
+            var expanded by remember(item.key) { mutableStateOf(false) }
+            Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
+                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+            if (item.overview.isNotBlank()) {
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    app.toggle(item, true)
+                }, enabled = item.key !in app.pending) {
+                    Icon(if (favorite) AppIcons.HeartFilled else AppIcons.Heart, null, Modifier.size(18.dp))
+                    Text(if (favorite) "  取消收藏" else "  收藏")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = {
-                        app.toggle(item, true)
-                    }, enabled = item.key !in app.pending) { Text(if (favorite) "取消收藏" else "收藏") }
-                    OutlinedButton(onClick = {
-                        app.toggle(item, false)
-                    }, enabled = item.key !in app.pending) { Text(if (later) "移出待看" else "加入待看") }
+                OutlinedButton(onClick = {
+                    app.toggle(item, false)
+                }, enabled = item.key !in app.pending) {
+                    Icon(if (later) AppIcons.BookmarkFilled else AppIcons.Bookmark, null, Modifier.size(18.dp))
+                    Text(if (later) "  移出想看" else "  想看")
                 }
-                if (item.isSeries) {
-                    val seasons = rememberLazyListState()
-                    LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(choices.keys.toList()) { s ->
-                            FilterChip(season == s, { season = s }, {
-                                Text(
-                                    if (s ==
-                                        0
-                                    ) {
-                                        "特别篇"
-                                    } else {
-                                        "第 $s 季"
-                                    },
-                                )
-                            })
-                        }
+            }
+            if (item.isSeries) {
+                val seasons = rememberLazyListState()
+                LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(choices.keys.toList()) { s ->
+                        FilterChip(season == s, { season = s }, {
+                            Text(if (s == 0) "特别篇" else "第 $s 季")
+                        })
                     }
-                    HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
-                    val episodes = rememberLazyListState()
-                    LaunchedEffect(season) { episodes.scrollToItem(0) }
-                    LazyColumn(Modifier.heightIn(max = 215.dp), state = episodes) {
-                        items(choices[season].orEmpty(), key = { it.key }) { ep ->
-                            TextButton(
-                                onClick = { app.play(ep) },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !app.playing,
-                            ) {
-                                Text(
-                                    "▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ','·')}",
-                                    Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                }
+                HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    choices[season].orEmpty().forEach { ep ->
+                        TextButton(
+                            onClick = { app.play(ep) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !app.playing && app.ycore.loaded,
+                        ) {
+                            Text(
+                                "▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ', '·')}",
+                                Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
+            }
+            if (app.status.isNotBlank()) {
                 Text(app.status, color = muted, fontSize = 12.sp, maxLines = 2)
             }
-        },
-        confirmButton = {
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = dismiss) { Text("关闭") }
+            if (!item.isSeries && (history != null || item.positionMs > 0)) {
+                TextButton(enabled = app.ycore.loaded && !app.playing, onClick = { app.play(item, true) }) { Text("从头播放") }
+            }
             if (!item.isSeries) {
-                Button(onClick = { app.play(item) }, enabled = !app.playing) {
+                Button(onClick = { app.play(item) }, enabled = !app.playing && app.ycore.loaded) {
                     Text("▶  ${history?.label() ?: if (item.positionMs > 0) "续播" else "播放"}")
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { app.show(null) }) { Text("关闭") }
-            if (!item.isSeries &&
-                (history != null || item.positionMs > 0)
-            ) {
-                TextButton(onClick = { app.play(item, true) }) { Text("从头播放") }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
-private fun History(app: MacController) {
+internal fun History(app: MacController) {
     var clear by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     val groups = remember(app.data.history, search) {
@@ -481,20 +459,16 @@ private fun History(app: MacController) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                search,
-                { search = it },
-                Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text("搜索观看记录") },
-            )
+            GlassSearchField(search, { search = it }, "搜索观看记录", Modifier.weight(1f))
             TextButton(onClick = {
                 app.refresh()
                 app.sync()
             }) { Text("同步") }
-            TextButton(onClick = { clear = true }, enabled = groups.isNotEmpty()) { Text("清空记录") }
+            TextButton(onClick = { clear = true }, enabled = groups.isNotEmpty()) {
+                Text(if (search.isBlank()) "清空记录" else "清空筛选结果")
+            }
         }
-        if (groups.isEmpty()) Text("暂无观看记录", color = muted)
+        if (groups.isEmpty()) Text("未找到匹配的记录", color = muted)
         val scroll = rememberLazyListState()
         LaunchedEffect(search) { scroll.scrollToItem(0) }
         Box(Modifier.fillMaxSize()) {
@@ -518,13 +492,13 @@ private fun History(app: MacController) {
                                     (
                                         app.data.servers
                                             .find { it.id == entry.serverId }
-                                            ?.name ?: "Ducklog"
+                                            ?.name ?: if (entry.serverId == DUCK) "Ducklog" else "本机记录"
                                     ) + "   " + item.episodeLabel,
                                     color = muted,
                                 )
                                 Progress(entry)
                             }
-                            Button(onClick = { app.play(item) }, enabled = !app.playing) { Text("▶  ${entry.label()}") }
+                            Button(onClick = { app.play(item) }, enabled = !app.playing && (item.isSeries || app.ycore.loaded)) { Text("▶  ${entry.label()}") }
                             TextButton(
                                 onClick = { app.change { it.removeHistory(listOf(entry), System.currentTimeMillis()) } },
                             ) { Text("移除") }
@@ -536,39 +510,10 @@ private fun History(app: MacController) {
         }
     }
     if (clear) {
-        Confirm("清空全部本地观看记录？", "云端记录将保留。", { clear = false }) {
-            app.change { it.removeHistory(it.history, System.currentTimeMillis()) }
+        Confirm(if (search.isBlank()) "清空全部本地观看记录？" else "清空筛选出的观看记录？",
+            "相应的本机观影统计也会移除，云端记录将保留。", { clear = false }) {
+            app.change { it.removeHistory(groups.values.flatten(), System.currentTimeMillis()) }
             clear = false
-        }
-    }
-}
-
-@Composable
-private fun Lists(app: MacController) {
-    var fav by remember { mutableStateOf(true) }
-    val data = app.data
-    val entries = if (fav) data.favorites else data.watchlist
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(fav, { fav = true }, { Text("收藏  ${data.favorites.size}") })
-            FilterChip(!fav, { fav = false }, { Text("待看  ${data.watchlist.size}") })
-        }
-        if (entries.isEmpty()) Text("还没有添加作品", color = muted)
-        key(fav) {
-            val grid = rememberLazyGridState()
-            Box(Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                    GridCells.Adaptive(151.dp), Modifier.fillMaxSize(), state = grid,
-                    contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(entries, key = { it.key }) { item ->
-                        MediaTile(app, item) { app.toggle(item, fav) }
-                    }
-                }
-                VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-            }
         }
     }
 }

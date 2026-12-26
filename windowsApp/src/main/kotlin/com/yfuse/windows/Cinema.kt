@@ -1,8 +1,9 @@
 package com.yfuse.windows
 
 import androidx.compose.foundation.background
-import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PlayerSurfaceColors
+import com.yfuse.core.designsystem.flatGlass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,8 +69,8 @@ internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Color(0xf0090d16), Color(0x99090d16), Color.Transparent)),
-            ).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99090d16)))),
+                Brush.horizontalGradient(listOf(PlayerSurfaceColors.Scrim.copy(alpha = 0.94f), PlayerSurfaceColors.Scrim.copy(alpha = 0.6f), Color.Transparent)),
+            ).background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.6f)))),
         )
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth(.69f).padding(24.dp),
@@ -90,12 +91,12 @@ internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
         }
         if (slides.size > 1) {
             Row(
-                Modifier.align(Alignment.BottomEnd).padding(20.dp).background(Color(0x99000000), RoundedCornerShape(50)),
+                Modifier.align(Alignment.BottomEnd).padding(20.dp).background(PlayerSurfaceColors.Scrim.copy(alpha = 0.72f), RoundedCornerShape(50)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { index = (index + slides.lastIndex) % slides.size }) { Text("上一部") }
+                TextButton(onClick = { index = (index + slides.lastIndex) % slides.size }) { Text("上一部", color = Color.White) }
                 Text("${index + 1} / ${slides.size}", color = Color.White, fontSize = 12.sp)
-                TextButton(onClick = { index = (index + 1) % slides.size }) { Text("下一部") }
+                TextButton(onClick = { index = (index + 1) % slides.size }) { Text("下一部", color = Color.White) }
             }
         }
     }
@@ -108,7 +109,7 @@ internal fun RecentCard(app: WinController, entry: WinHistoryEntry) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Card)
         Column(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf5080b10))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.96f))))
                 .padding(start = 14.dp, end = 14.dp, top = 34.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -126,7 +127,7 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
             Poster(app, item, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
             if (item.played) {
                 Text("已看", Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .background(Color(0xcc10151e), RoundedCornerShape(50)).padding(8.dp, 3.dp), color = Color.White, fontSize = 12.sp)
+                    .background(PlayerSurfaceColors.Scrim.copy(alpha = 0.8f), RoundedCornerShape(50)).padding(8.dp, 3.dp), color = Color.White, fontSize = 12.sp)
             }
         }
         Text(item.title, Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,

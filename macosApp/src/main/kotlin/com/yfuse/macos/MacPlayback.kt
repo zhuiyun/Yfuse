@@ -90,6 +90,12 @@ internal interface PlayerPort {
 
     fun seek(ms: Long)
 
+    fun setPaused(paused: Boolean) = Unit
+
+    fun setSpeed(speed: Float) = Unit
+
+    fun setVolume(volume: Float, muted: Boolean) = Unit
+
     fun close()
 }
 
@@ -107,7 +113,44 @@ internal object DesktopPlayer : PlayerPort {
 
     override fun seek(ms: Long) = MacNative.seek(ms)
 
+    override fun setPaused(paused: Boolean) = MacNative.setPaused(paused)
+
+    override fun setSpeed(speed: Float) = MacNative.setSpeed(speed)
+
+    override fun setVolume(volume: Float, muted: Boolean) = MacNative.setVolume(volume, muted)
+
     override fun close() = MacNative.close()
+}
+
+/** Direct links never go through the server client, history store or Ducklog. */
+internal suspend fun playStreamLink(
+    link: com.yfuse.feature.player.ExternalStreamUrl.Accepted,
+    player: PlayerPort = DesktopPlayer,
+    onFirstFrame: () -> Unit,
+) {
+    require(com.yfuse.feature.player.parseExternalStreamUrl(link.url) == link)
+    try {
+        check(player.open(link.url, "外部视频", 0))
+        val started = System.nanoTime()
+        var rendered = false
+        while (true) {
+            delay(200)
+            val sample = player.poll(0)
+            if (sample.closed) return
+            check(sample.phase != 4L)
+            if (!rendered && sample.frame) {
+                rendered = true
+                onFirstFrame()
+            }
+            if (sample.ended) {
+                check(rendered)
+                return
+            }
+            check(rendered || System.nanoTime() - started <= 25_000_000_000L)
+        }
+    } finally {
+        player.close()
+    }
 }
 
 internal class MacPlayback(
@@ -148,6 +191,7 @@ internal class MacPlayback(
         duckActive: () -> Boolean,
         record: (MacHistoryEntry) -> Unit,
         message: (String) -> Unit,
+        observe: (PlayerSample, Long, Long) -> Unit = { _, _, _ -> },
     ) = coroutineScope {
         require(item.serverId == server.id && !item.isSeries)
         var markers = markerList(item, emptyList())
@@ -195,6 +239,7 @@ internal class MacPlayback(
             while (isActive) {
                 delay(300)
                 val sample = player.poll(item.durationMs)
+                observe(sample, System.nanoTime() / 1_000_000L, System.currentTimeMillis())
                 if (sample.closed) {
                     if (previous != null && sample.valid) previous = sample
                     break

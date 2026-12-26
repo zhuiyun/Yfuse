@@ -4,6 +4,7 @@
 #import <Security/Security.h>
 #include <jni.h>
 #include <cmath>
+#include <cstring>
 #include "ycore/ycore.h"
 
 static void onMain(dispatch_block_t action) {
@@ -12,6 +13,7 @@ static void onMain(dispatch_block_t action) {
 }
 
 static NSString *text(JNIEnv *env, jstring value) {
+    if (!value) return @"";
     const jchar *data = env->GetStringChars(value, nullptr);
     if (!data) return nil;
     NSString *s = [NSString stringWithCharacters:data length:env->GetStringLength(value)];
@@ -22,6 +24,48 @@ static NSString *text(JNIEnv *env, jstring value) {
 static int64_t millis(CMTime t) {
     double seconds = CMTimeGetSeconds(t);
     return std::isfinite(seconds) && seconds > 0 ? (int64_t)(seconds * 1000) : 0;
+}
+
+static NSDictionary<NSString *, NSString *> *parseHeaders(const char *headersJson) {
+    if (!headersJson || headersJson[0] == '\0') return nil;
+    NSData *data = [NSData dataWithBytes:headersJson length:std::strlen(headersJson)];
+    id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![parsed isKindOfClass:[NSDictionary class]]) return nil;
+    NSMutableDictionary<NSString *, NSString *> *headers = [NSMutableDictionary dictionary];
+    [(NSDictionary *)parsed enumerateKeysAndObjectsUsingBlock:^(id key, id val, BOOL *stop) {
+        (void)stop;
+        if ([key isKindOfClass:[NSString class]] && [val isKindOfClass:[NSString class]]) {
+            headers[(NSString *)key] = (NSString *)val;
+        }
+    }];
+    return headers.count > 0 ? headers : nil;
+}
+
+static int32_t classifyAvError(NSError *error) {
+    if (!error) return YCORE_FAILURE_UNKNOWN;
+    if ([error.domain isEqualToString:NSURLErrorDomain]) {
+        if (error.code == NSURLErrorUserAuthenticationRequired || error.code == NSURLErrorNoPermissionsToReadFile) {
+            return YCORE_FAILURE_AUTHORIZATION;
+        }
+        return YCORE_FAILURE_NETWORK;
+    }
+    if ([error.domain isEqualToString:AVFoundationErrorDomain]) {
+        switch (error.code) {
+            case AVErrorFileFormatNotRecognized:
+            case AVErrorFileFailedToParse:
+                return YCORE_FAILURE_CONTAINER;
+            case AVErrorDecoderNotFound:
+            case AVErrorDecoderTemporarilyUnavailable:
+            case AVErrorDecodeFailed:
+                return YCORE_FAILURE_DECODER;
+            case AVErrorContentIsProtected:
+            case AVErrorApplicationIsNotAuthorized:
+                return YCORE_FAILURE_DRM;
+            default:
+                break;
+        }
+    }
+    return YCORE_FAILURE_UNKNOWN;
 }
 
 @interface YFMovie : NSObject <NSWindowDelegate>
@@ -44,8 +88,10 @@ static int64_t millis(CMTime t) {
 - (void)changeSpeed:(NSPopUpButton *)button {
     ycore_session_set_speed(self.session, button.selectedItem.tag / 100.f);
 }
-- (void)showMovie:(NSURL *)url start:(int64_t)start {
-    AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
+- (void)showMovie:(NSURL *)url headers:(NSDictionary<NSString *, NSString *> *)headers start:(int64_t)start {
+    NSDictionary *options = headers.count > 0 ? @{AVURLAssetHTTPHeaderFieldsKey: headers} : nil;
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:options];
+    AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
     self.probe = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:nil];
     [item addOutput:self.probe];
     self.player = [AVPlayer playerWithPlayerItem:item];
@@ -104,7 +150,7 @@ static YFMovie *owner(void *ctx) { return (__bridge YFMovie *)ctx; }
 static int32_t openMovie(void *ctx, const ycore_media_request_t *req) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:req->uri]];
     if (!url) return YCORE_ERROR_INVALID_ARGUMENT;
-    [owner(ctx) showMovie:url start:req->start_position_ms];
+    [owner(ctx) showMovie:url headers:parseHeaders(req->headers_json) start:req->start_position_ms];
     return YCORE_OK;
 }
 static int32_t startMovie(void *ctx) { [owner(ctx).player play]; return YCORE_OK; }
@@ -132,14 +178,27 @@ static int32_t pollMovie(void *ctx, ycore_state_t *s) {
             m.probe = nil;
         }
     }
+    int64_t buffered = 0;
+    for (NSValue *rangeValue in item.loadedTimeRanges) {
+        CMTimeRange range = rangeValue.CMTimeRangeValue;
+        int64_t endMs = millis(CMTimeRangeGetEnd(range));
+        if (endMs > buffered) buffered = endMs;
+    }
     s->position_ms = millis(now);
     s->duration_ms = millis(item.duration);
+    s->buffered_position_ms = buffered;
+    s->speed = m.player.rate > 0 ? m.player.rate : (m.player.defaultRate > 0 ? m.player.defaultRate : 1.0f);
     s->playing = m.player.timeControlStatus == AVPlayerTimeControlStatusPlaying;
     s->buffering = m.player.timeControlStatus == AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate;
     s->video_output_verified = m.seenFrame;
     if (item.status == AVPlayerItemStatusFailed || m.player.status == AVPlayerStatusFailed) {
+        NSError *err = item.error ?: m.player.error;
         s->phase = YCORE_PHASE_FAILED;
-        s->failure_category = YCORE_FAILURE_UNKNOWN;
+        s->failure_category = classifyAvError(err);
+        if (err.localizedDescription.UTF8String) {
+            std::strncpy(s->reason, err.localizedDescription.UTF8String, sizeof(s->reason) - 1);
+            s->reason[sizeof(s->reason) - 1] = '\0';
+        }
     } else if (m.ended) s->phase = YCORE_PHASE_ENDED;
     else s->phase = m.seenFrame ? YCORE_PHASE_READY : YCORE_PHASE_PREPARING;
     return YCORE_OK;
@@ -166,7 +225,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_open(
             engine.abi_version = YCORE_ABI_VERSION;
             engine.name = "YCore macOS";
             engine.route = YCORE_ROUTE_SYSTEM;
-            engine.capabilities = YCORE_CAP_REMOTE_URL | YCORE_CAP_NATIVE_WINDOW;
+            engine.capabilities = YCORE_CAP_REMOTE_URL | YCORE_CAP_REQUEST_HEADERS |
+                YCORE_CAP_HARDWARE_VIDEO | YCORE_CAP_NATIVE_WINDOW;
             engine.context = (__bridge void *)movie;
             engine.vtable.struct_size = sizeof(engine.vtable);
             engine.vtable.abi_version = YCORE_ABI_VERSION;
@@ -207,6 +267,25 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_state(JNI
 
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_seek(JNIEnv *, jobject, jlong ms) {
     onMain(^{ if (movie) ycore_session_seek_to(movie.session, ms); });
+}
+extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setPaused(JNIEnv *, jobject, jboolean paused) {
+    onMain(^{
+        if (!movie) return;
+        if (paused) ycore_session_pause(movie.session);
+        else ycore_session_play(movie.session);
+    });
+}
+extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setSpeed(JNIEnv *, jobject, jfloat speed) {
+    onMain(^{ if (movie && speed >= 0.25f && speed <= 4.0f) ycore_session_set_speed(movie.session, speed); });
+}
+extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setVolume(
+    JNIEnv *, jobject, jfloat volume, jboolean muted) {
+    onMain(^{
+        if (!movie || !movie.player) return;
+        float clamped = volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume);
+        movie.player.volume = clamped;
+        movie.player.muted = muted ? YES : NO;
+    });
 }
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_close(JNIEnv *, jobject) {
     onMain(^{ releaseMovie(); });

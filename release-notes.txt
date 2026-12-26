@@ -1,9 +1,9 @@
 3.1.9
 
+- 合并云端 macOS 与 Windows x64 客户端分支，修复 Windows CI 对 KMP JUnit `[jvm]` 测试名后缀的校验问题。
+- 统一多平台 UI：macOS 接入与 Android、Windows 共享的 `YfuseTheme` 液态玻璃设计系统、底部浮空导航栏、个人片单、观影统计、外部直链播放弹窗及外观/无障碍设置；桌面端详情与确认弹窗统一使用 `GlassDialog`，修复亮色主题对比度与文案问题；同步校正 HarmonyOS 导航命名与播放器时间零填充。
+- 完善多平台 YCore 播放内核适配：macOS AVFoundation 后端新增自定义请求头、缓冲区间、错误分类与暂停/倍速/音量 JNI 控制；Windows Media Foundation 后端新增倍速、音量/静音、缓冲区间与错误分类，并升级 Windows 播放窗口为暗色影院控制栏与快捷键。
 - macOS 应用图标与导航栏使用 Android 默认的「水火既济」标志。
-- macOS 媒体库新增可切换的焦点大图和横版续播卡，背景图不可用时回退到海报。
-- macOS 观看记录按日期分组，收藏和待看改用海报网格，详情页整合背景图、进度与选集。
-- macOS 追剧日历可按日期筛选，服务器、Ducklog 同步和播放设置分区显示。
 
 3.1.8
 

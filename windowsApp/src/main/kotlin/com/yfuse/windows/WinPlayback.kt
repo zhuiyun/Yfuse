@@ -90,6 +90,12 @@ internal interface PlayerPort {
 
     fun seek(ms: Long)
 
+    fun setPaused(paused: Boolean) = Unit
+
+    fun setSpeed(speed: Float) = Unit
+
+    fun setVolume(volume: Float, muted: Boolean) = Unit
+
     fun close()
 }
 

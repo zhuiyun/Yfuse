@@ -130,7 +130,12 @@ private fun SettingsIndex(app: WinController, library: PersonalLibraryState) {
                 if (matches.isEmpty()) Text("没有匹配的设置", Modifier.padding(horizontal = Dimens.pageHorizontal), color = muted)
                 else group("搜索结果", matches)
             } else {
-                SettingsMaterialEntry(if (LocalPalette.current.isDark) "深色外观" else "浅色外观") { open(Tab.Appearance) }
+                val themeLabel = when (app.themeMode) {
+                    ThemeMode.System -> "跟随系统"
+                    ThemeMode.Dark -> "深色外观"
+                    ThemeMode.Light -> "浅色外观"
+                }
+                SettingsMaterialEntry(themeLabel) { open(Tab.Appearance) }
                 group(groups.first().first, groups.first().second)
                 PersonalSettingsSection(
                     personal = personal,
@@ -192,7 +197,7 @@ private fun AppearancePane(app: WinController) {
                 SettingsDivider()
                 SwitchRow("显示焦点图", app.showFeature, embedded = true) { app.showFeature = it }
             }
-            Text("外观偏好保存在这台电脑 上。", color = muted, style = AppTypography.caption.regular)
+            Text("外观偏好保存在这台电脑上。", color = muted, style = AppTypography.caption.regular)
         }
         VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
@@ -207,7 +212,7 @@ internal fun ProfileDetail(app: WinController, page: Tab) {
         when (page) {
             Tab.Family -> {
                 Text("个人", style = AppTypography.section.strong)
-                Text("当前桌面资料共用这台电脑 的媒体库、片单和历史。", color = muted)
+                Text("当前桌面资料共用这台电脑的媒体库、片单和历史。", color = muted)
                 Text("尚不支持切换家庭成员和儿童 PIN。", color = muted)
                 EntryRow("我的片单", "想看 ${data.watchlist.size} · 收藏 ${data.favorites.size} · 历史 ${data.history.size}",
                     AppIcons.SettingsCollections, SettingTint.library) { app.navigate(Tab.Lists) }

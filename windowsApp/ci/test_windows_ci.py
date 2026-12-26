@@ -111,7 +111,7 @@ class Gates(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci.check_image(self.root, digest)
 
-    def junit(self, marker=True, missing=False, skipped=False):
+    def junit(self, marker=True, missing=False, skipped=False, suffix="()"):
         methods = [
             ("WindowsPlatformTest", "windowsDpapiRoundTripInTemporaryDirectory"),
             ("WinPlaybackTest", "directPlayFailureRetriesHlsAndOnlyReportsDecodedFrames"),
@@ -120,7 +120,7 @@ class Gates(unittest.TestCase):
         ]
         for cls, method in methods[1 if missing else 0:]:
             suite = ET.Element("testsuite", tests="1")
-            case = ET.SubElement(suite, "testcase", classname=f"com.yfuse.windows.{cls}", name=method + "()")
+            case = ET.SubElement(suite, "testcase", classname=f"com.yfuse.windows.{cls}", name=method + suffix)
             if skipped and cls == "WindowsPlatformTest":
                 ET.SubElement(case, "skipped")
             if marker and cls == "WindowsRuntimeTest":
@@ -142,6 +142,8 @@ class Gates(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci.check_junit(self.root)
         self.junit()
+        self.assertEqual(4, ci.check_junit(self.root))
+        self.junit(suffix="()[jvm]")
         self.assertEqual(4, ci.check_junit(self.root))
 
     def test_missing_discovered_case_fails(self):

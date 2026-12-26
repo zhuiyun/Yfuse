@@ -64,7 +64,7 @@ def bind_statistics(source):
     return source[:source.index("@Composable\nprivate fun MonthlyTicket(")].rstrip() + "\n"
 
 
-def sources():
+def sources(desktop_package="com.yfuse.windows"):
     bound = set()
     for name in (HERE / "shared-ui.txt").read_text(encoding="utf-8").splitlines():
         if not name or name.startswith("#"):
@@ -77,9 +77,10 @@ def sources():
         bound.add(name)
         text = (COMMON / name).read_text(encoding="utf-8")
         for old, new in BINDINGS[name]:
+            replacement = new.replace("com.yfuse.windows", desktop_package)
             if text.count(old) != 1:
                 raise ValueError(f"Review desktop binding in {name}: {old}")
-            text = text.replace(old, new)
+            text = text.replace(old, replacement)
         yield name, bind_statistics(text) if name == STATS else text
     if bound != set(BINDINGS):
         raise ValueError("shared-ui.txt and desktop bindings disagree")
@@ -108,7 +109,7 @@ def sources():
     yield "feature/profile/SettingsBackButton.kt", (
         "package com.yfuse.feature.profile\nimport androidx.compose.runtime.staticCompositionLocalOf\n" +
         extract("feature/profile/ProfileSettingsScreens.kt", "val LocalSettingsShowBackButton =", "\n"))
-    # Windows uses YCore directly. Keep the same parser, rejection reasons and link input.
+    # Desktop clients use YCore directly. Keep the same parser, rejection reasons and link input.
     stream = "feature/player/ExternalPlayback.kt"
     yield "feature/player/ExternalStreamUrl.kt", (
         "package com.yfuse.feature.player\n" +
@@ -178,7 +179,8 @@ import com.yfuse.core.designsystem.ThemeText as Text
 
 if __name__ == "__main__":
     dest = Path(sys.argv[1]) / "com/yfuse"
-    for path, source in sources():
+    pkg = sys.argv[2] if len(sys.argv) > 2 else "com.yfuse.windows"
+    for path, source in sources(pkg):
         target = dest / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source, encoding="utf-8")

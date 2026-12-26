@@ -173,7 +173,7 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                         if (!settings) PageHeader(app, mark)
                         if (app.savingError) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("保存失败，请检查Windows 凭据和磁盘权限。", color = colors.error)
+                                Text("保存失败，请检查 Windows 凭据和磁盘权限。", color = colors.error)
                                 TextButton(onClick = app::retrySave) { Text("重新保存") }
                             }
                         }
@@ -356,100 +356,98 @@ private fun Detail(
     var season by remember(choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
     val favorite = app.data.favorites.any { it.matches(item) }
     val later = app.data.watchlist.any { it.matches(item) }
-    AlertDialog(
-        onDismissRequest = { app.show(null) },
-        containerColor = colors.background,
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(188.dp).glass()) {
-                    Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+    val dismiss = { app.show(null) }
+    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, maxWidth = 640.dp) {
+        com.yfuse.core.designsystem.OverlayHeader(
+            title = item.title,
+            subtitle = item.facts().ifBlank { null },
+            onClose = dismiss,
+        )
+        val scroll = rememberScrollState()
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(196.dp).glass()) {
+                Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+                if (history != null) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf0090c13))))
-                            .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, com.yfuse.core.designsystem.PlayerSurfaceColors.Scrim.copy(alpha = 0.92f))))
+                            .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 12.dp),
                     ) {
-                        Text(item.title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold,
-                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(item.facts(), color = Color.White, fontSize = 13.sp)
-                        if (history != null) Progress(history)
+                        Text(history.label(), color = Color.White, fontSize = 13.sp)
+                        Progress(history)
                     }
                 }
-                var expanded by remember(item.key) { mutableStateOf(false) }
-                Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-                if (item.overview.isNotBlank()) {
-                    TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
+            }
+            var expanded by remember(item.key) { mutableStateOf(false) }
+            Text(item.overview.ifBlank { "暂无简介" }, fontSize = 14.sp,
+                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+            if (item.overview.isNotBlank()) {
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    app.toggle(item, true)
+                }, enabled = item.key !in app.pending) {
+                    Icon(if (favorite) AppIcons.HeartFilled else AppIcons.Heart, null, Modifier.size(18.dp))
+                    Text(if (favorite) "  取消收藏" else "  收藏")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = {
-                        app.toggle(item, true)
-                    }, enabled = item.key !in app.pending) {
-                        Icon(if (favorite) AppIcons.HeartFilled else AppIcons.Heart, null, Modifier.size(18.dp))
-                        Text(if (favorite) "  取消收藏" else "  收藏")
-                    }
-                    OutlinedButton(onClick = {
-                        app.toggle(item, false)
-                    }, enabled = item.key !in app.pending) {
-                        Icon(if (later) AppIcons.BookmarkFilled else AppIcons.Bookmark, null, Modifier.size(18.dp))
-                        Text(if (later) "  移出想看" else "  想看")
+                OutlinedButton(onClick = {
+                    app.toggle(item, false)
+                }, enabled = item.key !in app.pending) {
+                    Icon(if (later) AppIcons.BookmarkFilled else AppIcons.Bookmark, null, Modifier.size(18.dp))
+                    Text(if (later) "  移出想看" else "  想看")
+                }
+            }
+            if (item.isSeries) {
+                val seasons = rememberLazyListState()
+                LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(choices.keys.toList()) { s ->
+                        FilterChip(season == s, { season = s }, {
+                            Text(if (s == 0) "特别篇" else "第 $s 季")
+                        })
                     }
                 }
-                if (item.isSeries) {
-                    val seasons = rememberLazyListState()
-                    LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(choices.keys.toList()) { s ->
-                            FilterChip(season == s, { season = s }, {
-                                Text(
-                                    if (s ==
-                                        0
-                                    ) {
-                                        "特别篇"
-                                    } else {
-                                        "第 $s 季"
-                                    },
-                                )
-                            })
-                        }
-                    }
-                    HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
-                    val episodes = rememberLazyListState()
-                    LaunchedEffect(season) { episodes.scrollToItem(0) }
-                    LazyColumn(Modifier.heightIn(max = 215.dp), state = episodes) {
-                        items(choices[season].orEmpty(), key = { it.key }) { ep ->
-                            TextButton(
-                                onClick = { app.play(ep) },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !app.playing && app.ycore.loaded,
-                            ) {
-                                Text(
-                                    "▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ','·')}",
-                                    Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    choices[season].orEmpty().forEach { ep ->
+                        TextButton(
+                            onClick = { app.play(ep) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !app.playing && app.ycore.loaded,
+                        ) {
+                            Text(
+                                "▶   ${ep.episodeLabel}   ${ep.title.removePrefix(item.title).trim(' ', '·')}",
+                                Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
+            }
+            if (app.status.isNotBlank()) {
                 Text(app.status, color = muted, fontSize = 12.sp, maxLines = 2)
             }
-        },
-        confirmButton = {
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = dismiss) { Text("关闭") }
+            if (!item.isSeries && (history != null || item.positionMs > 0)) {
+                TextButton(enabled = app.ycore.loaded && !app.playing, onClick = { app.play(item, true) }) { Text("从头播放") }
+            }
             if (!item.isSeries) {
-                Button(onClick = { app.play(item) }, enabled = !app.playing && (item.isSeries || app.ycore.loaded)) {
+                Button(onClick = { app.play(item) }, enabled = !app.playing && app.ycore.loaded) {
                     Text("▶  ${history?.label() ?: if (item.positionMs > 0) "续播" else "播放"}")
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { app.show(null) }) { Text("关闭") }
-            if (!item.isSeries &&
-                (history != null || item.positionMs > 0)
-            ) {
-                TextButton(enabled = app.ycore.loaded, onClick = { app.play(item, true) }) { Text("从头播放") }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable

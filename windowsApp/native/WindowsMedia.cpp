@@ -6,6 +6,7 @@
 #include <mfidl.h>
 #include <mfmediaengine.h>
 #include <wrl.h>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include "ycore/ycore.h"
@@ -23,6 +24,8 @@ struct Events final : RuntimeClass<RuntimeClassFlags<ClassicCom>, IMFMediaEngine
             case MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA: metadata = true; break;
             case MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY: frame = true; break;
             case MF_MEDIA_ENGINE_EVENT_WAITING: buffering = true; break;
+            case MF_MEDIA_ENGINE_EVENT_CANPLAY:
+            case MF_MEDIA_ENGINE_EVENT_SEEKED:
             case MF_MEDIA_ENGINE_EVENT_PLAYING: buffering = false; break;
             case MF_MEDIA_ENGINE_EVENT_ERROR: failed = true; break;
         }
@@ -36,6 +39,18 @@ ycore_session_t* session = nullptr;
 HWND window = nullptr;
 int64_t resume = 0;
 bool initialized = false;
+
+int32_t classifyMfError() {
+    if (!media) return YCORE_FAILURE_UNKNOWN;
+    ComPtr<IMFMediaError> error;
+    if (FAILED(media->GetError(&error)) || !error) return YCORE_FAILURE_UNKNOWN;
+    switch (error->GetErrorCode()) {
+        case MF_MEDIA_ENGINE_ERR_NETWORK: return YCORE_FAILURE_NETWORK;
+        case MF_MEDIA_ENGINE_ERR_DECODE: return YCORE_FAILURE_DECODER;
+        case MF_MEDIA_ENGINE_ERR_SRC_NOT_SUPPORTED: return YCORE_FAILURE_CONTAINER;
+        default: return YCORE_FAILURE_UNKNOWN;
+    }
+}
 
 int32_t openMedia(void*, const ycore_media_request_t* request) {
     ComPtr<IMFAttributes> attrs;
@@ -64,8 +79,26 @@ int32_t seek(void*, int64_t ms) {
     resume = 0;
     return SUCCEEDED(media->SetCurrentTime(ms / 1000.0)) ? YCORE_OK : YCORE_ERROR_NOT_READY;
 }
+int32_t setSpeed(void*, float speed) {
+    if (!media || speed < 0.25f || speed > 4.0f) return YCORE_ERROR_INVALID_ARGUMENT;
+    media->SetDefaultPlaybackRate(static_cast<double>(speed));
+    return SUCCEEDED(media->SetPlaybackRate(static_cast<double>(speed))) ? YCORE_OK : YCORE_ERROR_NOT_READY;
+}
 int64_t millis(double value) {
     return std::isfinite(value) && value > 0 && value < 9e15 ? static_cast<int64_t>(value * 1000) : 0;
+}
+int64_t bufferedMillis() {
+    ComPtr<IMFMediaTimeRange> ranges;
+    if (!media || FAILED(media->GetBuffered(&ranges)) || !ranges) return 0;
+    const DWORD count = ranges->GetLength();
+    int64_t maxEnd = 0;
+    for (DWORD i = 0; i < count; ++i) {
+        double endSec = 0.0;
+        if (SUCCEEDED(ranges->GetEnd(i, &endSec))) {
+            maxEnd = std::max(maxEnd, millis(endSec));
+        }
+    }
+    return maxEnd;
 }
 int32_t poll(void*, ycore_state_t* state) {
     if (events->metadata && resume > 0 && seek(nullptr, resume) != YCORE_OK) events->failed = true;
@@ -76,12 +109,15 @@ int32_t poll(void*, ycore_state_t* state) {
     }
     state->position_ms = millis(media->GetCurrentTime());
     state->duration_ms = millis(media->GetDuration());
+    state->buffered_position_ms = bufferedMillis();
+    const double rate = media->GetPlaybackRate();
+    state->speed = (std::isfinite(rate) && rate > 0.0) ? static_cast<float>(rate) : 1.0f;
     state->playing = !media->IsPaused() && !media->IsEnded();
     state->buffering = events->buffering;
     state->video_output_verified = events->frame && !resume && !media->IsSeeking();
     if (events->failed) {
         state->phase = YCORE_PHASE_FAILED;
-        state->failure_category = YCORE_FAILURE_UNKNOWN;
+        state->failure_category = classifyMfError();
     } else if (media->IsEnded()) state->phase = YCORE_PHASE_ENDED;
     else state->phase = state->video_output_verified ? YCORE_PHASE_READY : YCORE_PHASE_PREPARING;
     return YCORE_OK;
@@ -116,13 +152,14 @@ EXPORT int winOpen(HWND target, const char* url, int64_t start) {
     engine.abi_version = YCORE_ABI_VERSION;
     engine.name = "YCore Windows";
     engine.route = YCORE_ROUTE_SYSTEM;
-    engine.capabilities = YCORE_CAP_REMOTE_URL | YCORE_CAP_NATIVE_WINDOW;
+    engine.capabilities = YCORE_CAP_REMOTE_URL | YCORE_CAP_HARDWARE_VIDEO | YCORE_CAP_NATIVE_WINDOW;
     engine.vtable.struct_size = sizeof(engine.vtable);
     engine.vtable.abi_version = YCORE_ABI_VERSION;
     engine.vtable.open = openMedia;
     engine.vtable.play = play;
     engine.vtable.pause = pauseMedia;
     engine.vtable.seek_to = seek;
+    engine.vtable.set_speed = setSpeed;
     engine.vtable.poll_state = poll;
     engine.vtable.close = closeMedia;
     if (!session || ycore_session_register_engine(session, &engine) != YCORE_OK ||
@@ -138,6 +175,15 @@ EXPORT void winPause(int paused) {
     if (!session) return;
     if (paused) ycore_session_pause(session);
     else ycore_session_play(session);
+}
+EXPORT void winSetSpeed(float speed) {
+    if (session && speed >= 0.25f && speed <= 4.0f) ycore_session_set_speed(session, speed);
+}
+EXPORT void winSetVolume(float volume, int muted) {
+    if (!media) return;
+    const double clamped = std::clamp(static_cast<double>(volume), 0.0, 1.0);
+    media->SetVolume(clamped);
+    media->SetMuted(muted ? TRUE : FALSE);
 }
 EXPORT void winState(int64_t* out) {
     ycore_state_t s{};

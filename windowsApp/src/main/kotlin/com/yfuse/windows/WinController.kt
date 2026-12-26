@@ -178,7 +178,7 @@ internal class WinController(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            problem = "无法读取Windows 凭据或配置。已停止写入，原文件保留在 ${WinLocalStore.defaultStateFile().absolutePath}"
+            problem = "无法读取 Windows 凭据或配置。已停止写入，原文件保留在 ${WinLocalStore.defaultStateFile().absolutePath}"
             return
         }
         ready = true

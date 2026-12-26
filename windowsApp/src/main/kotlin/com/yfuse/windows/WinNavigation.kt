@@ -158,7 +158,11 @@ internal fun Watching(app: WinController) {
                 )
             }
         } else {
-            TextButton(onClick = { openLink = true }) { Text("打开链接") }
+            com.yfuse.core.designsystem.OverlayActionRow(
+                label = "打开链接",
+                description = "输入 HTTP / HTTPS 视频地址直接播放",
+                onClick = { openLink = true },
+            )
             History(app)
         }
     }

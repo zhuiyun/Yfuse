@@ -122,7 +122,7 @@ def check_junit(directory, sources=None):
             require(not any(case.find(k) is not None for k in ("error", "failure", "skipped")),
                     "Failed or skipped test")
             cls = case.attrib["classname"]
-            method = case.attrib["name"].removesuffix("()")
+            method = case.attrib["name"].removesuffix("[jvm]").removesuffix("()")
             passed.add((cls, method))
             if cls == "com.yfuse.windows.WindowsRuntimeTest" and method == "verifyDesktopRuntimeAndVault":
                 outputs = [node.text or "" for node in suite.iter("system-out")]

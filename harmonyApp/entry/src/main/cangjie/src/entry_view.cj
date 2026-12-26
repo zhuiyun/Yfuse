@@ -35,7 +35,7 @@ class EntryView {
             if (atRoot() && !connectedPlaying) {
                 Row {
                     NavButton("首页", 0)
-                    NavButton("库", 1)
+                    NavButton("媒体库", 1)
                     NavButton("服务器", 2)
                     NavButton("搜索", 3)
                     NavButton("我的", 4)

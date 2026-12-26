@@ -105,6 +105,17 @@ data class MacCalendarEntry(
 )
 
 @Serializable
+data class MacAppearance(
+    val theme: String = "Dark",
+    val glass: String = "Liquid",
+    val reduceTransparency: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val largeText: Boolean = false,
+    val posterWidth: Int = 151,
+    val showFeature: Boolean = true,
+)
+
+@Serializable
 data class MacAppSnapshot(
     val servers: List<MacServerConfig> = emptyList(),
     val activeServerId: String? = null,
@@ -119,6 +130,8 @@ data class MacAppSnapshot(
     val autoSkip: Boolean = false,
     val onlineMarkers: Boolean = false,
     val autoUpdate: Boolean = true,
+    val viewingSessions: List<com.yfuse.core.personal.LocalViewingSession> = emptyList(),
+    val appearance: MacAppearance = MacAppearance(),
 ) {
     val active get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
 
@@ -128,6 +141,7 @@ data class MacAppSnapshot(
             servers = remaining,
             activeServerId = remaining.firstOrNull { it.id == active?.id }?.id ?: remaining.firstOrNull()?.id,
             history = history.filterNot { it.serverId == id },
+            viewingSessions = viewingSessions.filterNot { it.media.serverId == id },
             favorites = favorites.filterNot { it.serverId == id },
             watchlist = watchlist.filterNot { it.serverId == id },
             calendar = calendar.filterNot { it.serverId == id },
@@ -142,6 +156,7 @@ data class MacAppSnapshot(
         val removed = entries.map { it.key }.toSet()
         return copy(
             history = history.filterNot { it.key in removed },
+            viewingSessions = viewingSessions.filterNot { it.media.mediaKey in removed },
             hiddenHistory =
                 hiddenHistory +
                     entries.flatMap { entry ->

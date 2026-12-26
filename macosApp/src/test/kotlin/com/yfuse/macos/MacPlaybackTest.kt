@@ -122,4 +122,17 @@ class MacPlaybackTest {
             assertEquals(listOf("", "/Progress", "/Progress", "/Stopped").map { "/Sessions/Playing$it" }, reports)
         }
     }
+
+    @Test
+    fun directLinkUsesSharedValidationAndNoServerParameters(): Unit =
+        runBlocking {
+            val accepted =
+                com.yfuse.feature.player.parseExternalStreamUrl("https://stream.example.com/movie.m3u8")
+                    as com.yfuse.feature.player.ExternalStreamUrl.Accepted
+            val player = ScriptedPlayer(playing, playing.copy(phase = 3, position = 100000, playing = false))
+            var firstFrame = false
+            playStreamLink(accepted, player) { firstFrame = true }
+            assertTrue(firstFrame)
+            assertEquals(listOf("https://stream.example.com/movie.m3u8"), player.opened)
+        }
 }

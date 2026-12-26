@@ -3,6 +3,9 @@ package com.yfuse.macos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yfuse.core.designsystem.AccessibilityOptions
+import com.yfuse.core.designsystem.GlassStyle
+import com.yfuse.core.designsystem.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,15 +50,81 @@ internal class MacController(
 ) {
     val ycore = YCoreNativeBridge.probeAndLoad()
     val emby = MacEmbyClient()
-    private val cloud = MacDucklog()
+    private val vault: Vault = if (smoke) SessionVault() else Keychain
+    private val cloud = MacDucklog(vault = vault)
     private val playback = MacPlayback(emby, cloud)
-    private val store = MacLocalStore()
+    private val store =
+        if (smoke) {
+            val temporary = java.nio.file.Files.createTempDirectory("yfuse-macos-preview-")
+            MacLocalStore(temporary.resolve("state.json").toFile(), vault)
+        } else {
+            MacLocalStore(vault = vault)
+        }
     var data by mutableStateOf(MacAppSnapshot())
         private set
     var ready by mutableStateOf(false)
     var problem by mutableStateOf<String?>(null)
     var status by mutableStateOf("正在读取本地资料…")
     var tab by mutableStateOf(Tab.Library)
+    private var appearance: MacAppearance
+        get() = data.appearance
+        set(value) {
+            if (value != data.appearance) change { it.copy(appearance = value) }
+        }
+    var themeMode: ThemeMode
+        get() = ThemeMode.entries.firstOrNull { it.name == appearance.theme } ?: ThemeMode.Dark
+        set(value) { appearance = appearance.copy(theme = value.name) }
+    var glassStyle: GlassStyle
+        get() = GlassStyle.entries.firstOrNull { it.name == appearance.glass } ?: GlassStyle.Liquid
+        set(value) { appearance = appearance.copy(glass = value.name) }
+    var accessibility: AccessibilityOptions
+        get() =
+            with(appearance) {
+                AccessibilityOptions(
+                    reduceMotion = reduceMotion,
+                    reduceMotionByUser = reduceMotion,
+                    reduceTransparency = reduceTransparency,
+                    largeText = largeText,
+                )
+            }
+        set(value) {
+            appearance =
+                appearance.copy(
+                    reduceMotion = value.reduceMotionByUser,
+                    reduceTransparency = value.reduceTransparency,
+                    largeText = value.largeText,
+                )
+        }
+    var posterWidth: Int
+        get() = appearance.posterWidth.takeIf { it in posterSizes } ?: 151
+        set(value) { if (value in posterSizes) appearance = appearance.copy(posterWidth = value) }
+    var showFeature: Boolean
+        get() = appearance.showFeature
+        set(value) { appearance = appearance.copy(showFeature = value) }
+    var openForm by mutableStateOf(false)
+    var previous by mutableStateOf<List<Tab>>(emptyList())
+        private set
+
+    fun navigate(dest: Tab, root: Boolean = false, add: Boolean = false) {
+        if (!ready) return
+        show(null)
+        previous = nextTrail(previous, tab, dest, root)
+        openForm = add
+        tab = dest
+        when (dest) {
+            Tab.Calendar -> loadCalendar()
+            Tab.History, Tab.Library, Tab.Lists -> sync()
+            else -> Unit
+        }
+    }
+
+    fun back() {
+        val destination = previous.lastOrNull() ?: return
+        previous = previous.dropLast(1)
+        openForm = false
+        tab = destination
+    }
+
     var items by mutableStateOf<List<MacMediaItem>>(emptyList())
     var total by mutableStateOf(0)
     var query by mutableStateOf("")
@@ -122,6 +191,7 @@ internal class MacController(
         }
         ready = true
         if (smoke) {
+            status = ""
             items = smokeMedia()
             data = MacAppSnapshot(
                 history = items.drop(1).map { it.history() },
@@ -345,6 +415,23 @@ internal class MacController(
             }
     }
 
+    fun openLink(link: com.yfuse.feature.player.ExternalStreamUrl.Accepted): Boolean {
+        if (playing || !ycore.loaded) return false
+        playing = true
+        show(null)
+        status = "正在打开链接…"
+        playJob =
+            task {
+                try {
+                    playStreamLink(link) { status = "正在播放外部链接" }
+                    if (status.startsWith("正在播放")) status = "已结束播放"
+                } finally {
+                    playing = false
+                }
+            }
+        return true
+    }
+
     fun play(
         item: MacMediaItem,
         restart: Boolean = false,
@@ -374,6 +461,7 @@ internal class MacController(
                         }
                     val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
                     val epoch = authVersion
+                    val tracker = MacViewingTracker(media)
                     playback.run(
                         server,
                         media,
@@ -381,8 +469,9 @@ internal class MacController(
                         data.autoSkip,
                         data.onlineMarkers,
                         duckActive = { epoch == authVersion && data.ducklogEnabled },
-                        record = { entry -> change { it.mergeHistory(listOf(entry)) } },
+                        record = { entry -> change { it.recordLocalPlayback(entry, tracker.snapshot(entry.completed)) } },
                         message = { status = it },
+                        observe = tracker::observe,
                     )
                     if (status.startsWith("正在播放")) status = "已结束播放"
                 } finally {

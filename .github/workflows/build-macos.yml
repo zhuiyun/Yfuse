@@ -8,8 +8,11 @@ on:
       - 'ycore-native/**'
       - 'scripts/*macos*'
       - 'version.properties'
-      - 'composeApp/src/commonMain/kotlin/com/yfuse/core/network/IntroDbApi.kt'
-      - 'composeApp/src/commonMain/kotlin/com/yfuse/core/model/PlaybackSegment.kt'
+      - 'windowsApp/shared-ui.txt'
+      - 'windowsApp/prepare_shared.py'
+      - 'windowsApp/src/desktopMain/**'
+      - 'windowsApp/src/sharedMain/**'
+      - 'composeApp/src/commonMain/kotlin/com/yfuse/**'
       - '.github/workflows/build-macos.yml'
   workflow_dispatch:
     inputs:

@@ -100,6 +100,15 @@ internal object MacNative {
 
     external fun seek(ms: Long)
 
+    external fun setPaused(paused: Boolean)
+
+    external fun setSpeed(speed: Float)
+
+    external fun setVolume(
+        volume: Float,
+        muted: Boolean,
+    )
+
     external fun close()
 
     external fun secret(

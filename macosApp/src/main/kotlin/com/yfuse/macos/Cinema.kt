@@ -1,7 +1,6 @@
 package com.yfuse.macos
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,16 +15,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PlayerSurfaceColors
+import com.yfuse.core.designsystem.flatGlass
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.Instant
 import java.time.ZoneId
 
+@Composable
 internal fun Modifier.glass(radius: Int = 20): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    return clip(shape).background(
-        Brush.linearGradient(listOf(Color(0xff253148), panel, Color(0xff101722))),
-    ).border(1.dp, Color.White.copy(alpha = .11f), shape)
+    val palette = LocalPalette.current
+    return flatGlass(RoundedCornerShape(radius.dp), palette.card, palette.border)
 }
 
 internal enum class Artwork(val path: String, val width: Int) {
@@ -68,21 +69,21 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Color(0xf0090d16), Color(0x99090d16), Color.Transparent)),
-            ).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99090d16)))),
+                Brush.horizontalGradient(listOf(PlayerSurfaceColors.Scrim.copy(alpha = 0.94f), PlayerSurfaceColors.Scrim.copy(alpha = 0.6f), Color.Transparent)),
+            ).background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.6f)))),
         )
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth(.69f).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(item.facts(), color = Color.White, fontSize = 13.sp)
-            Text(item.title, fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
+            Text(item.title, color = Color.White, fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.overview.isNotBlank()) {
-                Text(item.overview, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, lineHeight = 20.sp)
+                Text(item.overview, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, lineHeight = 20.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { app.play(item) }, enabled = !app.playing) {
+                Button(onClick = { app.play(item) }, enabled = !app.playing && (item.isSeries || app.ycore.loaded)) {
                     Text(if (item.isSeries) "选集" else if (item.positionMs > 0) "▶  继续播放" else "▶  播放影片")
                 }
                 TextButton(onClick = { app.show(item) }) { Text("查看详情", color = Color.White) }
@@ -90,12 +91,12 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
         }
         if (slides.size > 1) {
             Row(
-                Modifier.align(Alignment.BottomEnd).padding(20.dp).background(Color(0x99000000), RoundedCornerShape(50)),
+                Modifier.align(Alignment.BottomEnd).padding(20.dp).background(PlayerSurfaceColors.Scrim.copy(alpha = 0.72f), RoundedCornerShape(50)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { index = (index + slides.lastIndex) % slides.size }) { Text("上一部") }
-                Text("${index + 1} / ${slides.size}", fontSize = 12.sp)
-                TextButton(onClick = { index = (index + 1) % slides.size }) { Text("下一部") }
+                TextButton(onClick = { index = (index + slides.lastIndex) % slides.size }) { Text("上一部", color = Color.White) }
+                Text("${index + 1} / ${slides.size}", color = Color.White, fontSize = 12.sp)
+                TextButton(onClick = { index = (index + 1) % slides.size }) { Text("下一部", color = Color.White) }
             }
         }
     }
@@ -104,15 +105,15 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
 @Composable
 internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
     val item = entry.item()
-    Box(Modifier.width(254.dp).height(143.dp).glass(16).clickable(enabled = !app.playing) { app.play(item) }) {
+    Box(Modifier.width(254.dp).height(143.dp).glass(16).clickable(enabled = !app.playing) { if (app.ycore.loaded) app.play(item) else app.show(item) }) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Card)
         Column(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xf5080b10))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.96f))))
                 .padding(start = 14.dp, end = 14.dp, top = 34.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("▶  ${entry.label()}   ${item.episodeLabel}", fontSize = 13.sp, color = Color.White)
             Progress(entry)
         }
@@ -126,7 +127,7 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
             Poster(app, item, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
             if (item.played) {
                 Text("已看", Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .background(Color(0xcc10151e), RoundedCornerShape(50)).padding(8.dp, 3.dp), fontSize = 12.sp)
+                    .background(PlayerSurfaceColors.Scrim.copy(alpha = 0.8f), RoundedCornerShape(50)).padding(8.dp, 3.dp), color = Color.White, fontSize = 12.sp)
             }
         }
         Text(item.title, Modifier.padding(top = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,

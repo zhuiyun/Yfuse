@@ -55,6 +55,9 @@ internal fun smokeMedia() =
             type = if (n == 1) "Series" else "Movie",
             overview = "简介与长标题排版检查。".repeat(12),
             year = 2026,
+            durationMs = if (n == 1) 0L else 5_400_000L,
+            positionMs = if (n == 1) 0L else 2_268_000L,
+            played = n % 4 == 0,
             playedPercentage = 42.0,
             lastPlayed = 1_700_000_000_000L - n * 86_400_000L,
         )

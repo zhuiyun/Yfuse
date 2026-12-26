@@ -24,13 +24,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +43,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.net.URI
 import java.time.LocalDate
@@ -56,13 +55,15 @@ internal fun Confirm(
     cancel: () -> Unit,
     ok: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = cancel,
-        title = { Text(title) },
-        text = { Text(text) },
-        dismissButton = { TextButton(onClick = cancel) { Text("取消") } },
-        confirmButton = { Button(onClick = ok) { Text("确认") } },
-    )
+    com.yfuse.core.designsystem.GlassDialog(onDismiss = cancel) {
+        com.yfuse.core.designsystem.OverlayHeader(title = title, subtitle = text, onClose = cancel)
+        com.yfuse.core.designsystem.OverlayButtonRow(
+            dismissLabel = "取消",
+            confirmLabel = "确认",
+            onDismiss = cancel,
+            onConfirm = ok,
+        )
+    }
 }
 
 internal fun MacServerConfig.counts() = "电影 ${movies ?: "—"}  ·  剧集 ${series ?: "—"}"
@@ -85,16 +86,13 @@ private fun Setting(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f))
-        Switch(checked, onChange)
-    }
+    com.yfuse.core.designsystem.SwitchRow(title, checked, embedded = true, onChange = onChange)
 }
 
 @Composable
 internal fun Servers(app: MacController) {
     val data = app.data
-    LaunchedEffect(data.servers.map { it.id }) {
+    if (app.tab == Tab.Servers) LaunchedEffect(data.servers.map { it.id }) {
         data.servers.forEach(app::countMedia)
     }
     var deleting by remember { mutableStateOf<MacServerConfig?>(null) }
@@ -104,14 +102,17 @@ internal fun Servers(app: MacController) {
     var password by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("Emby") }
     var allowHttp by remember { mutableStateOf(false) }
-    var section by remember { mutableStateOf(0) }
     val grid = rememberLazyGridState()
-    LaunchedEffect(section) { grid.scrollToItem(0) }
+    val scrollScope = androidx.compose.runtime.rememberCoroutineScope()
+    var adding by remember { mutableStateOf(app.openForm) }
+    LaunchedEffect(adding) { if (adding) grid.scrollToItem(0) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("媒体服务器  ${data.servers.size}", "Ducklog 同步", "播放与更新").forEachIndexed { index, label ->
-                FilterChip(section == index, { section = index }, { Text(label) })
-            }
+        if (app.tab == Tab.Servers) {
+            com.yfuse.core.designsystem.OverlayActionRow(
+                label = "添加服务器",
+                description = if (adding) "点击收起连接表单" else "连接 Emby 或 Jellyfin",
+                onClick = { adding = !adding },
+            )
         }
         Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
@@ -120,50 +121,8 @@ internal fun Servers(app: MacController) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(end = 14.dp, bottom = 25.dp),
             ) {
-                if (section == 0) {
-                    items(data.servers, key = { it.id }) { server ->
-                        SettingsCard {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(
-                                        server.name + "   ·   " + server.serverKind,
-                                        fontSize = 17.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(server.counts(), color = accent)
-                                    Text(
-                                        "${server.username}  ·  ${server.baseUrl}",
-                                        fontSize = 13.sp,
-                                        color = muted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (server.id == data.active?.id) {
-                                        Text("当前", color = accent)
-                                    } else {
-                                        Button(onClick = { app.select(server.id) }) { Text("切换") }
-                                    }
-                                    TextButton(onClick = {
-                                        url = server.baseUrl
-                                        name = server.name
-                                        user = server.username
-                                        kind = server.serverKind
-                                        password = ""
-                                        allowHttp =
-                                            false
-                                        app.status = "已填入账号，请在下方输入密码"
-                                    }) { Text("重新登录") }
-                                    TextButton(onClick = { deleting = server }) { Text("删除") }
-                                }
-                            }
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                if (app.tab == Tab.Servers) {
+                    if (adding) item(span = { GridItemSpan(maxLineSpan) }) {
                         SettingsCard {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -218,11 +177,54 @@ internal fun Servers(app: MacController) {
                             }
                         }
                     }
-                } else if (section == 1) {
+                    items(data.servers, key = { it.id }) { server ->
+                        SettingsCard {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        server.name + "   ·   " + server.serverKind,
+                                        fontSize = 17.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(server.counts(), color = accent)
+                                    Text(
+                                        "${server.username}  ·  ${server.baseUrl}",
+                                        fontSize = 13.sp,
+                                        color = muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (server.id == data.active?.id) {
+                                        Text("当前", color = accent)
+                                    } else {
+                                        Button(onClick = { app.select(server.id) }) { Text("切换") }
+                                    }
+                                    TextButton(onClick = {
+                                        adding = true
+                                        scrollScope.launch { grid.scrollToItem(0) }
+                                        url = server.baseUrl
+                                        name = server.name
+                                        user = server.username
+                                        kind = server.serverKind
+                                        password = ""
+                                        allowHttp = false
+                                        app.status = "已填入账号，请在下方输入密码"
+                                    }) { Text("重新登录") }
+                                    TextButton(onClick = { deleting = server }) { Text("删除") }
+                                }
+                            }
+                        }
+                    }
+                } else if (app.tab == Tab.Ducklog) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SettingsCard {
                             Text("Ducklog  ·  ${data.ducklogUsername ?: "未连接"}", fontSize = 18.sp)
-                            Text("使用设备码授权，同步已看、续播、收藏和待看。移除本地记录不会删除云端历史。", color = muted, fontSize = 13.sp)
+                            Text("使用设备码授权，同步已看、续播、收藏和想看。移除本地记录不会删除云端历史。", color = muted, fontSize = 13.sp)
                             if (data.ducklogUsername == null) {
                                 if (app.pairingCode.isNotBlank()) {
                                     Text("配对码   ${app.pairingCode}", fontSize = 24.sp, color = accent)
@@ -242,7 +244,7 @@ internal fun Servers(app: MacController) {
                                     Button(
                                         onClick = app::sync,
                                         enabled = data.ducklogEnabled && !app.syncing,
-                                    ) { Text(if (app.syncing)"同步中…" else "立即同步") }
+                                    ) { Text(if (app.syncing) "同步中…" else "立即同步") }
                                     TextButton(onClick = { app.setSync(false, true) }) { Text("断开连接") }
                                 }
                             }
@@ -270,7 +272,7 @@ internal fun Servers(app: MacController) {
         }
     }
     deleting?.let { server ->
-        Confirm("删除 ${server.name}？", "同时移除本机与此服务器关联的历史、收藏和待看。", { deleting = null }) {
+        Confirm("删除 ${server.name}？", "同时移除本机与此服务器关联的历史、观影统计、收藏和想看。", { deleting = null }) {
             app.delete(server.id)
             deleting = null
         }
@@ -334,17 +336,11 @@ internal fun CalendarPane(app: MacController) {
                         ) {
                             Text(entry.airDate, color = accent)
                             Text("${entry.title} · ${entry.episodeLabel}", Modifier.weight(1f))
-                            if (entry.serverId ==
-                                null
-                            ) {
+                            if (entry.serverId == null) {
                                 TextButton(onClick = {
                                     app.change { d ->
                                         d.copy(
-                                            calendar =
-                                                d.calendar.filterNot {
-                                                    it.id ==
-                                                        entry.id
-                                                },
+                                            calendar = d.calendar.filterNot { it.id == entry.id },
                                         )
                                     }
                                 }) { Text("移除") }

@@ -57,13 +57,15 @@ internal fun Confirm(
     cancel: () -> Unit,
     ok: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = cancel,
-        title = { Text(title) },
-        text = { Text(text) },
-        dismissButton = { TextButton(onClick = cancel) { Text("取消") } },
-        confirmButton = { Button(onClick = ok) { Text("确认") } },
-    )
+    com.yfuse.core.designsystem.GlassDialog(onDismiss = cancel) {
+        com.yfuse.core.designsystem.OverlayHeader(title = title, subtitle = text, onClose = cancel)
+        com.yfuse.core.designsystem.OverlayButtonRow(
+            dismissLabel = "取消",
+            confirmLabel = "确认",
+            onDismiss = cancel,
+            onConfirm = ok,
+        )
+    }
 }
 
 internal fun WinServerConfig.counts() = "电影 ${movies ?: "—"}  ·  剧集 ${series ?: "—"}"
@@ -110,7 +112,7 @@ internal fun Servers(app: WinController) {
         if (app.tab == Tab.Servers) {
             com.yfuse.core.designsystem.OverlayActionRow(
                 label = "添加服务器",
-                description = "连接 Emby 或 Jellyfin",
+                description = if (adding) "点击收起连接表单" else "连接 Emby 或 Jellyfin",
                 onClick = { adding = !adding },
             )
         }
