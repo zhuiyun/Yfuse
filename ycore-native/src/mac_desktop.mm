@@ -51,13 +51,14 @@ static NSString *text(JNIEnv *env, jstring value) {
     ycore_apple_query_display_caps(&caps);
     self.displayCaps = caps;
 
-    NSDictionary *options = headers.count > 0 ? @{AVURLAssetHTTPHeaderFieldsKey: headers} : nil;
+    NSDictionary *options = headers.count > 0 ? @{@"AVURLAssetHTTPHeaderFieldsKey": headers} : nil;
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:options];
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
     self.probe = ycore_apple_create_frame_probe(&caps);
     if (self.probe) [item addOutput:self.probe];
     self.player = [AVPlayer playerWithPlayerItem:item];
-    ycore_apple_configure_player_item(self.player, item, &self.hdrPrefs);
+    const ycore_apple_hdr_preferences_t prefs = self.hdrPrefs;
+    ycore_apple_configure_player_item(self.player, item, &prefs);
 
     self.view = [[AVPlayerView alloc] initWithFrame:NSMakeRect(0, 0, 960, 540)];
     self.view.controlsStyle = AVPlayerViewControlsStyleFloating;
@@ -169,7 +170,8 @@ static int32_t pollMovie(void *ctx, ycore_state_t *s) {
         }
     }
     m.displayCaps = caps;
-    ycore_apple_populate_media_state(m.player, item, m.seenFrame, m.ended, &caps, &m.hdrPrefs, s);
+    const ycore_apple_hdr_preferences_t prefs = m.hdrPrefs;
+    ycore_apple_populate_media_state(m.player, item, m.seenFrame, m.ended, &caps, &prefs, s);
     return YCORE_OK;
 }
 static void closeMovie(void *ctx) { [owner(ctx) shutdown]; }

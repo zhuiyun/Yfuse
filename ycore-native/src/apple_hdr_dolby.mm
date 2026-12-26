@@ -184,7 +184,7 @@ extern "C" int32_t ycore_apple_query_display_caps(ycore_apple_display_caps_t *ou
         out_caps->eligible_for_hdr = eligible ? 1 : 0;
 
 #if TARGET_OS_OSX
-        NSScreen *screen = NSScreen.mainScreen ?: NSScreen.screens.firstObject;
+        NSScreen *screen = NSScreen.mainScreen ? NSScreen.mainScreen : NSScreen.screens.firstObject;
         if (screen) {
             out_caps->potential_edr_headroom = static_cast<float>(screen.maximumPotentialExtendedDynamicRangeColorComponentValue);
             out_caps->current_edr_headroom = static_cast<float>(screen.maximumExtendedDynamicRangeColorComponentValue);
@@ -398,7 +398,7 @@ extern "C" void ycore_apple_populate_media_state(
     copyText(out_state->renderer, sizeof(out_state->renderer), rendererBuf);
 
     if (item.status == AVPlayerItemStatusFailed || player.status == AVPlayerStatusFailed) {
-        NSError *err = item.error ?: player.error;
+        NSError *err = item.error ? item.error : player.error;
         out_state->phase = YCORE_PHASE_FAILED;
         out_state->failure_category = ycore_apple_classify_av_error(err);
         copyText(out_state->reason, sizeof(out_state->reason), err.localizedDescription.UTF8String);

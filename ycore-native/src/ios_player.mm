@@ -30,13 +30,14 @@ static void runOnMain(dispatch_block_t action) {
 
     ycore_apple_configure_audio_session_for_playback(self.hdrPrefs.spatial_audio_enabled != 0);
 
-    NSDictionary *options = headers.count > 0 ? @{AVURLAssetHTTPHeaderFieldsKey: headers} : nil;
+    NSDictionary *options = headers.count > 0 ? @{@"AVURLAssetHTTPHeaderFieldsKey": headers} : nil;
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:options];
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
     self.probe = ycore_apple_create_frame_probe(&caps);
     if (self.probe) [item addOutput:self.probe];
     self.player = [AVPlayer playerWithPlayerItem:item];
-    ycore_apple_configure_player_item(self.player, item, &self.hdrPrefs);
+    const ycore_apple_hdr_preferences_t prefs = self.hdrPrefs;
+    ycore_apple_configure_player_item(self.player, item, &prefs);
 
     __weak YFIosMovie *weakSelf = self;
     self.endObserver = [NSNotificationCenter.defaultCenter
@@ -111,7 +112,8 @@ int32_t iosPollBackend(void *ctx, ycore_state_t *state) {
     caps.struct_size = sizeof(caps);
     ycore_apple_query_display_caps(&caps);
     m.displayCaps = caps;
-    ycore_apple_populate_media_state(m.player, item, m.seenFrame, m.ended, &caps, &m.hdrPrefs, state);
+    const ycore_apple_hdr_preferences_t prefs = m.hdrPrefs;
+    ycore_apple_populate_media_state(m.player, item, m.seenFrame, m.ended, &caps, &prefs, state);
     return YCORE_OK;
 }
 void iosCloseBackend(void *ctx) { [iosOwner(ctx) shutdown]; }
