@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -107,7 +109,12 @@ fun main() =
         val fixture = System.getenv("YFUSE_MAC_SMOKE")
         val app = remember { MacController(scope, fixture != null) }
         var closing by remember { mutableStateOf(false) }
+        val mark = remember {
+            val bytes = checkNotNull(Tab::class.java.getResourceAsStream("/yfuse-mark.png")).use { it.readBytes() }
+            SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+        }
         Window(
+            icon = remember(mark) { BitmapPainter(mark) },
             onCloseRequest = {
                 if (!closing) {
                     closing = true
@@ -133,13 +140,13 @@ fun main() =
                         exitApplication()
                     }
                 }
-                DesktopHome(app)
+                DesktopHome(app, mark)
             }
         }
     }
 
 @Composable
-private fun DesktopHome(app: MacController) {
+private fun DesktopHome(app: MacController, mark: ImageBitmap) {
     val data = app.data
     val srv = data.active
     Surface(Modifier.fillMaxSize(), color = colors.background) {
@@ -155,6 +162,8 @@ private fun DesktopHome(app: MacController) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(mark, contentDescription = null, modifier = Modifier.size(33.dp))
+                    Spacer(Modifier.width(9.dp))
                     Text("Yfuse", color = accent, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     Row(Modifier.glass(28).padding(4.dp)) {

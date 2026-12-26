@@ -1,3 +1,4 @@
+import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.Properties
 
@@ -100,6 +101,26 @@ val sharedMarkers = tasks.register<Sync>("sharedMarkers") {
     into(layout.buildDirectory.dir("generated/markers"))
 }
 
+val iconRoot = layout.buildDirectory.dir("generated/yfuseIcon")
+val generateMacIcon = tasks.register<Exec>("generateMacIcon") {
+    val master = file("../docs/logo-concepts-20261004/02-water-over-fire-icon.svg")
+    val exporter = file("../scripts/macos-icon.swift")
+    inputs.files(master, exporter)
+    outputs.dir(iconRoot)
+    val dest = iconRoot.get().asFile
+    commandLine("swift", exporter, master, dest)
+    doLast {
+        val result = ProcessBuilder("iconutil", "-c", "icns", File(dest, "Yfuse.iconset").absolutePath)
+            .inheritIO().start().waitFor()
+        check(result == 0 && File(dest, "Yfuse.icns").isFile) { "Yfuse icon export failed" }
+    }
+}
+
+tasks.named<ProcessResources>("processResources") {
+    dependsOn(generateMacIcon)
+    from(iconRoot.map { it.dir("assets") })
+}
+
 sourceSets.main {
     kotlin.srcDir(sharedMarkers)
     kotlin.srcDir(generateMacBuildConfig.map { layout.buildDirectory.dir("generated/source/yfuseBuildConfig/main/kotlin") })
@@ -122,6 +143,7 @@ compose.desktop {
             macOS {
                 bundleID = "com.yfuse.desktop"
                 dockName = "Yfuse"
+                iconFile.set(generateMacIcon.map { iconRoot.get().file("Yfuse.icns") })
                 packageBuildVersion = appVersionCode
                 minimumSystemVersion = "13.0"
             }

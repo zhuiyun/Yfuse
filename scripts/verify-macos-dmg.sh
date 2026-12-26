@@ -14,6 +14,13 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$c/Info.plist"; }
 [[ "$(plist CFBundleIdentifier)" == com.yfuse.desktop ]]
 [[ "$(plist CFBundleShortVersionString)" == "$version" && "$(plist CFBundleVersion)" == "$code" ]]
 [[ "$(plist LSMinimumSystemVersion)" == 13.0 ]]
+icon=$(plist CFBundleIconFile)
+[[ "$icon" == "Yfuse.icns" ]]
+iconutil -c iconset "$c/Resources/$icon" -o "$work/Yfuse.iconset"
+test -s "$work/Yfuse.iconset/icon_512x512@2x.png"
+if [[ -f "$ROOT/macosApp/build/generated/yfuseIcon/Yfuse.icns" ]]; then
+  cmp "$ROOT/macosApp/build/generated/yfuseIcon/Yfuse.icns" "$c/Resources/$icon"
+fi
 for bin in "$c/MacOS/Yfuse" "$c/app/resources/libycore.dylib" "$c/app/"libskiko-macos-*.dylib; do
   lipo "$bin" -verify_arch "$(uname -m)"
   target=$(xcrun vtool -show-build "$bin" | awk '/minos/{print $2;exit}')
