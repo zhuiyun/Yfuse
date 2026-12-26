@@ -210,7 +210,7 @@ struct YfuseStatusPill: View {
                 .fill(tint)
                 .frame(width: 6.5, height: 6.5)
             Text(label)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(YfusePalette.primaryText(scheme))
                 .lineLimit(1)
         }

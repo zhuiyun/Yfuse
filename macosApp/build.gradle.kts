@@ -167,7 +167,10 @@ kotlin {
     }
 }
 
-tasks.withType<Test>().configureEach { useJUnitPlatform() }
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    System.getProperty("yfuse.uiEvidence")?.let { systemProperty("yfuse.uiEvidence", it) }
+}
 tasks.maybeCreate("test").dependsOn("jvmTest")
 
 tasks.named<ProcessResources>("jvmProcessResources") {

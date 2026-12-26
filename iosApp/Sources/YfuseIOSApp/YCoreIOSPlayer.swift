@@ -410,7 +410,7 @@ struct YCoreIOSPlayerSheet: View {
                             }
                         } label: {
                             Text(String(format: "%.2g×", bridge.playbackSpeed))
-                                .font(.caption.weight(.semibold))
+                                .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
@@ -463,7 +463,7 @@ struct YCoreIOSPlayerSheet: View {
         HStack(spacing: 4) {
             Circle().fill(dot).frame(width: 5.5, height: 5.5)
             Text(text)
-                .font(.caption2.weight(.semibold))
+                .font(.caption2.weight(.semibold).monospacedDigit())
                 .foregroundStyle(tint)
         }
         .padding(.horizontal, 8)

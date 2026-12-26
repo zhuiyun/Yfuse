@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -204,7 +205,7 @@ internal fun DesktopHome(app: MacController, mark: ImageBitmap) {
                             settings -> PersonalCenter(app)
                             else -> androidx.compose.animation.Crossfade(
                                 targetState = app.tab,
-                                animationSpec = androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 0 else 180),
+                                animationSpec = androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 90 else 120),
                             ) { targetTab ->
                                 when (targetTab) {
                                     Tab.Library -> Library(app)
@@ -315,6 +316,7 @@ internal fun Poster(
     modifier: Modifier,
     artwork: Artwork = Artwork.Poster,
     contentScale: ContentScale = ContentScale.Crop,
+    radius: Int = 12,
 ) {
     val server = app.data.servers.find { it.id == item.serverId }
     key(server?.id, item.imageId, artwork) {
@@ -331,11 +333,12 @@ internal fun Poster(
                 }
             }
         }
-        Box(modifier.clip(RoundedCornerShape(12.dp)).background(panel), contentAlignment = Alignment.Center) {
+        val clipMod = if (radius > 0) modifier.clip(RoundedCornerShape(radius.dp)) else modifier
+        Box(clipMod.background(panel), contentAlignment = Alignment.Center) {
             val image = bitmap
             val imgAlpha by androidx.compose.animation.core.animateFloatAsState(
                 if (image != null) 1f else 0f,
-                androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 0 else 220),
+                androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 90 else 200),
             )
             if (image != null) {
                 Image(
@@ -389,19 +392,20 @@ private fun Detail(
     val favorite = app.data.favorites.any { it.matches(item) }
     val later = app.data.watchlist.any { it.matches(item) }
     val dismiss = { app.show(null) }
-    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, maxWidth = 660.dp) {
+    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp) {
         com.yfuse.core.designsystem.OverlayHeader(
             title = item.title,
             subtitle = item.facts().ifBlank { null },
             onClose = dismiss,
         )
+        Spacer(Modifier.height(12.dp))
         val scroll = rememberScrollState()
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(scroll),
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(210.dp).glass(18)) {
-                Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature)
+                Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature, radius = 0)
                 if (history != null) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -504,6 +508,7 @@ private fun Detail(
                 Text(app.status, color = muted, fontSize = 12.sp, maxLines = 2)
             }
         }
+        Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -566,12 +571,12 @@ internal fun History(app: MacController) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .glass(18)
-                                .padding(12.dp),
+                                .glass(20)
+                                .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Poster(app, item, Modifier.width(164.dp).height(92.dp).clickable { app.show(item) }, Artwork.Card)
+                            Poster(app, item, Modifier.width(164.dp).height(92.dp).clickable { app.show(item) }, Artwork.Card, radius = 10)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(

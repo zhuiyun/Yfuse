@@ -119,4 +119,80 @@ class MacProfileInteractionTest {
                 scope.cancel()
             }
         }
+
+    @Test
+    fun renderVisualAuditScreensWhenRequested(): Unit =
+        runBlocking(Dispatchers.Swing) {
+            val targetDir = System.getProperty("yfuse.uiEvidence")?.let { java.io.File(it) } ?: return@runBlocking
+            targetDir.mkdirs()
+            val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
+            val app = MacController(scope, smoke = true)
+            app.ready = true
+            app.status = ""
+            val server = MacServerConfig(
+                id = "srv-demo",
+                name = "Living Room Emby",
+                baseUrl = "https://emby.local:8920",
+                username = "alex",
+                userId = "u1",
+                serverKind = "Emby",
+                movies = 148,
+                series = 36,
+            )
+            val movies = listOf(
+                MacMediaItem("m1", server.id, "沙丘：第二部", "Movie", 2024, "保罗·厄崔迪与弗雷曼人踏上复仇与命运之路，在广袤沙漠中掀起星际史诗风暴。", durationMs = 9960_000, positionMs = 4200_000, playedPercentage = 42.0),
+                MacMediaItem("m2", server.id, "星际穿越", "Movie", 2014, "穿越虫洞，寻找人类新家园。", durationMs = 10140_000, played = true),
+                MacMediaItem("m3", server.id, "银翼杀手 2049", "Movie", 2017, "新一代银翼杀手揭开埋藏三十年的秘密。", durationMs = 9840_000),
+                MacMediaItem("m4", server.id, "奥本海默", "Movie", 2023, "原子弹之父的科学与道德风暴。", durationMs = 10800_000),
+                MacMediaItem("m5", server.id, "头号玩家", "Movie", 2018, "绿洲虚拟世界里的彩蛋竞逐。", durationMs = 8400_000),
+                MacMediaItem("m6", server.id, "瞬息全宇宙", "Movie", 2022, "平行宇宙中的亲情与和解。", durationMs = 8340_000, played = true),
+            )
+            val history = listOf(
+                movies[0].history().copy(progressPercent = 42.0, updatedAtEpochMs = System.currentTimeMillis()),
+                movies[1].history().copy(progressPercent = 100.0, completed = true, updatedAtEpochMs = System.currentTimeMillis() - 3600_000),
+            )
+            app.change {
+                it.copy(
+                    servers = listOf(server),
+                    activeServerId = server.id,
+                    history = history,
+                    favorites = listOf(movies[0], movies[2]),
+                )
+            }
+            app.items = movies
+            app.total = movies.size
+            app.navigate(Tab.Library, root = true)
+            val mark = loadBrandMark()
+            val scene = ImageComposeScene(1280, 820) {
+                DesktopHome(app, mark)
+            }
+            try {
+                var clock = 0L
+                fun snap(name: String) {
+                    repeat(8) {
+                        Snapshot.sendApplyNotifications()
+                        clock += 60_000_000L
+                        scene.render(clock).close()
+                    }
+                    scene.render(clock).use { img ->
+                        java.io.File(targetDir, "$name.png").writeBytes(checkNotNull(img.encodeToData()).bytes)
+                    }
+                }
+                snap("mac-library-dark")
+                app.show(movies[0])
+                snap("mac-detail-dark")
+                app.show(null)
+                app.navigate(Tab.Playback)
+                snap("mac-playback-hdr-dark")
+                app.navigate(Tab.Diagnostics)
+                snap("mac-diagnostics-dark")
+                app.themeMode = ThemeMode.Light
+                app.navigate(Tab.Library, root = true)
+                snap("mac-library-light")
+            } finally {
+                scene.close()
+                assertTrue(app.shutdown())
+                scope.cancel()
+            }
+        }
 }

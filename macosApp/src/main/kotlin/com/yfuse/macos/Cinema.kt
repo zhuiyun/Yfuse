@@ -61,6 +61,7 @@ internal fun Modifier.glass(radius: Int = 20, highlighted: Boolean = false): Mod
         )
     }
     return flatGlass(shape, palette.card, palette.border)
+        .clip(shape)
         .border(if (highlighted) 1.25.dp else 1.dp, rim, shape)
 }
 
@@ -107,7 +108,14 @@ internal fun StatusBadgePill(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(6.5.dp).clip(CircleShape).background(dotColor))
-        Text(label, color = palette.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(
+            label,
+            color = palette.text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+        )
     }
 }
 
@@ -131,7 +139,7 @@ internal fun CinemaActionPill(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val scale by animateFloatAsState(if (hovered && enabled) 1.025f else 1f, tween(140))
+    val scale by animateFloatAsState(if (hovered && enabled) 1.024f else 1f, tween(135))
     val shape = CircleShape
     val bgModifier = if (primary) {
         Modifier.background(
@@ -143,6 +151,8 @@ internal fun CinemaActionPill(
             .background(Color.White.copy(alpha = if (hovered) 0.22f else 0.14f), shape)
             .border(1.dp, Color.White.copy(alpha = if (hovered) 0.36f else 0.22f), shape)
     }
+    // Optical alignment (better-ui): 2dp tighter padding on the leading-icon side.
+    val padStart = if (icon != null) 15.dp else 18.dp
     Row(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -152,7 +162,7 @@ internal fun CinemaActionPill(
             .hoverable(interaction)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(start = padStart, end = 18.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -214,18 +224,18 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 276.dp, max = 356.dp)
-            .aspectRatio(2.9f)
+            .height(324.dp)
             .glass(26, highlighted = heroHovered)
             .hoverable(heroInteraction),
     ) {
         Crossfade(
+            // Reduced motion (emilkowalski/skills): gentler short opacity fade rather than harsh 0ms pop.
             targetState = item,
-            animationSpec = tween(if (reducedMotion) 0 else 420),
+            animationSpec = tween(if (reducedMotion) 110 else 360),
             modifier = Modifier.fillMaxSize(),
         ) { slide ->
             Box(Modifier.fillMaxSize()) {
-                Poster(app, slide, Modifier.fillMaxSize(), Artwork.Feature)
+                Poster(app, slide, Modifier.fillMaxSize(), Artwork.Feature, radius = 0)
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -256,6 +266,7 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
                             color = Color.White.copy(alpha = 0.90f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.14f))
@@ -330,7 +341,7 @@ internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
                 ) {
                     slides.indices.forEach { dotIndex ->
                         val active = dotIndex == safeIndex
-                        val dotWidth by animateDpAsState(if (active) 18.dp else 6.dp, tween(if (reducedMotion) 0 else 220))
+                        val dotWidth by animateDpAsState(if (active) 18.dp else 6.dp, tween(if (reducedMotion) 80 else 180))
                         Box(
                             Modifier
                                 .height(6.dp)
@@ -359,8 +370,8 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val reduced = app.accessibility.reduceMotion
-    val scale by animateFloatAsState(if (hovered && !reduced) 1.028f else 1f, tween(if (reduced) 0 else 180))
-    val playAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 0 else 160))
+    val scale by animateFloatAsState(if (hovered && !reduced) 1.025f else 1f, tween(140))
+    val playAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 90 else 140))
 
     Box(
         Modifier
@@ -372,7 +383,7 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(enabled = !app.playing) { if (app.ycore.loaded) app.play(item) else app.show(item) },
     ) {
-        Poster(app, item, Modifier.fillMaxSize(), Artwork.Card)
+        Poster(app, item, Modifier.fillMaxSize(), Artwork.Card, radius = 0)
         Box(
             Modifier
                 .align(Alignment.Center)
@@ -383,7 +394,8 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AppIcons.Play, null, Modifier.size(20.dp), tint = Color.White)
+            // Optical alignment (better-ui): nudge play triangle +1.5dp toward its point.
+            Icon(AppIcons.Play, null, Modifier.size(20.dp).offset(x = 1.5.dp), tint = Color.White)
         }
         Column(
             Modifier
@@ -412,6 +424,7 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
                 if (ep.isNotBlank()) "${entry.label()}  ·  $ep" else entry.label(),
                 fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.82f),
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1,
             )
             Progress(entry)
@@ -424,13 +437,21 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val reduced = app.accessibility.reduceMotion
-    val scale by animateFloatAsState(if (hovered && !reduced) 1.032f else 1f, tween(if (reduced) 0 else 180))
-    val overlayAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 0 else 160))
+    val palette = LocalPalette.current
+    val dark = palette.text.red > 0.5f
+    val scale by animateFloatAsState(if (hovered && !reduced) 1.028f else 1f, tween(140))
+    val overlayAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 90 else 140))
+    // Neutral image outline (better-ui): pure white on dark, pure black on light — zero accent fringe.
+    val neutralOutline = if (dark) {
+        Color.White.copy(alpha = if (hovered) 0.42f else 0.12f)
+    } else {
+        Color.Black.copy(alpha = if (hovered) 0.24f else 0.10f)
+    }
 
     Column(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable { app.show(item) },
@@ -439,20 +460,10 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(
-                    width = if (hovered) 1.5.dp else 1.dp,
-                    brush = Brush.verticalGradient(
-                        if (hovered) {
-                            listOf(Color.White.copy(alpha = 0.50f), accent.copy(alpha = 0.40f))
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
-                        },
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                ),
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, neutralOutline, RoundedCornerShape(12.dp)),
         ) {
-            Poster(app, item, Modifier.fillMaxSize())
+            Poster(app, item, Modifier.fillMaxSize(), radius = 12)
             if (overlayAlpha > 0.01f) {
                 Box(
                     Modifier
@@ -469,7 +480,7 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
                             .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(AppIcons.Play, null, Modifier.size(18.dp), tint = Color.White)
+                        Icon(AppIcons.Play, null, Modifier.size(18.dp).offset(x = 1.5.dp), tint = Color.White)
                     }
                 }
             }
@@ -503,6 +514,7 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
             Modifier.padding(horizontal = 2.dp),
             color = muted,
             fontSize = 12.sp,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

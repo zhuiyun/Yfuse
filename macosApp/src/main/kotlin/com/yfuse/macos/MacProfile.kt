@@ -240,14 +240,14 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
                     CapabilityChip(label = "杜比视界", active = caps.supportsDolbyVision)
                     CapabilityChip(label = "杜比全景声", active = caps.supportsDolbyAtmos)
                 }
-                Text(app.ycore.detail, color = muted)
-                Text("系统 HDR / EDR：${if (caps.eligibleForHdr) "已支持 (%.2f× / 峰值 %.2f×)".format(caps.currentEdrHeadroom, caps.potentialEdrHeadroom) else "SDR"}")
-                Text("杜比视界：${if (caps.supportsDolbyVision) "显示器支持" else "未检测到"} · 杜比全景声 / 空间音频：${if (caps.supportsDolbyAtmos) "已支持" else "未检测到"}", color = muted)
-                app.ycore.sha256?.let { Text("SHA-256: $it", color = muted, style = AppTypography.caption.regular) }
-                Text("本次运行的动效次数 ${DesktopMotion.samples.get()}")
-                Text(if (app.savingError) "最近一次保存失败" else "未检测到保存错误")
-                Text("服务器 ${data.servers.size} 台 · 观看记录 ${data.history.size} 条")
-                Text(if (data.ducklogEnabled) "Ducklog 同步已启用" else "Ducklog 同步未启用")
+                Text(app.ycore.detail, color = muted, style = AppTypography.caption.regular)
+                app.ycore.sha256?.let {
+                    Text("SHA-256: $it", color = muted, style = AppTypography.caption.regular.copy(fontFeatureSettings = "tnum"))
+                }
+                SettingsDivider()
+                val numStyle = AppTypography.body.regular.copy(fontFeatureSettings = "tnum")
+                Text("动效采样：${DesktopMotion.samples.get()} 次  ·  存储状态：${if (app.savingError) "最近保存失败" else "正常"}", style = numStyle)
+                Text("服务器：${data.servers.size} 台  ·  观看记录：${data.history.size} 条  ·  Ducklog：${if (data.ducklogEnabled) "已启用" else "未启用"}", style = numStyle, color = muted)
                 if (app.savingError) Button(onClick = app::retrySave) { Text("重新保存") }
             }
             Tab.About -> {

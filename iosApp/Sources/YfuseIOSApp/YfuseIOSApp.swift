@@ -561,6 +561,8 @@ struct IOSPosterCard: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let innerShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let neutralOutline = (scheme == .dark ? Color.white : Color.black).opacity(0.10)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 7) {
                 ZStack(alignment: .topTrailing) {
@@ -580,7 +582,8 @@ struct IOSPosterCard: View {
                     }
                     .frame(height: 168)
                     .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(innerShape)
+                    .overlay(innerShape.strokeBorder(neutralOutline, lineWidth: 1))
 
                     if played {
                         HStack(spacing: 3) {
@@ -603,12 +606,13 @@ struct IOSPosterCard: View {
                     .foregroundStyle(YfusePalette.primaryText(scheme))
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.caption2)
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(YfusePalette.secondaryText(scheme))
                     .lineLimit(1)
             }
             .padding(8)
-            .yfuseGlass(radius: 18, style: glassStyle, reduceTransparency: reduceTransparency)
+            // Concentric corner math (better-ui / Apple HIG): outer 20 = inner 12 + padding 8.
+            .yfuseGlass(radius: 20, style: glassStyle, reduceTransparency: reduceTransparency)
         }
         .buttonStyle(YfusePressScaleStyle(reduceMotion: reduceMotion))
     }
@@ -1298,6 +1302,7 @@ struct IOSSearchView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(YfusePalette.secondaryText(scheme))
                 TextField("搜索电影、剧集...", text: $controller.searchQuery)
+                    .font(.body)
                     .foregroundStyle(YfusePalette.primaryText(scheme))
                     .submitLabel(.search)
                     .onSubmit {
@@ -1599,6 +1604,7 @@ struct IOSAddServerSheet: View {
                             Text("账号凭据").font(.headline).foregroundStyle(YfusePalette.primaryText(scheme))
                             glassField("用户名", text: $username)
                             SecureField("密码", text: $password)
+                                .font(.body)
                                 .padding(12)
                                 .background((scheme == .dark ? Color.white : Color.black).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
@@ -1636,6 +1642,7 @@ struct IOSAddServerSheet: View {
 
     private func glassField(_ placeholder: String, text: Binding<String>, isURL: Bool = false) -> some View {
         TextField(placeholder, text: text)
+            .font(.body)
             .keyboardType(isURL ? .URL : .default)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -1667,12 +1674,14 @@ struct IOSOpenLinkSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(YfusePalette.secondaryText(scheme))
                             TextField("https://example.com/master.m3u8", text: $rawURL)
+                                .font(.body)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .padding(12)
                                 .background((scheme == .dark ? Color.white : Color.black).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             TextField("自定义标题（可选）", text: $title)
+                                .font(.body)
                                 .padding(12)
                                 .background((scheme == .dark ? Color.white : Color.black).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             if let validationError {

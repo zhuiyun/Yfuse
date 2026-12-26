@@ -276,40 +276,58 @@ internal fun Servers(app: MacController) {
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         val caps = app.ycore.displayCaps
-                        SettingsCard {
-                            Text("播放与 HDR / 杜比", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            Text("Yfuse  ${MacBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}", color = accent)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        com.yfuse.core.designsystem.SettingsCard {
+                            Column(
+                                Modifier.fillMaxWidth().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                CapabilityChip(
-                                    label = if (caps.eligibleForHdr) "EDR %.2f×".format(caps.potentialEdrHeadroom) else "SDR 显示屏",
-                                    active = caps.eligibleForHdr,
+                                Text("播放与 HDR / 杜比", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(
+                                    "Yfuse  ${MacBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}",
+                                    color = accent,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 )
-                                CapabilityChip(label = "杜比视界", active = caps.supportsDolbyVision)
-                                CapabilityChip(label = "杜比全景声 / 空间音频", active = caps.supportsDolbyAtmos)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CapabilityChip(
+                                        label = if (caps.eligibleForHdr) "EDR %.2f×".format(caps.potentialEdrHeadroom) else "SDR 显示屏",
+                                        active = caps.eligibleForHdr,
+                                    )
+                                    CapabilityChip(label = "杜比视界", active = caps.supportsDolbyVision)
+                                    CapabilityChip(label = "杜比全景声 / 空间音频", active = caps.supportsDolbyAtmos)
+                                }
+                                Text(app.ycore.detail, color = muted, fontSize = 12.5.sp)
                             }
-                            Text(app.ycore.detail, color = muted, fontSize = 12.5.sp)
+                            com.yfuse.core.designsystem.SettingsDivider()
                             Setting("系统级 HDR 输出（EDR 动态元数据）", data.hdrOutput) { value ->
                                 app.change { it.copy(hdrOutput = value) }
                             }
                             if (data.hdrOutput) {
+                                com.yfuse.core.designsystem.SettingsDivider()
                                 Setting("杜比视界直通（Profile 5 / 8 · fMP4 HLS）", data.dolbyVisionOutput) { value ->
                                     app.change { it.copy(dolbyVisionOutput = value) }
                                 }
                             }
+                            com.yfuse.core.designsystem.SettingsDivider()
                             Setting("空间音频与杜比全景声（EAC3 / 多声道）", data.spatialAudioOutput) { value ->
                                 app.change { it.copy(spatialAudioOutput = value) }
                             }
+                            com.yfuse.core.designsystem.SettingsDivider()
                             Setting("自动跳过片头片尾", data.autoSkip) { value -> app.change { it.copy(autoSkip = value) } }
                             if (data.autoSkip) {
+                                com.yfuse.core.designsystem.SettingsDivider()
                                 Setting("使用 TheIntroDB / IntroDB 补充标记", data.onlineMarkers) { value ->
                                     app.change { it.copy(onlineMarkers = value) }
                                 }
                             }
+                            com.yfuse.core.designsystem.SettingsDivider()
                             Setting("启动时检查 macOS 更新", data.autoUpdate) { value -> app.change { it.copy(autoUpdate = value) } }
-                            TextButton(onClick = { app.checkUpdate(true) }) { Text("检查更新") }
+                            com.yfuse.core.designsystem.SettingsDivider()
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                TextButton(onClick = { app.checkUpdate(true) }) { Text("检查更新") }
+                            }
                         }
                     }
                 }

@@ -277,12 +277,23 @@ internal fun Servers(app: WinController) {
                     }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        SettingsCard {
-                            Text("播放设置", fontSize = 18.sp)
-                            Text("Yfuse  ${WinBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}", color = accent)
-                            Text(app.ycore.detail, color = muted, fontSize = 13.sp)
+                        com.yfuse.core.designsystem.SettingsCard {
+                            Column(
+                                Modifier.fillMaxWidth().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("播放设置", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(
+                                    "Yfuse  ${WinBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}",
+                                    color = accent,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                )
+                                Text(app.ycore.detail, color = muted, fontSize = 13.sp)
+                            }
+                            com.yfuse.core.designsystem.SettingsDivider()
                             Setting("自动跳过片头片尾", data.autoSkip) { value -> app.change { it.copy(autoSkip = value) } }
                             if (data.autoSkip) {
+                                com.yfuse.core.designsystem.SettingsDivider()
                                 Setting("使用 TheIntroDB / IntroDB 补充标记", data.onlineMarkers) { value ->
                                     app.change { it.copy(onlineMarkers = value) }
                                 }
