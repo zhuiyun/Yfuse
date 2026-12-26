@@ -56,18 +56,25 @@ struct IOSRootShellView: View {
                 .safeAreaInset(edge: .bottom) {
                     Color.clear.frame(height: 92)
                 }
-                .navigationDestination(item: $controller.activeSubPage) { page in
-                    switch page {
-                    case .calendar:
-                        IOSCalendarView(controller: controller)
-                    case .lists:
-                        IOSListsView(controller: controller)
-                    case .appearance:
-                        IOSAppearanceSettingsView(controller: controller)
-                    case .playback:
-                        IOSPlaybackSettingsView(controller: controller)
-                    case .diagnostics:
-                        IOSDiagnosticsView(controller: controller)
+                .navigationDestination(
+                    isPresented: Binding(
+                        get: { controller.activeSubPage != nil },
+                        set: { if !$0 { controller.activeSubPage = nil } }
+                    )
+                ) {
+                    if let page = controller.activeSubPage {
+                        switch page {
+                        case .calendar:
+                            IOSCalendarView(controller: controller)
+                        case .lists:
+                            IOSListsView(controller: controller)
+                        case .appearance:
+                            IOSAppearanceSettingsView(controller: controller)
+                        case .playback:
+                            IOSPlaybackSettingsView(controller: controller)
+                        case .diagnostics:
+                            IOSDiagnosticsView(controller: controller)
+                        }
                     }
                 }
             }
