@@ -26,6 +26,7 @@ if(APPLE AND YCORE_MAC_DESKTOP)
     set_source_files_properties(src/apple_hdr_dolby.mm src/mac_desktop.mm
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
     target_link_libraries(ycore PRIVATE
+        "-framework Foundation" "-framework CoreFoundation"
         "-framework AppKit" "-framework AVKit" "-framework AVFoundation"
         "-framework AudioToolbox" "-framework CoreAudio"
         "-framework CoreMedia" "-framework CoreVideo" "-framework Security")
@@ -38,6 +39,7 @@ if(APPLE AND YCORE_IOS)
     set_source_files_properties(src/apple_hdr_dolby.mm src/ios_player.mm
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
     target_link_libraries(ycore PRIVATE
+        "-framework Foundation" "-framework CoreFoundation"
         "-framework UIKit" "-framework AVKit" "-framework AVFoundation"
         "-framework AudioToolbox" "-framework CoreMedia"
         "-framework CoreVideo" "-framework QuartzCore" "-framework Security")

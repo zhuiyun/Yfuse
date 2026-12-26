@@ -1,0 +1,117 @@
+name: Verify Multiplatform CI (macOS + iOS + Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - merge/multiplatform-ui-ycore
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-multiplatform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    name: macOS arm64 (YCore HDR/Dolby + DMG + First Frame)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Verify metadata and Apple HDR structure
+        run: |
+          set -euo pipefail
+          python3 scripts/release_metadata.py
+          python3 scripts/verify-apple-hdr-ios.py
+      - name: Build macOS YCore native, run tests, and package DMG
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          bash scripts/build-macos-dmg.sh
+      - name: Verify DMG, architecture, Keychain and first video frame
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^VERSION_NAME=//p' version.properties)
+          mkdir -p dist-macos
+          path="dist-macos/Yfuse-$version-arm64.dmg"
+          cp "macosApp/build/compose/binaries/main/dmg/Yfuse-$version.dmg" "$path"
+          YFUSE_SMOKE_KEYCHAIN=1 bash scripts/verify-macos-dmg.sh "$path"
+
+  ios-simulator:
+    name: iOS Simulator (YCore iOS + SwiftPM + Xcode)
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Apple HDR & iOS structure
+        run: python3 scripts/verify-apple-hdr-ios.py
+      - name: Build ycore-native for iOS Simulator (arm64)
+        run: |
+          set -euo pipefail
+          cmake -S ycore-native -B build/ycore-ios \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DYCORE_IOS=ON \
+            -DYCORE_BUILD_TESTS=OFF
+          cmake --build build/ycore-ios --target ycore --parallel
+          test -f build/ycore-ios/libycore.a
+      - name: Run YfuseIOSCore SwiftPM unit tests
+        run: swift test --package-path iosApp
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec iosApp/project.yml
+      - name: Build YfuseIOS for iOS Simulator (unsigned)
+        run: |
+          xcodebuild \
+            -project iosApp/YfuseIOS.xcodeproj \
+            -scheme YfuseIOS \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build-for-testing
+
+  windows-x64:
+    name: Windows x64 (YCore MF DLL + DPAPI + windowsApp Tests)
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Build YCore Windows x64 DLL with Media Foundation and run CTest
+        shell: cmd
+        run: |
+          cmake -S ycore-native -B build\ycore-win -A x64 -DYCORE_WIN_DESKTOP=ON
+          cmake --build build\ycore-win --config Release
+          ctest --test-dir build\ycore-win -C Release --output-on-failure
+          if not exist build\ycore-win\Release\ycore.dll exit /b 2
+          mkdir windowsApp\resources\windows-x64
+          copy /Y build\ycore-win\Release\ycore.dll windowsApp\resources\windows-x64\ycore.dll
+      - name: Run Windows CI script unit tests and windowsApp jvmTest
+        shell: pwsh
+        run: |
+          python scripts/release_metadata.py
+          python windowsApp/ci/test_windows_ci.py
+          .\gradlew.bat -p windowsApp jvmTest --no-daemon --console=plain

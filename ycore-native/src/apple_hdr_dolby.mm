@@ -32,8 +32,19 @@ void copyText(char *dst, size_t capacity, const char *src) {
     dst[capacity - 1] = '\0';
 }
 
+constexpr FourCharCode makeFourCC(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
+    return (static_cast<FourCharCode>(a) << 24) |
+           (static_cast<FourCharCode>(b) << 16) |
+           (static_cast<FourCharCode>(c) << 8) |
+           static_cast<FourCharCode>(d);
+}
+
 bool fourCcIsDolbyVision(FourCharCode codec) {
-    return codec == 'dvh1' || codec == 'dvhe' || codec == 'dav1' || codec == 'dva1';
+    // Match Dolby Vision FourCCs: dvh1, dvhe, dav1, dva1.
+    return codec == makeFourCC('d', 'v', 'h', '1') ||
+           codec == makeFourCC('d', 'v', 'h', 'e') ||
+           codec == makeFourCC('d', 'a', 'v', '1') ||
+           codec == makeFourCC('d', 'v', 'a', '1');
 }
 
 bool formatHasDolbyVisionBox(CMFormatDescriptionRef desc) {
@@ -98,9 +109,11 @@ AudioTrackInfo inspectAudioTrack(AVPlayerItem *item) {
         for (id rawDesc in track.formatDescriptions) {
             CMFormatDescriptionRef desc = (__bridge CMFormatDescriptionRef)rawDesc;
             const FourCharCode codec = CMFormatDescriptionGetMediaSubType(desc);
-            if (codec == kAudioFormatEnhancedAC3 || codec == 'ec+3' || codec == 'ec-3') {
+            if (codec == kAudioFormatEnhancedAC3 ||
+                codec == makeFourCC('e', 'c', '+', '3') ||
+                codec == makeFourCC('e', 'c', '-', '3')) {
                 info.isDolbyAtmosOrEac3 = true;
-            } else if (codec == kAudioFormatAC3 || codec == 'ac-3') {
+            } else if (codec == kAudioFormatAC3 || codec == makeFourCC('a', 'c', '-', '3')) {
                 info.isDolbyAc3 = true;
             }
             const AudioStreamBasicDescription *asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc);
