@@ -20,23 +20,23 @@ class HomeScreen {
                 Stack {
                     Column {
                         Text("Yfuse").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
-                        Text("把影院带回家").fontColor(Color(DesignTokens.darkText)).fontSize(13).opacity(0.72)
+                        Text("把影院带回家").fontColor(Color(DesignTokens.darkSecondary)).fontSize(13)
                         Blank().height(86)
-                        Text("正在热映 · Living Poster").fontColor(Color(DesignTokens.darkText)).fontSize(11)
+                        Text("正在热映 · Living Poster").fontColor(Color(DesignTokens.darkAccent)).fontSize(11).fontWeight(FontWeight.Medium)
                         Text("连接服务器后呈现动态海报与真实取色").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
                         Row {
-                            Button("播放").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onPlay() })
-                            Button("详情").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenDetail() })
+                            AccentAction("播放", onPlay)
+                            GlassAction("详情", onOpenDetail)
                         }.height(48)
-                    }.padding(20).width(100.percent)
-                }.height(310)
+                    }.padding(20).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
+                }.height(310).padding(left: 16, right: 16, top: 8)
                 MediaRail("继续观看")
                 MediaRail("最近添加")
                 MediaRail("热门 TMDB")
                 MediaRail("即将上映")
                 Row {
-                    Button("影视资料").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenTmdb() })
-                    Button("追剧日历").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenCalendar() })
+                    GlassAction("影视资料", onOpenTmdb)
+                    GlassAction("追剧日历", onOpenCalendar)
                 }.padding(left: 18, right: 18).width(100.percent)
                 Blank().height(122)
             }.width(100.percent)
@@ -46,7 +46,7 @@ class HomeScreen {
     @Builder
     func MediaRail(title: String) {
         Column {
-            Row { Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Text("更多").fontColor(Color(DesignTokens.darkText)) }.width(100.percent)
+            Row { Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Text("更多").fontColor(Color(DesignTokens.darkSecondary)).fontSize(13) }.width(100.percent)
             Row {
                 PosterCard("媒体内容")
                 PosterCard("媒体内容")
@@ -65,15 +65,21 @@ class LibraryScreen {
 
     func build() {
         Scroll { Column {
-            Row { Text("媒体库").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold); Blank(); Button(if (grid) { "列表" } else { "海报" }).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { grid = !grid }) }
-            Row { Button("全部").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall); Button("电影").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall); Button("剧集").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall); Button("筛选").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall); Button("排序").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall) }.width(100.percent)
+            Row { Text("媒体库").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold); Blank(); GlassAction(if (grid) { "列表" } else { "海报" }, { => grid = !grid }) }
+            Row {
+                Button("全部").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusLarge)
+                Button("电影").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
+                Button("剧集").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
+                Button("筛选").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
+                Button("排序").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge)
+            }.width(100.percent)
             MediaRail("继续观看")
             MediaRail("播放列表")
             MediaRail("全部媒体")
             Row {
-                Button("查看全部").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenGrid() })
-                Button("打开详情").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenDetail() })
-                Button("继续播放").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onPlay() })
+                GlassAction("查看全部", onOpenGrid)
+                GlassAction("打开详情", onOpenDetail)
+                AccentAction("继续播放", onPlay)
             }.width(100.percent)
             Blank().height(122)
         }.padding(18).width(100.percent) }.layoutWeight(1)
@@ -92,7 +98,7 @@ class ServersScreen {
             Row {
                 Text("我的服务器").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
                 Blank()
-                Button("添加").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenEditor() })
+                AccentAction("添加", onOpenEditor)
             }
             EmptyState("连接一台媒体服务器", "支持 Emby、Jellyfin 与 Plex", "添加服务器", onOpenEditor)
             Blank().height(122)
@@ -108,14 +114,14 @@ class SearchScreen {
     func build() {
         Scroll { Column {
                 Text("搜索").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
-            TextInput(text: query, placeholder: "搜索全部服务器").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkText)).placeholderColor(Color(DesignTokens.darkSecondary)).onChange({ value => query = value })
+            TextInput(text: query, placeholder: "搜索全部服务器").backgroundColor(Color(DesignTokens.darkSurface)).fontColor(Color(DesignTokens.darkText)).placeholderColor(Color(DesignTokens.darkSecondary)).borderRadius(DesignTokens.radiusLarge).onChange({ value => query = value })
             if (query.isEmpty()) {
                 Text("搜索历史").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
-                Text("输入片名、剧集、演员或年份").fontColor(Color(DesignTokens.darkText))
+                Text("输入片名、剧集、演员或年份").fontColor(Color(DesignTokens.darkSecondary)).fontSize(13)
             } else {
                 Text("全部服务器中的“${query}”").fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
                 Row { PosterCard(query); PosterCard(query); PosterCard(query) }
-                Button("打开详情").backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onOpenDetail() })
+                AccentAction("打开详情", onOpenDetail)
             }
             Blank().height(122)
         }.padding(18).width(100.percent) }.layoutWeight(1)
@@ -148,22 +154,24 @@ class ProfileScreen {
 
 @Builder
 func PosterCard(title: String) {
-    Column { Blank().height(132); Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(13).maxLines(1) }.width(92).height(176).margin(6).padding(8)
+    Column {
+        Blank().height(132)
+        Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(13).fontWeight(FontWeight.Medium).maxLines(1)
+    }.width(98).height(176).margin(6).padding(8).backgroundColor(Color(DesignTokens.darkSurface)).borderRadius(DesignTokens.radiusMedium)
 }
 
 @Builder
 func EmptyState(title: String, message: String, action: String, onAction!: () -> Unit = { => }) {
     Column {
-        Blank().height(80)
         Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold)
-        Text(message).fontColor(Color(DesignTokens.darkText)).fontSize(13)
+        Text(message).fontColor(Color(DesignTokens.darkSecondary)).fontSize(13)
         AccentAction(action, onAction)
-    }.width(100.percent)
+    }.padding(24).margin(top: 32).width(100.percent).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
 }
 
 @Builder
 func AccentAction(label: String, onAction: () -> Unit) {
-    Button(label).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusSmall).onClick(() => { onAction() })
+    Button(label).backgroundColor(Color(DesignTokens.darkAccent)).fontColor(Color(DesignTokens.darkOnAccent)).borderRadius(DesignTokens.radiusLarge).onClick(() => { onAction() })
 }
 
 @Builder

@@ -347,6 +347,8 @@ struct YCoreIOSPlayerSheet: View {
     let onClose: () -> Void
 
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
+    @State private var showChrome = true
+    @State private var hideTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -354,64 +356,120 @@ struct YCoreIOSPlayerSheet: View {
 
             AVPlayerViewControllerRepresentable(player: bridge.player)
                 .ignoresSafeArea()
-
-            HStack(spacing: 10) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        statusChip(bridge.sample.engine)
-                        if bridge.sample.dolbyVisionVerified {
-                            statusChip("Dolby Vision", tint: YfusePalette.accentDark)
-                        } else if bridge.displayCaps.eligibleForHDR {
-                            statusChip(String(format: "EDR %.1f×", bridge.displayCaps.potentialEDRHeadroom))
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            showChrome.toggle()
                         }
-                        if bridge.sample.dolbyAtmosVerified {
-                            statusChip("Dolby Atmos", tint: YfusePalette.online)
+                        if showChrome { scheduleAutoHide() }
+                    }
+                )
+
+            if showChrome {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Button {
+                            YfuseHaptics.impact(.light)
+                            onClose()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                statusChip(bridge.sample.engine, dot: .white.opacity(0.75))
+                                if bridge.sample.dolbyVisionVerified {
+                                    statusChip("Dolby Vision", dot: YfusePalette.accentDark, tint: YfusePalette.accentDark)
+                                } else if bridge.displayCaps.eligibleForHDR {
+                                    statusChip(String(format: "EDR %.1f×", bridge.displayCaps.potentialEDRHeadroom), dot: YfusePalette.brandGradTop)
+                                }
+                                if bridge.sample.dolbyAtmosVerified {
+                                    statusChip("Dolby Atmos", dot: YfusePalette.online, tint: YfusePalette.online)
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        Menu {
+                            ForEach(speeds, id: \.self) { rate in
+                                Button(String(format: "%.2g×", rate)) {
+                                    YfuseHaptics.selection()
+                                    bridge.setSpeed(rate)
+                                    scheduleAutoHide()
+                                }
+                            }
+                        } label: {
+                            Text(String(format: "%.2g×", bridge.playbackSpeed))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 18)
+                    .background(
+                        LinearGradient(
+                            colors: [YfusePalette.playerScrim.opacity(0.84), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .top)
+                    )
                 }
-
-                Spacer()
-
-                Menu {
-                    ForEach(speeds, id: \.self) { rate in
-                        Button(String(format: "%.2g×", rate)) {
-                            bridge.setSpeed(rate)
-                        }
-                    }
-                } label: {
-                    Text(String(format: "%.2g×", bridge.playbackSpeed))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
         }
         .statusBarHidden(true)
+        .onAppear { scheduleAutoHide() }
+        .onChange(of: bridge.sample.playing) { isPlaying in
+            if !isPlaying {
+                hideTask?.cancel()
+                withAnimation(.easeInOut(duration: 0.2)) { showChrome = true }
+            } else {
+                scheduleAutoHide()
+            }
+        }
+        .onDisappear { hideTask?.cancel() }
     }
 
-    private func statusChip(_ text: String, tint: Color = .white) -> some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Color.black.opacity(0.45), in: Capsule())
+    private func scheduleAutoHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, bridge.sample.playing else { return }
+            await MainActor.run {
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    showChrome = false
+                }
+            }
+        }
+    }
+
+    private func statusChip(_ text: String, dot: Color, tint: Color = .white) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(dot).frame(width: 5.5, height: 5.5)
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color.black.opacity(0.46), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(0.28), lineWidth: 0.75))
     }
 }
 #endif

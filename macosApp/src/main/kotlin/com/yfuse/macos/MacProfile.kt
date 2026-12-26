@@ -231,7 +231,15 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
             }
             Tab.Diagnostics -> {
                 val caps = app.ycore.displayCaps
-                Text("YCore · ${app.ycore.architecture}")
+                Text("YCore · ${app.ycore.architecture}", style = AppTypography.section.strong)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CapabilityChip(
+                        label = if (caps.eligibleForHdr) "EDR %.2f× / %.2f×".format(caps.currentEdrHeadroom, caps.potentialEdrHeadroom) else "SDR",
+                        active = caps.eligibleForHdr,
+                    )
+                    CapabilityChip(label = "杜比视界", active = caps.supportsDolbyVision)
+                    CapabilityChip(label = "杜比全景声", active = caps.supportsDolbyAtmos)
+                }
                 Text(app.ycore.detail, color = muted)
                 Text("系统 HDR / EDR：${if (caps.eligibleForHdr) "已支持 (%.2f× / 峰值 %.2f×)".format(caps.currentEdrHeadroom, caps.potentialEdrHeadroom) else "SDR"}")
                 Text("杜比视界：${if (caps.supportsDolbyVision) "显示器支持" else "未检测到"} · 杜比全景声 / 空间音频：${if (caps.supportsDolbyAtmos) "已支持" else "未检测到"}", color = muted)

@@ -2,6 +2,7 @@ package com.yfuse.macos
 
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -178,30 +180,51 @@ internal fun Servers(app: MacController) {
                         }
                     }
                     items(data.servers, key = { it.id }) { server ->
+                        val isActive = server.id == data.active?.id
                         SettingsCard {
                             Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(10.dp)
+                                            .background(
+                                                com.yfuse.core.designsystem.serverBadgeColor(server.id),
+                                                androidx.compose.foundation.shape.CircleShape,
+                                            ),
+                                    )
                                     Text(
                                         server.name + "   ·   " + server.serverKind,
+                                        Modifier.weight(1f),
                                         fontSize = 17.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(server.counts(), color = accent)
+                                    if (isActive) {
+                                        StatusBadgePill("当前", com.yfuse.core.designsystem.Brand.Online)
+                                    }
+                                }
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(server.counts(), color = accent, fontSize = 13.5.sp)
                                     Text(
                                         "${server.username}  ·  ${server.baseUrl}",
-                                        fontSize = 13.sp,
+                                        fontSize = 12.5.sp,
                                         color = muted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (server.id == data.active?.id) {
-                                        Text("当前", color = accent)
-                                    } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (!isActive) {
                                         Button(onClick = { app.select(server.id) }) { Text("切换") }
                                     }
                                     TextButton(onClick = {
@@ -252,15 +275,22 @@ internal fun Servers(app: MacController) {
                     }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
+                        val caps = app.ycore.displayCaps
                         SettingsCard {
-                            Text("播放与 HDR / 杜比", fontSize = 18.sp)
+                            Text("播放与 HDR / 杜比", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text("Yfuse  ${MacBuildConfig.VERSION_NAME}   ·   YCore  ${app.ycore.architecture}", color = accent)
-                            Text(app.ycore.detail, color = muted, fontSize = 13.sp)
-                            Text(
-                                "显示与音频能力：${app.ycore.displayCaps.summary}",
-                                color = muted,
-                                fontSize = 13.sp,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CapabilityChip(
+                                    label = if (caps.eligibleForHdr) "EDR %.2f×".format(caps.potentialEdrHeadroom) else "SDR 显示屏",
+                                    active = caps.eligibleForHdr,
+                                )
+                                CapabilityChip(label = "杜比视界", active = caps.supportsDolbyVision)
+                                CapabilityChip(label = "杜比全景声 / 空间音频", active = caps.supportsDolbyAtmos)
+                            }
+                            Text(app.ycore.detail, color = muted, fontSize = 12.5.sp)
                             Setting("系统级 HDR 输出（EDR 动态元数据）", data.hdrOutput) { value ->
                                 app.change { it.copy(hdrOutput = value) }
                             }
