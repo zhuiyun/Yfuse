@@ -84,11 +84,12 @@ class ReleaseBuildDiagnosticsTest(unittest.TestCase):
         for name, job in WORKFLOW["jobs"].items():
             if name != "build":
                 self.assertNotIn("release-diagnostics", str(job), name)
-        public = WORKFLOW["jobs"]["github-release"]
-        downloads = [step["with"]["name"] for step in public["steps"]
+        self.assertNotIn("github-release", WORKFLOW["jobs"])
+        deploy = WORKFLOW["jobs"]["deploy"]
+        downloads = [step["with"]["name"] for step in deploy["steps"]
                      if step.get("uses", "").startswith("actions/download-artifact@")]
-        self.assertEqual(["${{ needs.sign.outputs.artifact }}", "${{ needs.request.outputs.metadata_artifact }}"], downloads)
-        self.assertEqual(["request", "sign", "smoke", "release-identity"], public["needs"])
+        self.assertEqual(["${{ needs.sign.outputs.artifact }}"], downloads)
+        self.assertEqual(["request", "sign", "smoke", "release-identity"], deploy["needs"])
 
     def test_identity_links_exact_source_run_version_mapping_and_apk_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
