@@ -21,11 +21,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.AdaptiveOverlayActions
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.GlassDialog
+import com.yfuse.core.designsystem.GlassSegmentedPill
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -174,21 +176,17 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
             subtitle = "刷新失败可继续使用上次的频道列表",
             onClose = { if (canClose()) onDismiss() },
         )
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            YfChip(
-                label = if (selected != null) "频道 (${selected.channels.size})" else "频道",
-                selected = !showSubscriptionsTab,
-                onClick = { showSubscriptionsTab = false },
-            )
-            YfChip(
-                label = "订阅管理 (${subscriptions.size})",
-                selected = showSubscriptionsTab,
-                onClick = { showSubscriptionsTab = true },
-            )
-        }
+        GlassSegmentedPill(
+            options =
+                listOf(
+                    if (selected != null) "频道 (${selected.channels.size})" else "频道",
+                    "订阅管理 (${subscriptions.size})",
+                ),
+            selectedIndex = if (showSubscriptionsTab) 1 else 0,
+            onSelect = { showSubscriptionsTab = it == 1 },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            itemHorizontalPadding = 4.dp,
+        )
         message?.let { value ->
             Text(
                 value,
@@ -228,15 +226,14 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                             onValueChange = { url = it },
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    val add = if (busy) "处理中…" else "添加订阅"
+                    val importLabel = "导入 M3U 文件"
+                    AdaptiveOverlayActions(add, importLabel) { button ->
                         OverlayButton(
-                            label = if (busy) "处理中…" else "添加订阅",
+                            label = add,
                             enabled = !busy && name.isNotBlank() && url.isNotBlank(),
                             tone = OverlayButtonTone.Primary,
-                            modifier = Modifier.weight(1f),
+                            modifier = button,
                             onClick = {
                                 perform {
                                     selectedId = repository.add(name, url.trim())
@@ -249,9 +246,9 @@ internal fun IptvDialog(onDismiss: () -> Unit) {
                             },
                         )
                         OverlayButton(
-                            label = "导入 M3U 文件",
+                            label = importLabel,
                             enabled = !busy,
-                            modifier = Modifier.weight(1f),
+                            modifier = button,
                             onClick = importFile,
                         )
                     }

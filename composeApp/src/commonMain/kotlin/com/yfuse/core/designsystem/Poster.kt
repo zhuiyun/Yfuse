@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -557,11 +558,16 @@ fun Poster(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .height(if (year == null) 54.dp else 64.dp)
-                    .background(
+                    .height(
+                        with(LocalDensity.current) {
+                            // Follow the two title lines and year as system type grows.
+                            val caption = 16.sp.toDp() * 2 + if (year == null) 0.dp else 16.sp.toDp() + 2.dp
+                            maxOf(if (year == null) 54.dp else 64.dp, caption + Dimens.space.lg)
+                        },
+                    ).background(
                         scrim(
                             0f to Color(0xFF080C14).copy(alpha = 0.82f),
-                            0.55f to Color(0xFF080C14).copy(alpha = 0.45f),
+                            0.60f to Color(0xFF080C14).copy(alpha = 0.62f),
                             1f to Color.Transparent,
                         ),
                     ),

@@ -2,6 +2,7 @@ package com.yfuse.feature.home
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.core.data.HomeShelfLayout
 import com.yfuse.core.designsystem.ActionToast
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalRouteVisible
@@ -129,7 +131,12 @@ internal fun rememberMergedLibraryShelves(component: HomeComponent?): MergedLibr
 @Composable
 internal fun MergedLibraryEditAction(hub: MergedLibraryShelves) {
     if (hub.component.shelves != null) {
-        SectionHeader("观看栏目", actionLabel = "调整", onAction = { hub.editingLayout = true })
+        SectionHeader(
+            "观看栏目",
+            modifier = Modifier.padding(horizontal = Dimens.pageHorizontal),
+            actionLabel = "调整",
+            onAction = { hub.editingLayout = true },
+        )
     }
 }
 

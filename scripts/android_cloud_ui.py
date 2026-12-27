@@ -24,8 +24,8 @@ import zipfile
 PACKAGE = "com.yfuse"
 CERT_SHA256 = "373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84"
 TAB_LABELS = {"Browse": "媒体库", "Watching": "观看", "Servers": "服务器", "Profile": "我的"}
-LIBRARY_EMPTY = "还没有可用的服务器，添加一台就能在这里浏览媒体库"
-HISTORY_EMPTY = "还没有播放记录，观看影片后会显示在这里"
+LIBRARY_EMPTY = "连接你的媒体库"
+HISTORY_EMPTY = "还没有播放记录"
 
 
 class EnvironmentBlocked(RuntimeError):

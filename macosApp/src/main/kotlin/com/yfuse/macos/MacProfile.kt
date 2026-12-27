@@ -1,5 +1,8 @@
 package com.yfuse.macos
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,24 +44,29 @@ internal fun PersonalCenter(app: MacController) {
     }
     SettingsPanes(wide, index) {
         val page = if (app.tab == Tab.Profile) Tab.Appearance else app.tab
-        key(page) {
-            if (page == Tab.Lists || page == Tab.Stats) {
-                DesktopPersonalPage(app, library)
-            } else {
-                Column(Modifier.fillMaxSize().padding(horizontal = Dimens.pageHorizontal),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (app.previous.isNotEmpty()) {
-                            IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
+        Box(Modifier.fillMaxSize().contentHandoff(page)) {
+            key(page) {
+                if (page == Tab.Lists || page == Tab.Stats) {
+                    DesktopPersonalPage(app, library)
+                } else {
+                    Column(Modifier.fillMaxSize().padding(horizontal = Dimens.pageHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (app.previous.isNotEmpty()) {
+                                IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
+                            }
+                            Text(page.label, style = AppTypography.hero.strong, modifier = Modifier.weight(1f).semantics { heading() })
+                            if (app.syncing) Text("同步中…", color = muted)
+                            app.update?.let { update ->
+                                TextButton(onClick = { app.task { update.open() } }) { Text("下载新版 ${update.version}") }
+                            }
                         }
-                        Text(page.label, style = AppTypography.hero.strong, modifier = Modifier.weight(1f))
-                        if (app.syncing) Text("同步中…", color = muted)
-                    }
-                    if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular)
-                    when (page) {
-                        Tab.Playback, Tab.Ducklog -> Servers(app)
-                        Tab.Appearance -> AppearancePane(app)
-                        else -> ProfileDetail(app, page)
+                        if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.liveStatus())
+                        when (page) {
+                            Tab.Playback, Tab.Ducklog -> Servers(app)
+                            Tab.Appearance -> AppearancePane(app)
+                            else -> ProfileDetail(app, page)
+                        }
                     }
                 }
             }
@@ -93,7 +101,7 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
             Destination("数据与诊断", "本机保存状态与播放内核", Tab.Diagnostics, AppIcons.SettingsDiagnostics, SettingTint.advanced),
         ),
         "关于" to listOf(
-            Destination("关于 Yfuse", "版本 ${MacBuildConfig.VERSION_NAME} · macOS", Tab.About, AppIcons.Info, accent),
+            Destination("关于 Yfuse", "版本 ${MacBuildConfig.VERSION_NAME} · 检查更新", Tab.About, AppIcons.Info, accent),
         ),
     )
     fun open(page: Tab) = app.navigate(page)
@@ -114,7 +122,7 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("我的与设置", style = AppTypography.display.medium)
+                Text("我的与设置", style = AppTypography.display.medium, modifier = Modifier.semantics { heading() })
                 GlassSearchField(query, { query = it.take(60) }, "搜索设置")
             }
             if (filter.isNotEmpty()) {

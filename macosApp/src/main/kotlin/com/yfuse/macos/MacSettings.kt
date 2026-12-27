@@ -109,10 +109,21 @@ internal fun Servers(app: MacController) {
     var adding by remember { mutableStateOf(app.openForm) }
     LaunchedEffect(adding) { if (adding) grid.scrollToItem(0) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (app.tab == Tab.Servers && data.servers.isEmpty() && !adding) {
+            com.yfuse.core.designsystem.PageHint(
+                title = "添加第一台服务器",
+                text = "使用服务器地址和账号连接 Emby 或 Jellyfin。",
+                modifier = Modifier.fillMaxSize(),
+                icon = com.yfuse.core.designsystem.AppIcons.SettingsServer,
+                actionLabel = "添加服务器",
+                onAction = { adding = true },
+            )
+            return@Column
+        }
         if (app.tab == Tab.Servers) {
             com.yfuse.core.designsystem.OverlayActionRow(
-                label = "添加服务器",
-                description = if (adding) "点击收起连接表单" else "连接 Emby 或 Jellyfin",
+                label = if (adding) "收起添加表单" else "添加服务器",
+                description = if (adding) null else "连接 Emby 或 Jellyfin",
                 modifier = Modifier.padding(end = 14.dp),
                 onClick = { adding = !adding },
             )
@@ -237,7 +248,7 @@ internal fun Servers(app: MacController) {
                                         kind = server.serverKind
                                         password = ""
                                         allowHttp = false
-                                        app.status = "已填入账号，请在下方输入密码"
+                                        app.status = "已填入账号，请在上方输入密码"
                                     }) { Text("重新登录") }
                                     TextButton(onClick = { deleting = server }) { Text("删除") }
                                 }
@@ -378,7 +389,7 @@ internal fun CalendarPane(app: MacController) {
                 label = { Text("集数") },
             )
             OutlinedTextField(date, { date = it }, Modifier.width(160.dp), singleLine = true, label = { Text("播出日期") })
-            Button(onClick = {
+            Button(enabled = title.isNotBlank() && episode.isNotBlank() && date.isNotBlank(), onClick = {
                 app.task {
                     val entry = calendarEntry(title, episode, date)
                     app.change { it.copy(calendar = it.calendar + entry) }

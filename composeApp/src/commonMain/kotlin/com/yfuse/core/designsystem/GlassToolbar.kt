@@ -108,7 +108,13 @@ fun PrimaryToolbarPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
-            Text(label, style = AppTypography.caption.strong, color = ink, maxLines = 1)
+            Text(
+                label,
+                style = AppTypography.caption.strong,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -137,7 +143,7 @@ fun GlassActionPill(
     val accent = LocalAccentColors.current
     val fill = if (prominent) accent.container else palette.card2
     val border = if (prominent) glassControlHighlight(accent, palette.isDark) else palette.border
-    val ink = if (prominent) accent.accent else palette.text
+    val ink = if (prominent) readableGlassButtonInk(accent.accent, fill, palette) else palette.text
     Row(
         modifier
             .heightIn(min = if (compact) 38.dp else MinTouchTarget)
@@ -167,7 +173,8 @@ fun GlassActionPill(
             label,
             style = if (compact) AppTypography.caption.strong else AppTypography.body.strong,
             color = ink,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -338,7 +345,7 @@ fun GlassSegmentedPill(
                     label,
                     style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
                     color = selectionColor(if (active) selection.contentColor else palette.sub2),
-                    maxLines = 1,
+                    maxLines = 2,
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
                 )

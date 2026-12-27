@@ -1,16 +1,9 @@
 name: Publish Android update
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && !inputs.publish
-  && format('Package Yfuse {0} ({1}) without publishing', inputs.version_name, inputs.version_code)
-  || github.event_name == 'workflow_run'
-  && format('Build and release Yfuse from {0}', github.event.workflow_run.head_sha)
-  || '' }}
+  ${{ inputs.publish && format('Publish Yfuse {0} ({1})', inputs.version_name, inputs.version_code)
+  || format('Package Yfuse {0} ({1}) without publishing', inputs.version_name, inputs.version_code) }}
 
 on:
-  workflow_run:
-    workflows: [Android quality gates]
-    types: [completed]
-    branches: [master]
   workflow_dispatch:
     inputs:
       version_code:
@@ -29,9 +22,9 @@ on:
         description: >-
           Upload the update to the server; a successful upload also creates the GitHub release.
           Turn off to only build, verify and keep the production-signed APK as this run's
-          artifact (7 days): nothing is uploaded and installed apps keep their current version.
+          artifact (7 days). Files stay in GitHub Actions without a public release or deployment.
         required: true
-        default: true
+        default: false
         type: boolean
 
 permissions:
@@ -39,13 +32,11 @@ permissions:
   actions: read
 
 concurrency:
-  # Preserve every push. Manual server deployments stay serialized across the entire workflow,
-  # so their live-version check cannot race a newer request that finishes building first.
-  group: android-production-publish-${{ github.event_name == 'workflow_run' && github.run_id || 'manual' }}
+  group: android-production-publish-manual
   cancel-in-progress: false
 
 env:
-  SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SOURCE_COMMIT: ${{ github.sha }}
   # Fixed compatibility origin used by already-installed HTTP-only clients.
   LEGACY_UPDATE_BASE_URL: http://47.112.219.60/yfuse
 
@@ -61,12 +52,7 @@ env:
 jobs:
   request:
     name: Resolve release request
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'master' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -89,8 +75,7 @@ jobs:
       VERSION_CODE: ${{ inputs.version_code }}
       VERSION_NAME: ${{ inputs.version_name }}
       RELEASE_NOTES: ${{ inputs.release_notes }}
-      # Pushes publish to GitHub Releases only. Updating the live server remains an explicit
-      # manual request; publish=false manual runs remain artifact-only.
+      # Deployment requires an explicit manual request.
       PUBLISH_UPDATE: 'false'
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '47.112.219.60' }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER || 'yfuse-deploy' }}
@@ -119,10 +104,6 @@ jobs:
           set -euo pipefail
           publish=false
           case "$REQUEST_EVENT" in
-            workflow_run)
-              # Each successful master push continues here without a long-lived waiting runner.
-              publish=false
-              ;;
             workflow_dispatch)
               case "$REQUEST_PUBLISH" in
                 true|false) publish="$REQUEST_PUBLISH" ;;
@@ -137,14 +118,10 @@ jobs:
       - name: Resolve effective release metadata
         id: metadata
         shell: bash
-        env:
-          REQUEST_EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          mode=manual
-          [[ "$REQUEST_EVENT" != workflow_run ]] || mode=automatic
           python3 scripts/automatic_release_metadata.py prepare \
-            --directory build/release-request --commit "$SOURCE_COMMIT" --mode "$mode"
+            --directory build/release-request --commit "$SOURCE_COMMIT" --mode manual
           python3 scripts/release_metadata.py --root build/release-request --format github-env >> "$GITHUB_ENV"
           echo "artifact=release-request-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
@@ -383,14 +360,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          COMPLETED_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          run_id="$COMPLETED_RUN_ID"
-          if [[ -z "$run_id" ]]; then
-            run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow quality-gates-v2.yml \
-              --event push --branch master --commit "$SOURCE_COMMIT" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          fi
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow quality-gates-v2.yml \
+            --event push --branch master --commit "$SOURCE_COMMIT" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           [[ "$run_id" =~ ^[1-9][0-9]*$ ]] || { echo '::error::No master push quality run exists for this source'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "$RUNNER_TEMP/quality-run.json"
           python3 scripts/approved_ycore_artifact.py "$RUNNER_TEMP/quality-run.json" \
@@ -899,7 +872,7 @@ jobs:
       apk_sha256: ${{ needs.sign.outputs.sha256 }}
       version_code: ${{ needs.request.outputs.version_code }}
       version_name: ${{ needs.request.outputs.version_name }}
-      source_sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+      source_sha: ${{ github.sha }}
 
   release-identity:
     name: Reserve the verified Android version for this commit
@@ -923,50 +896,12 @@ jobs:
           name: ${{ needs.request.outputs.metadata_artifact }}
           path: build/release-request
       - name: Allocate code and name before any public delivery
-        if: github.event_name == 'workflow_run' || needs.request.outputs.publish == 'true'
+        if: github.event_name == 'workflow_dispatch' && needs.request.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python3 scripts/publish_github_build.py --reserve-only
           --request build/release-request
-
-  github-release:
-    name: Publish this commit's production APK to GitHub Releases
-    if: github.event_name == 'workflow_run'
-    needs: [request, sign, smoke, release-identity]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    env:
-      VERSION_CODE: ${{ needs.request.outputs.version_code }}
-      VERSION_NAME: ${{ needs.request.outputs.version_name }}
-      SIGNED_SHA256: ${{ needs.sign.outputs.sha256 }}
-      SIGNED_SIZE: ${{ needs.sign.outputs.size }}
-      SIGNING_CERTIFICATE: 373e36d363965b6c1ae0a68c3db9537831d137ea6c38f094608bf243e7be3e84
-    steps:
-      - name: Check out release tooling
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.SOURCE_COMMIT }}
-          persist-credentials: false
-      - name: Download this run's signed APK
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ${{ needs.sign.outputs.artifact }}
-          path: build/github-signed
-      - name: Download this run's effective release metadata
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ${{ needs.request.outputs.metadata_artifact }}
-          path: build/release-request
-      - name: Publish verified GitHub build release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          python3 scripts/publish_github_build.py
-          --apk build/github-signed/composeApp-release.apk
-          --request build/release-request --output build/github-release
 
   deploy:
     name: Sign update manifests and publish

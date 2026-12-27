@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -85,6 +86,7 @@ fun YfChip(
             style = if (selected) AppTypography.body.strong else AppTypography.body.medium,
             color = ink,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -173,7 +173,12 @@ fun WatchingCenterScreen(
                                         state.libraryError,
                                         onRetry = { hub.accept(HomeIntent.Refresh) },
                                     )
-                                else -> PageHint("暂无观看内容，可先在媒体库选择影片，或前往发现探索")
+                                else ->
+                                    PageHint(
+                                        title = "暂无观看内容",
+                                        text = "在媒体库选择影片，或前往发现探索。",
+                                        icon = AppIcons.TabWatching,
+                                    )
                             }
                         }
                     }
@@ -204,7 +209,7 @@ private fun WatchingQuickEntry(
                 shape = AppShapes.card,
                 fill = palette.card,
                 border = palette.border,
-            ).padding(horizontal = 10.dp, vertical = 12.dp),
+            ).padding(horizontal = 6.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -217,7 +222,8 @@ private fun WatchingQuickEntry(
             label,
             style = AppTypography.caption.strong,
             color = palette.text,
-            maxLines = 1,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }

@@ -26,7 +26,7 @@ internal interface Vault {
 }
 
 internal class SessionVault : Vault {
-    private val map = mutableMapOf<String, String>()
+    private val map = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override fun read(key: String): String? = map[key]
 

@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,8 +25,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.glass
+import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.ThemeText as Text
 import com.yfuse.feature.widgets.WidgetTextButton as TextButton
 
@@ -67,7 +71,7 @@ internal fun WidgetFrame(
             }
             Text(
                 title,
-                Modifier.weight(1f),
+                Modifier.weight(1f).semantics { heading() },
                 color = LocalPalette.current.text,
                 style = AppTypography.section.strong,
                 textAlign = TextAlign.Start,
@@ -107,7 +111,7 @@ internal fun SectionTitle(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
-            Modifier.weight(1f),
+            Modifier.weight(1f).semantics { heading() },
             fontWeight = FontWeight.Bold,
             style = AppTypography.section.strong,
             color = LocalPalette.current.text,
@@ -118,7 +122,12 @@ internal fun SectionTitle(
 
 @Composable
 internal fun EmptyHint(message: String) {
-    Text(message, color = LocalPalette.current.sub2, modifier = Modifier.padding(vertical = 18.dp))
+    Text(
+        message,
+        color = LocalPalette.current.sub,
+        style = AppTypography.body.reading,
+        modifier = Modifier.padding(vertical = Dimens.space.lg).liveStatus(),
+    )
 }
 
 internal val demoWidgetSource =

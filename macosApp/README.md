@@ -4,18 +4,32 @@
 
 ## 使用
 
-1. 打开「服务器与设置」，选择 Emby 或 Jellyfin，填写包括协议和可选反向代理前缀的服务器地址。推荐使用 HTTPS。仅在可信网络中明确同意后才可使用 HTTP。
+1. 打开「服务器与来源」，点「添加服务器」，选择 Emby 或 Jellyfin，填写包括协议和可选反向代理前缀的服务器地址。推荐使用 HTTPS。仅在可信网络中明确同意后才可使用 HTTP。
 2. 在媒体库搜索、浏览海报或加载下一页。点海报查看详情，剧集可按季选集。窗口内播放由 YCore 调用 AVFoundation 和 AVKit。倍速在窗口标题栏，音轨、字幕由系统播放控件按媒体实际提供的可选轨道显示。直接播放失败时会尝试服务器 HLS 转码，服务器需要有对应能力和权限。
-3. 观看记录页可续播、重播和移除。只有出现画面和真实进度后才写入历史。媒体库按剧合并最近 12 条。移除或清空不会删除云端历史。
-4. 在「服务器与设置」获取 Ducklog 设备配对码，打开 [官方授权页](https://ducklog.feifeiduck.cn/activate)，确认账号并输入短码。启用后同步历史、续播点、收藏和待看。客户端按外部编号匹配媒体。没有可用外部编号时，本地记录仍可使用。云端作品在本机播放前需要匹配到已登录服务器上的片源。
+3. 在「观看」中续播、重播和移除记录。只有出现画面和真实进度后才写入历史。媒体库按剧合并最近 12 条。移除本机记录也会移除对应的观影统计，云端历史保留。「打开链接」直接播放用户输入的 HTTP 或 HTTPS 地址，链接和播放进度不保存在片单或历史中。
+4. 在「我的与设置」中搜索 Ducklog，获取设备配对码，打开 [官方授权页](https://ducklog.feifeiduck.cn/activate)，确认账号并输入短码。启用后同步历史、续播点、收藏和待看。客户端按外部编号匹配媒体。没有可用外部编号时，本地记录仍可使用。云端作品在本机播放前需要匹配到已登录服务器上的片源。
 5. 可选择自动跳过片头片尾。优先使用媒体服务器章节，允许联网后才向 TheIntroDB 和 IntroDB 请求缺失标记。在线请求仅包含作品标识、季集号和时长。
 6. 日历可读取服务器即将播出的剧集，也支持手工添加。更新检查从项目的公开 GitHub Releases 选择适合本机架构的新版 DMG，忽略预发布、Android 包和内部测试产物。用户确认下载及安装。
 
 授权令牌保存在登录钥匙串中。本地状态和恢复副本保存在 $HOME/Library/Application Support/Yfuse。首次迁移旧资料会先验证钥匙串写入成功。状态损坏时优先恢复备份并保留损坏文件。两份状态都不可读时暂停写入，避免覆盖原始资料。
 
+## 共享界面开发
+
+独立工程通过 Kotlin Multiplatform 的 JVM 目标使用 `composeApp/src/commonMain`。直接编译的文件列在 [shared-ui.txt](../windowsApp/shared-ui.txt)。带 `@` 的源文件需要桌面绑定。[prepare_shared.py](../windowsApp/prepare_shared.py) 处理这些绑定，并从其他文件提取仍与移动端服务写在一起的通用声明。输出只放在 macOS 的构建目录。上游声明变动导致匹配失败时，应检查对应实现后更新选择规则。
+
+与 Windows 共用的桌面适配位于 `../windowsApp/src/desktopMain` 和 `../windowsApp/src/sharedMain`。macOS 使用 `src/sharedMain` 下自己的个人片单投影，生成绑定时指定 `com.yfuse.macos`。桌面窗口和原有媒体服务位于 `src/main`。个人中心读取桌面资料的投影，服务器登录令牌留在服务层。个人首页的进度估算包含旧记录，统计页只累计本机播放时实际推进的时长。旧资料缺少外观偏好和本机观看会话时使用默认值。家庭账号切换、设备接力、云端恢复和观影票根分享尚未接入。
+
+在本地已有完整依赖缓存和兼容 JVM 时，可在根目录单独运行桌面测试。下面的方式使用当前 JVM 的 Java 17 API，关闭工具链自动下载。仅在仓库指定的 Gradle Wrapper 发行版已经缓存时使用，Wrapper 在启动 Gradle 之前就会检查发行版。
+
+~~~sh
+./gradlew -p macosApp --offline -Porg.gradle.java.installations.auto-download=false -PyfuseUseRunningJdk=true jvmTest
+~~~
+
+`ProfileInteractionTest` 使用离屏 Compose 场景检查鼠标操作和文本输入。冒烟模式为每次运行创建独立状态目录和内存凭据存储。运行本地隔离检查时必须保持 `YFUSE_SMOKE_KEYCHAIN` 未设置，避免触发独立的钥匙串验收步骤。
+
 ## 构建和验收
 
-使用 JDK 17、CMake 和 Xcode 命令行工具。在仓库根目录执行以下命令。打包前按根目录 AGENTS.md 核对交付版本和更新说明。
+使用完整的 JDK 17、CMake 3.20 或更高版本、Python 3 和 Xcode 命令行工具。在仓库根目录执行以下命令。打包前按根目录 AGENTS.md 核对交付版本和更新说明。
 
 ~~~sh
 ./gradlew -p macosApp test

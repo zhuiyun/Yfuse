@@ -12,6 +12,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -33,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
@@ -43,6 +47,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.CinemaConnection
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
@@ -512,44 +517,54 @@ internal fun CompactChoiceGrid(
     onSelect: (Int) -> Unit,
 ) {
     val palette = LocalPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.chunked(columns).forEachIndexed { rowIndex, rowOptions ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                rowOptions.forEachIndexed { columnIndex, label ->
-                    val index = rowIndex * columns + columnIndex
-                    val selected = index == selectedIndex
-                    val shape = AppShapes.thumb
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 32.dp)
-                            .playerChoiceFeedback(
-                                selected = selected,
-                                shape = shape,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(index) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
-                            color =
-                                when {
-                                    highlighted && selected -> PlayerChoiceMint
-                                    selected -> palette.text
-                                    else -> palette.body
-                                },
-                            maxLines = 1,
-                            textAlign = TextAlign.Center,
-                        )
+    if (options.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 6.dp
+        val measure = rememberTextMeasurer()
+        // Measure the selected weight so changing a choice never changes the grid.
+        val style = AppTypography.caption.strong
+        val labelWidth = options.maxOf { measure.measure(it, style).size.width }
+        val cell = maxOf(MinTouchTarget, with(LocalDensity.current) { labelWidth.toDp() } + 8.dp)
+        val count = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(1, columns)
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            options.chunked(count).forEachIndexed { rowIndex, rowOptions ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    rowOptions.forEachIndexed { columnIndex, label ->
+                        val index = rowIndex * count + columnIndex
+                        val selected = index == selectedIndex
+                        val shape = AppShapes.thumb
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = MinTouchTarget)
+                                .playerChoiceFeedback(
+                                    selected = selected,
+                                    shape = shape,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelect(index) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = if (selected) AppTypography.caption.strong else AppTypography.caption.medium,
+                                color =
+                                    when {
+                                        highlighted && selected -> PlayerChoiceMint
+                                        selected -> palette.text
+                                        else -> palette.body
+                                    },
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
-                }
-                repeat(columns - rowOptions.size) {
-                    Spacer(Modifier.weight(1f).size(1.dp))
+                    repeat(count - rowOptions.size) {
+                        Spacer(Modifier.weight(1f).size(1.dp))
+                    }
                 }
             }
         }

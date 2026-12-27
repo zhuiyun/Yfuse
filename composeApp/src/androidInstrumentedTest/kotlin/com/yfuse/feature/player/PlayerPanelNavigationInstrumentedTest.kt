@@ -189,10 +189,12 @@ class PlayerPanelNavigationInstrumentedTest {
                     }
                 }
             }
-            click("播放设置")
+            val playbackHeading = "‹  播放设置"
+            click("播放设置", from = "更多", to = playbackHeading)
+            await("Opened playback settings") { find(playbackHeading) != null }
             for (destination in listOf("睡眠定时", "手势设置", "画面设置")) {
-                click(destination)
                 val heading = "‹  $destination"
+                click(destination, from = playbackHeading, to = heading)
                 await("Destination heading and back action: $destination") {
                     find(heading)?.let { label ->
                         val action = generateSequence(label) { it.parent }.firstOrNull { it.isClickable }
@@ -202,24 +204,63 @@ class PlayerPanelNavigationInstrumentedTest {
                     } == true
                 }
                 capture(destination)
-                click(heading)
+                click(heading, from = heading, to = playbackHeading)
                 await("Returned to playback header") { find("‹  播放设置") != null }
             }
         }
     }
 
-    private fun click(label: String) {
-        await("Reachable action: $label") {
-            var node = find(label)
-            while (node != null && !node.isClickable) node = node.parent
-            if (node != null && node.isClickable && fullyVisible(node, Rect().also(node::getBoundsInScreen))) {
-                assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                true
-            } else {
-                nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                SystemClock.sleep(150)
-                false
+    private fun click(
+        label: String,
+        from: String,
+        to: String,
+    ) {
+        var previous: Pair<AccessibilityNodeInfo, Rect>? = null
+        var staleRejections = 0
+        var last = "no snapshot"
+        val description = "Click $label ($from -> $to)"
+        await(description, detail = { "$last, stale rejections=$staleRejections" }) {
+            val tree = nodes()
+            val prior = previous
+            previous = null
+            // Never click a replacement after navigation, or count a rejected action as a pass.
+            if (find(to, tree) != null) {
+                last = "destination visible before click acceptance"
+                if (staleRejections != 0) failWithCapture("$description: $last after ACTION_CLICK rejection")
+                return@await false
             }
+            if (find(from, tree) == null) {
+                last = "source heading missing"
+                return@await false
+            }
+            val action = generateSequence(find(label, tree)) { it.parent }.firstOrNull { it.isClickable }
+            if (action != null && !action.refresh()) {
+                last = "stale before click"
+                return@await false
+            }
+            val box = Rect()
+            action?.getBoundsInScreen(box)
+            last = "bounds=$box, enabled=${action?.isEnabled}, clickable=${action?.isClickable}"
+            if (action == null || !fullyVisible(action, box)) {
+                tree.firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                SystemClock.sleep(150)
+                return@await false
+            }
+            if (!action.isEnabled || !action.isClickable) return@await false
+
+            // Require the same accessible control and bounds on two fresh polls after scrolling.
+            previous = action to box
+            if (prior != previous) return@await false
+            if (action.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return@await true
+
+            // Retry once only if the provider confirms the node disappeared during dispatch.
+            if (action.refresh() || staleRejections != 0) {
+                failWithCapture("$description: ACTION_CLICK rejected, $last, stale rejections=$staleRejections")
+            }
+            android.util.Log.w("PlayerPanelTest", "$description: rejected stale node, rechecking once. $last")
+            staleRejections++
+            previous = null
+            false
         }
         instrumentation.waitForIdleSync()
     }
@@ -228,8 +269,7 @@ class PlayerPanelNavigationInstrumentedTest {
         val result = mutableListOf<AccessibilityNodeInfo>()
 
         fun visit(node: AccessibilityNodeInfo?) {
-            if (node == null) return
-            node.refresh()
+            if (node == null || !node.refresh()) return
             result += node
             for (index in 0 until node.childCount) visit(node.getChild(index))
         }
@@ -237,8 +277,11 @@ class PlayerPanelNavigationInstrumentedTest {
         return result
     }
 
-    private fun find(label: String): AccessibilityNodeInfo? =
-        nodes().firstOrNull {
+    private fun find(
+        label: String,
+        tree: List<AccessibilityNodeInfo> = nodes(),
+    ): AccessibilityNodeInfo? =
+        tree.firstOrNull {
             it.isVisibleToUser &&
                 (it.text?.toString() == label || it.contentDescription?.toString() == label)
         }
@@ -258,6 +301,7 @@ class PlayerPanelNavigationInstrumentedTest {
 
     private fun await(
         description: String,
+        detail: () -> String = { "" },
         condition: () -> Boolean,
     ) {
         val deadline = SystemClock.uptimeMillis() + 15_000L
@@ -265,8 +309,13 @@ class PlayerPanelNavigationInstrumentedTest {
             if (condition()) return
             SystemClock.sleep(50)
         }
-        capture("failure")
-        throw AssertionError(description)
+        failWithCapture("$description ${detail()}".trimEnd())
+    }
+
+    private fun failWithCapture(message: String): Nothing {
+        val failure = AssertionError(message)
+        runCatching { capture("failure") }.onFailure { failure.addSuppressed(it) }
+        throw failure
     }
 
     private fun capture(name: String) {

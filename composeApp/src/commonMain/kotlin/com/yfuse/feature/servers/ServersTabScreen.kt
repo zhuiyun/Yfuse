@@ -44,6 +44,7 @@ import com.yfuse.app.rootListBottomInset
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.formatWatchedAgo
 import com.yfuse.core.designsystem.ActionToast
+import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.DialogPresence
@@ -54,6 +55,7 @@ import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PageLoadingSkeleton
 import com.yfuse.core.designsystem.RefreshIndicator
 import com.yfuse.core.designsystem.RefreshThresholdHaptics
@@ -364,7 +366,22 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         }
                         if (canManage) {
                             motionItem(key = "source-choices", span = { GridItemSpan(maxLineSpan) }) {
-                                if (showGuide) SourceOptions(choose, wide = wideGuide) else SourceShortcuts(choose)
+                                if (showGuide) {
+                                    SourceOptions(choose, wide = wideGuide)
+                                } else {
+                                    SourceShortcuts(choose)
+                                }
+                            }
+                            if (state.initialized && !hasServers && !hasShares && !showGuide) {
+                                motionItem(key = "connect-server", span = { GridItemSpan(maxLineSpan) }) {
+                                    PageHint(
+                                        title = "连接媒体服务器",
+                                        text = SourceChoice.Server.detail,
+                                        icon = AppIcons.SettingsServer,
+                                        actionLabel = SourceChoice.Server.title,
+                                        onAction = { choose(SourceChoice.Server) },
+                                    )
+                                }
                             }
                             if (hasShares) {
                                 motionItem(key = "media-sources", span = { GridItemSpan(maxLineSpan) }) {

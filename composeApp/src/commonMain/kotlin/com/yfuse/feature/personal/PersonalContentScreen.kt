@@ -5,9 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -254,6 +257,7 @@ private fun PersonalContentFilters(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageHorizontal)
+            .height(IntrinsicSize.Min)
             .selectableGroup()
             .drawBehind {
                 drawRect(
@@ -266,9 +270,10 @@ private fun PersonalContentFilters(
         PersonalContentTabs.forEachIndexed { index, tab ->
             val active = tab == selected
             val label = tab.label
-            Row(
+            FlowRow(
                 Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .heightIn(min = 48.dp)
                     .pressable(role = Role.Tab, onClickLabel = label, onClick = { onSelect(tab) })
                     .semantics {
@@ -285,7 +290,8 @@ private fun PersonalContentFilters(
                         }
                     }.padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.Center,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     label,
