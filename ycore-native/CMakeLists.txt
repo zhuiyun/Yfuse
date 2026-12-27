@@ -38,7 +38,7 @@ if(APPLE AND YCORE_MAC_DESKTOP)
         endif()
         target_sources(ycore PRIVATE src/mac_ffmpeg_player.mm)
         target_compile_definitions(ycore PRIVATE YCORE_MAC_FFMPEG=1)
-        target_include_directories(ycore PRIVATE "${YCORE_MAC_FFMPEG_PREFIX}/include")
+        target_include_directories(ycore SYSTEM PRIVATE "${YCORE_MAC_FFMPEG_PREFIX}/include")
         set_source_files_properties(src/mac_ffmpeg_player.mm
             PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
         target_link_libraries(ycore PRIVATE

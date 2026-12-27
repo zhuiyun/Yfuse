@@ -134,6 +134,7 @@ static ycore_session_t *ffSession = nullptr;
 static ycore_apple_hdr_preferences_t macHdrPrefs = {1, 1, 1};
 static NSString *lastFailureReason = @"";
 
+#ifndef YCORE_MAC_FFMPEG
 static YFMovie *owner(void *ctx) { return (__bridge YFMovie *)ctx; }
 static int32_t openMovie(void *ctx, const ycore_media_request_t *req) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:req->uri]];
@@ -183,6 +184,7 @@ static int32_t pollMovie(void *ctx, ycore_state_t *s) {
     return YCORE_OK;
 }
 static void closeMovie(void *ctx) { [owner(ctx) shutdown]; }
+#endif
 
 #ifdef YCORE_MAC_FFMPEG
 static int32_t ffOpen(void *ctx, const ycore_media_request_t *req) {
@@ -335,7 +337,8 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_state(JNI
             ycore_session_tick(ffSession);
             ycore_session_get_state(ffSession, &state);
             if (state.reason[0] != '\0') {
-                lastFailureReason = [NSString stringWithUTF8String:state.reason] ?: @"";
+                NSString *parsed = [NSString stringWithUTF8String:state.reason];
+                lastFailureReason = parsed != nil ? parsed : @"";
             }
         }
 #else
@@ -346,7 +349,8 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_state(JNI
             ycore_session_tick(movie.session);
             ycore_session_get_state(movie.session, &state);
             if (state.reason[0] != '\0') {
-                lastFailureReason = [NSString stringWithUTF8String:state.reason] ?: @"";
+                NSString *parsed = [NSString stringWithUTF8String:state.reason];
+                lastFailureReason = parsed != nil ? parsed : @"";
             }
         }
 #endif
@@ -392,7 +396,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_yfuse_macos_MacNative_lastError(JN
     @autoreleasepool {
         __block NSString *reason = @"";
         onMain(^{
-            reason = lastFailureReason ?: @"";
+            reason = lastFailureReason != nil ? lastFailureReason : @"";
         });
         NSData *utf16 = [reason dataUsingEncoding:NSUTF16LittleEndianStringEncoding];
         return env->NewString((const jchar *)utf16.bytes, (jsize)(utf16.length / 2));

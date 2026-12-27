@@ -132,8 +132,13 @@ std::string formatTimeLabel(int64_t ms) {
     int64_t m = (totalSec % 3600) / 60;
     int64_t s = totalSec % 60;
     char buf[32];
-    if (h > 0) std::snprintf(buf, sizeof(buf), "%lld:%02lld:%02lld", h, m, s);
-    else std::snprintf(buf, sizeof(buf), "%02lld:%02lld", m, s);
+    if (h > 0) {
+        std::snprintf(buf, sizeof(buf), "%lld:%02lld:%02lld",
+                      static_cast<long long>(h), static_cast<long long>(m), static_cast<long long>(s));
+    } else {
+        std::snprintf(buf, sizeof(buf), "%02lld:%02lld",
+                      static_cast<long long>(m), static_cast<long long>(s));
+    }
     return std::string(buf);
 }
 
@@ -290,7 +295,7 @@ struct ycore_mac_ffmpeg_player {
         defer:NO];
     _window.releasedWhenClosed = NO;
     _window.delegate = self;
-    _window.title = title ?: @"Yfuse";
+    _window.title = title != nil ? title : @"Yfuse";
     _window.colorSpace = [NSColorSpace extendedSRGBColorSpace];
     _window.backgroundColor = [NSColor colorWithSRGBRed:0.031 green:0.043 blue:0.071 alpha:1.0];
     _window.contentMinSize = NSMakeSize(520, 320);
@@ -412,7 +417,8 @@ struct ycore_mac_ffmpeg_player {
     [_window makeKeyAndOrderFront:nil];
 
     __weak YFFmpegWindowController *weakSelf = self;
-    _hudTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *) {
+    _hudTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
+        (void)timer;
         [weakSelf refreshHud];
     }];
     return self;
@@ -437,7 +443,8 @@ struct ycore_mac_ffmpeg_player {
             subText = self.player->currentSubtitle.text;
         }
     }
-    NSString *nsSub = [NSString stringWithUTF8String:subText.c_str()] ?: @"";
+    NSString *parsedSub = [NSString stringWithUTF8String:subText.c_str()];
+    NSString *nsSub = parsedSub != nil ? parsedSub : @"";
     if (![self.subtitleLabel.stringValue isEqualToString:nsSub]) {
         self.subtitleLabel.stringValue = nsSub;
     }
@@ -463,7 +470,8 @@ struct ycore_mac_ffmpeg_player {
     } else {
         self.audioPopup.enabled = YES;
         for (const auto &t : audio) {
-            [self.audioPopup addItemWithTitle:[NSString stringWithUTF8String:t.label.c_str()] ?: @"音轨"];
+            NSString *label = [NSString stringWithUTF8String:t.label.c_str()];
+            [self.audioPopup addItemWithTitle:(label != nil ? label : @"音轨")];
             self.audioPopup.lastItem.tag = t.streamIndex;
         }
         [self.audioPopup selectItemWithTag:activeAudio];
@@ -472,7 +480,8 @@ struct ycore_mac_ffmpeg_player {
     [self.subtitlePopup addItemWithTitle:@"字幕：关"];
     self.subtitlePopup.lastItem.tag = -1;
     for (const auto &t : subs) {
-        [self.subtitlePopup addItemWithTitle:[NSString stringWithUTF8String:t.label.c_str()] ?: @"字幕"];
+        NSString *label = [NSString stringWithUTF8String:t.label.c_str()];
+        [self.subtitlePopup addItemWithTitle:(label != nil ? label : @"字幕")];
         self.subtitlePopup.lastItem.tag = t.streamIndex;
     }
     [self.subtitlePopup selectItemWithTag:activeSub];
@@ -792,7 +801,7 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
     }
 
     if (fmt->duration != AV_NOPTS_VALUE && fmt->duration > 0) {
-        p->durationMs.store(av_rescale_q(fmt->duration, AV_TIME_BASE_Q, AVRational{1, 1000}));
+        p->durationMs.store(av_rescale_q(fmt->duration, AVRational{1, AV_TIME_BASE}, AVRational{1, 1000}));
     }
 
     int videoIdx = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
@@ -877,7 +886,7 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
     }
 
     if (initialStartMs > 0) {
-        int64_t seekTs = av_rescale_q(initialStartMs, AVRational{1, 1000}, AV_TIME_BASE_Q);
+        int64_t seekTs = av_rescale_q(initialStartMs, AVRational{1, 1000}, AVRational{1, AV_TIME_BASE});
         av_seek_frame(fmt, -1, seekTs, AVSEEK_FLAG_BACKWARD);
         avcodec_flush_buffers(vDec);
         if (aDec) avcodec_flush_buffers(aDec);
@@ -898,10 +907,10 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
             bgraPool = nullptr;
         }
         NSDictionary *attrs = @{
-            (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
-            (id)kCVPixelBufferWidthKey: @(w),
-            (id)kCVPixelBufferHeightKey: @(h),
-            (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+            (__bridge id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+            (__bridge id)kCVPixelBufferWidthKey: @(w),
+            (__bridge id)kCVPixelBufferHeightKey: @(h),
+            (__bridge id)kCVPixelBufferIOSurfacePropertiesKey: @{}
         };
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, (__bridge CFDictionaryRef)attrs, &bgraPool);
         return bgraPool;
@@ -999,7 +1008,7 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
         // Handle pending seek
         int64_t seekTarget = p->pendingSeekMs.exchange(-1);
         if (seekTarget >= 0) {
-            int64_t seekTs = av_rescale_q(seekTarget, AVRational{1, 1000}, AV_TIME_BASE_Q);
+            int64_t seekTs = av_rescale_q(seekTarget, AVRational{1, 1000}, AVRational{1, AV_TIME_BASE});
             if (av_seek_frame(fmt, -1, seekTs, AVSEEK_FLAG_BACKWARD) >= 0) {
                 avcodec_flush_buffers(vDec);
                 if (aDec) avcodec_flush_buffers(aDec);
@@ -1210,7 +1219,8 @@ int32_t ycore_mac_ffmpeg_open(ycore_mac_ffmpeg_player_t *player, const ycore_med
     player->phase.store(YCORE_PHASE_PREPARING);
     player->positionMs.store(req->start_position_ms > 0 ? req->start_position_ms : 0);
 
-    NSString *nsTitle = [NSString stringWithUTF8String:player->title.c_str()] ?: @"Yfuse";
+    NSString *parsedTitle = [NSString stringWithUTF8String:player->title.c_str()];
+    NSString *nsTitle = parsedTitle != nil ? parsedTitle : @"Yfuse";
     player->ui = [[YFFmpegWindowController alloc] initWithPlayer:player title:nsTitle];
     int64_t startMs = req->start_position_ms > 0 ? req->start_position_ms : 0;
     player->worker = std::thread(workerMain, player, startMs);
