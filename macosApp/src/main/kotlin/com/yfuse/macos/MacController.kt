@@ -3,6 +3,7 @@ package com.yfuse.macos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yfuse.core.account.AccountDeviceSession
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.ThemeMode
@@ -51,6 +52,7 @@ internal class MacController(
     val ycore = YCoreNativeBridge.probeAndLoad()
     val emby = MacEmbyClient()
     private val vault: Vault = if (smoke) SessionVault() else Keychain
+    val accountService = MacAccountService(vault = vault)
     private val cloud = MacDucklog(vault = vault)
     private val playback = MacPlayback(emby, cloud)
     private val store =
@@ -140,6 +142,11 @@ internal class MacController(
     var syncing by mutableStateOf(false)
     var playing by mutableStateOf(false)
     var update by mutableStateOf<MacUpdate?>(null)
+    var accountState by mutableStateOf<MacAccountState>(MacAccountState.SignedOut)
+    var accountBusy by mutableStateOf(false)
+    var accountError by mutableStateOf<String?>(null)
+    var accountSessions by mutableStateOf<List<AccountDeviceSession>>(emptyList())
+    private var accountJob: Job? = null
     private val saves = Channel<MacAppSnapshot>(Channel.CONFLATED)
     private val requests = ServerRequests()
     private var browseJob: Job? = null
@@ -205,6 +212,7 @@ internal class MacController(
         status = if (store.restored) "已从备份恢复配置，损坏文件已保留" else ""
         if (data.active == null) tab = Tab.Servers else refresh()
         if (data.autoUpdate) checkUpdate(false)
+        restoreAccount()
         sync()
         while (currentCoroutineContext().isActive) {
             delay(300_000)
@@ -612,9 +620,249 @@ internal class MacController(
             if (manual && available == null) status = "没有更新的 macOS 正式版"
         }
 
+    fun restoreAccount() {
+        if (smoke || accountBusy) return
+        accountJob?.cancel()
+        accountJob =
+            scope.launch {
+                accountState = MacAccountState.Restoring
+                accountError = null
+                try {
+                    accountState = accountService.restore()
+                    if (accountState is MacAccountState.SignedIn) {
+                        runCatching { accountSessions = accountService.sessions() }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    accountState = MacAccountState.RestoreFailed(MacAccountService.friendlyError(e))
+                }
+            }
+    }
+
+    fun loginAccount(
+        username: String,
+        password: CharArray,
+    ) {
+        if (accountBusy) {
+            password.fill('\u0000')
+            return
+        }
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    if (!smoke) check(ycore.loaded) { "请先恢复本机原生组件，无法访问钥匙串" }
+                    val signedIn = accountService.login(username, password)
+                    accountState = signedIn
+                    status = signedIn.message ?: "已登录 Yfuse 账号"
+                    runCatching { accountSessions = accountService.sessions() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    password.fill('\u0000')
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun registerAccount(
+        username: String,
+        password: CharArray,
+        nickname: String?,
+        avatarId: Int,
+        inviteCode: String?,
+    ) {
+        if (accountBusy) {
+            password.fill('\u0000')
+            return
+        }
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    if (!smoke) check(ycore.loaded) { "请先恢复本机原生组件，无法访问钥匙串" }
+                    val signedIn = accountService.register(username, password, nickname, avatarId, inviteCode)
+                    accountState = signedIn
+                    status = signedIn.message ?: "已创建 Yfuse 账号"
+                    runCatching { accountSessions = accountService.sessions() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    password.fill('\u0000')
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun restoreFromCloud() {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    val outcome = accountService.restoreFromCloud(data)
+                    withContext(Dispatchers.IO) {
+                        outcome.snapshot.servers.forEach { srv ->
+                            if (srv.accessToken.isNotBlank()) {
+                                vault.put("server:${srv.id}", srv.accessToken)
+                            }
+                        }
+                    }
+                    change { outcome.snapshot }
+                    accountState = accountService.state
+                    status = (accountState as? MacAccountState.SignedIn)?.message ?: "已从云端恢复"
+                    if (outcome.snapshot.active != null) {
+                        refresh()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun uploadToCloud() {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    val signedIn = accountService.uploadToCloud(data)
+                    accountState = signedIn
+                    status = signedIn.message ?: "已上传至云端"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun clearCloudSync() {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    val signedIn = accountService.clearCloudSync()
+                    accountState = signedIn
+                    status = signedIn.message ?: "已清空云端同步数据"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun updateAccountProfile(
+        nickname: String,
+        avatarId: Int,
+    ) {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    val signedIn = accountService.updateProfile(nickname, avatarId)
+                    accountState = signedIn
+                    status = signedIn.message ?: "资料已保存"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun refreshAccountSessions() {
+        if (accountBusy || accountState !is MacAccountState.SignedIn) return
+        scope.launch {
+            runCatching { accountService.sessions() }
+                .onSuccess { accountSessions = it }
+                .onFailure { accountError = MacAccountService.friendlyError(it) }
+        }
+    }
+
+    fun revokeAccountSession(sessionId: String) {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    accountService.revokeSession(sessionId)
+                    accountSessions = accountService.sessions()
+                    status = "已下线该设备"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = MacAccountService.friendlyError(e)
+                    accountError = msg
+                    status = msg
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
+    fun logoutAccount() {
+        if (accountBusy) return
+        accountBusy = true
+        accountError = null
+        accountJob =
+            scope.launch {
+                try {
+                    accountService.logout()
+                    accountState = MacAccountState.SignedOut
+                    accountSessions = emptyList()
+                    status = "已退出 Yfuse 账号"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    accountError = MacAccountService.friendlyError(e)
+                } finally {
+                    accountBusy = false
+                }
+            }
+    }
+
     suspend fun shutdown(): Boolean {
         playJob?.cancelAndJoin()
         pairJob?.cancelAndJoin()
+        accountJob?.cancelAndJoin()
         cloudJob?.cancelAndJoin()
         infoJob?.cancelAndJoin()
         browseJob?.cancelAndJoin()
@@ -636,6 +884,7 @@ internal class MacController(
         playback.close()
         emby.close()
         cloud.close()
+        accountService.close()
         return true
     }
 }

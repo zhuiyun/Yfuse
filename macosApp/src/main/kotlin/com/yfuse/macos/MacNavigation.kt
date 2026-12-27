@@ -31,6 +31,7 @@ import com.yfuse.core.designsystem.GlassSearchField
 
 internal enum class Tab(val label: String) {
     Library("媒体库"), Home("首页"), History("观看"), Servers("服务器与来源"), Profile("我的与设置"),
+    Account("Yfuse 账号"),
     Lists("我的片单"), Calendar("追剧日历"), Discover("发现"), Search("搜索"),
     Sync("账号与同步"), Stats("观影统计"), Family("家庭资料"), Ducklog("Ducklog"), Playback("播放设置"), Appearance("外观与交互"),
     Diagnostics("数据与诊断"), About("关于 Yfuse"),
@@ -46,7 +47,7 @@ internal fun nextTrail(trail: List<Tab>, current: Tab, next: Tab, root: Boolean)
 }
 
 internal val settingsPages = setOf(
-    Tab.Profile, Tab.Lists, Tab.Family, Tab.Stats, Tab.Appearance, Tab.Diagnostics,
+    Tab.Profile, Tab.Account, Tab.Lists, Tab.Family, Tab.Stats, Tab.Appearance, Tab.Diagnostics,
     Tab.Sync, Tab.Ducklog, Tab.Playback, Tab.About,
 )
 

@@ -1,3 +1,8 @@
+3.2.1
+
+- macOS 原生 YCore 内核集成固定版本静态 FFmpeg + VideoToolbox 硬解与 CoreAudio 解码（零 Homebrew 动态库依赖），支持 MKV/TS/M2TS/WebM 等封装直连、HTTP 302 跨站网盘直链重定向、内嵌音轨/字幕切换与真实错误提示；优化 Emby/Jellyfin 播放协商，禁转码服务器不再强制跳转 HLS 转码。
+- macOS 对齐 Android 接入 Yfuse 云账号（协议 1/2 登录注册、PBKDF2 + AES-256-GCM 端到端加密同步、设备会话管理），支持一键恢复手机端服务器与个人片单，上传时保留 Android 独有配置字段。
+
 3.2.0
 
 - 手机和平板优化窄屏、大字号和横屏下的设置行、日历、搜索筛选与弹窗布局。

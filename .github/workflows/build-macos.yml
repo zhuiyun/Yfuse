@@ -6,6 +6,7 @@ on:
     paths:
       - 'macosApp/**'
       - 'ycore-native/**'
+      - 'yfuseBackendClient/**'
       - 'scripts/*macos*'
       - 'version.properties'
       - 'windowsApp/shared-ui.txt'
@@ -44,6 +45,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - uses: actions/cache@v4
+        with:
+          path: build/ycore-ffmpeg-macos-${{ matrix.arch }}/install
+          key: ycore-ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/ycore-dependencies.json', 'scripts/build-macos-ffmpeg.sh') }}
       - name: Verify shared version and run macOS tests
         run: |
           set -euo pipefail

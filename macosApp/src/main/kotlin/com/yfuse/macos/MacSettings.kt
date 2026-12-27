@@ -110,14 +110,24 @@ internal fun Servers(app: MacController) {
     LaunchedEffect(adding) { if (adding) grid.scrollToItem(0) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (app.tab == Tab.Servers && data.servers.isEmpty() && !adding) {
-            com.yfuse.core.designsystem.PageHint(
-                title = "添加第一台服务器",
-                text = "使用服务器地址和账号连接 Emby 或 Jellyfin。",
-                modifier = Modifier.fillMaxSize(),
-                icon = com.yfuse.core.designsystem.AppIcons.SettingsServer,
-                actionLabel = "添加服务器",
-                onAction = { adding = true },
-            )
+            Box(Modifier.fillMaxSize().padding(bottom = 56.dp), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    com.yfuse.core.designsystem.PageHint(
+                        title = "添加第一台服务器",
+                        text = "使用服务器地址和账号连接 Emby 或 Jellyfin，或登录 Yfuse 账号一键恢复手机端服务器。",
+                        icon = com.yfuse.core.designsystem.AppIcons.SettingsServer,
+                        actionLabel = "添加服务器",
+                        onAction = { adding = true },
+                    )
+                    com.yfuse.core.designsystem.YfInlineLinkButton(
+                        label = "登录 Yfuse 账号同步服务器",
+                        onClick = { app.navigate(Tab.Account) },
+                    )
+                }
+            }
             return@Column
         }
         if (app.tab == Tab.Servers) {

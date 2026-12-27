@@ -106,6 +106,7 @@ val generateMacIcon =
 
 val sharedDesktopSharedMain = file("../windowsApp/src/sharedMain/kotlin").canonicalFile
 val sharedDesktopMain = file("../windowsApp/src/desktopMain/kotlin").canonicalFile
+val backendClientMain = file("../yfuseBackendClient/src/commonMain/kotlin").canonicalFile
 
 kotlin {
     if (!providers.gradleProperty("yfuseUseRunningJdk").isPresent) jvmToolchain(17)
@@ -121,6 +122,7 @@ kotlin {
                 mobileSources,
                 "src/sharedMain/kotlin",
                 sharedDesktopSharedMain,
+                backendClientMain,
                 "../watchTogetherProtocol/src/commonMain/kotlin",
             )
             kotlin.srcDir(prepareSharedUi)
@@ -131,7 +133,17 @@ kotlin {
                     path.startsWith(mobileSources.toPath()) ->
                         mobileSources.toPath().relativize(path).joinToString("/") in selected
                     path.startsWith(sharedDesktopSharedMain.toPath()) ->
-                        !path.endsWith("DesktopPersonalLibrary.kt")
+                        !path.endsWith("DesktopPersonalLibrary.kt") &&
+                            !path.endsWith("BackendBuildConfig.kt")
+                    path.startsWith(backendClientMain.toPath()) -> {
+                        val rel = backendClientMain.toPath().relativize(path).joinToString("/")
+                        rel != "com/yfuse/backend/BackendAccess.kt" &&
+                            (
+                                rel.startsWith("com/yfuse/backend/") ||
+                                    rel.startsWith("com/yfuse/core/account/") ||
+                                    rel.startsWith("com/yfuse/core/sync/playback/")
+                            )
+                    }
                     else -> true
                 }
             }

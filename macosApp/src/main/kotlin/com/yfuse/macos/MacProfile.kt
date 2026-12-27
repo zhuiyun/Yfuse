@@ -63,6 +63,7 @@ internal fun PersonalCenter(app: MacController) {
                         }
                         if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.liveStatus())
                         when (page) {
+                            Tab.Account -> AccountPane(app)
                             Tab.Playback, Tab.Ducklog -> Servers(app)
                             Tab.Appearance -> AppearancePane(app)
                             else -> ProfileDetail(app, page)
@@ -82,9 +83,17 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
     var query by remember { mutableStateOf("") }
     val filter = query.trim()
     LaunchedEffect(filter) { scroll.scrollTo(0) }
+    val accountSummary =
+        when (val acc = app.accountState) {
+            is MacAccountState.SignedIn -> "${acc.session.user.nickname} · @${acc.session.user.username} · 版本 ${acc.syncVersion}"
+            MacAccountState.Restoring -> "正在恢复账号…"
+            is MacAccountState.RestoreFailed -> "恢复失败，点击重试"
+            MacAccountState.SignedOut -> "登录同步手机端服务器、收藏与观影记录"
+        }
     val groups = listOf(
         "服务器与账号" to listOf(
-            Destination("账号与同步", data.ducklogUsername?.let { "Ducklog · $it" } ?: "Ducklog · 未登录",
+            Destination("Yfuse 账号", accountSummary, Tab.Account, AppIcons.User, SettingTint.account),
+            Destination("账号与同步", data.ducklogUsername?.let { "Ducklog · $it" } ?: "Yfuse 云同步 · Ducklog",
                 Tab.Sync, AppIcons.SettingsAccount, SettingTint.account),
             Destination("服务器", data.active?.let { "${data.servers.size} 台 · ${it.name}" } ?: "尚未连接",
                 Tab.Servers, AppIcons.SettingsServer, SettingTint.servers),
@@ -223,6 +232,15 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
                     AppIcons.SettingsCollections, SettingTint.library) { app.navigate(Tab.Lists) }
             }
             Tab.Sync -> {
+                Text("Yfuse 账号", fontWeight = FontWeight.Bold)
+                val accSub =
+                    when (val acc = app.accountState) {
+                        is MacAccountState.SignedIn -> "${acc.session.user.nickname} (@${acc.session.user.username}) · 云端版本 ${acc.syncVersion}"
+                        MacAccountState.Restoring -> "正在恢复登录状态…"
+                        is MacAccountState.RestoreFailed -> acc.message
+                        MacAccountState.SignedOut -> "未登录 · 点击登录并恢复手机端服务器与片单"
+                    }
+                EntryRow("Yfuse 云账号", accSub, AppIcons.User, SettingTint.account) { app.navigate(Tab.Account) }
                 Text("媒体服务器", fontWeight = FontWeight.Bold)
                 EntryRow(data.active?.name ?: "尚未连接", data.active?.counts() ?: "连接 Emby 或 Jellyfin",
                     AppIcons.SettingsServer, accent) { app.navigate(Tab.Servers) }
@@ -235,7 +253,7 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
                         Text(if (app.syncing) "正在同步…" else "立即同步")
                     }
                 }
-                Text("同步范围包含观看历史、续播点、收藏和想看。", color = muted)
+                Text("Yfuse 云账号同步服务器、外观与片单；Ducklog 同步观看历史与续播点。", color = muted)
             }
             Tab.Diagnostics -> {
                 val caps = app.ycore.displayCaps

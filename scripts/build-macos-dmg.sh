@@ -11,9 +11,14 @@ else
   RES_SUBDIR="macos-x64"
 fi
 
+echo "==> Building pinned static FFmpeg ($RES_SUBDIR)"
+bash "$ROOT_DIR/scripts/build-macos-ffmpeg.sh"
+FFMPEG_PREFIX="$ROOT_DIR/build/ycore-ffmpeg-macos-$ARCH/install"
+
 echo "==> Building ycore-native ($RES_SUBDIR)"
 cmake -S "$ROOT_DIR/ycore-native" -B "$ROOT_DIR/build/ycore-native" -DCMAKE_BUILD_TYPE=Release \
-  -DYCORE_MAC_DESKTOP=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES="$ARCH"
+  -DYCORE_MAC_DESKTOP=ON -DYCORE_MAC_FFMPEG=ON -DYCORE_MAC_FFMPEG_PREFIX="$FFMPEG_PREFIX" \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES="$ARCH"
 cmake --build "$ROOT_DIR/build/ycore-native"
 ctest --test-dir "$ROOT_DIR/build/ycore-native" --output-on-failure
 
@@ -22,6 +27,12 @@ DYLIB_DST="$ROOT_DIR/macosApp/resources/$RES_SUBDIR/libycore.dylib"
 mkdir -p "$(dirname "$DYLIB_DST")"
 cp "$DYLIB_SRC" "$DYLIB_DST"
 shasum -a 256 "$DYLIB_DST"
+echo "==> Verifying libycore.dylib has zero Homebrew/local runtime dylib dependencies"
+otool -L "$DYLIB_DST"
+if otool -L "$DYLIB_DST" | grep -Eq '(/opt/homebrew|/usr/local)/'; then
+  echo "ERROR: libycore.dylib links against non-system dylibs" >&2
+  exit 1
+fi
 
 echo "==> Running macosApp tests and packaging DMG"
 "$ROOT_DIR/gradlew" -p "$ROOT_DIR/macosApp" test createDistributable --no-daemon --rerun-tasks
