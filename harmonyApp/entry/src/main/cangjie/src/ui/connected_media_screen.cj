@@ -39,13 +39,13 @@ class ConnectedMediaScreen {
         Column {
             if (revision >= 0) {
                 if (session.route == 2) {
-                    PlayerScreen(source: session.source, resumePositionMs: session.resumeMs,
+                    PlayerScreen(source: session.source, title: session.selected.title, resumePositionMs: session.resumeMs,
                         onCheckpoint: { position, paused, force => session.checkpoint(position, paused, force) },
                         onBack: { => session.back() })
                 } else {
                     Scroll {
                         Column {
-                            Text(if (mode == 2) { "我的服务器" } else if (mode == 3) { "搜索" } else { "媒体库" }).fontColor(Color(DesignTokens.darkText))
+                            Text(if (mode == 2) { "我的服务器" } else if (mode == 3) { "搜索" } else if (mode == 0) { "首页" } else { "媒体库" }).fontColor(Color(DesignTokens.darkText))
                                 .fontSize(26).fontWeight(FontWeight.Bold)
                             if (mode == 0 && session.route == 0) {
                                 Text("搜索已连接的片库，选择影片查看详情与可用版本").fontColor(Color(DesignTokens.darkSecondary))

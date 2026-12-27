@@ -25,9 +25,9 @@ extern "C" {
 #define YCORE_DIAGNOSTIC_TEXT_MAX 96u
 
 /*
- * The macOS desktop backend and experimental HarmonyOS port share this coordinator. HarmonyOS has not been
- * built into a HAP or run on a device. The Android player does not use it; Android YCore lives in
- * Kotlin (com.yfuse.core2) with its media libraries in libycore_demux/libycore_gpu.
+ * The macOS (AVFoundation), Windows (Media Foundation) and experimental HarmonyOS ports share this
+ * coordinator. HarmonyOS has not been built into a HAP or run on a device. The Android phone & TV
+ * player uses Kotlin YCore (com.yfuse.core2) with its media libraries in libycore_demux/libycore_gpu.
  *
  * Fixed-width types: the enums below name values, but every struct field and parameter that
  * carries one is an int32_t, because an enum's size is up to the compiler and FFI layers such as

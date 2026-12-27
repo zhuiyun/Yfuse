@@ -55,6 +55,9 @@ internal data class PlayerSample(
     val playing: Boolean,
     val buffering: Boolean,
     val frame: Boolean,
+    val audioVerified: Boolean = false,
+    val dolbyVisionVerified: Boolean = false,
+    val dolbyAtmosVerified: Boolean = false,
 ) {
     val ended get() = phase == 3L
     val closed get() = phase == -1L
@@ -90,6 +93,14 @@ internal interface PlayerPort {
 
     fun seek(ms: Long)
 
+    fun setPaused(paused: Boolean) = Unit
+
+    fun setSpeed(speed: Float) = Unit
+
+    fun setVolume(volume: Float, muted: Boolean) = Unit
+
+    fun setHdrPreferences(hdr: AppleHdrNegotiation) = Unit
+
     fun close()
 }
 
@@ -102,12 +113,62 @@ internal object DesktopPlayer : PlayerPort {
 
     override fun poll(duration: Long) =
         MacNative.state().let {
-            PlayerSample(it[0], it[1], it[2].takeIf { n -> n > 0 } ?: duration, it[3] == 1L, it[4] == 1L, it[5] == 1L)
+            PlayerSample(
+                phase = it[0],
+                position = it[1],
+                duration = it[2].takeIf { n -> n > 0 } ?: duration,
+                playing = it[3] == 1L,
+                buffering = it[4] == 1L,
+                frame = it[5] == 1L,
+                audioVerified = it.size > 6 && it[6] == 1L,
+                dolbyVisionVerified = it.size > 7 && it[7] == 1L,
+                dolbyAtmosVerified = it.size > 8 && it[8] == 1L,
+            )
         }
 
     override fun seek(ms: Long) = MacNative.seek(ms)
 
+    override fun setPaused(paused: Boolean) = MacNative.setPaused(paused)
+
+    override fun setSpeed(speed: Float) = MacNative.setSpeed(speed)
+
+    override fun setVolume(volume: Float, muted: Boolean) = MacNative.setVolume(volume, muted)
+
+    override fun setHdrPreferences(hdr: AppleHdrNegotiation) =
+        MacNative.setHdrPreferences(hdr.hdrEnabled, hdr.dolbyVisionEnabled, hdr.spatialAudioEnabled)
+
     override fun close() = MacNative.close()
+}
+
+/** Direct links never go through the server client, history store or Ducklog. */
+internal suspend fun playStreamLink(
+    link: com.yfuse.feature.player.ExternalStreamUrl.Accepted,
+    player: PlayerPort = DesktopPlayer,
+    onFirstFrame: () -> Unit,
+) {
+    require(com.yfuse.feature.player.parseExternalStreamUrl(link.url) == link)
+    try {
+        check(player.open(link.url, "外部视频", 0))
+        val started = System.nanoTime()
+        var rendered = false
+        while (true) {
+            delay(200)
+            val sample = player.poll(0)
+            if (sample.closed) return
+            check(sample.phase != 4L)
+            if (!rendered && sample.frame) {
+                rendered = true
+                onFirstFrame()
+            }
+            if (sample.ended) {
+                check(rendered)
+                return
+            }
+            check(rendered || System.nanoTime() - started <= 25_000_000_000L)
+        }
+    } finally {
+        player.close()
+    }
 }
 
 internal class MacPlayback(
@@ -148,14 +209,17 @@ internal class MacPlayback(
         duckActive: () -> Boolean,
         record: (MacHistoryEntry) -> Unit,
         message: (String) -> Unit,
+        observe: (PlayerSample, Long, Long) -> Unit = { _, _, _ -> },
+        hdr: AppleHdrNegotiation = AppleHdrNegotiation(),
     ) = coroutineScope {
         require(item.serverId == server.id && !item.isSeries)
+        player.setHdrPreferences(hdr)
         var markers = markerList(item, emptyList())
         val query =
             launch {
                 if (skip && lookup) markers = markerList(item, withTimeoutOrNull(6000) { online(item) }.orEmpty())
             }
-        var stream = emby.stream(server, item, false)
+        var stream = emby.stream(server, item, false, hdr)
         var previous: PlayerSample? = null
         val events = Channel<Pair<String, PlayerSample>>(Channel.UNLIMITED)
 
@@ -195,6 +259,7 @@ internal class MacPlayback(
             while (isActive) {
                 delay(300)
                 val sample = player.poll(item.durationMs)
+                observe(sample, System.nanoTime() / 1_000_000L, System.currentTimeMillis())
                 if (sample.closed) {
                     if (previous != null && sample.valid) previous = sample
                     break
@@ -203,7 +268,7 @@ internal class MacPlayback(
                     if (previous == null && !stream.transcode) {
                         player.close()
                         message("正在切换到服务器转码")
-                        stream = emby.stream(server, item, true)
+                        stream = emby.stream(server, item, true, hdr)
                         open()
                         opened = System.nanoTime()
                         continue

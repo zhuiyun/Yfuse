@@ -25,6 +25,23 @@ internal interface Vault {
     fun remove(key: String)
 }
 
+internal class SessionVault : Vault {
+    private val map = mutableMapOf<String, String>()
+
+    override fun read(key: String): String? = map[key]
+
+    override fun put(
+        key: String,
+        value: String,
+    ) {
+        map[key] = value
+    }
+
+    override fun remove(key: String) {
+        map.remove(key)
+    }
+}
+
 internal object Keychain : Vault {
     override fun read(key: String) = MacNative.secret(0, key, null)
 

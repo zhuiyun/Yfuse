@@ -1,0 +1,146 @@
+name: Yfuse Windows x64 application tests
+
+'on':
+  push:
+    branches: ['ci/win-app-x64-20261226']
+    paths:
+      - '.github/workflows/windows-app-x64-once.yml'
+      - 'windowsApp/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'zhuiyun/Yfuse' &&
+      github.ref == 'refs/heads/ci/win-app-x64-20261226' &&
+      github.event.created && !github.event.deleted && !github.event.forced &&
+      github.run_attempt == '1'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      YFUSE_STAGE: 'test'
+      YFUSE_ALLOW_DOWNLOADS: 'true'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - name: Check out the reviewed inputs and parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          clean: false
+          persist-credentials: false
+          set-safe-directory: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /windowsApp/**
+            /gradlew.bat
+            /gradle/wrapper/gradle-wrapper.jar
+            /gradle/wrapper/gradle-wrapper.properties
+            /version.properties
+            /release-notes.txt
+            /scripts/release_metadata.py
+            /ycore-native/include/ycore/ycore.h
+            /ycore-native/include/ycore/ycore_build.h
+            /ycore-native/src/ycore.cpp
+            /ycore-native/src/ycore_build.cpp
+            /ycore-native/tests/ycore_test.cpp
+            /composeApp/src/commonMain/kotlin/com/yfuse/**
+            /composeApp/src/androidMain/res/font/manrope_variable.ttf
+            /watchTogetherProtocol/src/commonMain/kotlin/**
+            /yfuseBackendClient/src/commonMain/kotlin/com/yfuse/backend/BackendAccess.kt
+            /.github/workflows/windows-app-x64-once.yml
+      - name: Validate scope and approvals before running the project
+        shell: python
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          def require(condition, reason):
+              if not condition:
+                  raise SystemExit(reason)
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True, encoding="utf-8").strip()
+
+          env = os.environ
+          base = "258242c7462410c623e000e7001ae1d37d02c801"
+          app_tree = "3dc63e01a9738e0353329ef346af3b26de62748a"
+          stage = "test"
+          entry = ".github/workflows/windows-app-x64-once.yml"
+          for key, expected in {
+              "GITHUB_REPOSITORY": "zhuiyun/Yfuse", "GITHUB_REF": "refs/heads/ci/win-app-x64-20261226",
+              "GITHUB_EVENT_NAME": "push", "RUNNER_OS": "Windows", "RUNNER_ARCH": "X64",
+              "RUNNER_ENVIRONMENT": "github-hosted", "YFUSE_STAGE": stage
+          }.items():
+              require(env.get(key) == expected, "Unexpected " + key)
+          require(os.name == "nt" and sys.maxsize > 2**32, "Need Windows x64 Python")
+          sha = env["GITHUB_SHA"]
+          require(git("rev-list", "--parents", "-1", "HEAD").split() == [sha, base],
+                  "Require a single commit on the reviewed master")
+          require(git("rev-parse", "HEAD:windowsApp") == app_tree, "Different application source")
+          require(git("ls-tree", "HEAD", "--", entry).startswith("100644 blob "), "Workflow mode changed")
+          paths = git("ls-tree", "-r", "--name-only", "HEAD", "--", "windowsApp").splitlines()
+          require(len(paths) == 48, "Unexpected application file count")
+          expected_changes = ["A\t" + p for p in paths + [entry]]
+          actual = git("diff", "--no-renames", "--name-status", base, "HEAD", "--").splitlines()
+          require(sorted(actual) == sorted(expected_changes), "Unreviewed change outside the approved list")
+          require(not git("status", "--porcelain", "--untracked-files=all"), "Unexpected worktree files")
+          require(not Path("windowsApp/build").exists(), "Build directory must start empty")
+          require(env["YFUSE_ALLOW_DOWNLOADS"] in ("true", "false"), "Review dependency mode")
+          require(hashlib.sha256(Path("gradle/wrapper/gradle-wrapper.jar").read_bytes()).hexdigest() ==
+                  "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8", "Wrong Wrapper")
+          require(Path("gradlew.bat").is_file() and Path("scripts/release_metadata.py").is_file(),
+                  "Missing wrapper or release checker")
+          for name in Path("windowsApp/shared-ui.txt").read_text(encoding="utf-8").splitlines():
+              if name.endswith(".kt"):
+                  require((Path("composeApp/src/commonMain/kotlin/com/yfuse") / name.lstrip("@")).is_file(),
+                          "Missing shared UI input")
+          print("Source and stage checked:", sha, app_tree, stage)
+          print("Dependency download mode:", env["YFUSE_ALLOW_DOWNLOADS"])
+      - name: Test the verification rules without Gradle
+        shell: cmd
+        run: python -B -m unittest discover -s windowsApp/ci -p test_windows_ci.py -v
+      - name: Compile the application and test Windows JNA, DPAPI, UI and YCore
+        shell: cmd
+        run: call windowsApp\ci\msvc.bat
+      - name: Verify test coverage, compiled metadata and processed resources
+        shell: python
+        run: |
+          from pathlib import Path
+          import os
+          import sys
+
+          sys.path.insert(0, str(Path("windowsApp/ci").resolve()))
+          from windows_ci import check_junit, check_build_config, read_release, sha, require
+
+          build = Path("windowsApp/build")
+          reports = build / "test-results/jvmTest"
+          count = check_junit(reports, Path("windowsApp/src/test/kotlin/com/yfuse/windows"))
+          require(count == 35, "Expected all 35 tests from the pinned source")
+          dll = build / "windowsNative/ycore.dll"
+          resources = build / "processedResources/jvm/main"
+          require(sha(resources / "ycore.dll") == sha(dll) ==
+                  (resources / "ycore.sha256").read_text(encoding="ascii").strip(),
+                  "Inconsistent native resource bytes")
+          for file in ("manrope_variable.ttf", "yfuse-mark.png"):
+              require((resources / file).stat().st_size > 0, "Missing desktop resource")
+          classes = list((build / "classes").rglob("com/yfuse/windows/WinBuildConfig.class"))
+          require(len(classes) == 1, "Unexpected build config classes")
+          info = read_release(Path.cwd())
+          check_build_config(Path(os.environ["JAVA_HOME_17_X64"]) / "bin/javap.exe",
+                             classes[0].parents[3], (info["versionName"], info["versionCode"]))
+          if os.environ["YFUSE_STAGE"] == "test":
+              require(not (build / "compose/binaries/main").exists(), "Test job must not package")
+          summary = (f"Windows JVM: {count} tests with native JNA/DPAPI evidence. "
+                     f"Resource DLL SHA-256: {sha(dll)}. No interactive desktop acceptance.")
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              report.write("- " + summary + "\n")
