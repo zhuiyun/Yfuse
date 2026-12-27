@@ -113,6 +113,7 @@ internal fun Servers(app: MacController) {
             com.yfuse.core.designsystem.OverlayActionRow(
                 label = "添加服务器",
                 description = if (adding) "点击收起连接表单" else "连接 Emby 或 Jellyfin",
+                modifier = Modifier.padding(end = 14.dp),
                 onClick = { adding = !adding },
             )
         }

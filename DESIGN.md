@@ -104,7 +104,7 @@ Before modifying or shipping any Yfuse UI screen:
 1. **Read `DESIGN.md` and relevant `docs/design-kb/*.md`** to align tokens, layout mode, and motion budgets.
 2. **Implement** changes across all affected platforms cleanly (maintaining macOS/Windows/iOS/Android/Harmony parity).
 3. **Render & Screenshot** real frames:
-   - Desktop: run `./gradlew -p windowsApp -PyfuseUseRunningJdk jvmTest -Dyfuse.uiEvidence=<dir>` (or `macosApp`) to capture live Skia/Compose PNG screenshots across tabs, light/dark modes, and dialogs.
+   - Desktop (macOS + Windows): run `./scripts/ui-visual-audit.sh [output-dir]` (or `./gradlew -p macosApp|windowsApp -PyfuseUseRunningJdk jvmTest -Dyfuse.uiEvidence=<dir>`) to capture live Skia/Compose PNG screenshots across tabs, light/dark modes, large-text accessibility, and dialogs.
    - iOS / macOS native: verify via `.github/workflows/verify-multiplatform-ci.yml`.
 4. **Visually Audit** every captured screenshot against Tier 1–3 gates (alignment, whitespace, contrast, overflow, hierarchy).
 5. **Auto-Fix & Re-Verify** any findings until all visual and automated tests pass.

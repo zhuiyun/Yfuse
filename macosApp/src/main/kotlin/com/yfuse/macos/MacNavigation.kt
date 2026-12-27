@@ -56,7 +56,7 @@ private val routes = mapOf(
 
 @Composable
 internal fun NavigationDock(app: MacController, backdrop: BackdropState) {
-    val current = if (app.tab == Tab.Search || app.tab in settingsPages) app.tab else app.previous.firstOrNull() ?: app.tab
+    val current = if (app.tab in routes.values || app.tab in settingsPages) app.tab else app.previous.firstOrNull() ?: app.tab
     val active = routes.entries.firstOrNull { it.value == current }?.key
         ?: if (current in settingsPages) NavigationTab.Profile else NavigationTab.Watching
     var collapsed by remember { mutableStateOf(false) }
