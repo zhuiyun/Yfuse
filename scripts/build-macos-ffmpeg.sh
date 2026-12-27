@@ -82,7 +82,7 @@ cd "$OBJ_DIR"
   --enable-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,vc1,aac,aac_latm,ac3,dca,mlp,flac,opus,vorbis,mpegaudio \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata,dovi_rpu \
   --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,vp9_videotoolbox,av1_videotoolbox,mpeg2_videotoolbox,mpeg4_videotoolbox,prores_videotoolbox \
-  "${EXTRA_ASM_FLAGS[@]}"
+  ${EXTRA_ASM_FLAGS[@]+"${EXTRA_ASM_FLAGS[@]}"}
 
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 make -j"$JOBS"
