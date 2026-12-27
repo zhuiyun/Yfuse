@@ -7,11 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +53,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
@@ -64,6 +67,7 @@ import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OrbProgressDefaults
+import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.Poster
 import com.yfuse.core.designsystem.PosterWatchedBadge
 import com.yfuse.core.designsystem.calmMotion
@@ -293,7 +297,9 @@ private fun SeasonEpisodeList(
     }
     val scope = rememberCoroutineScope()
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rowWidth = (maxWidth - Dimens.pageHorizontal * 2 - 14.dp).coerceAtLeast(0.dp)
+        val thumbnailWidth = minOf(148.dp, rowWidth * 0.4f)
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -346,6 +352,15 @@ private fun SeasonEpisodeList(
                         OrbProgress(size = OrbProgressDefaults.Page, contentDescription = "正在加载剧集")
                     }
                 }
+            } else if (episodes.isEmpty()) {
+                motionItem(key = "season-empty") {
+                    PageHint(
+                        title = "暂无剧集",
+                        text = "当前季还没有可播放的内容，请稍后再试",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.space.lg),
+                        icon = null,
+                    )
+                }
             } else {
                 motionItemsIndexed(
                     episodes,
@@ -353,6 +368,7 @@ private fun SeasonEpisodeList(
                 ) { _, episode ->
                     EpisodeRow(
                         episode = episode,
+                        thumbnailWidth = thumbnailWidth,
                         baseUrl = style.baseUrl,
                         accessToken = style.accessToken,
                         seriesPosterUrl = style.seriesPosterUrl,
@@ -579,6 +595,7 @@ internal fun seasonTabScrollTarget(
 @Composable
 private fun EpisodeRow(
     episode: Episode,
+    thumbnailWidth: Dp,
     baseUrl: String,
     accessToken: String,
     seriesPosterUrl: String?,
@@ -611,7 +628,7 @@ private fun EpisodeRow(
             ).padding(7.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(148.dp).height(84.dp)) {
+        Box(Modifier.width(thumbnailWidth).aspectRatio(16f / 9f)) {
             Poster(
                 url =
                     EmbyImages.primary(
@@ -678,7 +695,7 @@ private fun EpisodeRow(
                 episodeTitle(episode.indexNumber, episode.name, separator = " ") { "E$it." },
                 style = AppTypography.body.strong,
                 color = if (current) stateColors.foreground else palette.text,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             val facts =
@@ -698,7 +715,8 @@ private fun EpisodeRow(
                     facts.joinToString(" · "),
                     style = AppTypography.caption.regular,
                     color = palette.sub2,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (!episode.overview.isNullOrBlank()) {

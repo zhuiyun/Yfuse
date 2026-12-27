@@ -1,6 +1,7 @@
 package com.yfuse.feature.filesource
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yfuse.core.designsystem.AppShapes
@@ -107,20 +110,31 @@ private fun FileSourceFormDialog(
             FormLabel("来源类型")
             Column(Modifier.fillMaxWidth().glass(AppShapes.card, palette.card2, palette.border)) {
                 ServerFormRow(label = "类型", divider = false, labelBottomPadding = 6.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
                         val shortLabels = FileSourceKind.entries.filterNot { it == FileSourceKind.Alist }
-                        val rows = shortLabels.chunked(3) + listOf(listOf(FileSourceKind.Alist))
-                        rows.forEach { kinds ->
-                            Row(
-                                modifier = Modifier.selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                kinds.forEach { kind ->
-                                    ServerProtocolSegment(
-                                        label = kind.label,
-                                        selected = draft.kind == kind,
-                                        modifier = Modifier.weight(1f),
-                                    ) { controller.editDraft { it.copy(kind = kind) } }
+                        val measure = rememberTextMeasurer()
+                        val longest =
+                            shortLabels.maxOf {
+                                measure
+                                    .measure(it.label, AppTypography.caption.strong)
+                                    .size
+                                    .width
+                            }
+                        val minCell = with(LocalDensity.current) { longest.toDp() } + 16.dp
+                        val columns = ((maxWidth + 6.dp) / (minCell + 6.dp)).toInt().coerceIn(1, 3)
+                        val rows = shortLabels.chunked(columns) + listOf(listOf(FileSourceKind.Alist))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rows.forEach { kinds ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    kinds.forEach { kind ->
+                                        ServerProtocolSegment(
+                                            label = kind.label,
+                                            selected = draft.kind == kind,
+                                            modifier = Modifier.weight(1f),
+                                        ) { controller.editDraft { it.copy(kind = kind) } }
+                                    }
                                 }
                             }
                         }

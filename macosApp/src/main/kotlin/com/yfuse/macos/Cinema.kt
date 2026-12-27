@@ -1,5 +1,7 @@
 package com.yfuse.macos
 
+import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -139,7 +141,8 @@ internal fun CinemaActionPill(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val scale by animateFloatAsState(if (hovered && enabled) 1.024f else 1f, tween(135))
+    val reduced = LocalAccessibilityOptions.current.reduceMotion
+    val scale by animateFloatAsState(if (hovered && enabled && !reduced) 1.024f else 1f, tween(if (reduced) 0 else 135))
     val shape = CircleShape
     val bgModifier = if (primary) {
         Modifier.background(
@@ -161,7 +164,7 @@ internal fun CinemaActionPill(
             .then(bgModifier)
             .hoverable(interaction)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
-            .clickable(enabled = enabled, onClick = onClick)
+            .pressable(enabled = enabled, focusShape = shape, onClickLabel = label, onClick = onClick)
             .padding(start = padStart, end = 18.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -205,6 +208,7 @@ internal fun MacMediaItem.facts() =
 
 @Composable
 internal fun Feature(app: MacController, slides: List<MacMediaItem>) {
+    if (slides.isEmpty()) return
     var index by remember(slides.map { it.key }) { mutableStateOf(0) }
     val heroInteraction = remember { MutableInteractionSource() }
     val heroHovered by heroInteraction.collectIsHoveredAsState()
@@ -381,7 +385,11 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
             .glass(18, highlighted = hovered)
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(enabled = !app.playing) { if (app.ycore.loaded) app.play(item) else app.show(item) },
+            .pressable(
+                enabled = !app.playing,
+                focusShape = RoundedCornerShape(18.dp),
+                onClickLabel = if (app.ycore.loaded) entry.label() else "查看详情",
+            ) { if (app.ycore.loaded) app.play(item) else app.show(item) },
     ) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Card, radius = 0)
         Box(
@@ -454,7 +462,7 @@ internal fun MediaTile(app: MacController, item: MacMediaItem, remove: (() -> Un
             .clip(RoundedCornerShape(14.dp))
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable { app.show(item) },
+            .pressable(focusShape = RoundedCornerShape(14.dp), onClickLabel = "查看详情") { app.show(item) },
     ) {
         Box(
             Modifier

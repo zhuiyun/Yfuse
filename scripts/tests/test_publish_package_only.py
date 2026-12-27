@@ -1,4 +1,4 @@
-"""Manual package-only runs stay private; automatic pushes publish to GitHub, not the servers."""
+"""Manual package-only runs must not reserve tags, deploy or publish assets."""
 
 import json
 import os
@@ -51,18 +51,18 @@ class PublishPackageOnlyTest(unittest.TestCase):
         workflow = (WORKFLOWS / "publish-android.yml").read_text()
         self.assertIn("      PUBLISH_UPDATE: 'false'\n", workflow)
         job_header = workflow.split("\n  request:\n", 1)[1].split("    steps:\n", 1)[0]
-        self.assertIn("github.event.workflow_run.conclusion == 'success'", job_header)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", job_header)
         publish_input = workflow.split("      publish:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertIn("default: true", publish_input)
+        self.assertIn("default: false", publish_input)
         self.assertIn("type: boolean", publish_input)
 
-    def test_publication_mode_handles_pushes_and_manual_requests(self):
+    def test_publication_mode_rejects_automatic_requests(self):
         resolve = script(step("publish-android.yml", "Resolve publication mode"))
         cases = (
-            ("workflow_run", "Release 1.0.89", "", "false"),
-            ("workflow_run", "Release 1.0.89 [artifact only]", "", "false"),
-            ("workflow_run", "Merge pull request #200\n\n[ARTIFACT ONLY]", "true", "false"),
-            ("workflow_run", "[artifact only] $(exit 99) `exit 99`", "", "false"),
+            ("workflow_run", "Release 1.0.89", "", None),
+            ("workflow_run", "Release 1.0.89 [artifact only]", "", None),
+            ("workflow_run", "Merge pull request #200\n\n[ARTIFACT ONLY]", "true", None),
+            ("workflow_run", "[artifact only] $(exit 99) `exit 99`", "", None),
             ("workflow_dispatch", "", "false", "false"),
             ("workflow_dispatch", "[artifact only]", "true", "true"),
             ("workflow_dispatch", "", "", None),
@@ -136,6 +136,9 @@ class PublishPackageOnlyTest(unittest.TestCase):
     def test_a_release_is_created_only_after_a_successful_upload(self):
         release = (WORKFLOWS / "release.yml").read_text()
         self.assertIn("    needs: published\n    if: needs.published.outputs.published == 'true'\n", release)
+        for guard in ("conclusion == 'success'", "event == 'workflow_dispatch'", "head_branch == 'master'",
+                      "head_repository.full_name == github.repository", "path == '.github/workflows/publish-android.yml'"):
+            self.assertIn("github.event.workflow_run." + guard, release)
         check = script(step("release.yml", "Check that the run uploaded the update"))
         # A stand-in gh answers with the run's jobs through the real jq, as gh --jq would.
         fake_gh = 'expr="${@: -1}"\njq -r "$expr" <<<"$RUN_JOBS"\n'

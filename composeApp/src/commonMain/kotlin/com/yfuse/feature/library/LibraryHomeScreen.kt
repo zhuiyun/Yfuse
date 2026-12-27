@@ -333,13 +333,15 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                         }
                         item {
                             Box(
-                                Modifier.fillParentMaxWidth().padding(vertical = 64.dp),
+                                Modifier.fillParentMaxWidth().padding(vertical = Dimens.space.xxl),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
                                     state.currentServer == null && access.canManageServers ->
                                         PageHint(
-                                            "还没有可用的服务器，添加一台就能在这里浏览媒体库",
+                                            title = "连接你的媒体库",
+                                            text = "添加服务器后，就能在这里浏览影片和剧集。",
+                                            icon = AppIcons.TabLibrary,
                                             actionContent = { AddServerAction(component.onAddServer) },
                                         )
                                     state.currentServer == null ->

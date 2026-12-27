@@ -37,6 +37,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -114,6 +116,7 @@ internal fun GlassSearchField(
                             style = AppTypography.body.regular,
                             color = readableSurfaceInk(palette.hint, palette.controlSurface),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     inner()
@@ -231,6 +234,7 @@ fun YfFormField(
                                 style = AppTypography.body.regular,
                                 color = readableSurfaceInk(palette.hint, palette.controlSurface),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         innerTextField()
@@ -296,7 +300,7 @@ fun YfButton(
     Row(
         modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = MinTouchTarget)
             .graphicsLayer { alpha = glassButtonAlpha(enabled) }
             .pressable(
                 enabled = enabled && !loading,
@@ -329,7 +333,9 @@ fun YfButton(
             OrbProgress(size = 16.dp, color = visuals.content)
             Spacer(Modifier.width(8.dp))
         }
-        MotionSwap(label) { Text(it, style = AppTypography.body.strong, color = visuals.content) }
+        MotionSwap(label) {
+            Text(it, style = AppTypography.body.strong, color = visuals.content, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -389,7 +395,7 @@ fun YfLinkButton(
     Row(
         modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = MinTouchTarget)
             .graphicsLayer { alpha = glassButtonAlpha(enabled) }
             .pressable(
                 enabled = enabled,

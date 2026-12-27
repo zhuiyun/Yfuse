@@ -15,13 +15,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,8 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -50,6 +57,7 @@ import com.yfuse.core.designsystem.ExclusiveUiOperation
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.MinTouchTarget
 import com.yfuse.core.designsystem.OperationFeedback
 import com.yfuse.core.designsystem.OperationTone
 import com.yfuse.core.designsystem.OverlayButton
@@ -613,7 +621,7 @@ actual fun ServerBackupTools(
             )
         }
 
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .glass(
@@ -621,32 +629,65 @@ actual fun ServerBackupTools(
                     palette.card2,
                     palette.border.copy(alpha = 0.72f),
                 ),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            MigrationLink(
-                if (BackendAccess.Default.enabled) "迁移文件" else "导出文件",
-                Modifier.weight(1f),
-                serverCount > 0 && !work.busy && !protectedExportRunning,
-            ) {
-                work.launch(scope, "正在生成受保护备份…") {
-                    createProtectedPayload()?.let {
-                        pendingFilePayload = it
-                        exportFile.launch("Yfuse-servers.secure.json")
+            // Keep exports together and imports together when all four labels no longer fit.
+            val measurer = rememberTextMeasurer()
+            val exportLabel = if (BackendAccess.Default.enabled) "迁移文件" else "导出文件"
+            val passwordExportLabel = "口令导出"
+            val importLabel = "导入文件"
+            val scanLabel = "相册识别"
+            val labels = listOf(exportLabel, passwordExportLabel, importLabel, scanLabel)
+            val longest = labels.maxOf { measurer.measure(it, AppTypography.caption.strong).size.width }
+            val compact = maxWidth < (with(LocalDensity.current) { longest.toDp() } + 12.dp) * labels.size
+
+            @Composable
+            fun RowScope.ExportActions() {
+                MigrationLink(
+                    exportLabel,
+                    Modifier.weight(1f),
+                    serverCount > 0 && !work.busy && !protectedExportRunning,
+                ) {
+                    work.launch(scope, "正在生成受保护备份…") {
+                        createProtectedPayload()?.let {
+                            pendingFilePayload = it
+                            exportFile.launch("Yfuse-servers.secure.json")
+                        }
                     }
                 }
+                MigrationDivider()
+                MigrationLink(
+                    passwordExportLabel,
+                    Modifier.weight(1f),
+                    serverCount > 0 && !protectedExportRunning && !work.busy,
+                ) {
+                    message = null
+                    showProtectedExport = true
+                }
             }
-            MigrationDivider()
-            MigrationLink("口令导出", Modifier.weight(1f), serverCount > 0 && !protectedExportRunning && !work.busy) {
-                message = null
-                showProtectedExport = true
+
+            @Composable
+            fun RowScope.ImportActions() {
+                MigrationLink(importLabel, Modifier.weight(1f), !work.busy && !protectedExportRunning) {
+                    importFile.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+                MigrationDivider()
+                MigrationLink(scanLabel, Modifier.weight(1f), !work.busy && !protectedExportRunning) {
+                    importQrImage.launch("image/*")
+                }
             }
-            MigrationDivider()
-            MigrationLink("导入文件", Modifier.weight(1f), !work.busy && !protectedExportRunning) {
-                importFile.launch(arrayOf("application/json", "text/plain", "*/*"))
-            }
-            MigrationDivider()
-            MigrationLink("相册识别", Modifier.weight(1f), !work.busy && !protectedExportRunning) {
-                importQrImage.launch("image/*")
+
+            if (compact) {
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { ExportActions() }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { ImportActions() }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ExportActions()
+                    MigrationDivider()
+                    ImportActions()
+                }
             }
         }
 
@@ -811,8 +852,10 @@ private fun MigrationLink(
         color = if (enabled) LocalAccentColors.current.accent else LocalPalette.current.sub2,
         modifier =
             modifier
-                .pressable(enabled = enabled, onClick = onClick)
-                .padding(vertical = 11.dp),
+                .pressable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+                .heightIn(min = MinTouchTarget)
+                .wrapContentHeight()
+                .padding(vertical = 8.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }

@@ -312,11 +312,25 @@ class WorkflowContractTest(unittest.TestCase):
     def setUp(self):
         self.text = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_it_runs_only_after_a_successful_package_or_on_request(self):
+    def test_explicit_master_upload_requires_a_verified_successful_package(self):
         triggers = self.text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertEqual(["workflow_run", "workflow_dispatch"], re.findall(r"(?m)^  (\w+):", triggers))
-        self.assertIn("workflows: [Publish Android update]", triggers)
-        self.assertIn("github.event.workflow_run.conclusion == 'success'", self.text)
+        self.assertEqual(["workflow_dispatch"], re.findall(r"(?m)^  (\w+):", triggers))
+        self.assertNotIn("workflow_run", self.text)
+        confirmation = triggers.split("      confirm_upload:\n", 1)[1].split("      run_id:", 1)[0]
+        for required in ("type: boolean", "required: true", "default: false"):
+            self.assertIn(required, confirmation)
+        prepare = self.text.split("\n  prepare:\n", 1)[1].split("\n  robo:", 1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' "
+                      "&& inputs.confirm_upload == true", prepare)
+        before_auth = prepare.split("      - name: Check Firebase configuration", 1)[0]
+        for guard in ('.path == ".github/workflows/publish-android.yml"', '.event == "workflow_dispatch"',
+                      '.head_branch == "master"', '.head_repository.full_name == $repo',
+                      '.head_sha == $sha', '.conclusion == "success"'):
+            self.assertIn(guard, before_auth)
+        for name in ("robo", "instrumentation"):
+            job = self.text.split("\n  " + name + ":\n", 1)[1].split("    steps:", 1)[0]
+            self.assertIn("needs: prepare", job)
+            self.assertIn("if: needs.prepare.outputs.configured == 'true'", job)
 
     def test_the_key_reaches_only_the_configuration_check_and_sign_in(self):
         steps = re.split(r"\n      - (?=name:|uses:)", self.text)

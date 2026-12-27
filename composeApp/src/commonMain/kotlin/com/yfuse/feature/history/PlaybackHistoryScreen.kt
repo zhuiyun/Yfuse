@@ -324,9 +324,14 @@ fun PlaybackHistoryScreen(
             }
             if (rows.isEmpty()) {
                 item(key = "history-empty") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 72.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = Dimens.space.xxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         PageHint(
-                            "还没有播放记录，观看影片后会显示在这里",
+                            title = "还没有播放记录",
+                            text = "播放过的影片会出现在这里。",
+                            icon = AppIcons.TabWatching,
                             actionLabel = if (rootTab && !policy.child) "打开链接" else null,
                             onAction = if (rootTab && !policy.child) ({ openLink(null) }) else null,
                         )
@@ -334,7 +339,10 @@ fun PlaybackHistoryScreen(
                 }
             } else if (filteredRows.isEmpty()) {
                 item(key = "history-filter-empty") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 52.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = Dimens.space.xxl),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         PageHint(
                             text = "没有符合筛选条件的播放记录",
                             actionLabel = "重置筛选",

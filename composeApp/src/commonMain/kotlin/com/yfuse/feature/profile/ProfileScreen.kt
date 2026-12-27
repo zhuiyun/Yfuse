@@ -1371,8 +1371,22 @@ private fun SettingsPageHeader(
             SettingsBackButton(onBack)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = AppTypography.section.strong, color = palette.text)
-            subtitle?.let { Text(it, style = AppTypography.caption.regular, color = palette.sub2) }
+            Text(
+                title,
+                style = AppTypography.section.strong,
+                color = palette.text,
+                modifier = Modifier.semantics { heading() },
+            )
+            subtitle?.let {
+                Text(
+                    it,
+                    style = AppTypography.caption.regular,
+                    color = palette.sub2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = Dimens.space.xs),
+                )
+            }
         }
         if (actions != null) {
             GlassToolbarCluster(backdrop = backdrop) {

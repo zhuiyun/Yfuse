@@ -39,16 +39,18 @@ internal fun rememberSegmentIndicator(
 ): SegmentIndicator {
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
     val target = bounds[selectedIndex]
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val still = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current || calmMotion()
     val left = remember { Animatable(0f) }
     val right = remember { Animatable(0f) }
-    val placed = remember { booleanArrayOf(false) }
-    LaunchedEffect(target, reduceMotion) {
+    val lastSelection = remember { intArrayOf(selectedIndex) }
+    LaunchedEffect(target, still, selectedIndex) {
         val bounds = target ?: return@LaunchedEffect
-        if (!placed[0] || reduceMotion) {
+        // Resizing the same selection is layout, not a trip to another tab.
+        val changed = lastSelection[0] != selectedIndex
+        lastSelection[0] = selectedIndex
+        if (!changed || still || right.value <= left.value) {
             left.snapTo(bounds.left)
             right.snapTo(bounds.right)
-            placed[0] = true
         } else {
             val movingRight = bounds.center.x >= (left.value + right.value) / 2f
             coroutineScope {
@@ -67,8 +69,8 @@ internal fun rememberSegmentIndicator(
             }
         }
     }
-    val inMotion by remember(left, right, target) {
-        derivedStateOf { target != null && (left.value != target.left || right.value != target.right) }
+    val inMotion by remember(left, right, target, still) {
+        derivedStateOf { !still && target != null && (left.value != target.left || right.value != target.right) }
     }
     val lights = rememberPhaseLightCount(inMotion)
     val lightColor = selectionStyle?.topHighlight ?: LocalPalette.current.text

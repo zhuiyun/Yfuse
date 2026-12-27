@@ -40,7 +40,6 @@ SECRETS_BY_JOB = {
     "sign": KEYSTORE,
     "smoke": set(),
     "release-identity": set(),
-    "github-release": set(),
     "deploy": {"UPDATE_MANIFEST_SIGNING_KEY", "DEPLOY_SSH_PRIVATE_KEY", "DEPLOY_KNOWN_HOSTS"},
 }
 SECRET_REFERENCE = re.compile(r"secrets\.([A-Z0-9_]+)")
@@ -128,7 +127,7 @@ class PublishJobSplitTest(unittest.TestCase):
                 if SECRETS_BY_JOB[name]:
                     self.assertIn("    environment:\n      name: production\n", block)
                 # Package-only runs build, sign and save the package through the same jobs.
-                if name not in {"request", "github-release", "deploy"}:
+                if name not in {"request", "deploy"}:
                     self.assertNotRegex(block, r"(?m)^    if:")
 
     def test_signing_waits_for_the_gates_and_publishing_follows_signing(self):

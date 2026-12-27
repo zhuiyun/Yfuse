@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -112,23 +113,18 @@ internal fun RefinedTopBar(
                                 .videoLabelPlate(AppShapes.thumb)
                                 .padding(horizontal = 6.dp),
                     )
-                    // Both badges are discovered from the stream, not from the library entry, so
-                    // they land a beat after the title they sit beside. They expand out of it
-                    // rather than appearing on top of it, which is also what stops the title
-                    // from snapping narrower under them.
-                    AnimatedVisibility(
-                        visible = dolbyVision,
-                        enter = barControlEnter(reduceMotion),
-                        exit = barControlExit(reduceMotion),
-                    ) {
-                        DolbyChip("VISION", Color.White.copy(alpha = 0.88f))
+                    if (!compact) {
+                        StreamBadges(dolbyVision, dolbyAtmos, reduceMotion)
                     }
-                    AnimatedVisibility(
-                        visible = dolbyAtmos,
-                        enter = barControlEnter(reduceMotion),
-                        exit = barControlExit(reduceMotion),
+                }
+                // A portrait bar shares its width with cast, chat and overflow. Keep the
+                // title stable when the engine discovers one or both stream formats.
+                if (compact) {
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        DolbyChip("ATMOS", Color.White.copy(alpha = 0.88f))
+                        StreamBadges(dolbyVision, dolbyAtmos, reduceMotion)
                     }
                 }
                 val shownSubtitle = rememberLastPlayerChromeLine(subtitle.takeIf(String::isNotEmpty)).orEmpty()
@@ -260,3 +256,25 @@ internal fun RefinedTopBar(
 
 internal val PlayerTopControlSize = 24.dp
 internal val PlayerTopControlIconSize = 16.dp
+
+@Composable
+private fun StreamBadges(
+    vision: Boolean,
+    atmos: Boolean,
+    reduceMotion: Boolean,
+) {
+    AnimatedVisibility(
+        visible = vision,
+        enter = barControlEnter(reduceMotion),
+        exit = barControlExit(reduceMotion),
+    ) {
+        DolbyChip("VISION", Color.White.copy(alpha = 0.88f))
+    }
+    AnimatedVisibility(
+        visible = atmos,
+        enter = barControlEnter(reduceMotion),
+        exit = barControlExit(reduceMotion),
+    ) {
+        DolbyChip("ATMOS", Color.White.copy(alpha = 0.88f))
+    }
+}

@@ -54,7 +54,7 @@ internal fun SectionHeader(
             title,
             style = AppTypography.section.strong,
             color = palette.text,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).then(titleModifier).semantics { heading() },
         )
@@ -63,7 +63,7 @@ internal fun SectionHeader(
                 Modifier
                     .let {
                         if (onAction != null) {
-                            it.pressable(onClickLabel = "查看${title}的全部内容", onClick = onAction).touchTarget()
+                            it.pressable(onClickLabel = "$title · $actionLabel", onClick = onAction).touchTarget()
                         } else {
                             it
                         }
@@ -71,7 +71,13 @@ internal fun SectionHeader(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(actionLabel, style = AppTypography.caption.medium, color = palette.sub2)
+                Text(
+                    actionLabel,
+                    style = AppTypography.caption.medium,
+                    color = if (onAction == null) palette.sub2 else palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (onAction != null) {
                     Icon(
                         AppIcons.ChevronRight,

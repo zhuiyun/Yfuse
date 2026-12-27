@@ -334,7 +334,7 @@ fun Modifier.pressable(
     stateLayer: Boolean = true,
     onClick: () -> Unit,
 ): Modifier {
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
     // 静息 answers a press the way 减少动画 does — the state layer, no squeeze, no lean — though
     // its fades still animate.
     val stillPress = reduceMotion || calmMotion()

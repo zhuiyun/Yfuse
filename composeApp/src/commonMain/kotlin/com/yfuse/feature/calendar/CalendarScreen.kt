@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -30,8 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,7 +45,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.DisclosureContent
 import com.yfuse.core.designsystem.ErrorState
-import com.yfuse.core.designsystem.HapticSignal
+import com.yfuse.core.designsystem.GlassSegmentedPill
 import com.yfuse.core.designsystem.InlineLoadingContent
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
@@ -181,112 +182,134 @@ fun CalendarScreen(component: CalendarComponent) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            // Light, frameless header matching PlaybackHistory / SettingsPage instead of a heavy full-width glass pill.
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.pageHorizontal)
-                        .padding(top = 4.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier
-                        .pressableTarget(
-                            shape = CircleShape,
-                            role = Role.Button,
-                            onClickLabel = "返回",
-                            onClick = handleBack,
-                        ).size(38.dp)
-                        .clip(CircleShape)
-                        .background(palette.card.copy(alpha = if (palette.isDark) 0.72f else 0.84f))
-                        .border(
-                            Dimens.hairline,
-                            palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.ChevronLeft,
-                        contentDescription = "返回",
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.section.label,
-                        style = AppTypography.section.strong,
-                        color = palette.text,
-                        textAlign = TextAlign.Start,
-                    )
-                    if (state.section == CalendarSection.Schedule) {
-                        Text(
-                            when {
-                                state.filter == CalendarFilter.Domestic -> "按本机时间显示"
-                                state.foreignChartRefreshFailed -> if (days.isEmpty()) "热榜暂时无法加载" else "热榜更新失败 · 保留已有排期"
-                                else -> "TMDB 播出热榜 · 含已追外剧"
-                            },
-                            style = AppTypography.caption.regular,
-                            color = palette.sub2,
-                        )
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)) {
+                // Leave room for both four-character labels and the two icon targets.
+                val labelWidth =
+                    with(LocalDensity.current) {
+                        (
+                            AppTypography.section.strong.fontSize
+                                .toDp() +
+                                AppTypography.caption.strong.fontSize
+                                    .toDp()
+                        ) * 4
                     }
-                }
-                val toolbarFill = palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.section != CalendarSection.Settings) {
-                        val target =
-                            if (state.section ==
-                                CalendarSection.Schedule
-                            ) {
-                                CalendarSection.Tracking
-                            } else {
-                                CalendarSection.Settings
-                            }
-                        Text(
-                            target.label,
-                            style = AppTypography.caption.strong,
-                            color = accent.accent,
-                            modifier =
-                                Modifier
-                                    .pressableTarget(
-                                        shape = AppShapes.pill,
-                                        role = Role.Button,
-                                        onClickLabel = target.label,
-                                        onClick = {
-                                            changesExpanded = false
-                                            component.store.accept(CalendarIntent.SelectSection(target))
-                                        },
-                                    ).clip(AppShapes.pill)
-                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
-                                    .heightIn(min = CalendarToolbarControlHeight)
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .pressableTarget(
-                                CircleShape,
-                                enabled = !state.refreshing,
-                                onClickLabel = "刷新追剧日历",
-                            ) { component.store.accept(CalendarIntent.Refresh) }
-                            .size(CalendarToolbarControlHeight)
-                            .clip(CircleShape)
-                            .background(toolbarFill),
-                        contentAlignment = Alignment.Center,
+                val stacked = maxWidth < 164.dp + labelWidth
+
+                @Composable
+                fun CalendarActions() {
+                    val toolbarFill = palette.text.copy(alpha = if (palette.isDark) 0.09f else 0.06f)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InlineLoadingContent(loading = state.refreshing, slotSize = 15.dp, color = accent.accent) {
-                            Icon(
-                                AppIcons.Refresh,
-                                contentDescription = "刷新",
-                                tint = palette.text,
-                                modifier = Modifier.size(15.dp),
+                        if (state.section != CalendarSection.Settings) {
+                            val target =
+                                if (state.section ==
+                                    CalendarSection.Schedule
+                                ) {
+                                    CalendarSection.Tracking
+                                } else {
+                                    CalendarSection.Settings
+                                }
+                            Text(
+                                target.label,
+                                style = AppTypography.caption.strong,
+                                color = accent.accent,
+                                modifier =
+                                    Modifier
+                                        .pressableTarget(
+                                            shape = AppShapes.pill,
+                                            role = Role.Button,
+                                            onClickLabel = target.label,
+                                            onClick = {
+                                                changesExpanded = false
+                                                component.store.accept(CalendarIntent.SelectSection(target))
+                                            },
+                                        ).clip(AppShapes.pill)
+                                        .background(accent.accent.copy(alpha = if (palette.isDark) 0.18f else 0.10f))
+                                        .heightIn(min = CalendarToolbarControlHeight)
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                             )
+                        }
+                        Box(
+                            Modifier
+                                .pressableTarget(
+                                    CircleShape,
+                                    enabled = !state.refreshing,
+                                    onClickLabel = "刷新追剧日历",
+                                ) { component.store.accept(CalendarIntent.Refresh) }
+                                .size(CalendarToolbarControlHeight)
+                                .clip(CircleShape)
+                                .background(toolbarFill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            InlineLoadingContent(loading = state.refreshing, slotSize = 15.dp, color = accent.accent) {
+                                Icon(
+                                    AppIcons.Refresh,
+                                    contentDescription = "刷新",
+                                    tint = palette.text,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .pressableTarget(
+                                    shape = CircleShape,
+                                    role = Role.Button,
+                                    onClickLabel = "返回",
+                                    onClick = handleBack,
+                                ).size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.card.copy(alpha = if (palette.isDark) 0.72f else 0.84f))
+                                .border(
+                                    Dimens.hairline,
+                                    palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                AppIcons.ChevronLeft,
+                                contentDescription = "返回",
+                                tint = palette.text,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                state.section.label,
+                                style = AppTypography.section.strong,
+                                color = palette.text,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (state.section == CalendarSection.Schedule) {
+                                Text(
+                                    when {
+                                        state.filter == CalendarFilter.Domestic -> "按本机时间显示"
+                                        state.foreignChartRefreshFailed ->
+                                            if (days.isEmpty()) "热榜暂时无法加载" else "热榜更新失败 · 保留已有排期"
+                                        else -> "TMDB 播出热榜 · 含已追外剧"
+                                    },
+                                    style = AppTypography.caption.regular,
+                                    color = palette.sub2,
+                                )
+                            }
+                        }
+                        if (!stacked) CalendarActions()
+                    }
+                    if (stacked) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            CalendarActions()
                         }
                     }
                 }
@@ -496,59 +519,14 @@ private fun CalendarCategoryBar(
     selected: CalendarFilter,
     onSelect: (CalendarFilter) -> Unit,
 ) {
-    val palette = LocalPalette.current
-    val accent = LocalAccentColors.current
     val entries = CalendarFilter.entries
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageHorizontal)
-                .clip(AppShapes.pill)
-                .background(palette.text.copy(alpha = if (palette.isDark) 0.08f else 0.05f))
-                .padding(3.dp)
-                .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        entries.forEach { section ->
-            val active = section == selected
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 32.dp)
-                        .clip(AppShapes.pill)
-                        .then(
-                            if (active) {
-                                Modifier
-                                    .background(palette.card)
-                                    .border(
-                                        0.5.dp,
-                                        palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
-                                        AppShapes.pill,
-                                    )
-                            } else {
-                                Modifier
-                            },
-                        ).pressable(
-                            haptic = HapticSignal.Select,
-                            role = Role.Tab,
-                            focusShape = AppShapes.pill,
-                            onClickLabel = "切换到${section.label}",
-                        ) { onSelect(section) }
-                        .semantics { this.selected = active }
-                        .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    section.label,
-                    style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
-                    color = if (active) accent.accent else palette.sub,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    GlassSegmentedPill(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
+        options = entries.map { it.label },
+        selectedIndex = selected.ordinal,
+        onSelect = { onSelect(entries[it]) },
+        itemHorizontalPadding = Dimens.space.xs,
+    )
 }
 
 @Composable

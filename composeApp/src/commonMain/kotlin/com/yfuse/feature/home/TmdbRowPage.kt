@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,6 +40,7 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.SelectionAction
 import com.yfuse.core.designsystem.SelectionActionBar
@@ -92,7 +94,12 @@ internal fun TmdbRowPage(
     /** The same 浮起菜单 the shelf's posters have; this page is that shelf, all of it. */
     liftMenu: ((TmdbItem) -> LiftMenu)? = null,
 ) {
-    HomeRowPageFrame(title = title, caption = "TMDB · ${items.size} 部", onDismiss = onDismiss) {
+    HomeRowPageFrame(
+        title = title,
+        caption = "TMDB · ${items.size} 部",
+        empty = items.isEmpty(),
+        onDismiss = onDismiss,
+    ) {
         motionItems(items, key = { "${it.mediaType}:${it.id}" }) { item ->
             CaptionedPoster(
                 url = TmdbImages.poster(item.posterPath),
@@ -161,10 +168,11 @@ internal fun LibraryRowPage(
     val selection = entries.filter { it.key in ticked }
     HomeRowPageFrame(
         title = title,
+        empty = entries.isEmpty(),
         caption = if (selecting) "已选择 ${selection.size} 项" else caption,
         onDismiss = onDismiss,
         headerActions =
-            if (selectionActions == null) {
+            if (selectionActions == null || (entries.isEmpty() && !selecting)) {
                 null
             } else {
                 {
@@ -257,6 +265,7 @@ private fun HeaderTextAction(
 private fun HomeRowPageFrame(
     title: String,
     caption: String,
+    empty: Boolean,
     onDismiss: () -> Unit,
     /** At the header's end, after the title; none leaves the title the whole row. */
     headerActions: (@Composable RowScope.() -> Unit)? = null,
@@ -288,7 +297,12 @@ private fun HomeRowPageFrame(
                             .padding(10.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = AppTypography.section.strong, color = palette.text)
+                    Text(
+                        title,
+                        style = AppTypography.section.strong,
+                        color = palette.text,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         caption,
@@ -299,20 +313,30 @@ private fun HomeRowPageFrame(
                 headerActions?.let { Row(verticalAlignment = Alignment.CenterVertically, content = it) }
             }
 
-            LazyVerticalGrid(
-                modifier = Modifier.weight(1f),
-                // Three across on a phone, more on anything wider — see [PosterMinWidth].
-                columns = GridCells.Adaptive(PosterMinWidth),
-                contentPadding =
-                    PaddingValues(
-                        start = Dimens.pageHorizontal,
-                        end = Dimens.pageHorizontal,
-                        bottom = TabBarInset,
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                content = content,
-            )
+            if (empty) {
+                PageHint(
+                    title = "这个栏目还没有内容",
+                    text = "可以返回浏览其他栏目。",
+                    actionLabel = "返回",
+                    onAction = onDismiss,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else {
+                LazyVerticalGrid(
+                    modifier = Modifier.weight(1f),
+                    // Three across on a phone, more on anything wider — see [PosterMinWidth].
+                    columns = GridCells.Adaptive(PosterMinWidth),
+                    contentPadding =
+                        PaddingValues(
+                            start = Dimens.pageHorizontal,
+                            end = Dimens.pageHorizontal,
+                            bottom = TabBarInset,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = content,
+                )
+            }
             bottomBar()
         }
     }

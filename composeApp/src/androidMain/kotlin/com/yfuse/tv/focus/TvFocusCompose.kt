@@ -16,10 +16,19 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 /** Lifecycle-aware registry; stale lazy-list requesters are removed when their item leaves composition. */
 class TvFocusRequesterRegistry {
     private val requesters = mutableMapOf<FocusTargetId, FocusRequester>()
+
+    // Kept outside Compose state: lazy composition itself registers and unregisters targets.
+    private val registrations = MutableStateFlow(0L)
+
+    suspend fun awaitRegistration(targetId: FocusTargetId) {
+        registrations.first { contains(targetId) }
+    }
 
     @Synchronized
     fun register(
@@ -27,6 +36,7 @@ class TvFocusRequesterRegistry {
         requester: FocusRequester,
     ) {
         requesters[targetId] = requester
+        registrations.value++
     }
 
     @Synchronized

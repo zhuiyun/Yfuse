@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
@@ -188,50 +190,55 @@ fun SettingRow(
 
     Row(
         rowModifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) SettingIconTile(icon, iconTint, modifier = Modifier.alpha(alpha))
         if (compact) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = AppTypography.body.strong,
-                    color = titleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                supporting?.takeIf(String::isNotBlank)?.let {
-                    Spacer(Modifier.height(3.dp))
+            DenseSettingContent(
+                hasLabel = !trailingLabel.isNullOrBlank(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column {
                     Text(
-                        it,
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2.copy(alpha = alpha),
-                        maxLines = 3,
+                        title,
+                        style = AppTypography.body.strong,
+                        color = titleColor,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            InlineLoadingContent(loading = loading, slotSize = 17.dp, orbSize = 16.dp, color = chevronColor) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    trailingLabel?.let {
+                    supporting?.takeIf(String::isNotBlank)?.let {
+                        Spacer(Modifier.height(Dimens.space.xs))
                         Text(
-                            text = it,
-                            style = AppTypography.caption.strong,
-                            color = if (destructive) palette.error else accent.accent,
-                            maxLines = 2,
+                            it,
+                            style = AppTypography.caption.regular,
+                            color = palette.sub2.copy(alpha = alpha),
+                            maxLines = if (trailingLabel.isNullOrBlank()) 3 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 112.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
                     }
-                    if (showChevron) {
-                        Icon(
-                            imageVector = AppIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = chevronColor,
-                            modifier = Modifier.size(17.dp),
-                        )
+                }
+                InlineLoadingContent(loading = loading, slotSize = 17.dp, orbSize = 16.dp, color = chevronColor) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        trailingLabel?.let {
+                            Text(
+                                text = it,
+                                style = AppTypography.caption.strong,
+                                color = if (destructive) palette.error else accent.accent,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 112.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (showChevron) {
+                            Icon(
+                                imageVector = AppIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = chevronColor,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -252,6 +259,45 @@ fun SettingRow(
                         modifier = Modifier.size(16.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Keep at least five body characters beside the action, after icon and padding. */
+@Composable
+private fun DenseSettingContent(
+    hasLabel: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val (copy, action) = measurables
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val trailing = action.measure(loose)
+        val gap = Dimens.space.md.roundToPx()
+        val remaining = (constraints.maxWidth - trailing.width - gap).coerceAtLeast(0)
+        val stacked =
+            hasLabel &&
+                remaining <
+                AppTypography.body.strong.fontSize
+                    .toPx() * 5
+        val text = copy.measure(if (stacked) loose else loose.copy(maxWidth = remaining))
+        val width =
+            constraints.constrainWidth(
+                if (stacked) maxOf(text.width, trailing.width) else text.width + gap + trailing.width,
+            )
+        if (stacked) {
+            val top = text.height + Dimens.space.xs.roundToPx()
+            layout(width, constraints.constrainHeight(top + trailing.height)) {
+                text.placeRelative(0, 0)
+                trailing.placeRelative(0, top)
+            }
+        } else {
+            val height = constraints.constrainHeight(maxOf(text.height, trailing.height))
+            layout(width, height) {
+                text.placeRelative(0, (height - text.height) / 2)
+                trailing.placeRelative(width - trailing.width, (height - trailing.height) / 2)
             }
         }
     }

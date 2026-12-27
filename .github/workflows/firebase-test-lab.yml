@@ -1,12 +1,13 @@
 name: Firebase Test Lab
 
 on:
-  workflow_run:
-    workflows: [Publish Android update]
-    types: [completed]
-    branches: [master]
   workflow_dispatch:
     inputs:
+      confirm_upload:
+        description: Explicitly send selected tests and APKs to Firebase Test Lab
+        type: boolean
+        required: true
+        default: false
       run_id:
         description: Successful production-signed package run
         required: true
@@ -30,25 +31,37 @@ permissions:
   actions: read
 
 concurrency:
-  group: firebase-test-lab-${{ github.event.workflow_run.head_sha || inputs.source_sha }}
+  group: firebase-test-lab-${{ inputs.source_sha }}
   cancel-in-progress: false
 
 env:
-  PACKAGE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
-  SOURCE_SHA: ${{ github.event.workflow_run.head_sha || inputs.source_sha }}
+  PACKAGE_RUN_ID: ${{ inputs.run_id }}
+  SOURCE_SHA: ${{ inputs.source_sha }}
   RESULTS_BUCKET: ${{ vars.FIREBASE_TEST_LAB_RESULTS_BUCKET }}
   CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
 
 jobs:
   prepare:
     name: Choose real devices
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.confirm_upload == true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       configured: ${{ steps.config.outputs.configured }}
       devices: ${{ steps.devices.outputs.devices }}
     steps:
+      - name: Validate selected production package before Firebase authentication
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PACKAGE_RUN_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGE_RUN_ID" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
+              .path == ".github/workflows/publish-android.yml" and .event == "workflow_dispatch" and
+              .head_repository.full_name == $repo and .head_branch == "master" and
+              .head_sha == $sha and .conclusion == "success"' >/dev/null
       - name: Check out Test Lab helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

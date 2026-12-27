@@ -44,7 +44,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -152,7 +154,7 @@ fun PageHint(
                 style = AppTypography.section.strong,
                 color = palette.text,
                 textAlign = TextAlign.Center,
-                modifier = entrance.item(1).widthIn(max = 480.dp),
+                modifier = entrance.item(1).widthIn(max = 480.dp).semantics { heading() },
             )
         }
         if (text.isNotBlank()) {

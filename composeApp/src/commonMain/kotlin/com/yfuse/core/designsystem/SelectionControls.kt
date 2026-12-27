@@ -108,6 +108,9 @@ fun SwitchRow(
             .pressable(
                 enabled = enabled,
                 role = Role.Switch,
+                pressedScale = PressFeedback.QUIET,
+                tintOnPress = true,
+                focusShape = if (embedded) AppShapes.chip else AppShapes.control,
                 haptic = HapticSignal.Select,
                 onClick = { onChange(!checked) },
             ).semantics { toggleableState = ToggleableState(checked) }
@@ -123,14 +126,12 @@ fun SwitchRow(
                 title,
                 style = AppTypography.body.medium,
                 color = palette.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             description?.takeIf(String::isNotBlank)?.let { copy ->
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(Dimens.space.xs))
                 // Helper copy that depends on the switch ("已开启…" / "关闭后…") crossfades with it
                 // instead of being swapped in the frame the thumb starts moving.
-                val reduceCopyMotion = LocalAccessibilityOptions.current.reduceMotion
+                val reduceCopyMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
                 val copyFade = if (reduceCopyMotion) 0 else Motion.QUICK
                 AnimatedContent(
                     targetState = copy,
@@ -244,7 +245,8 @@ internal fun SegmentedRow(
                 label,
                 style = if (active) AppTypography.caption.strong else AppTypography.caption.medium,
                 color = selectionColor(if (active) accent.accent else Color.White.copy(alpha = 0.62f)),
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier =
                     Modifier
@@ -281,7 +283,7 @@ internal fun PillSwitch(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
     val reduceTransparency = LocalAccessibilityOptions.current.opaqueGlass
     val transition =
         androidx.compose.animation.core
@@ -427,7 +429,7 @@ internal fun GlassSlider(
 ) {
     val palette = LocalPalette.current
     val accent = LocalAccentColors.current
-    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
+    val reduceMotion = LocalAccessibilityOptions.current.reduceMotion || !LocalRouteVisible.current
     val haptics = LocalHaptics.current
     val light = rememberLightFeedback()
     val currentLight by rememberUpdatedState(light)

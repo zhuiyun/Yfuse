@@ -1,6 +1,8 @@
 package com.yfuse.macos
 
 import com.sun.net.httpserver.HttpServer
+import com.yfuse.feature.player.ExternalStreamUrl
+import com.yfuse.feature.player.parseExternalStreamUrl
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -15,6 +17,7 @@ class MacPlaybackTest {
     ) : PlayerPort {
         val opened = mutableListOf<String>()
         val seeks = mutableListOf<Long>()
+        var closes = 0
         private val samples = states.iterator()
 
         override fun open(
@@ -32,11 +35,26 @@ class MacPlaybackTest {
             seeks += ms
         }
 
-        override fun close() = Unit
+        override fun close() { closes++ }
     }
 
     private val closed = PlayerSample(-1, 0, 0, false, false, false)
     private val playing = PlayerSample(2, 1000, 100000, true, false, true)
+
+    @Test
+    fun directLinkValidatesInputAndClosesAfterFirstFrame() {
+        listOf("file:///private/tmp/video", "https://", "https://host:99999/path", "https://x/y z").forEach {
+            assertTrue(parseExternalStreamUrl(it) is ExternalStreamUrl.Rejected)
+        }
+        val link = parseExternalStreamUrl("  HTTPS://fixture.invalid/movie.m3u8  ")
+        assertTrue(link is ExternalStreamUrl.Accepted)
+        val player = ScriptedPlayer(playing, playing, closed)
+        var frames = 0
+        runBlocking { playStreamLink(link, player) { frames++ } }
+        assertEquals(listOf("https://fixture.invalid/movie.m3u8"), player.opened)
+        assertEquals(1, player.closes)
+        assertEquals(1, frames)
+    }
 
     private fun fixture(
         player: ScriptedPlayer,

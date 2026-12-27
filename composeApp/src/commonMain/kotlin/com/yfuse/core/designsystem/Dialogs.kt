@@ -76,6 +76,8 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -656,7 +658,8 @@ fun OverlayHeader(
                 title,
                 style = AppTypography.section.strong,
                 color = palette.text,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
             if (subtitle != null) {
@@ -743,7 +746,7 @@ fun OverlayButton(
             label,
             style = AppTypography.body.strong,
             color = visuals.content,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -759,19 +762,61 @@ fun OverlayButtonRow(
     dismissTone: OverlayButtonTone = OverlayButtonTone.Plain,
     confirming: Boolean = false,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = Dimens.space.lg),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space.md),
-    ) {
-        OverlayButton(dismissLabel, overlayDismiss(onDismiss), Modifier.weight(1f), tone = dismissTone)
+    AdaptiveOverlayActions(
+        firstLabel = dismissLabel,
+        secondLabel = confirmLabel,
+        reserveProgress = true,
+    ) { modifier ->
+        OverlayButton(dismissLabel, overlayDismiss(onDismiss), modifier, tone = dismissTone)
         OverlayButton(
             label = confirmLabel,
             onClick = onConfirm,
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
             tone = confirmTone,
             enabled = confirmEnabled,
             loading = confirming,
         )
+    }
+}
+
+@Composable
+internal fun AdaptiveOverlayActions(
+    firstLabel: String,
+    secondLabel: String,
+    reserveProgress: Boolean = false,
+    actions: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = Dimens.space.lg)) {
+        val measure = rememberTextMeasurer()
+        val gap = Dimens.space.md
+        // Account for the busy glyph before submission so the confirm action stays put.
+        val required =
+            with(LocalDensity.current) {
+                val first =
+                    measure
+                        .measure(firstLabel, AppTypography.body.strong)
+                        .size
+                        .width
+                        .toDp()
+                val second =
+                    measure
+                        .measure(secondLabel, AppTypography.body.strong)
+                        .size
+                        .width
+                        .toDp()
+                val progress = if (reserveProgress) ButtonOrbSize + Dimens.space.sm else 0.dp
+                maxOf(first, second + progress) + Dimens.space.lg * 2
+            }
+
+        if (required * 2 + gap > maxWidth) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
+                actions(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                actions(Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -883,7 +928,7 @@ fun OverlayOptionRow(
                         AppTypography.body.medium
                     },
                 color = ink,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (description != null) {

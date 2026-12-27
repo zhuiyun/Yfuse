@@ -126,8 +126,9 @@ class WifiImportServiceTest {
                 "PUT /upload?name=$encodedName HTTP/1.1\r\nHost: ${uri.rawAuthority}\r\n" +
                     "Origin: $address\r\nX-Yfuse-Pair-Code: $code\r\nContent-Length: ${body.size}\r\n\r\n"
             socket.getOutputStream().apply {
-                write(header.toByteArray())
-                write(body)
+                // Rejected requests can close as soon as the headers arrive. Send this
+                // tiny fixture together so a late body write cannot reset the reply.
+                write(header.toByteArray() + body)
                 flush()
             }
             socket.getInputStream().readBytes().toString(Charsets.UTF_8)

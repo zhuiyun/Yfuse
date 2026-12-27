@@ -290,28 +290,28 @@ class PublisherTest(unittest.TestCase):
 
 
 class AutomaticWorkflowTest(unittest.TestCase):
-    def test_every_master_push_has_independent_runs_and_production_smoke_gate(self):
+    def test_only_manual_master_runs_can_sign_and_must_pass_production_smoke(self):
         workflow = (ROOT / ".github/workflows/publish-android.yml").read_text()
-        trigger = workflow.split("  workflow_dispatch:", 1)[0]
-        self.assertIn("  workflow_run:\n    workflows: [Android quality gates]\n    types: [completed]\n    branches: [master]\n", trigger)
-        self.assertNotIn("paths:", trigger)
-        self.assertIn("group: android-production-publish-${{ github.event_name == 'workflow_run' && github.run_id || 'manual' }}", workflow)
-        release = workflow.split("\n  github-release:\n", 1)[1].split("\n  deploy:\n", 1)[0]
-        self.assertIn("needs: [request, sign, smoke, release-identity]", release)
-        self.assertIn("if: github.event_name == 'workflow_run'", release)
-        self.assertNotIn("secrets.", release)
+        trigger = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertTrue(trigger.startswith("  workflow_dispatch:\n"))
+        self.assertNotIn("workflow_run", workflow)
+        self.assertNotIn("  push:", trigger)
+        self.assertIn("group: android-production-publish-manual", workflow)
+        self.assertNotIn("\n  github-release:\n", workflow)
+        self.assertNotIn("--output build/github-release", workflow)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", workflow)
         self.assertNotIn("-PyfuseVersionCode=", workflow)
         self.assertNotIn("-PyfuseVersionName=", workflow)
         self.assertIn("automatic_release_metadata.py install", workflow)
         self.assertIn("automatic_release_metadata.py verify", workflow)
-        allocation = workflow.split("\n  release-identity:\n", 1)[1].split("\n  github-release:\n", 1)[0]
+        allocation = workflow.split("\n  release-identity:\n", 1)[1].split("\n  deploy:\n", 1)[0]
         self.assertIn("needs: [request, sign, smoke]", allocation)
-        self.assertIn("if: github.event_name == 'workflow_run' || needs.request.outputs.publish == 'true'", allocation)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && needs.request.outputs.publish == 'true'", allocation)
         self.assertIn("--reserve-only", allocation)
         deploy = workflow.split("\n  deploy:\n", 1)[1]
         self.assertIn("needs: [request, sign, smoke, release-identity]", deploy)
         # Re-running only failed jobs still downloads the original successful request artifact.
-        self.assertIn("name: ${{ needs.request.outputs.metadata_artifact }}", release)
+        self.assertIn("name: ${{ needs.request.outputs.metadata_artifact }}", allocation)
         gates = (ROOT / ".github/workflows/quality-gates-v2.yml").read_text()
         self.assertIn("github.event_name == 'pull_request' && github.ref || github.run_id", gates)
 

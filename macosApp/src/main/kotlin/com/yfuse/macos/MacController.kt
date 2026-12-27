@@ -241,7 +241,7 @@ internal class MacController(
                 val result = emby.authenticate(name, url, user, pass, kind, data.deviceId)
                 val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId }
                 val server = result.copy(id = previous?.id ?: result.id)
-                withContext(Dispatchers.IO) { Keychain.put("server:${server.id}", server.accessToken) }
+                withContext(Dispatchers.IO) { vault.put("server:${server.id}", server.accessToken) }
                 change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
                 select(server.id)
             } finally {
@@ -262,6 +262,8 @@ internal class MacController(
         total = 0
         nextStart = 0
         change { it.copy(activeServerId = id) }
+        previous = emptyList()
+        openForm = false
         tab = if (id == null) Tab.Servers else Tab.Library
         refresh()
     }
@@ -428,6 +430,11 @@ internal class MacController(
                     )
                     playStreamLink(link) { status = "正在播放外部链接" }
                     if (status.startsWith("正在播放")) status = "已结束播放"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Do not include user-supplied URLs or private query parameters in errors.
+                    status = "无法播放，请检查链接和视频格式。"
                 } finally {
                     playing = false
                 }
@@ -616,8 +623,8 @@ internal class MacController(
             status = "正在保存，请稍后退出"
             return false
         }
+        writer.cancelAndJoin()
         if (ready) {
-            writer.cancelAndJoin()
             try {
                 withContext(Dispatchers.IO) { store.save(data) }
             } catch (_: Exception) {

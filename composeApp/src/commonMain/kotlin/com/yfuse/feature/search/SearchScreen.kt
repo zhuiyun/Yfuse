@@ -1033,10 +1033,10 @@ private fun ResultsHeading(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (types.size > 1) {
-            Row(
+            FlowRow(
                 Modifier.selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.space.xs),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(Dimens.space.xs),
             ) {
                 types.forEach { type ->
                     YfChip(

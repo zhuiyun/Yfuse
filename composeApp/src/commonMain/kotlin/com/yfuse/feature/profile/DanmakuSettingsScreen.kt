@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -373,28 +371,26 @@ private fun DanmakuStylePreviewCard(
     val sampleSize = (13f * fontSize.scale).sp
     val textAlpha = if (enabled) opacity.alpha else 0.25f
 
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(118.dp)
+            .heightIn(min = 118.dp)
             .clip(AppShapes.card)
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF0A0D14), Color(0xFF131B2A), Color(0xFF0D111A)),
                 ),
-            ).border(1.dp, Color.White.copy(alpha = 0.14f), AppShapes.card),
+            ).border(1.dp, Color.White.copy(alpha = 0.14f), AppShapes.card)
+            .drawBehind {
+                val fraction = displayArea.fraction.coerceIn(0.25f, 1f)
+                drawRect(accent.copy(alpha = 0.08f), size = size.copy(height = size.height * fraction))
+            },
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Subtle shaded zone illustrating the active danmaku display area.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(displayArea.fraction.coerceIn(0.25f, 1f))
-                .background(accent.copy(alpha = 0.08f)),
-        )
         Column(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -438,7 +434,7 @@ private fun DanmakuStylePreviewCard(
             color = Color.White.copy(alpha = 0.62f),
             modifier =
                 Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.End)
                     .padding(horizontal = 10.dp, vertical = 7.dp),
         )
     }
