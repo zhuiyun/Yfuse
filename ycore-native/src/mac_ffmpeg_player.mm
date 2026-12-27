@@ -19,6 +19,8 @@
 #include <thread>
 #include <vector>
 
+// Avoid collision between Apple AVFoundation's `typedef NSString * AVMediaType` and FFmpeg's `enum AVMediaType`.
+#define AVMediaType FFmpegAVMediaType
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -34,6 +36,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
+#undef AVMediaType
 
 #include "apple_hdr_dolby.h"
 #include "mac_ffmpeg_player.h"

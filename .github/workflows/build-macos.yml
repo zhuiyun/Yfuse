@@ -49,6 +49,7 @@ jobs:
         with:
           path: build/ycore-ffmpeg-macos-${{ matrix.arch }}/install
           key: ycore-ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/ycore-dependencies.json', 'scripts/build-macos-ffmpeg.sh') }}
+          save-always: true
       - name: Verify shared version and run macOS tests
         run: |
           set -euo pipefail
