@@ -17,6 +17,43 @@ static void onMain(dispatch_block_t action) {
     else dispatch_sync(dispatch_get_main_queue(), action);
 }
 
+// ComposeWindow exposes its NSWindow handle. Resolve only a live, matching window
+// on the AppKit thread, leaving the movie window and other panels independent.
+static NSWindow *composeWindow(jlong handle) {
+    for (NSWindow *window in NSApp.windows) {
+        if (reinterpret_cast<jlong>((__bridge void *)window) == handle) return window;
+    }
+    return nil;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_yfuse_macos_MacNative_styleTitleBar(
+    JNIEnv *, jobject, jlong handle, jboolean dark) {
+    __block jint inset = -1;
+    onMain(^{
+        NSWindow *window = composeWindow(handle);
+        if (!window) return;
+        window.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+        window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+        inset = static_cast<jint>(std::ceil(NSHeight(window.frame) - NSMaxY(window.contentLayoutRect)));
+    });
+    return inset;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_titleBarMatches(
+    JNIEnv *, jobject, jlong handle, jboolean dark) {
+    __block bool matches = false;
+    onMain(^{
+        NSWindow *window = composeWindow(handle);
+        NSAppearanceName appearance = [window.effectiveAppearance bestMatchFromAppearancesWithNames:
+            @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+        matches = [appearance isEqualToString:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]
+            && (window.styleMask & NSWindowStyleMaskFullSizeContentView) && window.titlebarAppearsTransparent
+            && window.titlebarSeparatorStyle == NSTitlebarSeparatorStyleNone && window.movable
+            && window.titleVisibility == NSWindowTitleVisible;
+    });
+    return matches ? JNI_TRUE : JNI_FALSE;
+}
+
 static NSString *text(JNIEnv *env, jstring value) {
     if (!value) return @"";
     const jchar *data = env->GetStringChars(value, nullptr);

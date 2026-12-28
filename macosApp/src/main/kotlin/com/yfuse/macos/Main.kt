@@ -75,9 +75,11 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.yfuse.app.LocalWideWindow
@@ -116,6 +118,7 @@ fun main() =
         val app = remember { MacController(scope, fixture != null) }
         var closing by remember { mutableStateOf(false) }
         val mark = remember { loadBrandMark() }
+        val state = rememberWindowState(width = 1190.dp, height = 788.dp)
         Window(
             icon = remember(mark) { BitmapPainter(mark) },
             onPreviewKeyEvent = { event ->
@@ -150,34 +153,55 @@ fun main() =
                     }
                 }
             },
-            state = rememberWindowState(width = 1190.dp, height = 788.dp),
+            state = state,
             title = "Yfuse · ${MacBuildConfig.VERSION_NAME}",
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 630) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = app.themeMode.resolveDark(systemDark)
+            var titleInset by remember(window) { mutableStateOf(0.dp) }
+            LaunchedEffect(window) { window.minimumSize = java.awt.Dimension(900, 630) }
+            LaunchedEffect(window, dark, state.placement) {
+                if (!app.ycore.loaded) return@LaunchedEffect
+                while (!window.isShowing) withFrameNanos { }
+                // AppKit can be waiting for AWT to finish a resize. Never block the
+                // AWT event thread while the native bridge waits for AppKit.
+                val handle = window.windowHandle
+                val height = withContext(Dispatchers.IO) { MacNative.styleTitleBar(handle, dark) }
+                if (height < 0) return@LaunchedEffect
+                // Only the backdrop extends under AppKit's title and traffic lights.
+                titleInset = if (state.placement == WindowPlacement.Fullscreen) 0.dp else height.dp
+                window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+                window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+            }
             LaunchedEffect(Unit) {
                 app.start()
                 if (fixture != null) {
                     check(app.ready && app.ycore.loaded)
-                    withFrameNanos { }
+                    app.smokeTitleBar(window, systemDark) { titleInset }
                     app.smokePages()
                     smokeTest(fixture)
                     check(app.shutdown())
                     exitApplication()
                 }
             }
-            DesktopHome(app, mark)
+            DesktopHome(app, mark, dark, titleInset)
         }
     }
 
 @Composable
-internal fun DesktopHome(app: MacController, mark: ImageBitmap) {
+internal fun DesktopHome(
+    app: MacController,
+    mark: ImageBitmap,
+    dark: Boolean = app.themeMode.resolveDark(isSystemInDarkTheme()),
+    titleInset: Dp = 0.dp,
+) {
     YfuseTheme(
-        dark = app.themeMode.resolveDark(isSystemInDarkTheme()),
+        dark = dark,
         accessibility = app.accessibility,
         glassStyle = app.glassStyle,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = useDualPaneLayout(maxWidth, maxHeight)
+            val wide = useDualPaneLayout(maxWidth, maxHeight - titleInset)
             val backdrop = rememberBackdropState()
             CompositionLocalProvider(
                 LocalWideWindow provides wide,
@@ -186,6 +210,7 @@ internal fun DesktopHome(app: MacController, mark: ImageBitmap) {
                 AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
+                            .padding(top = titleInset)
                             .padding(horizontal = if (wide) 20.dp else 0.dp, vertical = 10.dp)
                             .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

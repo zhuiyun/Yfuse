@@ -130,6 +130,8 @@ internal object YCoreNativeBridge {
 }
 
 internal object MacNative {
+    external fun styleTitleBar(windowHandle: Long, dark: Boolean): Int
+    external fun titleBarMatches(windowHandle: Long, dark: Boolean): Boolean
     external fun displayCaps(): LongArray
 
     external fun setHdrPreferences(

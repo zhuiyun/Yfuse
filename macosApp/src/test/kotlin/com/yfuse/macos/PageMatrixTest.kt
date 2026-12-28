@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.ThemeMode
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,11 @@ class PageMatrixTest {
             app.status = ""
             app.themeMode = if (width == 900) ThemeMode.Light else ThemeMode.Dark
             app.accessibility = app.accessibility.copy(reduceMotion = width == 900, reduceMotionByUser = width == 900)
-            val scene = ImageComposeScene(width, height, density = Density(1f, scale)) { DesktopHome(app, mark) }
+            // Include different native title heights, even when running without AppKit.
+            val titleInset = if (width == 900) 36.dp else 28.dp
+            val scene = ImageComposeScene(width, height, density = Density(1f, scale)) {
+                DesktopHome(app, mark, titleInset = titleInset)
+            }
             try {
                 var time = 0L
                 fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)
@@ -48,6 +53,10 @@ class PageMatrixTest {
                         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
                     }
                     assertTrue(texts.size > 1, "Missing content on $name at $width")
+                    if (name == app.tab.name) {
+                        val top = visible.filter { it.config.contains(SemanticsProperties.Text) }.minOf { it.boundsInRoot.top }
+                        assertTrue(top >= titleInset.value, "Content overlaps native title on $name at $width (top=$top)")
+                    }
                     if (app.tab !in settingsPages) {
                         assertTrue(visible.any { node ->
                             node.config.contains(SemanticsProperties.Heading) &&

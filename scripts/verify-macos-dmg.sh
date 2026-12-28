@@ -64,6 +64,7 @@ run_smoke() {
   fi
   cat "$logfile"
   wait "$pid"
+  grep -q '^YFUSE_TITLEBAR_OK' "$logfile"
   grep -q '^YFUSE_PAGES_OK' "$logfile"
   grep -q '^YFUSE_FIRST_FRAME_OK' "$logfile"
   grep -q '^YFUSE_SEEK_OK' "$logfile"

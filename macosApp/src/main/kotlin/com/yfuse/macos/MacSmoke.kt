@@ -1,5 +1,10 @@
 package com.yfuse.macos
 
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.ThemeMode
+import com.yfuse.core.designsystem.resolveDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -68,6 +73,23 @@ internal fun smokeMedia() =
             lastPlayed = 1_700_000_000_000L - n * 86_400_000L,
         )
     }
+
+internal suspend fun MacController.smokeTitleBar(window: ComposeWindow, systemDark: Boolean, inset: () -> Dp) {
+    check(System.getenv("YFUSE_MAC_SMOKE") != null)
+    val initial = themeMode
+    for (mode in listOf(ThemeMode.Dark, ThemeMode.Light, ThemeMode.System, initial)) {
+        themeMode = mode
+        withTimeout(5_000) {
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (inset() <= 0.dp || window.insets.top != 0) continue
+                val handle = window.windowHandle
+                if (withContext(Dispatchers.IO) { MacNative.titleBarMatches(handle, mode.resolveDark(systemDark)) }) break
+            }
+        }
+    }
+    println("YFUSE_TITLEBAR_OK")
+}
 
 internal suspend fun MacController.smokePages() {
     check(System.getenv("YFUSE_MAC_SMOKE") != null)
