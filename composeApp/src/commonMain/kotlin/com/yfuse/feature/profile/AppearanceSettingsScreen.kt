@@ -103,6 +103,118 @@ private fun AppearanceOverview(
     val motion by prefs.motionTheme.collectAsState()
     val modes = listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)
     SettingsPage(title = "外观与交互", onBack = onBack, showBackButton = !LocalWideWindow.current) {
+        motionItem(key = "appearance-theme") {
+            Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
+                SettingsCard {
+                    SettingSegmentRow(
+                        "主题",
+                        modes.map { it.label },
+                        modes.indexOf(mode),
+                        { prefs.setMode(modes[it]) },
+                        AppIcons.Cloud,
+                        SettingTint.appearance,
+                    )
+                }
+            }
+        }
+        motionItem(key = "appearance-style") {
+            Section("背景与图标") {
+                SettingsCard {
+                    SettingRow(
+                        "背景图",
+                        if (background == null) "未设置" else "已设置",
+                        true,
+                        { onAction(AppearanceAction.Background) },
+                        AppIcons.AspectFit,
+                        SettingTint.appearance,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "Logo 与开屏动画",
+                        brandSummary,
+                        true,
+                        { onOpenPage(ProfilePage.Splash) },
+                        AppIcons.StarFilled,
+                        SettingTint.appearance,
+                    )
+                }
+            }
+        }
+        motionItem(key = "appearance-pages") {
+            Section("布局与交互") {
+                SettingsCard {
+                    SwitchRow(
+                        POSTER_NAMES_SETTING_LABEL,
+                        posterNames,
+                        true,
+                        icon = AppIcons.Subtitle,
+                        iconTint = SettingTint.appearance,
+                        description = "显示各页面海报下方的片名和附属文字",
+                        onChange = prefs::setPosterNames,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "显示评分角标",
+                        posterRatingBadge,
+                        true,
+                        icon = AppIcons.StarFilled,
+                        iconTint = SettingTint.appearance,
+                        description = "在海报左上角显示社区评分",
+                        onChange = prefs::setPosterRatingBadge,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "显示已看/未看角标",
+                        posterWatchedBadge,
+                        true,
+                        icon = AppIcons.Check,
+                        iconTint = SettingTint.appearance,
+                        description = "在海报右上角显示已看完标记或未看集数",
+                        onChange = prefs::setPosterWatchedBadge,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "影音徽章",
+                        activeBadgePack?.name
+                            ?: when (builtInBadgeStyle) {
+                                BuiltInBadgeStyle.Colorful -> "内置影院铭牌"
+                                BuiltInBadgeStyle.Monochrome -> "内置极简矢量"
+                            },
+                        true,
+                        { onOpenPage(ProfilePage.AppearanceBadges) },
+                        AppIcons.Movie,
+                        SettingTint.appearance,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "首页与导航",
+                        "启动页、组件与导航栏",
+                        true,
+                        { onOpenPage(ProfilePage.AppearanceLayout) },
+                        AppIcons.Home,
+                        SettingTint.components,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "动画与动效",
+                        motion.label,
+                        true,
+                        { onOpenPage(ProfilePage.AppearanceMotion) },
+                        AppIcons.Movie,
+                        SettingTint.components,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "辅助功能",
+                        "文字、透明度与减少动画",
+                        true,
+                        { onOpenPage(ProfilePage.AppearanceAccessibility) },
+                        AppIcons.Subtitle,
+                        SettingTint.language,
+                    )
+                }
+            }
+        }
         motionItem(key = "appearance-glass") {
             Section("玻璃效果") {
                 SettingsCard {
@@ -212,118 +324,6 @@ private fun AppearanceOverview(
                         onClick = prefs::resetGlass,
                         showChevron = false,
                         supporting = "保留辅助功能中的减少透明效果与减少动画",
-                    )
-                }
-            }
-        }
-        motionItem(key = "appearance-theme") {
-            Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
-                SettingsCard {
-                    SettingSegmentRow(
-                        "主题",
-                        modes.map { it.label },
-                        modes.indexOf(mode),
-                        { prefs.setMode(modes[it]) },
-                        AppIcons.Cloud,
-                        SettingTint.appearance,
-                    )
-                }
-            }
-        }
-        motionItem(key = "appearance-style") {
-            Section("背景与图标") {
-                SettingsCard {
-                    SettingRow(
-                        "背景图",
-                        if (background == null) "未设置" else "已设置",
-                        true,
-                        { onAction(AppearanceAction.Background) },
-                        AppIcons.AspectFit,
-                        SettingTint.appearance,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "Logo 与开屏动画",
-                        brandSummary,
-                        true,
-                        { onOpenPage(ProfilePage.Splash) },
-                        AppIcons.StarFilled,
-                        SettingTint.appearance,
-                    )
-                }
-            }
-        }
-        motionItem(key = "appearance-pages") {
-            Section("布局与交互") {
-                SettingsCard {
-                    SwitchRow(
-                        POSTER_NAMES_SETTING_LABEL,
-                        posterNames,
-                        true,
-                        icon = AppIcons.Subtitle,
-                        iconTint = SettingTint.appearance,
-                        description = "显示各页面海报下方的片名和附属文字",
-                        onChange = prefs::setPosterNames,
-                    )
-                    SettingsDivider()
-                    SwitchRow(
-                        "显示评分角标",
-                        posterRatingBadge,
-                        true,
-                        icon = AppIcons.StarFilled,
-                        iconTint = SettingTint.appearance,
-                        description = "在海报左上角显示社区评分",
-                        onChange = prefs::setPosterRatingBadge,
-                    )
-                    SettingsDivider()
-                    SwitchRow(
-                        "显示已看/未看角标",
-                        posterWatchedBadge,
-                        true,
-                        icon = AppIcons.Check,
-                        iconTint = SettingTint.appearance,
-                        description = "在海报右上角显示已看完标记或未看集数",
-                        onChange = prefs::setPosterWatchedBadge,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "影音徽章",
-                        activeBadgePack?.name
-                            ?: when (builtInBadgeStyle) {
-                                BuiltInBadgeStyle.Colorful -> "内置影院铭牌"
-                                BuiltInBadgeStyle.Monochrome -> "内置极简矢量"
-                            },
-                        true,
-                        { onOpenPage(ProfilePage.AppearanceBadges) },
-                        AppIcons.Movie,
-                        SettingTint.appearance,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "首页与导航",
-                        "启动页、组件与导航栏",
-                        true,
-                        { onOpenPage(ProfilePage.AppearanceLayout) },
-                        AppIcons.Home,
-                        SettingTint.components,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "动画与动效",
-                        motion.label,
-                        true,
-                        { onOpenPage(ProfilePage.AppearanceMotion) },
-                        AppIcons.Movie,
-                        SettingTint.components,
-                    )
-                    SettingsDivider()
-                    SettingRow(
-                        "辅助功能",
-                        "文字、透明度与减少动画",
-                        true,
-                        { onOpenPage(ProfilePage.AppearanceAccessibility) },
-                        AppIcons.Subtitle,
-                        SettingTint.language,
                     )
                 }
             }
