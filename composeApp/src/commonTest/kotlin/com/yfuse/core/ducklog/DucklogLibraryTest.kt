@@ -315,15 +315,15 @@ class DucklogLibraryTest {
             try {
                 f.activity = """{"movies":{"paused_at":null},"episodes":{"paused_at":null}}"""
                 f.login()
-                f.awaitLibrary()
+                f.awaitPlaybackRefresh()
                 f.playbackPage =
                     """[{"type":"episode","progress":25.0,"paused_at":"2026-01-01T00:00:00Z","show":{"ids":{"tmdb":88}},"episode":{"season":1,"number":2,"ids":{"tmdb":9}}}]"""
                 f.foreground.value = true
                 advanceTimeBy(5_000)
                 assertEquals(1, f.paths.count { it == "/sync/playback" })
                 advanceTimeBy(25_000)
-                f.awaitLibrary()
-                assertEquals(2, f.paths.count { it == "/sync/playback" })
+                f.awaitPlaybackRefresh()
+                assertEquals(2, f.paths.count { it == "/sync/playback" }, f.playbackTimes.toString())
                 assertEquals(30_000L, f.resume.position("Episode", "tmdb:88/s1e2", emptyList(), 120_000L, null))
                 assertEquals(null, f.resume.position("Episode", "tmdb:88/s1e3", emptyList(), 120_000L, null))
             } finally {
@@ -385,6 +385,7 @@ class DucklogLibraryTest {
     ) {
         val personal = PersonalLibraryRepository(MapSettings(), nowEpochMs = { now() })
         val paths = mutableListOf<String>()
+        val playbackTimes = mutableListOf<Long>()
         val postPaths = mutableListOf<String>()
         val foreground = MutableStateFlow(false)
         val settings = MapSettings()
@@ -447,6 +448,7 @@ class DucklogLibraryTest {
                     assertEquals(DUCKLOG_CLIENT, request.headers["trakt-api-key"])
                     assertEquals("Bearer duck", request.headers["Authorization"])
                     if (path == "/users/me") return@testEngine respond("""{"username":"name"}""")
+                    if (path == "/sync/playback") playbackTimes += scope.testScheduler.currentTime
                     paths += path
                     if (offline) return@testEngine respond("{}", HttpStatusCode.ServiceUnavailable)
                     when {
@@ -502,6 +504,18 @@ class DucklogLibraryTest {
             repo.handleCallback("$DUCKLOG_CALLBACK?state=$state&code=browser")
             val result = repo.state.first { !it.busy }
             assertNotNull(result.link, result.message)
+        }
+
+        suspend fun awaitPlaybackRefresh() {
+            // Finish the 800ms debounce, then drain callbacks without letting runTest
+            // jump to the five-minute poll while a response is being delivered.
+            scope.advanceTimeBy(801L)
+            scope.runCurrent()
+            val at = scope.testScheduler.currentTime
+            kotlinx.coroutines.withTimeout(5_000L) {
+                repo.state.first { it.syncProgress == null }
+            }
+            assertTrue(scope.testScheduler.currentTime - at < 5_000L, playbackTimes.toString())
         }
 
         suspend fun awaitLibrary() {
