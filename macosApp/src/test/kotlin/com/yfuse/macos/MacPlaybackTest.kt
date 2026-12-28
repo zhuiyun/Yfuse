@@ -18,6 +18,8 @@ class MacPlaybackTest {
     ) : PlayerPort {
         val opened = mutableListOf<String>()
         val seeks = mutableListOf<Long>()
+        val speeds = mutableListOf<Float>()
+        override fun setSpeed(speed: Float) { speeds += speed }
         var closes = 0
         private val samples = states.iterator()
 
@@ -53,10 +55,21 @@ class MacPlaybackTest {
         assertTrue(link is ExternalStreamUrl.Accepted)
         val player = ScriptedPlayer(playing, playing, closed)
         var frames = 0
-        runBlocking { playStreamLink(link, player) { frames++ } }
+        runBlocking { playStreamLink(link, player, 1.25f) { frames++ } }
+        assertEquals(listOf(1.25f), player.speeds)
         assertEquals(listOf("https://fixture.invalid/movie.m3u8"), player.opened)
         assertEquals(1, player.closes)
         assertEquals(1, frames)
+    }
+
+    @Test
+    fun automaticAdvanceRespectsServerOrderAndStopsAtLastEpisode() {
+        val episode = MacMediaItem("first", "a", "第 1 集", "Episode", seriesId = "show")
+        val next = episode.copy(id = "second", title = "第 2 集")
+        val queue = listOf(episode, episode, next.copy(serverId = "b"), next.copy(seriesId = "another"), next)
+        assertEquals(next, nextEpisode(episode, queue))
+        assertEquals(null, nextEpisode(next, queue))
+        assertEquals(null, nextEpisode(episode.copy(id = "removed"), queue))
     }
 
     private fun fixture(

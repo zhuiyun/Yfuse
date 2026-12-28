@@ -624,7 +624,36 @@ internal class MacAccountService(
             next
         }
 
-    suspend fun restoreFromCloud(current: MacAppSnapshot): CloudRestoreOutcome =
+    /** Refresh only matching server sessions, never switch accounts or restore unrelated preferences. */
+    suspend fun serverSessions(): List<SavedServer> =
+        mutex.withLock {
+            val signedIn = requireSignedIn()
+            val remote = authorized { api.getSync(it) }
+            val payload = remote.payload ?: error("云端暂无已保存的服务器")
+            val key = withContext(Dispatchers.IO) { requireVaultKey(signedIn.session.user.id) }
+            try {
+                val fields = decryptCloudFields(signedIn.session.user.id, remote, payload, key)
+                decodeServers(fields)?.servers.orEmpty()
+            } finally {
+                key.fill(0)
+            }
+        }
+
+    private fun decodeServers(fields: JsonObject?): ServersData? {
+        val raw = fields?.get("servers") ?: return null
+        return try {
+            json.decodeFromJsonElement(ServersData.serializer(), raw).also { data ->
+                require(data.servers.all { it.id.isNotBlank() } && data.servers.distinctBy { it.id }.size == data.servers.size)
+            }
+        } catch (_: IllegalArgumentException) {
+            error("云端服务器资料不完整，已保留原有资料")
+        }
+    }
+
+    suspend fun restoreFromCloud(
+        current: MacAppSnapshot,
+        verified: Set<String> = emptySet(),
+    ): CloudRestoreOutcome =
         mutex.withLock {
             val signedIn = requireSignedIn()
             val remote = authorized { api.getSync(it) }
@@ -632,7 +661,7 @@ internal class MacAccountService(
             val vaultKey = withContext(Dispatchers.IO) { requireVaultKey(signedIn.session.user.id) }
             try {
                 val fields = decryptCloudFields(signedIn.session.user.id, remote, payload, vaultKey)
-                val outcome = applyCloudFieldsToMacSnapshot(current, fields, remote.version)
+                val outcome = applyCloudFieldsToMacSnapshot(current, fields, remote.version, verified)
                 state =
                     requireSignedIn().copy(
                         syncVersion = remote.version,
@@ -824,34 +853,55 @@ internal class MacAccountService(
         current: MacAppSnapshot,
         fields: JsonObject,
         version: Long,
+        verified: Set<String> = emptySet(),
     ): CloudRestoreOutcome {
-        val serversData =
-            fields["servers"]?.let { runCatching { json.decodeFromJsonElement(ServersData.serializer(), it) }.getOrNull() }
-                ?: ServersData()
+        val serversData = decodeServers(fields) ?: ServersData()
         val existingById = current.servers.associateBy { it.id }
         val supportedServers =
             serversData.servers.filter { it.kind == MediaServerKind.Emby || it.kind == MediaServerKind.Jellyfin }
         val skipped = serversData.servers.size - supportedServers.size
         val mappedServers =
             supportedServers.map { saved ->
-                val prior = existingById[saved.id]
+                val existing = existingById[saved.id]
+                // Servers can have platform-specific IDs. Only a unique match on all three
+                // identity fields may lend its session. Never reuse a token after an address edit.
+                val prior = if (existing != null) existing.takeIf { it.matchesSession(saved) }
+                    else current.servers.singleOrNull { it.matchesSession(saved) }
+                val token = saved.accessToken.trim()
+                require(existing == null || prior != null || token.isNotBlank()) {
+                    "云端地址或账号已更改且缺少授权，已保留本机资料"
+                }
                 MacServerConfig(
                     id = saved.id,
                     name = saved.serverName.ifBlank { saved.baseUrl },
-                    baseUrl = saved.baseUrl.trimEnd('/'),
+                    baseUrl = MacEmbyClient.normalizeBaseUrl(saved.baseUrl),
                     username = saved.userName,
-                    userId = saved.userId,
-                    accessToken = saved.accessToken,
+                    userId = saved.userId.requireId(),
+                    accessToken = prior?.accessToken?.takeIf {
+                        it.isNotBlank() && (prior.id in verified || token.isBlank())
+                    } ?: token,
                     serverKind = saved.kind.name,
+                    iconEmoji = saved.iconEmoji,
+                    iconTint = saved.iconTint,
                     movies = prior?.movies,
                     series = prior?.series,
                     deviceId = prior?.deviceId?.ifBlank { current.deviceId } ?: current.deviceId,
                 )
             }
+        // A partial cloud restore must not remove local-only connections or leave their
+        // watch history pointing at the old ID. Exact endpoint matches keep the cloud ID.
+        val byId = mappedServers.associateBy { it.id }
+        val aliases = current.servers.filterNot { it.id in byId }.mapNotNull { local ->
+            val saved = supportedServers.singleOrNull { local.matchesSession(it) } ?: return@mapNotNull null
+            if (current.servers.count { it.matchesSession(saved) } != 1) return@mapNotNull null
+            local.id to saved.id
+        }.toMap()
+        val restoredServers = mappedServers + current.servers.filterNot { it.id in byId || it.id in aliases }
+        val local = current.remapServers(aliases)
         val nextActiveId =
-            serversData.defaultServerId?.takeIf { id -> mappedServers.any { it.id == id } }
-                ?: current.activeServerId?.takeIf { id -> mappedServers.any { it.id == id } }
-                ?: mappedServers.firstOrNull()?.id
+            serversData.defaultServerId?.takeIf { id -> restoredServers.any { it.id == id } }
+                ?: local.activeServerId?.takeIf { id -> restoredServers.any { it.id == id } }
+                ?: restoredServers.firstOrNull()?.id
 
         val appearanceObj = fields["appearance"] as? JsonObject
         val nextAppearance =
@@ -874,9 +924,9 @@ internal class MacAccountService(
             fields["personal"]?.let {
                 runCatching { json.decodeFromJsonElement(PersonalSnapshot.serializer(), it) }.getOrNull()
             }
-        var nextFavorites = current.favorites
-        var nextWatchlist = current.watchlist
-        var nextHistory = current.history
+        var nextFavorites = local.favorites
+        var nextWatchlist = local.watchlist
+        var nextHistory = local.history
         if (personalSnapshot != null) {
             val activeEntries = personalSnapshot.entries.filter { it.profileId == DEFAULT_PERSONAL_PROFILE && !it.deleted }
             val importedFavs =
@@ -892,19 +942,19 @@ internal class MacAccountService(
                     .filter { it.collection == PersonalCollection.History }
                     .mapNotNull { it.toMacHistoryEntry(nextActiveId) }
             if (importedFavs.isNotEmpty()) {
-                nextFavorites = (importedFavs + current.favorites).distinctBy { it.key }
+                nextFavorites = (importedFavs + local.favorites).distinctBy { it.key }
             }
             if (importedWatch.isNotEmpty()) {
-                nextWatchlist = (importedWatch + current.watchlist).distinctBy { it.key }
+                nextWatchlist = (importedWatch + local.watchlist).distinctBy { it.key }
             }
             if (importedHist.isNotEmpty()) {
-                nextHistory = current.mergeHistory(importedHist).history
+                nextHistory = local.mergeHistory(importedHist).history
             }
         }
 
         val restored =
-            current.copy(
-                servers = if (mappedServers.isNotEmpty() || serversData.servers.isEmpty()) mappedServers else current.servers,
+            local.copy(
+                servers = restoredServers,
                 activeServerId = nextActiveId,
                 appearance = nextAppearance,
                 favorites = nextFavorites,
@@ -924,26 +974,28 @@ internal class MacAccountService(
         existingFields: JsonObject?,
     ): String {
         val baseMap = existingFields?.toMutableMap() ?: linkedMapOf<String, JsonElement>()
-        val existingServersData =
-            existingFields?.get("servers")?.let {
-                runCatching { json.decodeFromJsonElement(ServersData.serializer(), it) }.getOrNull()
-            } ?: ServersData()
+        val existingServersData = decodeServers(existingFields) ?: ServersData()
         val existingById = existingServersData.servers.associateBy { it.id }
-        val preservedOtherKind =
-            existingServersData.servers.filter {
-                it.kind != MediaServerKind.Emby && it.kind != MediaServerKind.Jellyfin
-            }
+        val remoteOnly = existingServersData.servers.filter { saved ->
+            current.servers.none { it.id == saved.id }
+        }
         val macServers =
             current.servers.map { srv ->
                 val prior = existingById[srv.id]
+                require(prior == null || srv.matchesSession(prior)) {
+                    "同一服务器的地址或账号有变化，请先核对云端资料"
+                }
+                val token = srv.accessToken.takeIf { it.isNotBlank() }
+                    ?: prior?.takeIf { srv.matchesSession(it) }?.accessToken?.takeIf { it.isNotBlank() }
+                    ?: error("有服务器缺少授权，已停止上传。请先恢复授权或登录。")
                 val kind = if (srv.serverKind.equals("Jellyfin", ignoreCase = true)) MediaServerKind.Jellyfin else MediaServerKind.Emby
                 if (prior != null) {
                     prior.copy(
-                        baseUrl = srv.baseUrl,
+                        // Keep Android's original route string and its matching stable ID.
                         serverName = srv.name,
                         userId = srv.userId,
                         userName = srv.username,
-                        accessToken = srv.accessToken,
+                        accessToken = token,
                         kind = kind,
                     )
                 } else {
@@ -953,14 +1005,14 @@ internal class MacAccountService(
                         serverName = srv.name,
                         userId = srv.userId,
                         userName = srv.username,
-                        accessToken = srv.accessToken,
+                        accessToken = token,
                         kind = kind,
                     )
                 }
             }
         val mergedServers =
             ServersData(
-                servers = macServers + preservedOtherKind,
+                servers = macServers + remoteOnly,
                 defaultServerId = current.activeServerId ?: existingServersData.defaultServerId,
             )
         baseMap["schemaVersion"] = JsonPrimitive(SYNC_SCHEMA_VERSION)

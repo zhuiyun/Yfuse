@@ -230,6 +230,7 @@ class MacAccountTest {
                 assertEquals(1, outcome.skippedNonEmbyServers)
                 assertEquals(1, outcome.snapshot.servers.size)
                 assertEquals("家庭 Emby", outcome.snapshot.servers.single().name)
+                assertEquals("tok-emby-123", service.serverSessions().first { it.serverName == "家庭 Emby" }.accessToken)
                 assertEquals("tok-emby-123", outcome.snapshot.servers.single().accessToken)
                 assertEquals("Light", outcome.snapshot.appearance.theme)
                 assertTrue(outcome.snapshot.appearance.reduceMotion)

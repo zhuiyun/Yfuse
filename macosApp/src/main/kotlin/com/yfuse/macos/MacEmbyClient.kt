@@ -1,5 +1,9 @@
 package com.yfuse.macos
 
+import com.yfuse.core.network.mediaBrowserAuthorization
+import com.yfuse.desktop.LibraryOrder
+import com.yfuse.desktop.LibrarySection
+import com.yfuse.desktop.LIBRARY_TYPES
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -68,7 +72,7 @@ internal class ApiProblem(
     detail: String = "",
 ) : Exception(
         when (status) {
-            401 -> "授权已过期或账号密码错误，请重新登录"
+            401 -> "服务器拒绝了这次授权（401）"
             403 -> "没有访问权限"
             429 -> "服务限流，请稍后重试"
             else -> "请求失败（HTTP $status）"
@@ -258,14 +262,18 @@ internal class MacEmbyClient(
     private fun HttpRequestBuilder.auth(server: MacServerConfig) {
         val device = server.deviceId.requireId()
         val version = MacBuildConfig.VERSION_NAME
-        val info = """MediaBrowser Client="Yfuse macOS", Device="Mac", DeviceId="$device", Version="$version""""
-        val token = server.accessToken
-        if (server.serverKind == "Jellyfin") {
-            header("Authorization", if (token.isEmpty()) info else """$info, Token="$token"""")
-        } else {
-            header("X-Emby-Authorization", info)
-            if (token.isNotBlank()) header("X-Emby-Token", token)
-        }
+        val name = "Yfuse macOS"
+        val info = """MediaBrowser Client="$name", Device="Mac", DeviceId="$device", Version="$version""""
+        val token = server.accessToken.trim()
+        // Same scheme as the Android client. Only attach credentials to the configured origin.
+        // Both OkHttp and Ktor redirects are off, including for requests with custom X-Emby headers.
+        header("Authorization", if (token.isEmpty()) info else mediaBrowserAuthorization(token, info))
+        header("X-Emby-Authorization", info)
+        header("X-Emby-Client", name)
+        header("X-Emby-Client-Version", version)
+        header("X-Emby-Device-Id", device)
+        header("X-Emby-Device-Name", "Mac")
+        if (token.isNotEmpty()) header("X-Emby-Token", token)
     }
 
     suspend fun authenticate(
@@ -325,6 +333,9 @@ internal class MacEmbyClient(
         type: String = "Movie,Series",
         limit: Int = PAGE,
         external: String? = null,
+        parentId: String? = null,
+        genre: String? = null,
+        order: LibraryOrder = LibraryOrder.Newest,
     ): MediaPage {
         val body =
             client
@@ -332,8 +343,10 @@ internal class MacEmbyClient(
                     auth(server)
                     parameter("Recursive", true)
                     parameter("IncludeItemTypes", type)
-                    parameter("SortBy", if (filter == "IsPlayed") "DatePlayed" else "DateCreated")
-                    parameter("SortOrder", "Descending")
+                    parameter("SortBy", if (filter == "IsPlayed") "DatePlayed" else order.field)
+                    parameter("SortOrder", if (order.descending) "Descending" else "Ascending")
+                    if (parentId != null) parameter("ParentId", parentId.requireId())
+                    if (!genre.isNullOrBlank()) parameter("Genres", genre)
                     parameter("StartIndex", start)
                     parameter("Limit", limit)
                     parameter("Fields", fields)
@@ -343,6 +356,35 @@ internal class MacEmbyClient(
                 }.objectBody()
         return page(server, body)
     }
+
+    suspend fun libraries(server: MacServerConfig): List<LibrarySection> {
+        val body = client.get("${server.userPath()}/Views") { auth(server) }.objectBody()
+        check(body["Items"] is JsonArray) { "服务器未返回媒体库目录" }
+        return body.array("Items").mapNotNull { entry ->
+            val id = entry.str("Id")?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,160}")) } ?: return@mapNotNull null
+            val name = entry.str("Name")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            LibrarySection(id, name)
+        }.distinctBy { it.id }
+    }
+
+    suspend fun genres(server: MacServerConfig, library: String): List<String> =
+        client.get("${server.baseUrl}/Genres") {
+            auth(server)
+            parameter("UserId", server.userId)
+            parameter("ParentId", library.requireId())
+            parameter("IncludeItemTypes", LIBRARY_TYPES)
+            parameter("Recursive", true)
+            parameter("Limit", 200)
+        }.objectBody().array("Items").mapNotNull { it.str("Name")?.trim()?.takeIf(String::isNotBlank) }.distinct()
+
+    suspend fun playlist(server: MacServerConfig, id: String, start: Int): MediaPage =
+        page(server, client.get("${server.baseUrl}/Playlists/${id.requireId()}/Items") {
+            auth(server)
+            parameter("UserId", server.userId)
+            parameter("Fields", fields)
+            parameter("StartIndex", start)
+            parameter("Limit", PAGE)
+        }.objectBody())
 
     suspend fun favorites(server: MacServerConfig): List<MacMediaItem> {
         val items = mutableListOf<MacMediaItem>()
@@ -697,5 +739,7 @@ internal fun JsonObject.toItem(serverId: String): MacMediaItem {
         chapter("IntroStart"),
         chapter("IntroEnd"),
         chapter("CreditsStart"),
+        str("CommunityRating")?.toDoubleOrNull()?.takeIf { it in 0.0..10.0 },
+        data.long("UnplayedItemCount")?.takeIf { it in 1..Int.MAX_VALUE }?.toInt(),
     )
 }

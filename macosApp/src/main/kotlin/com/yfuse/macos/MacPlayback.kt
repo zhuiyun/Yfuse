@@ -16,6 +16,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+internal fun nextEpisode(finished: MacMediaItem, episodes: List<MacMediaItem>): MacMediaItem? {
+    if (!finished.isEpisode || finished.seriesId == null) return null
+    val series = episodes.filter {
+        it.isEpisode && it.serverId == finished.serverId && it.seriesId == finished.seriesId
+    }.distinctBy { it.id }
+    val at = series.indexOfFirst { it.id == finished.id }
+    return if (at < 0) null else series.getOrNull(at + 1)
+}
+
 internal fun resumeMs(
     item: MacMediaItem,
     saved: MacHistoryEntry?,
@@ -148,11 +159,13 @@ internal object DesktopPlayer : PlayerPort {
 internal suspend fun playStreamLink(
     link: com.yfuse.feature.player.ExternalStreamUrl.Accepted,
     player: PlayerPort = DesktopPlayer,
+    speed: Float = 1f,
     onFirstFrame: () -> Unit,
 ) {
     require(com.yfuse.feature.player.parseExternalStreamUrl(link.url) == link)
     try {
         check(player.open(link.url, "外部视频", 0))
+        if (speed != 1f && speed in playbackSpeeds) player.setSpeed(speed)
         val started = System.nanoTime()
         var rendered = false
         while (true) {
@@ -215,7 +228,8 @@ internal class MacPlayback(
         message: (String) -> Unit,
         observe: (PlayerSample, Long, Long) -> Unit = { _, _, _ -> },
         hdr: AppleHdrNegotiation = AppleHdrNegotiation(),
-    ) = coroutineScope {
+        speed: Float = 1f,
+    ): Boolean = coroutineScope {
         require(item.serverId == server.id && !item.isSeries)
         player.setHdrPreferences(hdr)
         var markers = markerList(item, emptyList())
@@ -257,7 +271,10 @@ internal class MacPlayback(
             val skipped = mutableSetOf<com.yfuse.core.model.PlaybackSegmentType>()
             var lastReport = 0L
 
-            fun open() = check(player.open(stream.url, item.title, start)) { "播放器无法打开片源" }
+            fun open() {
+                check(player.open(stream.url, item.title, start)) { "播放器无法打开片源" }
+                if (speed != 1f && speed in playbackSpeeds) player.setSpeed(speed)
+            }
             open()
             var opened = System.nanoTime()
             while (isActive) {
@@ -336,6 +353,7 @@ internal class MacPlayback(
                 }
             }
         }
+        previous?.ended == true
     }
 
     override fun close() = anonymous.close()

@@ -79,17 +79,18 @@ internal fun NavigationDock(app: WinController, backdrop: BackdropState) {
 @Composable
 internal fun PageHeader(app: WinController, mark: androidx.compose.ui.graphics.ImageBitmap) {
     val srv = app.data.active.takeIf { app.tab == Tab.Library }
+    val shelf = app.library.destination.takeIf { app.tab == Tab.Library }
     DesktopPageHeader(
-        title = app.tab.label,
+        title = shelf?.title ?: app.tab.label,
         subtitle = when (app.tab) {
             Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
-            Tab.Library -> srv?.counts().orEmpty()
+            Tab.Library -> if (shelf == null) srv?.counts().orEmpty() else ""
             Tab.Discover -> "来自最近入库与个人片单"
             else -> ""
         },
         status = app.status,
-        mark = mark,
-        back = if (app.previous.isEmpty()) null else app::back,
+        mark = mark.takeIf { app.tab == Tab.Discover },
+        back = if (app.previous.isEmpty() && shelf == null) null else app::back,
         server = srv?.name,
         loading = app.loading,
         openServers = { app.navigate(Tab.Servers) },

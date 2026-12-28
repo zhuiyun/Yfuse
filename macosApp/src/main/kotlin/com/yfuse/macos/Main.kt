@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +74,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +84,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.yfuse.desktop.DesktopLibraryPage
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppBackdrop
 import com.yfuse.core.designsystem.AppIcons
@@ -128,7 +131,7 @@ fun main() =
                             app.show(null)
                             true
                         }
-                        event.key == Key.Escape && app.previous.isNotEmpty() -> {
+                        event.key == Key.Escape && (app.previous.isNotEmpty() || (app.tab == Tab.Library && app.library.destination != null)) -> {
                             app.back()
                             true
                         }
@@ -197,8 +200,11 @@ internal fun DesktopHome(
 ) {
     YfuseTheme(
         dark = dark,
-        accessibility = app.accessibility,
+        accessibility = if (app.playing) app.accessibility.copy(reduceMotion = true) else app.accessibility,
         glassStyle = app.glassStyle,
+        particleActive = !app.playing,
+        motionTheme = com.yfuse.core.designsystem.MotionTheme.entries.firstOrNull { it.name == app.data.appearance.motionTheme }
+            ?: com.yfuse.core.designsystem.MotionTheme.Classic,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = useDualPaneLayout(maxWidth, maxHeight - titleInset)
@@ -207,16 +213,17 @@ internal fun DesktopHome(
                 LocalWideWindow provides wide,
                 androidx.compose.material3.LocalContentColor provides LocalPalette.current.text,
             ) {
-                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                val split = wide && (maxWidth >= 1040.dp || LocalDensity.current.fontScale < 1.25f)
+                val sideDetail = split && app.tab !in settingsPages && app.detail != null
+                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop), imageUri = app.data.appearance.wallpaper) {
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
                             .padding(top = titleInset)
-                            .padding(horizontal = if (wide) 20.dp else 0.dp, vertical = 10.dp)
+                            .padding(horizontal = if (wide && app.tab !in settingsPages) 18.dp else 0.dp, vertical = 10.dp)
                             .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val settings = app.tab in settingsPages
-                        if (!settings) PageHeader(app, mark)
                         if (app.savingError) {
                             Row(
                                 Modifier.fillMaxWidth().glass(16).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -234,96 +241,49 @@ internal fun DesktopHome(
                             }
                             !app.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             settings -> PersonalCenter(app)
-                            else -> Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(app.tab)) {
-                                key(app.tab) {
-                                    when (app.tab) {
-                                        Tab.Library -> Library(app)
-                                        Tab.Home, Tab.Discover -> Showcase(app)
-                                        Tab.History -> Watching(app)
-                                        Tab.Calendar -> CalendarPane(app)
-                                        Tab.Servers -> Servers(app)
-                                        Tab.Search -> SearchPane(app)
-                                        else -> error("Unhandled page: ${app.tab}")
-                                    }
-                                }
-                            }
+                            else -> DesktopBrowser(app, mark, split, sideDetail)
                         }
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
-                app.detail?.let { Detail(app, it) }
+                if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
             }
         }
     }
 }
 
 @Composable
-private fun Library(app: MacController) {
-    val recent = app.data.recent()
-    val server = app.data.active
-    if (server == null && recent.isEmpty() && app.items.isEmpty()) {
-        EmptyPanel(app, AppIcons.TabLibrary, "连接你的媒体库", "添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。")
-        return
-    }
-    val grid = rememberLazyGridState()
-    LaunchedEffect(server?.id, app.items.firstOrNull()?.key) { grid.scrollToItem(0) }
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            GridCells.Adaptive(app.posterWidth.dp),
-            Modifier.fillMaxSize(),
-            state = grid,
-            contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+private fun DesktopBrowser(app: MacController, mark: ImageBitmap, split: Boolean, sideDetail: Boolean) {
+    val calendar = app.tab == Tab.Calendar && split && !sideDetail
+    val page = if (calendar) Tab.History else app.tab
+    val divided = calendar || sideDetail
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.weight(if (divided) .45f else 1f).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (app.showFeature && app.searchTerm.isBlank() && app.items.isNotEmpty()) {
-                val slides = app.items.take(6)
-                item(span = { GridItemSpan(maxLineSpan) }) { Feature(app, slides) }
-            }
-            if (app.searchTerm.isBlank() && recent.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { app.navigate(Tab.History) }) { Text("全部记录  ›") }
-                        }
-                        val row = rememberLazyListState()
-                        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(recent, key = { it.key }) { entry ->
-                                RecentCard(app, entry)
-                            }
-                        }
-                        HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
+            if (page != Tab.Calendar && page != Tab.Search) PageHeader(app, mark, page, divided)
+            Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(page), contentAlignment = Alignment.TopCenter) {
+                key(page) {
+                    when (page) {
+                        Tab.Library -> DesktopLibraryPage(app)
+                        Tab.Home, Tab.Discover -> Showcase(app)
+                        Tab.History -> Watching(app)
+                        Tab.Calendar -> CalendarPane(app)
+                        Tab.Servers -> ServerCatalog(app)
+                        Tab.Search -> SearchPane(app)
+                        else -> error("Unhandled page: $page")
                     }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (app.searchTerm.isBlank()) "最近入库" else "搜索结果 · ${app.searchTerm}",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (server == null) {
-                        Button(onClick = { app.navigate(Tab.Servers) }) { Text("连接媒体服务器") }
-                    } else if (!app.loading && app.items.isEmpty()) {
-                        Text("暂无可显示的作品", color = muted)
-                    }
-                    if (app.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-            items(app.items, key = { it.key }) { item ->
-                MediaTile(app, item)
-            }
-            if (app.hasMore) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    OutlinedButton(onClick = {
-                        app.browse(true)
-                    }, enabled = !app.loading) { Text("加载更多 · 已显示 ${app.items.size} / ${app.total}") }
                 }
             }
         }
-        VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        if (divided) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(LocalPalette.current.border))
+            Box(Modifier.weight(.55f).fillMaxHeight()) {
+                if (calendar) CalendarPane(app)
+                else app.detail?.let { key(it.key) { Detail(app, it, inline = true) } }
+            }
+        }
     }
 }
 
@@ -335,9 +295,10 @@ internal fun Poster(
     artwork: Artwork = Artwork.Poster,
     contentScale: ContentScale = ContentScale.Crop,
     radius: Int = 12,
+    category: Boolean = false,
 ) {
     val server = app.data.servers.find { it.id == item.serverId }
-    key(server?.id, item.imageId, artwork) {
+    key(server?.id, server?.baseUrl, server?.accessToken, item.imageId, artwork) {
         val bitmap by produceState<ImageBitmap?>(null) {
             if (server != null) {
                 try {
@@ -368,18 +329,21 @@ internal fun Poster(
             } else {
                 val position = when (artwork) {
                     Artwork.Feature -> Alignment.CenterEnd
-                    Artwork.Card -> Alignment.TopEnd
+                    Artwork.Card -> if (category) Alignment.Center else Alignment.TopEnd
                     Artwork.Poster -> Alignment.Center
                 }
                 Box(
-                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colors.primaryContainer, panel)))
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(if (category) listOf(PlayerSurfaceColors.PanelBody, PlayerSurfaceColors.Scrim)
+                            else listOf(colors.primaryContainer, panel)),
+                    )
                         .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp),
                     contentAlignment = position,
                 ) {
                     Icon(
                         if (item.isSeries || item.isEpisode) AppIcons.Series else AppIcons.Movie, null,
                         Modifier.size(if (artwork == Artwork.Feature) 76.dp else 28.dp),
-                        tint = muted.copy(alpha = .48f),
+                        tint = (if (category) Color.White else muted).copy(alpha = .48f),
                     )
                 }
             }
@@ -403,6 +367,7 @@ internal fun Progress(entry: MacHistoryEntry) {
 private fun Detail(
     app: MacController,
     item: MacMediaItem,
+    inline: Boolean = false,
 ) {
     val history = app.data.history.firstOrNull { it.key == item.key }
     val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
@@ -410,7 +375,7 @@ private fun Detail(
     val favorite = app.data.favorites.any { it.matches(item) }
     val later = app.data.watchlist.any { it.matches(item) }
     val dismiss = { app.show(null) }
-    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp) {
+    val content: @Composable ColumnScope.() -> Unit = {
         com.yfuse.core.designsystem.OverlayHeader(
             title = item.title,
             subtitle = item.facts().ifBlank { null },
@@ -529,7 +494,7 @@ private fun Detail(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = dismiss) { Text("关闭") }
+            if (!inline) TextButton(onClick = dismiss) { Text("关闭") }
             if (!item.isSeries && (history != null || item.positionMs > 0)) {
                 TextButton(enabled = app.ycore.loaded && !app.playing, onClick = { app.play(item, true) }) { Text("从头播放") }
             }
@@ -544,6 +509,11 @@ private fun Detail(
                 }
             }
         }
+    }
+    if (inline) {
+        Column(Modifier.fillMaxSize().padding(vertical = 4.dp), content = content)
+    } else {
+        com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp, content = content)
     }
 }
 

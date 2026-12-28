@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.CompositionLocalProvider
+import com.yfuse.desktop.DesktopLibraryPage
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppBackdrop
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -128,7 +129,7 @@ fun main() =
                             app.show(null)
                             true
                         }
-                        event.key == Key.Escape && app.previous.isNotEmpty() -> {
+                        event.key == Key.Escape && (app.previous.isNotEmpty() || (app.tab == Tab.Library && app.library.destination != null)) -> {
                             app.back()
                             true
                         }
@@ -215,7 +216,7 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                             else -> Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(app.tab)) {
                                 key(app.tab) {
                                     when (app.tab) {
-                                        Tab.Library -> Library(app)
+                                        Tab.Library -> DesktopLibraryPage(app)
                                         Tab.Home, Tab.Discover -> Showcase(app)
                                         Tab.History -> Watching(app)
                                         Tab.Calendar -> CalendarPane(app)
@@ -236,76 +237,6 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
 }
 
 @Composable
-private fun Library(app: WinController) {
-    val recent = app.data.recent()
-    val server = app.data.active
-    if (server == null && recent.isEmpty() && app.items.isEmpty()) {
-        EmptyPanel(app, AppIcons.TabLibrary, "连接你的媒体库", "添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。")
-        return
-    }
-    val grid = rememberLazyGridState()
-    LaunchedEffect(server?.id, app.items.firstOrNull()?.key) { grid.scrollToItem(0) }
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            GridCells.Adaptive(app.posterWidth.dp),
-            Modifier.fillMaxSize(),
-            state = grid,
-            contentPadding = PaddingValues(end = 14.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (app.showFeature && app.searchTerm.isBlank() && app.items.isNotEmpty()) {
-                val slides = app.items.take(6)
-                item(span = { GridItemSpan(maxLineSpan) }) { Feature(app, slides) }
-            }
-            if (app.searchTerm.isBlank() && recent.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { app.navigate(Tab.History) }) { Text("全部记录  ›") }
-                        }
-                        val row = rememberLazyListState()
-                        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(recent, key = { it.key }) { entry ->
-                                RecentCard(app, entry)
-                            }
-                        }
-                        HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (app.searchTerm.isBlank()) "最近入库" else "搜索结果 · ${app.searchTerm}",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (server == null) {
-                        Button(onClick = { app.navigate(Tab.Servers) }) { Text("连接媒体服务器") }
-                    } else if (!app.loading && app.items.isEmpty()) {
-                        Text("暂无可显示的作品", color = muted)
-                    }
-                    if (app.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-            items(app.items, key = { it.key }) { item ->
-                MediaTile(app, item)
-            }
-            if (app.hasMore) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    OutlinedButton(onClick = {
-                        app.browse(true)
-                    }, enabled = !app.loading) { Text("加载更多 · 已显示 ${app.items.size} / ${app.total}") }
-                }
-            }
-        }
-        VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-    }
-}
-
-@Composable
 internal fun Poster(
     app: WinController,
     item: WinMediaItem,
@@ -313,9 +244,10 @@ internal fun Poster(
     artwork: Artwork = Artwork.Poster,
     contentScale: ContentScale = ContentScale.Crop,
     radius: Int = 12,
+    category: Boolean = false,
 ) {
     val server = app.data.servers.find { it.id == item.serverId }
-    key(server?.id, item.imageId, artwork) {
+    key(server?.id, server?.baseUrl, server?.accessToken, item.imageId, artwork) {
         val bitmap by produceState<ImageBitmap?>(null) {
             if (server != null) {
                 try {
@@ -346,15 +278,21 @@ internal fun Poster(
             } else {
                 val position = when (artwork) {
                     Artwork.Feature -> Alignment.CenterEnd
-                    Artwork.Card -> Alignment.TopEnd
+                    Artwork.Card -> if (category) Alignment.Center else Alignment.TopEnd
                     Artwork.Poster -> Alignment.Center
                 }
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colors.primaryContainer, panel)))
-                    .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp), contentAlignment = position) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(if (category) listOf(PlayerSurfaceColors.PanelBody, PlayerSurfaceColors.Scrim)
+                            else listOf(colors.primaryContainer, panel)),
+                    )
+                        .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp),
+                    contentAlignment = position,
+                ) {
                     Icon(
                         if (item.isSeries || item.isEpisode) AppIcons.Series else AppIcons.Movie, null,
                         Modifier.size(if (artwork == Artwork.Feature) 76.dp else 28.dp),
-                        tint = muted.copy(alpha = .48f),
+                        tint = (if (category) Color.White else muted).copy(alpha = .48f),
                     )
                 }
             }

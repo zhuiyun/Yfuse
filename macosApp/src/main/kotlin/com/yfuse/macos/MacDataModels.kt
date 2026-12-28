@@ -17,7 +17,14 @@ data class MacServerConfig(
     val movies: Int? = null,
     val series: Int? = null,
     val deviceId: String = "",
+    val iconEmoji: String? = null,
+    val iconTint: Long? = null,
 ) {
+    // Android IDs can survive a route edit. Never transfer a session solely on the ID.
+    internal fun matchesSession(saved: com.yfuse.core.model.SavedServer): Boolean =
+        userId.isNotBlank() && userId == saved.userId && serverKind.equals(saved.kind.name, ignoreCase = true) &&
+            baseUrl.trimEnd('/') == saved.baseUrl.trimEnd('/')
+
     override fun toString() = "MacServerConfig($id, $serverKind)"
 }
 
@@ -44,6 +51,8 @@ data class MacMediaItem(
     val introStart: Long? = null,
     val introEnd: Long? = null,
     val creditsStart: Long? = null,
+    val rating: Double? = null,
+    val unplayed: Int? = null,
 ) {
     val key get() = "$serverId:$id"
     val isEpisode get() = type == "Episode"
@@ -113,6 +122,11 @@ data class MacAppearance(
     val largeText: Boolean = false,
     val posterWidth: Int = 151,
     val showFeature: Boolean = true,
+    val wallpaper: String? = null,
+    val motionTheme: String = "Classic",
+    val posterNames: Boolean = true,
+    val posterRatingBadge: Boolean = true,
+    val posterWatchedBadge: Boolean = true,
 )
 
 @Serializable
@@ -127,6 +141,8 @@ data class MacAppSnapshot(
     val ducklogEnabled: Boolean = false,
     val deviceId: String = UUID.randomUUID().toString(),
     val hiddenHistory: Map<String, Long> = emptyMap(),
+    val autoNext: Boolean = false,
+    val playbackSpeed: Float = 1f,
     val autoSkip: Boolean = false,
     val onlineMarkers: Boolean = false,
     val autoUpdate: Boolean = true,

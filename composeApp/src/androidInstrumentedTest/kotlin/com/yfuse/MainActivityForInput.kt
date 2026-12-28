@@ -2,8 +2,11 @@ package com.yfuse
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.test.core.app.ActivityScenario
@@ -13,6 +16,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * MainActivity for a test that replaces its content and sends it input, handed over once both
@@ -111,3 +116,14 @@ private fun focusedWindow(): String =
 private const val SESSION_RESTORE_TIMEOUT_MS = 10_000L
 private const val WINDOW_FOCUS_TIMEOUT_MS = 15_000L
 private const val FOCUS_POLL_MS = 50L
+
+/** Animating glass can keep the main queue busy indefinitely. Wait for a completed traversal
+ * between two real frame callbacks, then let each test verify its specific visible state. */
+internal fun awaitInputFrame() {
+    val traversed = CountDownLatch(1)
+    Handler(Looper.getMainLooper()).post {
+        val clock = Choreographer.getInstance()
+        clock.postFrameCallback { clock.postFrameCallback { traversed.countDown() } }
+    }
+    assertTrue("Timed out waiting for a rendered frame", traversed.await(5, TimeUnit.SECONDS))
+}

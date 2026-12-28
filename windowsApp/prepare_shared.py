@@ -144,6 +144,19 @@ internal fun StreamLinkField(
     )
 }
 """)
+    yield "feature/profile/SettingSegmentRow.kt", ("""package com.yfuse.feature.profile
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.*
+import com.yfuse.core.designsystem.ThemeText as Text
+""" + extract("feature/profile/ProfileScreen.kt", "@Composable\ninternal fun SettingSegmentRow(",
+              "@Composable\nprivate fun OptionSheet("))
     yield "feature/profile/SettingsPage.kt", ("""package com.yfuse.feature.profile
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*

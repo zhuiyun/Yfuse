@@ -134,7 +134,6 @@ import com.yfuse.core.designsystem.rememberLivingPosterHeroState
 import com.yfuse.core.designsystem.rememberRefreshReveal
 import com.yfuse.core.designsystem.rememberRetainedArtworkPageColor
 import com.yfuse.core.designsystem.rememberScrolledPastHero
-import com.yfuse.core.designsystem.scrim
 import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
@@ -1078,7 +1077,7 @@ private fun HeroCarousel(
 }
 
 /**
- * Category cards — 148×88, using the library's own artwork cropped to fill
+ * Category cards — 162×96, using the library's own artwork cropped to fill
  * under the `0deg rgba(0,0,0,.35) → transparent 60%` scrim. Tapping one opens that
  * library's grid — or, when that category failed to load, retries instead of opening a
  * grid that would just come up empty.
@@ -1158,70 +1157,25 @@ private fun LibraryCategoryCard(
     onClick: () -> Unit,
     coverBlurHash: String? = null,
 ) {
-    val palette = LocalPalette.current
-    Box(
-        Modifier
-            .width(162.dp)
-            .height(96.dp)
-            .pressable(onClick = onClick)
-            .clip(AppShapes.thumb)
-            .background(
-                if (coverUrl == null && fallbackIcon != null) {
-                    // A guaranteed-dark plate in both themes, for the white glyph below —
-                    // `palette.card2` alone would wash out under 浅色 mode.
-                    palette.reducedFill.control
-                } else {
-                    palette.card2
-                },
-            ),
-    ) {
-        if (coverUrl != null) {
-            FallbackImage(
-                urls = listOf(coverUrl),
-                // The title below already names the card as visible text; repeating it here
-                // made a screen reader announce it twice.
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().launchWaveImage(),
-                blurHash = coverBlurHash,
-            )
-        } else if (fallbackIcon != null) {
-            Icon(
-                imageVector = fallbackIcon,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.48f),
-                modifier = Modifier.align(Alignment.Center).size(27.dp),
-            )
-        }
-        Box(
-            Modifier.fillMaxSize().background(
-                // Deepened from 0.35 — the title below was reading as barely-there on light
-                // covers at this card's small caption size.
-                scrim(
-                    0f to Color.Black.copy(alpha = 0.55f),
-                    0.6f to Color.Transparent,
-                ),
-            ),
-        )
-        Text(
-            title,
-            style = AppTypography.body.strong,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 10.dp, end = 12.dp),
-        )
-        if (countLabel != null) {
-            Text(
-                countLabel,
-                style = AppTypography.caption.strong,
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 10.dp),
-            )
-        }
-    }
+    LibraryCategoryTile(
+        title = title,
+        countLabel = countLabel,
+        fallbackIcon = fallbackIcon,
+        onClick = onClick,
+        cover =
+            if (coverUrl == null) {
+                null
+            } else {
+                {
+                    FallbackImage(
+                        urls = listOf(coverUrl),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().launchWaveImage(),
+                        blurHash = coverBlurHash,
+                    )
+                }
+            },
+    )
 }
 
 /** Personal shortcuts and playlists live in the category rail, not in repeated shelves. */

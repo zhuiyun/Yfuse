@@ -82,6 +82,7 @@ private val SessionDateFormatter: DateTimeFormatter =
 @Composable
 internal fun AccountPane(app: MacController) {
     val scroll = rememberScrollState()
+    var explain by remember { mutableStateOf(false) }
     val palette = LocalPalette.current
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -130,17 +131,15 @@ internal fun AccountPane(app: MacController) {
             }
 
             SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(AppIcons.Lock, null, tint = palette.sub, modifier = Modifier.size(16.dp))
-                        Text("端到端加密说明", style = AppTypography.body.strong, color = palette.text)
-                    }
-                    Text(
-                        "你的媒体服务器地址、访问令牌与个人片单在上传前使用 AES-256-GCM 在本机加密，" +
-                            "密钥与 Android 端互通，服务器无法读取明文内容。",
-                        style = AppTypography.caption.regular,
-                        color = palette.sub2,
-                    )
+                SettingRow("加密说明", "AES-256-GCM，密钥只在本机参与解锁", true, { explain = true },
+                    AppIcons.Lock, com.yfuse.core.designsystem.SettingTint.account)
+            }
+            if (explain) {
+                com.yfuse.core.designsystem.GlassDialog(onDismiss = { explain = false }) {
+                    com.yfuse.core.designsystem.OverlayHeader("加密说明", onClose = { explain = false })
+                    Text("媒体服务器地址、登录授权和片单在上传前由设备加密。手机和 Mac 可以使用同一 Yfuse 账号恢复这些资料。")
+                    Text("原始服务器密码不会上传或回填。若服务器已撤销授权，请在仍能播放的设备上重新同步，或登录这台服务器。",
+                        style = AppTypography.body.regular, color = palette.sub)
                 }
             }
         }
@@ -370,6 +369,17 @@ private fun SignedInMacAccountCards(
                     enabled = !app.accountBusy && state.cloudHasData,
                 )
             }
+        }
+    }
+
+    val missing = app.data.servers.count { app.accessFor(it).needsSignIn }
+    if (missing > 0) {
+        SettingsCard {
+            SettingRow("恢复授权", "$missing 台服务器需要登录", embedded = true,
+                onClick = app::recoverServerSessions, icon = AppIcons.SettingsSync,
+                iconTint = com.yfuse.core.designsystem.SettingTint.sync,
+                supporting = "只检查相同地址和账号的云端授权，验证成功后保存在本机。",
+                enabled = !app.accountBusy && !app.connecting, loading = app.accountBusy)
         }
     }
 

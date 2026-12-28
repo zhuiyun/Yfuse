@@ -1,5 +1,6 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.DesktopLibrary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,9 +53,20 @@ internal fun MacAppSnapshot.serverLists(
 internal class MacController(
     private val scope: CoroutineScope,
     private val smoke: Boolean = false,
+    val emby: MacEmbyClient = MacEmbyClient(),
 ) {
     val ycore = YCoreNativeBridge.probeAndLoad()
-    val emby = MacEmbyClient()
+    val library = DesktopLibrary(scope, emby)
+    private val access = androidx.compose.runtime.mutableStateMapOf<String, ServerAccess>()
+
+    fun accessFor(server: MacServerConfig): ServerAccess =
+        if (server.accessToken.isBlank()) ServerAccess.Missing else access[server.id] ?: ServerAccess.Unknown
+
+    fun requiresLogin() = data.servers.any { accessFor(it).needsSignIn }
+
+    fun refreshServers() {
+        if (!smoke) data.servers.filterNot { server -> server.sameSession(counting[server.id]) }.forEach(::countMedia)
+    }
     private val vault: Vault = if (smoke) SessionVault() else Keychain
     val accountService = MacAccountService(vault = vault)
     private val cloud = MacDucklog(vault = vault)
@@ -103,6 +119,16 @@ internal class MacController(
     var showFeature: Boolean
         get() = appearance.showFeature
         set(value) { appearance = appearance.copy(showFeature = value) }
+    var posterNames: Boolean
+        get() = appearance.posterNames
+        set(value) { appearance = appearance.copy(posterNames = value) }
+    var posterRatingBadge: Boolean
+        get() = appearance.posterRatingBadge
+        set(value) { appearance = appearance.copy(posterRatingBadge = value) }
+    var posterWatchedBadge: Boolean
+        get() = appearance.posterWatchedBadge
+        set(value) { appearance = appearance.copy(posterWatchedBadge = value) }
+    var serverFormMessage by mutableStateOf("")
     var openForm by mutableStateOf(false)
     var previous by mutableStateOf<List<Tab>>(emptyList())
         private set
@@ -110,6 +136,7 @@ internal class MacController(
     fun navigate(dest: Tab, root: Boolean = false, add: Boolean = false) {
         if (!ready) return
         show(null)
+        if (dest == Tab.Library && root) library.open(null)
         previous = nextTrail(previous, tab, dest, root)
         openForm = add
         tab = dest
@@ -121,6 +148,10 @@ internal class MacController(
     }
 
     fun back() {
+        if (tab == Tab.Library && library.destination != null) {
+            library.back()
+            return
+        }
         val destination = previous.lastOrNull() ?: return
         previous = previous.dropLast(1)
         openForm = false
@@ -240,6 +271,7 @@ internal class MacController(
     ) {
         if (connecting) return
         connecting = true
+        serverFormMessage = ""
         task {
             try {
                 check(ycore.loaded) { "请先恢复本机原生组件，无法访问钥匙串" }
@@ -247,11 +279,21 @@ internal class MacController(
                 require(!url.startsWith("http:") || insecure) { "请确认允许通过 HTTP 发送凭据" }
                 status = "正在验证账号…"
                 val result = emby.authenticate(name, url, user, pass, kind, data.deviceId)
-                val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId }
-                val server = result.copy(id = previous?.id ?: result.id)
+                val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId && it.serverKind == kind }
+                val server = result.copy(
+                    id = previous?.id ?: result.id,
+                    iconEmoji = previous?.iconEmoji,
+                    iconTint = previous?.iconTint,
+                )
                 withContext(Dispatchers.IO) { vault.put("server:${server.id}", server.accessToken) }
+                access[server.id] = ServerAccess.Available
                 change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
                 select(server.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                serverFormMessage = if ((e as? ApiProblem)?.status == 401) "用户名或密码错误，请检查后重试。" else e.description()
+                status = serverFormMessage
             } finally {
                 connecting = false
             }
@@ -260,6 +302,7 @@ internal class MacController(
 
     fun select(id: String?) {
         if (id != null && data.servers.none { it.id == id }) return
+        library.clear()
         detailJob?.cancel()
         detail = null
         episodes = emptyList()
@@ -282,6 +325,7 @@ internal class MacController(
             return
         }
         val selected = data.active?.id == id
+        access.remove(id)
         change { it.withoutServer(id) }
         if (selected) select(data.active?.id)
     }
@@ -302,13 +346,20 @@ internal class MacController(
         browseJob =
             task {
                 try {
-                    check(server.accessToken.isNotEmpty()) { "请重新登录该服务器" }
+                    check(server.accessToken.isNotBlank()) { "缺少服务器授权，请从云端恢复或登录" }
                     val result = emby.browse(server, searchTerm, nextStart)
                     if (!requests.accepts(ticket, server.id, data.active?.id)) return@task
+                    access[server.id] = ServerAccess.Available
                     items = (items + result.items).distinctBy { it.key }
                     nextStart += result.items.size
                     total = if (result.items.isEmpty()) nextStart else result.total
-                    status = "${server.name}  ·  ${items.size} / $total 部"
+                    status = ""
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!requests.accepts(ticket, server.id, data.active?.id) || !server.sameSession(data.active)) return@task
+                    access[server.id] = e.serverAccess()
+                    status = e.description()
                 } finally {
                     if (requests.accepts(ticket, server.id, data.active?.id)) loading = false
                 }
@@ -317,14 +368,23 @@ internal class MacController(
 
     val hasMore get() = nextStart < total
 
-    private val counting = mutableSetOf<String>()
+    private val counting = mutableMapOf<String, MacServerConfig>()
+    private val serverChecks = Semaphore(3)
 
     fun countMedia(server: MacServerConfig) {
-        if (!counting.add(server.id)) return
+        if (server.accessToken.isBlank() || server.sameSession(counting[server.id])) return
+        counting[server.id] = server
+        if (access[server.id] != ServerAccess.Refused) access[server.id] = ServerAccess.Checking
         task {
             try {
-                val movies = emby.browse(server, type = "Movie", limit = 1).total
-                val shows = emby.browse(server, type = "Series", limit = 1).total
+                val (movies, shows) = serverChecks.withPermit {
+                    if (!server.sameSession(data.servers.find { it.id == server.id })) return@task
+                    emby.browse(server, type = "Movie", limit = 1).total to
+                        emby.browse(server, type = "Series", limit = 1).total
+                }
+                if (!server.sameSession(data.servers.find { it.id == server.id })) return@task
+                access[server.id] = ServerAccess.Available
+                if (server.movies == movies && server.series == shows) return@task
                 change { d ->
                     d.copy(
                         servers =
@@ -339,9 +399,11 @@ internal class MacController(
                 }
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (tab == Tab.Servers) status = "${server.name} · ${error.description()}"
+                if (server.sameSession(data.servers.find { it.id == server.id }) &&
+                    access[server.id] == ServerAccess.Checking
+                ) access[server.id] = error.serverAccess()
             } finally {
-                counting.remove(server.id)
+                if (counting[server.id] === server) counting.remove(server.id)
             }
         }
     }
@@ -351,8 +413,15 @@ internal class MacController(
         browseJob?.cancel()
         requests.next()
         loading = false
-        val server = data.active ?: return
+        val server = data.active ?: run { library.clear(); return }
+        if (server.accessToken.isBlank()) {
+            library.clear()
+            items = emptyList()
+            status = "缺少服务器授权，请从云端恢复或登录"
+            return
+        }
         browse()
+        library.refresh(server)
         countMedia(server)
         val listVersion = favoriteVersion
         infoJob =
@@ -436,7 +505,7 @@ internal class MacController(
                     DesktopPlayer.setHdrPreferences(
                         AppleHdrNegotiation(data.hdrOutput, data.dolbyVisionOutput, data.spatialAudioOutput),
                     )
-                    playStreamLink(link) { status = "正在播放外部链接" }
+                    playStreamLink(link, speed = data.playbackSpeed) { status = "正在播放外部链接" }
                     if (status.startsWith("正在播放")) status = "已结束播放"
                 } catch (e: CancellationException) {
                     throw e
@@ -468,31 +537,46 @@ internal class MacController(
             task {
                 try {
                     check(ycore.loaded) { "原生播放器未加载" }
-                    status = "正在获取片源…"
-                    val (server, result) = resolve(item)
-                    val media =
-                        if (result.isEpisode && result.seriesId != null) {
-                            val ids = item.ids.ifEmpty { emby.detail(server, result.seriesId).ids }
-                            result.copy(ids = ids)
-                        } else {
-                            result
+                    var next = item
+                    val played = mutableSetOf<String>()
+                    var queue = emptyList<MacMediaItem>()
+                    while (currentCoroutineContext().isActive) {
+                        status = "正在获取片源…"
+                        val (server, result) = resolve(next)
+                        val media =
+                            if (result.isEpisode && result.seriesId != null) {
+                                val ids = next.ids.ifEmpty { emby.detail(server, result.seriesId).ids }
+                                result.copy(ids = ids)
+                            } else {
+                                result
+                            }
+                        val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
+                        val epoch = authVersion
+                        val tracker = MacViewingTracker(media)
+                        if (media.key in played) break
+                        val hdr = AppleHdrNegotiation(data.hdrOutput, data.dolbyVisionOutput, data.spatialAudioOutput)
+                        val finished = playback.run(
+                            server,
+                            media,
+                            resumeMs(media, saved, restart && played.isEmpty()),
+                            data.autoSkip,
+                            data.onlineMarkers,
+                            duckActive = { epoch == authVersion && data.ducklogEnabled },
+                            record = { entry -> change { it.recordLocalPlayback(entry, tracker.snapshot(entry.completed)) } },
+                            message = { status = it },
+                            observe = tracker::observe,
+                            hdr = hdr,
+                            speed = data.playbackSpeed,
+                        )
+                        if (!finished || !data.autoNext || !media.isEpisode || media.seriesId == null) break
+                        if (data.servers.none { server.sameSession(it) }) break
+                        played += media.key
+                        if (queue.isEmpty()) {
+                            val series = MacMediaItem(media.seriesId, server.id, media.title, type = "Series")
+                            queue = emby.episodes(server, series)
                         }
-                    val saved = data.history.firstOrNull { it.key == media.key || it.item().matches(media) }
-                    val epoch = authVersion
-                    val tracker = MacViewingTracker(media)
-                    val hdr = AppleHdrNegotiation(data.hdrOutput, data.dolbyVisionOutput, data.spatialAudioOutput)
-                    playback.run(
-                        server,
-                        media,
-                        resumeMs(media, saved, restart),
-                        data.autoSkip,
-                        data.onlineMarkers,
-                        duckActive = { epoch == authVersion && data.ducklogEnabled },
-                        record = { entry -> change { it.recordLocalPlayback(entry, tracker.snapshot(entry.completed)) } },
-                        message = { status = it },
-                        observe = tracker::observe,
-                        hdr = hdr,
-                    )
+                        next = nextEpisode(media, queue) ?: break
+                    }
                     if (status.startsWith("正在播放")) status = "已结束播放"
                 } finally {
                     playing = false
@@ -712,14 +796,17 @@ internal class MacController(
         accountJob =
             scope.launch {
                 try {
-                    val outcome = accountService.restoreFromCloud(data)
-                    withContext(Dispatchers.IO) {
-                        outcome.snapshot.servers.forEach { srv ->
-                            if (srv.accessToken.isNotBlank()) {
-                                vault.put("server:${srv.id}", srv.accessToken)
-                            }
-                        }
+                    val before = data
+                    val verified = before.servers.filter { accessFor(it) == ServerAccess.Available }.map { it.id }.toSet()
+                    val outcome = accountService.restoreFromCloud(before, verified)
+                    check(data.servers.map { it.copy(movies = null, series = null) } ==
+                        before.servers.map { it.copy(movies = null, series = null) }) {
+                        "服务器列表已改变，请重新恢复"
                     }
+                    library.clear()
+                    access.clear()
+                    items = emptyList()
+                    query = ""
                     change { outcome.snapshot }
                     accountState = accountService.state
                     status = (accountState as? MacAccountState.SignedIn)?.message ?: "已从云端恢复"
@@ -738,8 +825,72 @@ internal class MacController(
             }
     }
 
+    fun recoverServerSessions() {
+        if (accountBusy || connecting) return
+        if (accountState !is MacAccountState.SignedIn) {
+            navigate(Tab.Account)
+            return
+        }
+        val targets = data.servers.filter { accessFor(it).needsSignIn }
+        if (targets.isEmpty()) return
+        accountBusy = true
+        accountError = null
+        accountJob = scope.launch {
+            try {
+                val saved = accountService.serverSessions()
+                val attempts = targets.map { target ->
+                    async {
+                        try {
+                            Result.success(serverChecks.withPermit { emby.recoverSession(target, saved) })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
+                }.awaitAll()
+                val recovered = attempts.mapNotNull { it.getOrNull() }.associateBy { it.id }
+                val failed = attempts.count { it.isFailure }
+                ensureActive()
+                val changed = targets.filter { old ->
+                    old.id in recovered && old.sameSession(data.servers.find { it.id == old.id }) &&
+                        accessFor(old).needsSignIn
+                }.map { it.id }.toSet()
+                if (changed.isNotEmpty()) {
+                    change { snapshot ->
+                        snapshot.copy(servers = snapshot.servers.map { srv ->
+                            if (srv.id in changed) srv.copy(accessToken = recovered.getValue(srv.id).accessToken) else srv
+                        })
+                    }
+                    changed.forEach { access[it] = ServerAccess.Available }
+                    if (data.active?.id in changed) refresh()
+                    data.servers.filter { it.id in changed }.forEach(::countMedia)
+                }
+                accountState = accountService.state
+                status = when {
+                    changed.size == targets.size -> "已恢复 ${changed.size} 台服务器的授权"
+                    changed.isNotEmpty() -> "已恢复 ${changed.size} 台，另有 ${targets.size - changed.size} 台未能验证，请检查网络或更新登录状态。"
+                    failed > 0 -> "无法验证云端授权，已保留本机资料。请检查连接或在手机更新登录状态。"
+                    else -> "云端没有可替换的授权。请在可正常播放的设备同步，或登录对应服务器。"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = MacAccountService.friendlyError(e)
+            } finally {
+                accountBusy = false
+            }
+        }
+    }
+
     fun uploadToCloud() {
         if (accountBusy) return
+        if (data.servers.any { accessFor(it) == ServerAccess.Refused }) {
+            val message = "有服务器授权已失效，请先恢复授权或重新登录，再上传至云端。"
+            accountError = message
+            status = message
+            return
+        }
         accountBusy = true
         accountError = null
         accountJob =
@@ -864,6 +1015,7 @@ internal class MacController(
         pairJob?.cancelAndJoin()
         accountJob?.cancelAndJoin()
         cloudJob?.cancelAndJoin()
+        library.clear()
         infoJob?.cancelAndJoin()
         browseJob?.cancelAndJoin()
         detailJob?.cancelAndJoin()

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.yfuse.awaitInputFrame
 import com.yfuse.core.data.ServerHealth
 import com.yfuse.core.data.ServerHealthStatus
 import com.yfuse.core.data.ServerStats
@@ -333,7 +334,7 @@ class HistoryToolbarInstrumentedTest {
         expectedLabel: String? = null,
     ) {
         assertTrue(label, awaitNode(label, clickable = true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        instrumentation.waitForIdleSync()
+        awaitInputFrame()
         if (expectedLabel != null) awaitNode(expectedLabel, clickable = true)
     }
 
@@ -382,7 +383,7 @@ class HistoryToolbarInstrumentedTest {
     }
 
     private fun capture(name: String) {
-        instrumentation.waitForIdleSync()
+        awaitInputFrame()
         val image = instrumentation.uiAutomation.takeScreenshot() ?: return
         try {
             val dir = instrumentation.targetContext.getExternalFilesDir(null) ?: return

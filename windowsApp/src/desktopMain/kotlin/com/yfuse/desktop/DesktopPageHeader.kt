@@ -24,12 +24,13 @@ internal fun DesktopPageHeader(
     title: String,
     subtitle: String,
     status: String,
-    mark: ImageBitmap,
+    mark: ImageBitmap?,
     back: (() -> Unit)?,
     server: String?,
     loading: Boolean,
     openServers: () -> Unit,
     refresh: () -> Unit,
+    connected: Boolean? = null,
     badges: @Composable RowScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -41,7 +42,7 @@ internal fun DesktopPageHeader(
         ) {
             if (back != null) IconButton(onClick = back) { Icon(AppIcons.ChevronLeft, "返回") }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = AppTypography.display.strong, modifier = Modifier.semantics { heading() })
+                Text(title, style = AppTypography.section.strong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, style = AppTypography.body.regular.copy(fontFeatureSettings = "tnum"), color = palette.sub)
                 }
@@ -57,7 +58,7 @@ internal fun DesktopPageHeader(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(Modifier.size(7.dp).background(Brand.Online, CircleShape))
+                        if (connected != null) Box(Modifier.size(7.dp).background(if (connected) Brand.Online else palette.sub2, CircleShape))
                         Text(
                             server, Modifier.widthIn(max = 120.dp), style = AppTypography.body.medium,
                             color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -66,7 +67,7 @@ internal fun DesktopPageHeader(
                 }
                 IconButton(onClick = refresh, enabled = !loading) { Icon(AppIcons.Refresh, "刷新并清除搜索") }
             }
-            Image(mark, "Yfuse", Modifier.size(34.dp))
+            if (mark != null) Image(mark, "Yfuse", Modifier.size(34.dp))
         }
         // Status strings can be long. Keep the title, back and refresh actions available at 900 dp.
         if (status.isNotBlank()) {

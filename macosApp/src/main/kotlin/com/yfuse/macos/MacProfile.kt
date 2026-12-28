@@ -22,6 +22,7 @@ import com.yfuse.core.personal.PersonalLibraryState
 import com.yfuse.feature.profile.PersonalSettingsSection
 import com.yfuse.feature.profile.SettingsMaterialEntry
 import com.yfuse.feature.profile.SettingsPanes
+import com.yfuse.feature.profile.SettingSegmentRow
 
 @Composable
 internal fun EntryRow(title: String, subtitle: String, icon: ImageVector, tint: Color, action: () -> Unit) {
@@ -55,7 +56,7 @@ internal fun PersonalCenter(app: MacController) {
                             if (app.previous.isNotEmpty()) {
                                 IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
                             }
-                            Text(page.label, style = AppTypography.hero.strong, modifier = Modifier.weight(1f).semantics { heading() })
+                            Text(page.label, style = AppTypography.section.strong, modifier = Modifier.weight(1f).semantics { heading() })
                             if (app.syncing) Text("同步中…", color = muted)
                             app.update?.let { update ->
                                 TextButton(onClick = { app.task { update.open() } }) { Text("下载新版 ${update.version}") }
@@ -88,13 +89,11 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
             is MacAccountState.SignedIn -> "${acc.session.user.nickname} · @${acc.session.user.username} · 版本 ${acc.syncVersion}"
             MacAccountState.Restoring -> "正在恢复账号…"
             is MacAccountState.RestoreFailed -> "恢复失败，点击重试"
-            MacAccountState.SignedOut -> "登录同步手机端服务器、收藏与观影记录"
+            MacAccountState.SignedOut -> "未登录"
         }
     val groups = listOf(
         "服务器与账号" to listOf(
-            Destination("Yfuse 账号", accountSummary, Tab.Account, AppIcons.User, SettingTint.account),
-            Destination("账号与同步", data.ducklogUsername?.let { "Ducklog · $it" } ?: "Yfuse 云同步 · Ducklog",
-                Tab.Sync, AppIcons.SettingsAccount, SettingTint.account),
+            Destination("账号与同步", accountSummary, Tab.Account, AppIcons.SettingsAccount, SettingTint.account),
             Destination("服务器", data.active?.let { "${data.servers.size} 台 · ${it.name}" } ?: "尚未连接",
                 Tab.Servers, AppIcons.SettingsServer, SettingTint.servers),
         ),
@@ -105,6 +104,7 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
             Destination("追剧日历", "", Tab.Calendar, AppIcons.WatchCalendar, SettingTint.general),
         ),
         "同步与数据" to listOf(
+            Destination("同步设置", "Yfuse 云同步 · 媒体服务器 · Ducklog", Tab.Sync, AppIcons.Cloud, SettingTint.sync),
             Destination("Ducklog", if (data.ducklogEnabled) "已启用同步" else "片单、历史与播放自动同步",
                 Tab.Ducklog, AppIcons.SettingsSync, SettingTint.sync),
             Destination("数据与诊断", "本机保存状态与播放内核", Tab.Diagnostics, AppIcons.SettingsDiagnostics, SettingTint.advanced),
@@ -142,7 +142,10 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
                     Destination("家庭资料", "个人", Tab.Family, AppIcons.SettingsFamily, SettingTint.account),
                 )
                 val matches = (extra + groups.flatMap { it.second })
-                    .filter { "${it.name} ${it.summary}".contains(filter, ignoreCase = true) }
+                    .filter {
+                        "${it.name} ${it.summary}".contains(filter, ignoreCase = true) ||
+                            (it.page == Tab.Account && "Yfuse 账号".contains(filter, ignoreCase = true))
+                    }
                 if (matches.isEmpty()) Text("没有匹配的设置", Modifier.padding(horizontal = Dimens.pageHorizontal), color = muted)
                 else group("搜索结果", matches)
             } else {
@@ -175,46 +178,99 @@ internal val posterSizes = listOf(125, 151, 188)
 private fun AppearancePane(app: MacController) {
     val scroll = rememberScrollState()
     val options = app.accessibility
-    val spacing = Arrangement.spacedBy(10.dp)
+    val modes = listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)
+    val tint = SettingTint.appearance
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.verticalScroll(scroll).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 10.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = spacing) {
-                    Text("外观", style = AppTypography.section.strong)
-                    SettingSegmentControl(ThemeMode.entries.map { it.label }, app.themeMode.ordinal, false) {
-                        app.themeMode = ThemeMode.entries[it]
-                    }
-                    Text("玻璃材质", style = AppTypography.body.medium)
-                    SettingSegmentControl(GlassStyle.entries.map { it.label }, app.glassStyle.ordinal, false) {
-                        app.glassStyle = GlassStyle.entries[it]
-                    }
+                SettingSegmentRow("主题", modes.map { it.label }, modes.indexOf(app.themeMode),
+                    { app.themeMode = modes[it] }, AppIcons.Cloud, tint)
+            }
+            SettingsGroup("背景与动效") {
+                val wallpaper = app.data.appearance.wallpaper
+                SettingRow("背景图", if (wallpaper == null) "未设置" else "已设置", true,
+                    { app.chooseWallpaper() }, AppIcons.AspectFit, tint)
+                if (wallpaper != null) {
+                    SettingsDivider()
+                    SettingRow("移除背景图", embedded = true, onClick = {
+                        app.change { it.copy(appearance = it.appearance.copy(wallpaper = null)) }
+                    }, icon = AppIcons.Close, iconTint = tint)
                 }
                 SettingsDivider()
-                SwitchRow("降低透明度", options.reduceTransparency, embedded = true) {
+                val themes = MotionTheme.entries
+                SettingSegmentRow("动效主题", themes.map { it.label },
+                    themes.indexOfFirst { it.name == app.data.appearance.motionTheme }.coerceAtLeast(0),
+                    { index -> app.change { it.copy(appearance = it.appearance.copy(motionTheme = themes[index].name)) } },
+                    AppIcons.StarFilled, tint)
+            }
+            SettingsGroup("布局与交互") {
+                SwitchRow("海报下显示片名", app.posterNames, true, AppIcons.Subtitle, tint,
+                    "显示各页面海报下方的片名和附属文字") { app.posterNames = it }
+                SettingsDivider()
+                SwitchRow("显示评分角标", app.posterRatingBadge, true, AppIcons.StarFilled, tint,
+                    "在海报左上角显示社区评分") { app.posterRatingBadge = it }
+                SettingsDivider()
+                SwitchRow("显示已看/未看角标", app.posterWatchedBadge, true, AppIcons.Check, tint,
+                    "在海报右上角显示已看标记或未看集数") { app.posterWatchedBadge = it }
+                SettingsDivider()
+                SettingSegmentRow("海报大小", listOf("紧凑", "标准", "宽松"), posterSizes.indexOf(app.posterWidth),
+                    { app.posterWidth = posterSizes[it] }, AppIcons.TabLibrary, tint)
+                SettingsDivider()
+                SwitchRow("显示焦点图", app.showFeature, true, AppIcons.TabHome, tint) { app.showFeature = it }
+            }
+            SettingsGroup("材质与辅助功能") {
+                SettingSegmentRow("玻璃材质", GlassStyle.entries.map { it.label }, app.glassStyle.ordinal,
+                    { app.glassStyle = GlassStyle.entries[it] }, AppIcons.SettingsAppearance, tint)
+                SettingsDivider()
+                SwitchRow("降低透明度", options.reduceTransparency, true, AppIcons.Eye, tint) {
                     app.accessibility = options.copy(reduceTransparency = it)
                 }
                 SettingsDivider()
-                SwitchRow("减弱动态效果", options.reduceMotion, embedded = true) {
+                SwitchRow("减弱动态效果", options.reduceMotion, true, AppIcons.SettingsPlayback, tint) {
                     app.accessibility = options.copy(reduceMotion = it, reduceMotionByUser = it)
                 }
                 SettingsDivider()
-                SwitchRow("大号文字", options.largeText, embedded = true) {
+                SwitchRow("大号文字", options.largeText, true, AppIcons.Subtitle, tint) {
                     app.accessibility = options.copy(largeText = it)
                 }
             }
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = spacing) {
-                    Text("海报大小", style = AppTypography.section.strong)
-                    SettingSegmentControl(listOf("紧凑", "标准", "宽松"), posterSizes.indexOf(app.posterWidth), false) {
-                        app.posterWidth = posterSizes[it]
-                    }
-                }
-                SettingsDivider()
-                SwitchRow("显示焦点图", app.showFeature, embedded = true) { app.showFeature = it }
-            }
-            Text("外观偏好保存在这台 Mac 上。", color = muted, style = AppTypography.caption.regular)
         }
         VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+private fun MacController.chooseWallpaper() {
+    val picker = java.awt.FileDialog(java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow as? java.awt.Frame,
+        "选择背景图", java.awt.FileDialog.LOAD)
+    val selected = try {
+        picker.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "webp") }
+        picker.isVisible = true
+        picker.files.firstOrNull()
+    } finally {
+        picker.dispose()
+    } ?: return
+    task {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(selected.isFile && selected.length() in 1..16_777_216) { "请选择不超过 16 MB 的图片" }
+            val readable = runCatching {
+                org.jetbrains.skia.Image.makeFromEncoded(selected.readBytes()).use { image ->
+                    image.width.toLong() * image.height in 1..32_000_000
+                }
+            }.getOrDefault(false)
+            require(readable) { "图片无法读取或分辨率过高" }
+        }
+        change { it.copy(appearance = it.appearance.copy(wallpaper = selected.absolutePath)) }
+    }
+}
+
+@Composable
+internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = AppTypography.body.medium, color = muted, modifier = Modifier.semantics { heading() })
+        SettingsCard(content)
     }
 }
 
@@ -279,6 +335,9 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
             Tab.About -> {
                 Text("Yfuse for macOS  ${MacBuildConfig.VERSION_NAME} (${MacBuildConfig.VERSION_CODE})")
                 Text("YCore · ${app.ycore.architecture}", color = muted)
+                SwitchRow("启动时检查 macOS 更新", data.autoUpdate, true, AppIcons.Refresh, SettingTint.general) { enabled ->
+                    app.change { it.copy(autoUpdate = enabled) }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { app.checkUpdate(true) }) { Text("检查更新") }
                     app.update?.let { u ->

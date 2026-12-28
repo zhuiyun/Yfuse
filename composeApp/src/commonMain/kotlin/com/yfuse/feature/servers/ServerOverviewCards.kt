@@ -4,7 +4,6 @@ package com.yfuse.feature.servers
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,9 +44,7 @@ import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.dialogControlAnchor
-import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.floatingLightEnabled
-import com.yfuse.core.designsystem.glassRibbon
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
@@ -164,30 +159,7 @@ internal fun ServerCard(
     val latencySeverity = health?.latencySeverity ?: LatencySeverity.Unknown
     val latencyColor = latencySeverityColor(latencySeverity)
     val totalResources = stats?.let { it.movieCount + it.seriesCount }
-    val ambientTint = if (isCurrent) accent.accent else badgeColor
-    val ambientBrush =
-        Brush.horizontalGradient(
-            listOf(
-                if (isCurrent) {
-                    lerp(
-                        palette.card,
-                        accent.accent,
-                        if (palette.isDark) 0.10f else 0.05f,
-                    )
-                } else {
-                    palette.card
-                },
-                lerp(palette.card, ambientTint, if (palette.isDark) 0.16f else 0.11f),
-            ),
-        )
-    val borderColor =
-        if (isCurrent) {
-            accent.accent.copy(alpha = if (palette.isDark) 0.55f else 0.48f)
-        } else {
-            palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.90f)
-        }
     val menuAnchor = rememberDialogControlAnchor()
-    val borderWidth = if (isCurrent) 1.5.dp else 1.dp
 
     Box(
         modifier
@@ -203,11 +175,7 @@ internal fun ServerCard(
                 onLongClick = { menuAnchor.open(onMore) },
                 onLongClickLabel = "打开${server.serverName}操作",
                 onClick = onClick,
-            ).clip(AppShapes.card)
-            .background(ambientBrush)
-            .glassRibbon(enabled = isCurrent)
-            .floatingLight(AppShapes.card, isCurrent, accent.accent, 0.20f)
-            .border(borderWidth, borderColor, AppShapes.card),
+            ).serverOverviewSurface(isCurrent, badgeColor),
     ) {
         val measured = !checking && !signInOnClick && status == ServerHealthStatus.Healthy && health?.latencyMs != null
         val ink = if (measured) latencyColor else statusColor

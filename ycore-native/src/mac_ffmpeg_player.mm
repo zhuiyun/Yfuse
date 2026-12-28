@@ -40,6 +40,7 @@ extern "C" {
 
 #include "apple_hdr_dolby.h"
 #include "mac_ffmpeg_player.h"
+#include "mac_packet_reader.h"
 
 namespace {
 
@@ -159,12 +160,8 @@ struct TrackMeta {
 
 struct SubtitleCue {
     std::string text;
+    int64_t startMs = 0;
     int64_t endMs = 0;
-};
-
-struct AudioPcmChunk {
-    std::vector<float> samples;
-    size_t readOffset = 0;
 };
 
 } // namespace
@@ -207,17 +204,11 @@ struct ycore_mac_ffmpeg_player {
     std::vector<TrackMeta> subtitleTracks;
     int activeAudioStream = -1;
     int activeSubtitleStream = -1;
-    SubtitleCue currentSubtitle;
+    std::deque<SubtitleCue> subtitles;
 
-    // Audio queue PCM ring
-    std::mutex audioMutex;
-    std::mutex audioQueueMutex;
-    std::condition_variable audioCv;
-    std::deque<AudioPcmChunk> audioQueueData;
-    size_t audioQueuedFrames = 0;
-    AudioQueueRef audioQueue = nullptr;
-    bool audioQueueStarted = false;
-
+    std::atomic<bool> clockStarted{false};
+    std::mutex controlMutex;
+    std::condition_variable control;
     std::thread worker;
     YFFmpegWindowController *ui = nil;
 };
@@ -231,6 +222,9 @@ struct ycore_mac_ffmpeg_player {
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) YFFmpegKeyView *videoContainer;
 @property(nonatomic, strong) AVSampleBufferDisplayLayer *displayLayer;
+@property(nonatomic, strong) id<AVQueuedSampleBufferRendering> videoRenderer;
+@property(nonatomic, strong) AVSampleBufferAudioRenderer *audioRenderer;
+@property(nonatomic, strong) AVSampleBufferRenderSynchronizer *timeline;
 @property(nonatomic, strong) NSTextField *subtitleLabel;
 @property(nonatomic, strong) NSView *hudBar;
 @property(nonatomic, strong) NSButton *playButton;
@@ -316,6 +310,15 @@ struct ycore_mac_ffmpeg_player {
     _displayLayer.videoGravity = AVLayerVideoGravityResizeAspect;
     _displayLayer.backgroundColor = [NSColor colorWithSRGBRed:0.031 green:0.043 blue:0.071 alpha:1.0].CGColor;
     [_videoContainer.layer addSublayer:_displayLayer];
+    if (@available(macOS 14.0, *)) _videoRenderer = _displayLayer.sampleBufferRenderer;
+    else _videoRenderer = _displayLayer;
+    _audioRenderer = [[AVSampleBufferAudioRenderer alloc] init];
+    _audioRenderer.volume = player->volume.load();
+    _audioRenderer.muted = player->muted.load();
+    _timeline = [[AVSampleBufferRenderSynchronizer alloc] init];
+    _timeline.delaysRateChangeUntilHasSufficientMediaData = NO;
+    [_timeline addRenderer:_videoRenderer];
+    [_timeline addRenderer:_audioRenderer];
 
     _subtitleLabel = [[NSTextField alloc] initWithFrame:NSMakeRect(40, 74, frame.size.width - 80, 68)];
     _subtitleLabel.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
@@ -451,6 +454,8 @@ struct ycore_mac_ffmpeg_player {
     int64_t dur = self.player->durationMs.load();
     bool isPaused = self.player->paused.load();
     self.playButton.title = isPaused ? @"播放" : @"暂停";
+    const NSInteger rate = std::lround(self.player->speed.load() * 100);
+    if (self.speedPopup.selectedItem.tag != rate) [self.speedPopup selectItemWithTag:rate];
     std::string label = formatTimeLabel(pos) + " / " + formatTimeLabel(dur);
     self.timeLabel.stringValue = [NSString stringWithUTF8String:label.c_str()];
     self.seekSlider.enabled = dur > 0;
@@ -460,9 +465,10 @@ struct ycore_mac_ffmpeg_player {
     std::string subText;
     {
         std::lock_guard<std::mutex> lock(self.player->stateMutex);
-        if (!self.player->currentSubtitle.text.empty() &&
-            (self.player->currentSubtitle.endMs == 0 || pos <= self.player->currentSubtitle.endMs)) {
-            subText = self.player->currentSubtitle.text;
+        auto &cues = self.player->subtitles;
+        while (!cues.empty() && cues.front().endMs <= pos) cues.pop_front();
+        for (const auto &cue : cues) {
+            if (cue.startMs <= pos && pos < cue.endMs) subText = cue.text;
         }
     }
     NSString *parsedSub = [NSString stringWithUTF8String:subText.c_str()];
@@ -556,7 +562,7 @@ struct ycore_mac_ffmpeg_player {
     if (self.player) {
         self.player->closed.store(true);
         self.player->stopRequested.store(true);
-        self.player->audioCv.notify_all();
+        self.player->control.notify_all();
     }
 }
 
@@ -564,6 +570,9 @@ struct ycore_mac_ffmpeg_player {
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
     [self.hudTimer invalidate];
     self.hudTimer = nil;
+    self.timeline.rate = 0;
+    [self.audioRenderer flush];
+    [self.videoRenderer flush];
     [self.displayLayer flushAndRemoveImage];
     self.window.delegate = nil;
     if (self.window.isVisible) [self.window close];
@@ -579,119 +588,81 @@ int interruptCallback(void *opaque) {
     return (p && p->stopRequested.load()) ? 1 : 0;
 }
 
-void audioQueueCallback(void *userData, AudioQueueRef queue, AudioQueueBufferRef buffer) {
-    auto *p = static_cast<ycore_mac_ffmpeg_player_t *>(userData);
-    auto *out = static_cast<float *>(buffer->mAudioData);
-    const size_t capacitySamples = buffer->mAudioDataBytesCapacity / sizeof(float);
-    size_t written = 0;
-
-    {
-        std::lock_guard<std::mutex> lock(p->audioMutex);
-        if (!p->paused.load() && !p->stopRequested.load()) {
-            while (written < capacitySamples && !p->audioQueueData.empty()) {
-                auto &front = p->audioQueueData.front();
-                size_t avail = front.samples.size() - front.readOffset;
-                size_t toCopy = std::min(avail, capacitySamples - written);
-                std::memcpy(out + written, front.samples.data() + front.readOffset, toCopy * sizeof(float));
-                front.readOffset += toCopy;
-                written += toCopy;
-                p->audioQueuedFrames -= std::min(p->audioQueuedFrames, toCopy / 2);
-                if (front.readOffset >= front.samples.size()) {
-                    p->audioQueueData.pop_front();
-                }
-            }
-        }
-    }
-    if (written < capacitySamples) {
-        std::memset(out + written, 0, (capacitySamples - written) * sizeof(float));
-    } else {
-        p->audioVerified.store(true);
-    }
-    p->audioCv.notify_one();
-    buffer->mAudioDataByteSize = static_cast<UInt32>(capacitySamples * sizeof(float));
-    if (!p->stopRequested.load()) {
-        AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr);
-    }
-}
-
-void setupAudioQueue(ycore_mac_ffmpeg_player_t *p) {
-    AudioStreamBasicDescription fmt = {};
-    fmt.mSampleRate = 48000.0;
-    fmt.mFormatID = kAudioFormatLinearPCM;
-    fmt.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
-    fmt.mFramesPerPacket = 1;
-    fmt.mChannelsPerFrame = 2;
-    fmt.mBitsPerChannel = 32;
-    fmt.mBytesPerFrame = 8;
-    fmt.mBytesPerPacket = 8;
-
-    AudioQueueRef q = nullptr;
-    if (AudioQueueNewOutput(&fmt, audioQueueCallback, p, nullptr, nullptr, 0, &q) != noErr || !q) {
-        return;
-    }
-    {
-        std::lock_guard<std::mutex> lock(p->audioQueueMutex);
-        p->audioQueue = q;
-        float vol = p->muted.load() ? 0.0f : p->volume.load();
-        AudioQueueSetParameter(q, kAudioQueueParam_Volume, vol);
-        for (int i = 0; i < 4; ++i) {
-            AudioQueueBufferRef buf = nullptr;
-            if (AudioQueueAllocateBuffer(q, 4096 * sizeof(float), &buf) == noErr && buf) {
-                std::memset(buf->mAudioData, 0, 4096 * sizeof(float));
-                buf->mAudioDataByteSize = 4096 * sizeof(float);
-                AudioQueueEnqueueBuffer(q, buf, 0, nullptr);
-            }
-        }
-        AudioQueueStart(q, nullptr);
-        p->audioQueueStarted = true;
-    }
-}
-
-void teardownAudioQueue(ycore_mac_ffmpeg_player_t *p) {
-    AudioQueueRef q = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(p->audioQueueMutex);
-        q = p->audioQueue;
-        p->audioQueue = nullptr;
-        p->audioQueueStarted = false;
-    }
-    if (q) {
-        AudioQueueStop(q, true);
-        AudioQueueDispose(q, true);
-    }
-    std::lock_guard<std::mutex> lock(p->audioMutex);
-    p->audioQueueData.clear();
-    p->audioQueuedFrames = 0;
-}
-
-void enqueuePixelBuffer(YFFmpegWindowController *ui, CVPixelBufferRef pixelBuffer) {
-    if (!ui || !pixelBuffer) return;
+// Submit both streams with media timestamps. The synchronizer follows the output device
+// and presents video independently of main-thread work, packet reads, and decoder bursts.
+bool enqueuePixelBuffer(YFFmpegWindowController *ui, CVPixelBufferRef pixelBuffer, int64_t ptsUs) {
+    if (!ui || !pixelBuffer) return false;
     CMVideoFormatDescriptionRef desc = nullptr;
     if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &desc) != noErr || !desc) {
-        return;
+        return false;
     }
-    CMSampleTimingInfo timing = {kCMTimeInvalid, kCMTimeInvalid, kCMTimeInvalid};
+    CMSampleTimingInfo timing = {kCMTimeInvalid, CMTimeMake(ptsUs, AV_TIME_BASE), kCMTimeInvalid};
     CMSampleBufferRef sample = nullptr;
-    if (CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixelBuffer, desc, &timing, &sample) == noErr && sample) {
-        CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sample, true);
-        if (attachments && CFArrayGetCount(attachments) > 0) {
-            CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
-            CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-        }
-        CFRetain(sample);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (ui.displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
-                [ui.displayLayer flush];
-            }
-            if (ui.displayLayer.isReadyForMoreMediaData) {
-                [ui.displayLayer enqueueSampleBuffer:sample];
-            }
-            CFRelease(sample);
-        });
+    bool ok = CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixelBuffer, desc,
+                                                       &timing, &sample) == noErr && sample;
+    if (ok) {
+        if (ui.displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) [ui.videoRenderer flush];
+        [ui.videoRenderer enqueueSampleBuffer:sample];
+        ok = ui.displayLayer.status != AVQueuedSampleBufferRenderingStatusFailed;
         CFRelease(sample);
     }
     CFRelease(desc);
+    return ok;
 }
+
+class MacAudioSamples {
+    CMAudioFormatDescriptionRef description = nullptr;
+    int64_t nextFrame = -1;
+public:
+    MacAudioSamples() {
+        AudioStreamBasicDescription fmt = {};
+        fmt.mSampleRate = 48000.0;
+        fmt.mFormatID = kAudioFormatLinearPCM;
+        fmt.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+        fmt.mFramesPerPacket = 1;
+        fmt.mChannelsPerFrame = 2;
+        fmt.mBitsPerChannel = 32;
+        fmt.mBytesPerFrame = fmt.mBytesPerPacket = 2 * sizeof(float);
+        CMAudioFormatDescriptionCreate(kCFAllocatorDefault, &fmt, 0, nullptr, 0, nullptr, nullptr, &description);
+    }
+    ~MacAudioSamples() { if (description) CFRelease(description); }
+    void reset() { nextFrame = -1; }
+    int64_t endMs() const { return nextFrame / 48; }
+
+    bool enqueue(AVSampleBufferAudioRenderer *renderer, const float *samples, int count,
+                 int64_t ptsUs, int64_t targetMs) {
+        if (!description || count <= 0) return false;
+        int64_t start = av_rescale(ptsUs, 48000, AV_TIME_BASE);
+        // Quantized container PTS can alternate by a millisecond. Preserve the exact PCM cadence.
+        if (nextFrame >= 0 && std::abs(start - nextFrame) < 480) start = nextFrame;
+        int64_t first = std::max<int64_t>(targetMs * 48, 0);
+        if (start + count <= first) return true;
+        if (start < first) {
+            samples += (first - start) * 2;
+            count -= static_cast<int>(first - start);
+            start = first;
+        }
+        const size_t stride = sizeof(float) * 2;
+        const size_t size = static_cast<size_t>(count) * stride;
+        CMBlockBufferRef data = nullptr;
+        if (CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, nullptr, size, kCFAllocatorDefault,
+                                               nullptr, 0, size, 0, &data) != noErr) return false;
+        CMSampleTimingInfo timing = {CMTimeMake(1, 48000), CMTimeMake(start, 48000), kCMTimeInvalid};
+        CMSampleBufferRef buffer = nullptr;
+        bool ok = CMBlockBufferReplaceDataBytes(samples, data, 0, size) == noErr &&
+                  CMSampleBufferCreateReady(kCFAllocatorDefault, data, description, count,
+                                            1, &timing, 1, &stride, &buffer) == noErr && buffer;
+        if (ok) {
+            if (renderer.status == AVQueuedSampleBufferRenderingStatusFailed) [renderer flush];
+            [renderer enqueueSampleBuffer:buffer];
+            ok = renderer.status != AVQueuedSampleBufferRenderingStatusFailed;
+            if (ok) nextFrame = start + count;
+            CFRelease(buffer);
+        }
+        CFRelease(data);
+        return ok;
+    }
+};
 
 AVCodecContext *openVideoDecoder(AVStream *stream, AVBufferRef **hwDeviceOut, bool *hwActiveOut) {
     const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
@@ -733,13 +704,13 @@ AVCodecContext *openVideoDecoder(AVStream *stream, AVBufferRef **hwDeviceOut, bo
     return sw;
 }
 
-AVCodecContext *openStreamDecoder(AVStream *stream) {
-    if (!stream) return nullptr;
-    const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
+AVCodecContext *openStreamDecoder(const AVCodecParameters *params) {
+    if (!params) return nullptr;
+    const AVCodec *codec = avcodec_find_decoder(params->codec_id);
     if (!codec) return nullptr;
     AVCodecContext *ctx = avcodec_alloc_context3(codec);
     if (!ctx) return nullptr;
-    if (avcodec_parameters_to_context(ctx, stream->codecpar) < 0 || avcodec_open2(ctx, codec, nullptr) < 0) {
+    if (avcodec_parameters_to_context(ctx, params) < 0 || avcodec_open2(ctx, codec, nullptr) < 0) {
         avcodec_free_context(&ctx);
         return nullptr;
     }
@@ -871,9 +842,15 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
         return;
     }
     p->hwVideoActive.store(hwActive);
+    const int64_t originUs = fmt->start_time == AV_NOPTS_VALUE ? 0 : fmt->start_time;
+    const AVRational fps = av_guess_frame_rate(fmt, fmt->streams[videoIdx], nullptr);
+    const int64_t frameUs = fps.num > 0 && fps.den > 0 ?
+        av_rescale_q(1, av_inv_q(fps), AVRational{1, AV_TIME_BASE}) : 40000;
+    std::vector<MacStreamInfo> streams;
+    for (unsigned i = 0; i < fmt->nb_streams; ++i) streams.emplace_back(fmt->streams[i]);
 
-    AVCodecContext *aDec = (audioIdx >= 0) ? openStreamDecoder(fmt->streams[audioIdx]) : nullptr;
-    AVCodecContext *sDec = (subIdx >= 0) ? openStreamDecoder(fmt->streams[subIdx]) : nullptr;
+    AVCodecContext *aDec = (audioIdx >= 0) ? openStreamDecoder(streams[audioIdx].params.get()) : nullptr;
+    AVCodecContext *sDec = (subIdx >= 0) ? openStreamDecoder(streams[subIdx].params.get()) : nullptr;
 
     {
         std::lock_guard<std::mutex> lock(p->stateMutex);
@@ -907,14 +884,17 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
             if (swr) swr_free(&swr);
         }
     };
-    if (aDec) {
-        rebuildSwr(aDec);
-        setupAudioQueue(p);
-    }
+    if (aDec) rebuildSwr(aDec);
 
+    // MPEG-TS seeks can land on a predicted frame. Decode from the preceding GOP and
+    // discard preroll by PTS, without moving the visible position back.
+    const bool transportStream = fmt->iformat && std::strcmp(fmt->iformat->name, "mpegts") == 0;
+    auto seekTimeUs = [&](int64_t target) {
+        const int64_t start = transportStream ? std::max<int64_t>(0, target - 3000) : target;
+        return originUs + av_rescale(start, AV_TIME_BASE, 1000);
+    };
     if (initialStartMs > 0) {
-        int64_t seekTs = av_rescale_q(initialStartMs, AVRational{1, 1000}, AVRational{1, AV_TIME_BASE});
-        av_seek_frame(fmt, -1, seekTs, AVSEEK_FLAG_BACKWARD);
+        av_seek_frame(fmt, -1, seekTimeUs(initialStartMs), AVSEEK_FLAG_BACKWARD);
         avcodec_flush_buffers(vDec);
         if (aDec) avcodec_flush_buffers(aDec);
         if (sDec) avcodec_flush_buffers(sDec);
@@ -926,9 +906,12 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
     SwsContext *sws = nullptr;
     int swsW = 0, swsH = 0, swsFmt = AV_PIX_FMT_NONE;
     CVPixelBufferPoolRef bgraPool = nullptr;
+    int poolW = 0, poolH = 0;
 
     auto ensureBgraPool = [&](int w, int h) -> CVPixelBufferPoolRef {
-        if (bgraPool && swsW == w && swsH == h) return bgraPool;
+        if (bgraPool && poolW == w && poolH == h) return bgraPool;
+        poolW = w;
+        poolH = h;
         if (bgraPool) {
             CVPixelBufferPoolRelease(bgraPool);
             bgraPool = nullptr;
@@ -943,15 +926,19 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
         return bgraPool;
     };
 
-    auto displayVideoFrame = [&](AVFrame *frame) {
-        if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX && frame->data[3]) {
+    auto displayVideoFrame = [&](AVFrame *frame, int64_t ptsUs) -> bool {
+        const bool surface = frame->format == AV_PIX_FMT_VIDEOTOOLBOX && frame->data[3];
+        if (p->hwVideoActive.exchange(surface) != surface) {
+            std::lock_guard<std::mutex> lock(p->stateMutex);
+            p->decoderName = std::string(surface ? "VideoToolbox · " : "FFmpeg SW · ") + avcodec_get_name(vDec->codec_id);
+        }
+        if (surface) {
             CVPixelBufferRef pb = reinterpret_cast<CVPixelBufferRef>(frame->data[3]);
-            enqueuePixelBuffer(uiRef, pb);
-            return;
+            return enqueuePixelBuffer(uiRef, pb, ptsUs);
         }
         int w = frame->width;
         int h = frame->height;
-        if (w <= 0 || h <= 0) return;
+        if (w <= 0 || h <= 0) return false;
         if (!sws || swsW != w || swsH != h || swsFmt != frame->format) {
             if (sws) sws_freeContext(sws);
             sws = sws_getContext(w, h, static_cast<AVPixelFormat>(frame->format),
@@ -961,249 +948,297 @@ void workerMain(ycore_mac_ffmpeg_player_t *p, int64_t initialStartMs) {
             swsFmt = frame->format;
         }
         CVPixelBufferPoolRef pool = ensureBgraPool(w, h);
-        if (!sws || !pool) return;
+        if (!sws || !pool) return false;
         CVPixelBufferRef pb = nullptr;
-        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pb) != kCVReturnSuccess || !pb) return;
+        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pb) != kCVReturnSuccess || !pb) return false;
         CVPixelBufferLockBaseAddress(pb, 0);
         uint8_t *dstData[4] = {static_cast<uint8_t *>(CVPixelBufferGetBaseAddress(pb)), nullptr, nullptr, nullptr};
         int dstLinesize[4] = {static_cast<int>(CVPixelBufferGetBytesPerRow(pb)), 0, 0, 0};
         sws_scale(sws, frame->data, frame->linesize, 0, h, dstData, dstLinesize);
         CVPixelBufferUnlockBaseAddress(pb, 0);
-        enqueuePixelBuffer(uiRef, pb);
+        bool enqueued = enqueuePixelBuffer(uiRef, pb, ptsUs);
         CVPixelBufferRelease(pb);
+        return enqueued;
     };
 
-    using Clock = std::chrono::steady_clock;
-    bool clockReady = false;
-    int64_t clockBaseMediaMs = initialStartMs;
-    Clock::time_point clockBaseWall = Clock::now();
-    float lastSpeed = p->speed.load();
-
-    auto resetClock = [&](int64_t mediaMs) {
-        clockBaseMediaMs = mediaMs;
-        clockBaseWall = Clock::now();
-        lastSpeed = p->speed.load();
-        clockReady = true;
+    MacPacketReader reader(fmt, videoIdx, originUs, p->stopRequested);
+    if (isHttp) reader.start();
+    MacAudioSamples audio;
+    std::vector<float> pcm;
+    int64_t targetMs = initialStartMs;
+    int64_t lastVideoUs = -1;
+    int64_t clockStartMs = targetMs;
+    bool filling = false;
+    auto mediaUs = [&](int64_t pts, int index, int64_t fallback) -> int64_t {
+        return pts == AV_NOPTS_VALUE ? fallback :
+            av_rescale_q(pts, streams[index].timeBase, AVRational{1, AV_TIME_BASE}) - originUs;
+    };
+    auto clockMs = [&]() -> int64_t {
+        if (!p->clockStarted.load()) return clockStartMs;
+        CMTime stamp = [uiRef.timeline currentTime];
+        if (!CMTIME_IS_NUMERIC(stamp)) return clockStartMs;
+        int64_t now = CMTimeConvertScale(stamp, 1000, kCMTimeRoundingMethod_RoundTowardZero).value;
+        return std::max(clockStartMs, now);
+    };
+    auto startClock = [&](int64_t ms) {
+        std::lock_guard<std::mutex> lock(p->controlMutex);
+        clockStartMs = std::max<int64_t>(ms, 0);
+        const float rate = p->paused.load() ? 0.0f : p->speed.load();
+        CMTime host = CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), CMTimeMake(60, 1000));
+        [uiRef.timeline setRate:rate time:CMTimeMake(clockStartMs, 1000) atHostTime:host];
+        p->clockStarted.store(true);
+        p->buffering.store(false);
+    };
+    auto updatePosition = [&]() {
+        if (lastVideoUs < 0 || !p->clockStarted.load()) return;
+        p->positionMs.store(std::min(lastVideoUs / 1000, clockMs()));
+        if (!p->audioVerified.load() && audio.endMs() > 0 &&
+            uiRef.audioRenderer.status == AVQueuedSampleBufferRenderingStatusRendering) p->audioVerified.store(true);
+    };
+    auto interrupted = [&]() { return p->stopRequested.load() || p->pendingSeekMs.load() >= 0; };
+    auto waitForTime = [&](int64_t deadlineMs) {
+        while (!interrupted() && p->clockStarted.load()) {
+            updatePosition();
+            int64_t remaining = deadlineMs - clockMs();
+            if (!p->paused.load() && remaining <= 0) break;
+            // Limit decoded surfaces, especially for 4K. Waiting here does not stop network input.
+            int64_t delay = p->paused.load() ? 75 :
+                std::clamp<int64_t>(static_cast<int64_t>(remaining / p->speed.load()), 1, 16);
+            std::unique_lock<std::mutex> lock(p->controlMutex);
+            p->control.wait_for(lock, std::chrono::milliseconds(delay));
+        }
+    };
+    auto present = [&](AVFrame *frame) {
+        int64_t ptsUs = mediaUs(frame->best_effort_timestamp, videoIdx,
+                               lastVideoUs < 0 ? targetMs * 1000 : lastVideoUs + frameUs);
+        if (ptsUs + frameUs <= targetMs * 1000) return;
+        ptsUs = std::max<int64_t>(targetMs * 1000, ptsUs);
+        int64_t frameMs = ptsUs / 1000;
+        if (lastVideoUs >= 0 && (ptsUs - lastVideoUs > 10000000 || lastVideoUs - ptsUs > 3000000)) {
+            [uiRef.videoRenderer flush];
+            [uiRef.audioRenderer flush];
+            audio.reset();
+            startClock(frameMs);
+        }
+        if (p->clockStarted.load()) {
+            const int64_t leadMs = std::clamp<int64_t>(frameUs * 7 / 1000, 80, 210);
+            waitForTime(frameMs - leadMs);
+        }
+        if (interrupted()) return;
+        if (!displayVideoFrame(frame, ptsUs)) {
+            setFailure(p, YCORE_FAILURE_DECODER, "无法提交视频帧");
+            return;
+        }
+        if (!p->clockStarted.load()) startClock(frameMs);
+        lastVideoUs = ptsUs;
+        if (!isHttp) p->bufferedMs.store(frameMs);
+        if (!p->seenFrame.exchange(true)) p->phase.store(YCORE_PHASE_READY);
+        updatePosition();
+    };
+    auto outputAudio = [&](AVFrame *frame) {
+        int64_t ptsUs = mediaUs(frame->best_effort_timestamp, audioIdx, audio.endMs() * 1000);
+        const int rate = aDec->sample_rate > 0 ? aDec->sample_rate : 48000;
+        int64_t delaySamples = swr_get_delay(swr, rate);
+        ptsUs -= av_rescale(delaySamples, AV_TIME_BASE, rate);
+        int capacity = static_cast<int>(av_rescale_rnd(delaySamples + frame->nb_samples, 48000, rate, AV_ROUND_UP));
+        if (capacity <= 0) return;
+        pcm.resize(static_cast<size_t>(capacity) * 2);
+        uint8_t *out[] = {reinterpret_cast<uint8_t *>(pcm.data())};
+        int count = swr_convert(swr, out, capacity, const_cast<const uint8_t **>(frame->extended_data), frame->nb_samples);
+        if (count <= 0) return;
+        // Audio and video packets may be interleaved in groups. Bound decoded audio too.
+        if (p->clockStarted.load() && lastVideoUs >= 0 && ptsUs / 1000 < lastVideoUs / 1000 + 5000) {
+            waitForTime(ptsUs / 1000 - 1200);
+        }
+        if (!interrupted() && !audio.enqueue(uiRef.audioRenderer, pcm.data(), count, ptsUs, targetMs)) {
+            setFailure(p, YCORE_FAILURE_DECODER, "无法提交音频数据");
+        }
     };
 
-    auto currentClockMs = [&]() -> int64_t {
-        if (!clockReady) return p->positionMs.load();
-        float spd = p->speed.load();
-        auto now = Clock::now();
-        if (std::fabs(spd - lastSpeed) > 0.001f) {
-            int64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - clockBaseWall).count();
-            clockBaseMediaMs += static_cast<int64_t>(elapsed * lastSpeed);
-            clockBaseWall = now;
-            lastSpeed = spd;
-        }
-        int64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - clockBaseWall).count();
-        return clockBaseMediaMs + static_cast<int64_t>(elapsed * spd);
-    };
-
-    p->buffering.store(false);
-    int64_t skipUntilMs = initialStartMs > 0 ? initialStartMs : -1;
-
-    while (!p->stopRequested.load()) {
-        // Handle pending track switches
-        int reqAudio = p->requestedAudioStream.exchange(-1);
-        if (reqAudio >= 0 && reqAudio != audioIdx && static_cast<unsigned>(reqAudio) < fmt->nb_streams) {
-            AVCodecContext *nextAudio = openStreamDecoder(fmt->streams[reqAudio]);
-            if (nextAudio) {
-                if (aDec) avcodec_free_context(&aDec);
-                aDec = nextAudio;
-                audioIdx = reqAudio;
-                rebuildSwr(aDec);
-                if (!p->audioQueue) setupAudioQueue(p);
-                std::lock_guard<std::mutex> lock(p->stateMutex);
-                p->activeAudioStream = audioIdx;
-            }
-        }
-        int reqSub = p->requestedSubtitleStream.exchange(-2);
-        if (reqSub != -2 && reqSub != subIdx) {
-            if (sDec) avcodec_free_context(&sDec);
-            sDec = nullptr;
-            subIdx = -1;
-            if (reqSub >= 0 && static_cast<unsigned>(reqSub) < fmt->nb_streams) {
-                sDec = openStreamDecoder(fmt->streams[reqSub]);
-                if (sDec) subIdx = reqSub;
-            }
-            std::lock_guard<std::mutex> lock(p->stateMutex);
-            p->activeSubtitleStream = subIdx;
-            p->currentSubtitle = {};
-        }
-
-        // Handle pending seek
-        int64_t seekTarget = p->pendingSeekMs.exchange(-1);
-        if (seekTarget >= 0) {
-            int64_t seekTs = av_rescale_q(seekTarget, AVRational{1, 1000}, AVRational{1, AV_TIME_BASE});
-            if (av_seek_frame(fmt, -1, seekTs, AVSEEK_FLAG_BACKWARD) >= 0) {
-                avcodec_flush_buffers(vDec);
-                if (aDec) avcodec_flush_buffers(aDec);
-                if (sDec) avcodec_flush_buffers(sDec);
-                {
-                    std::lock_guard<std::mutex> lock(p->audioMutex);
-                    p->audioQueueData.clear();
-                    p->audioQueuedFrames = 0;
-                }
-                {
-                    std::lock_guard<std::mutex> lock(p->audioQueueMutex);
-                    if (p->audioQueue) AudioQueueReset(p->audioQueue);
-                }
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [uiRef.displayLayer flush];
-                });
-                {
+    while (!p->stopRequested.load() && p->phase.load() != YCORE_PHASE_FAILED) {
+        @autoreleasepool {
+            // Apply track switches on the decoder thread.
+            int reqAudio = p->requestedAudioStream.exchange(-1);
+            if (reqAudio >= 0 && reqAudio != audioIdx && static_cast<unsigned>(reqAudio) < streams.size()) {
+                AVCodecContext *nextAudio = openStreamDecoder(streams[reqAudio].params.get());
+                if (nextAudio) {
+                    if (aDec) avcodec_free_context(&aDec);
+                    aDec = nextAudio;
+                    audioIdx = reqAudio;
+                    rebuildSwr(aDec);
+                    [uiRef.audioRenderer flush];
+                    audio.reset();
+                    p->audioVerified.store(false);
                     std::lock_guard<std::mutex> lock(p->stateMutex);
-                    p->currentSubtitle = {};
+                    p->activeAudioStream = audioIdx;
                 }
-                p->positionMs.store(seekTarget);
-                resetClock(seekTarget);
-                skipUntilMs = seekTarget;
             }
-        }
+            int reqSub = p->requestedSubtitleStream.exchange(-2);
+            if (reqSub != -2 && reqSub != subIdx) {
+                if (sDec) avcodec_free_context(&sDec);
+                sDec = nullptr;
+                subIdx = -1;
+                if (reqSub >= 0 && static_cast<unsigned>(reqSub) < streams.size()) {
+                    sDec = openStreamDecoder(streams[reqSub].params.get());
+                    if (sDec) subIdx = reqSub;
+                }
+                std::lock_guard<std::mutex> lock(p->stateMutex);
+                p->activeSubtitleStream = subIdx;
+                p->subtitles.clear();
+            }
 
-        if (p->paused.load()) {
-            int64_t hold = currentClockMs();
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            resetClock(hold);
-            continue;
-        }
-
-        int readErr = av_read_frame(fmt, pkt);
-        if (readErr == AVERROR_EOF) {
-            // Drain video decoder
-            avcodec_send_packet(vDec, nullptr);
-            while (avcodec_receive_frame(vDec, vFrame) == 0) {
-                displayVideoFrame(vFrame);
-                av_frame_unref(vFrame);
+            // Handle pending seek
+            const int64_t seekTarget = p->pendingSeekMs.exchange(-1);
+            if (seekTarget >= 0) {
+                const int64_t seekUs = seekTimeUs(seekTarget);
+                if ((isHttp ? reader.seek(seekUs) : av_seek_frame(fmt, -1, seekUs, AVSEEK_FLAG_BACKWARD)) >= 0) {
+                    {
+                        std::lock_guard<std::mutex> lock(p->controlMutex);
+                        p->clockStarted.store(false);
+                        [uiRef.timeline setRate:0 time:CMTimeMake(seekTarget, 1000)];
+                    }
+                    [uiRef.audioRenderer flush];
+                    [uiRef.videoRenderer flush];
+                    avcodec_flush_buffers(vDec);
+                    if (aDec) { avcodec_flush_buffers(aDec); rebuildSwr(aDec); }
+                    if (sDec) avcodec_flush_buffers(sDec);
+                    {
+                        std::lock_guard<std::mutex> lock(p->stateMutex);
+                        p->subtitles.clear();
+                    }
+                    audio.reset();
+                    lastVideoUs = -1;
+                    targetMs = clockStartMs = seekTarget;
+                    filling = false;
+                    p->positionMs.store(seekTarget);
+                    p->bufferedMs.store(seekTarget);
+                    p->buffering.store(true);
+                    p->audioVerified.store(false);
+                }
             }
-            if (p->seenFrame.load()) {
-                p->ended.store(true);
-                p->phase.store(YCORE_PHASE_ENDED);
-            } else if (!p->stopRequested.load()) {
-                setFailure(p, YCORE_FAILURE_DECODER, "已读至文件末尾但未解码出视频帧");
-            }
-            // Wait until user closes or seeks back
-            while (!p->stopRequested.load() && p->pendingSeekMs.load() < 0) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-            if (p->pendingSeekMs.load() >= 0) {
-                p->ended.store(false);
-                p->phase.store(YCORE_PHASE_READY);
+            if (p->paused.load() && p->clockStarted.load()) {
+                std::unique_lock<std::mutex> lock(p->controlMutex);
+                p->control.wait_for(lock, std::chrono::milliseconds(80));
                 continue;
             }
-            break;
-        }
-        if (readErr < 0) {
-            if (!p->stopRequested.load()) {
-                setFailure(p, classifyAvError(readErr), "读取媒体流失败: " + avErrorString(readErr));
-            }
-            break;
-        }
 
-        if (pkt->stream_index == videoIdx) {
-            if (avcodec_send_packet(vDec, pkt) == 0) {
-                while (!p->stopRequested.load() && avcodec_receive_frame(vDec, vFrame) == 0) {
-                    int64_t pts = vFrame->best_effort_timestamp;
-                    int64_t frameMs = (pts != AV_NOPTS_VALUE)
-                        ? av_rescale_q(pts, fmt->streams[videoIdx]->time_base, AVRational{1, 1000})
-                        : p->positionMs.load();
-                    if (skipUntilMs >= 0 && frameMs + 50 < skipUntilMs) {
-                        av_frame_unref(vFrame);
-                        continue;
-                    }
-                    skipUntilMs = -1;
-                    if (!clockReady) resetClock(frameMs);
-                    int64_t nowMs = currentClockMs();
-                    int64_t waitMs = frameMs - nowMs;
-                    if (waitMs > 10000 || waitMs < -3000) {
-                        resetClock(frameMs);
-                        waitMs = 0;
-                    }
-                    while (waitMs > 5 && !p->stopRequested.load() && !p->paused.load() && p->pendingSeekMs.load() < 0) {
-                        int64_t step = std::min<int64_t>(waitMs, 15);
-                        std::this_thread::sleep_for(std::chrono::milliseconds(step));
-                        waitMs = frameMs - currentClockMs();
-                    }
-                    displayVideoFrame(vFrame);
-                    p->positionMs.store(frameMs);
-                    p->bufferedMs.store(frameMs);
-                    if (!p->seenFrame.exchange(true)) {
-                        p->phase.store(YCORE_PHASE_READY);
-                    }
+            updatePosition();
+            int64_t buffered = p->positionMs.load();
+            int readErr = isHttp ? reader.next(pkt, buffered, buffered, filling) : av_read_frame(fmt, pkt);
+            if (readErr == AVERROR(EAGAIN)) {
+                if (p->clockStarted.load() && lastVideoUs >= 0 && clockMs() >= lastVideoUs / 1000) {
+                    std::lock_guard<std::mutex> lock(p->controlMutex);
+                    clockStartMs = lastVideoUs / 1000;
+                    p->clockStarted.store(false);
+                    p->buffering.store(true);
+                    uiRef.timeline.rate = 0;
+                    filling = true;
+                }
+                continue;
+            }
+            if (isHttp) p->bufferedMs.store(std::max(buffered, p->positionMs.load()));
+            if (filling) {
+                startClock(clockStartMs);
+                filling = false;
+            }
+            if (readErr == AVERROR_EOF) {
+                // Flush delayed B-frames through the same scheduler and let the last audio finish.
+                avcodec_send_packet(vDec, nullptr);
+                while (!interrupted() && avcodec_receive_frame(vDec, vFrame) == 0) {
+                    present(vFrame);
                     av_frame_unref(vFrame);
                 }
-            }
-        } else if (aDec && swr && pkt->stream_index == audioIdx) {
-            if (avcodec_send_packet(aDec, pkt) == 0) {
-                while (!p->stopRequested.load() && avcodec_receive_frame(aDec, aFrame) == 0) {
-                    int64_t pts = aFrame->best_effort_timestamp;
-                    int64_t frameMs = (pts != AV_NOPTS_VALUE)
-                        ? av_rescale_q(pts, fmt->streams[audioIdx]->time_base, AVRational{1, 1000})
-                        : p->positionMs.load();
-                    if (skipUntilMs >= 0 && frameMs + 50 < skipUntilMs) {
+                if (aDec && swr) {
+                    avcodec_send_packet(aDec, nullptr);
+                    while (!interrupted() && avcodec_receive_frame(aDec, aFrame) == 0) {
+                        outputAudio(aFrame);
                         av_frame_unref(aFrame);
-                        continue;
                     }
-                    int outSamples = av_rescale_rnd(
-                        swr_get_delay(swr, aDec->sample_rate > 0 ? aDec->sample_rate : 48000) + aFrame->nb_samples,
-                        48000, aDec->sample_rate > 0 ? aDec->sample_rate : 48000, AV_ROUND_UP);
-                    if (outSamples > 0) {
-                        AudioPcmChunk chunk;
-                        chunk.samples.resize(static_cast<size_t>(outSamples) * 2);
-                        uint8_t *outPtr[1] = {reinterpret_cast<uint8_t *>(chunk.samples.data())};
-                        int converted = swr_convert(swr, outPtr, outSamples,
-                                                    const_cast<const uint8_t **>(aFrame->extended_data),
-                                                    aFrame->nb_samples);
-                        if (converted > 0) {
-                            chunk.samples.resize(static_cast<size_t>(converted) * 2);
-                            std::unique_lock<std::mutex> lock(p->audioMutex);
-                            p->audioCv.wait_for(lock, std::chrono::milliseconds(40), [&]() {
-                                return p->stopRequested.load() || p->pendingSeekMs.load() >= 0 || p->audioQueuedFrames < 48000;
-                            });
-                            if (!p->stopRequested.load() && p->pendingSeekMs.load() < 0) {
-                                p->audioQueuedFrames += static_cast<size_t>(converted);
-                                p->audioQueueData.push_back(std::move(chunk));
+                }
+                const int64_t videoEnd = (lastVideoUs + frameUs) / 1000;
+                const int64_t endMs = std::max(videoEnd, std::min(videoEnd + 500, audio.endMs()));
+                if (lastVideoUs >= 0) waitForTime(endMs);
+                if (interrupted()) continue;
+                if (p->phase.load() == YCORE_PHASE_FAILED) break;
+                if (p->seenFrame.load()) {
+                    uiRef.timeline.rate = 0;
+                    p->clockStarted.store(false);
+                    p->positionMs.store(p->durationMs.load() > 0 ? std::min(p->durationMs.load(), endMs) : endMs);
+                    p->buffering.store(false);
+                    p->ended.store(true);
+                    p->phase.store(YCORE_PHASE_ENDED);
+                } else {
+                    setFailure(p, YCORE_FAILURE_DECODER, "已读至文件末尾但未解码出视频帧");
+                    break;
+                }
+                std::unique_lock<std::mutex> lock(p->controlMutex);
+                while (!interrupted()) p->control.wait_for(lock, std::chrono::milliseconds(100));
+                if (p->pendingSeekMs.load() >= 0) {
+                    p->ended.store(false);
+                    p->phase.store(YCORE_PHASE_READY);
+                    continue;
+                }
+                break;
+            }
+
+            if (readErr < 0) {
+                if (!p->stopRequested.load()) {
+                    setFailure(p, classifyAvError(readErr), "读取媒体流失败: " + avErrorString(readErr));
+                }
+                break;
+            }
+
+            if (pkt->stream_index == videoIdx) {
+                if (avcodec_send_packet(vDec, pkt) == 0) {
+                    while (!p->stopRequested.load() && avcodec_receive_frame(vDec, vFrame) == 0) {
+                        present(vFrame);
+                        av_frame_unref(vFrame);
+                    }
+                }
+            } else if (aDec && swr && pkt->stream_index == audioIdx) {
+                if (avcodec_send_packet(aDec, pkt) == 0) {
+                    while (!p->stopRequested.load() && avcodec_receive_frame(aDec, aFrame) == 0) {
+                        outputAudio(aFrame);
+                        av_frame_unref(aFrame);
+                    }
+                }
+            } else if (sDec && pkt->stream_index == subIdx) {
+                AVSubtitle sub = {};
+                int gotSub = 0;
+                if (avcodec_decode_subtitle2(sDec, &sub, &gotSub, pkt) >= 0 && gotSub) {
+                    std::string combined;
+                    for (unsigned r = 0; r < sub.num_rects; ++r) {
+                        AVSubtitleRect *rect = sub.rects[r];
+                        if (!rect) continue;
+                        const char *raw = rect->ass ? rect->ass : rect->text;
+                        if (raw && raw[0]) {
+                            std::string clean = stripAssTags(raw);
+                            if (!clean.empty()) {
+                                if (!combined.empty()) combined.push_back('\n');
+                                combined += clean;
                             }
                         }
                     }
-                    av_frame_unref(aFrame);
-                }
-            }
-        } else if (sDec && pkt->stream_index == subIdx) {
-            AVSubtitle sub = {};
-            int gotSub = 0;
-            if (avcodec_decode_subtitle2(sDec, &sub, &gotSub, pkt) >= 0 && gotSub) {
-                std::string combined;
-                for (unsigned r = 0; r < sub.num_rects; ++r) {
-                    AVSubtitleRect *rect = sub.rects[r];
-                    if (!rect) continue;
-                    const char *raw = rect->ass ? rect->ass : rect->text;
-                    if (raw && raw[0]) {
-                        std::string clean = stripAssTags(raw);
-                        if (!clean.empty()) {
-                            if (!combined.empty()) combined.push_back('\n');
-                            combined += clean;
-                        }
+                    if (!combined.empty()) {
+                        int64_t ptsMs = mediaUs(pkt->pts, subIdx, p->positionMs.load() * 1000) / 1000;
+                        const int64_t startMs = ptsMs + sub.start_display_time;
+                        const int64_t durationMs = pkt->duration > 0 ?
+                            av_rescale_q(pkt->duration, streams[subIdx].timeBase, AVRational{1, 1000}) : 4000;
+                        const int64_t endMs = sub.end_display_time > sub.start_display_time &&
+                            sub.end_display_time != UINT32_MAX ? ptsMs + sub.end_display_time : startMs + durationMs;
+                        std::lock_guard<std::mutex> lock(p->stateMutex);
+                        // Demux and decode run ahead. Never replace a visible line before its successor is due.
+                        if (p->subtitles.size() >= 64) p->subtitles.pop_front();
+                        p->subtitles.push_back({std::move(combined), startMs, endMs});
                     }
+                    avsubtitle_free(&sub);
                 }
-                if (!combined.empty()) {
-                    int64_t ptsMs = (pkt->pts != AV_NOPTS_VALUE)
-                        ? av_rescale_q(pkt->pts, fmt->streams[subIdx]->time_base, AVRational{1, 1000})
-                        : p->positionMs.load();
-                    int64_t endMs = sub.end_display_time > 0
-                        ? ptsMs + static_cast<int64_t>(sub.end_display_time)
-                        : ptsMs + 4000;
-                    std::lock_guard<std::mutex> lock(p->stateMutex);
-                    p->currentSubtitle = {combined, endMs};
-                }
-                avsubtitle_free(&sub);
             }
+            av_packet_unref(pkt);
         }
-        av_packet_unref(pkt);
     }
 
-    teardownAudioQueue(p);
+    reader.close();
     if (bgraPool) CVPixelBufferPoolRelease(bgraPool);
     if (sws) sws_freeContext(sws);
     if (swr) swr_free(&swr);
@@ -1240,8 +1275,11 @@ int32_t ycore_mac_ffmpeg_open(ycore_mac_ffmpeg_player_t *player, const ycore_med
     player->headersJson = req->headers_json ? req->headers_json : "";
     player->stopRequested.store(false);
     player->closed.store(false);
-    player->paused.store(false);
+    player->paused.store(req->auto_play == 0);
     player->ended.store(false);
+    player->buffering.store(true);
+    player->clockStarted.store(false);
+    player->audioVerified.store(false);
     player->seenFrame.store(false);
     player->phase.store(YCORE_PHASE_PREPARING);
     player->positionMs.store(req->start_position_ms > 0 ? req->start_position_ms : 0);
@@ -1256,30 +1294,37 @@ int32_t ycore_mac_ffmpeg_open(ycore_mac_ffmpeg_player_t *player, const ycore_med
 
 int32_t ycore_mac_ffmpeg_play(ycore_mac_ffmpeg_player_t *player) {
     if (!player) return YCORE_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(player->controlMutex);
     player->paused.store(false);
-    std::lock_guard<std::mutex> lock(player->audioQueueMutex);
-    if (player->audioQueue) AudioQueueStart(player->audioQueue, nullptr);
+    if (player->clockStarted.load()) player->ui.timeline.rate = player->speed.load();
+    player->control.notify_all();
     return YCORE_OK;
 }
 
 int32_t ycore_mac_ffmpeg_pause(ycore_mac_ffmpeg_player_t *player) {
     if (!player) return YCORE_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(player->controlMutex);
     player->paused.store(true);
-    std::lock_guard<std::mutex> lock(player->audioQueueMutex);
-    if (player->audioQueue) AudioQueuePause(player->audioQueue);
+    player->ui.timeline.rate = 0;
+    player->control.notify_all();
     return YCORE_OK;
 }
 
 int32_t ycore_mac_ffmpeg_seek(ycore_mac_ffmpeg_player_t *player, int64_t position_ms) {
     if (!player || position_ms < 0) return YCORE_ERROR_INVALID_ARGUMENT;
-    player->pendingSeekMs.store(position_ms);
-    player->audioCv.notify_all();
+    std::lock_guard<std::mutex> lock(player->controlMutex);
+    const int64_t length = player->durationMs.load();
+    player->pendingSeekMs.store(length > 0 ? std::min(position_ms, length - 1) : position_ms);
+    player->control.notify_all();
     return YCORE_OK;
 }
 
 int32_t ycore_mac_ffmpeg_set_speed(ycore_mac_ffmpeg_player_t *player, float speed) {
-    if (!player || speed < 0.25f || speed > 4.0f) return YCORE_ERROR_INVALID_ARGUMENT;
+    if (!player || !std::isfinite(speed) || speed < 0.25f || speed > 4.0f) return YCORE_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(player->controlMutex);
     player->speed.store(speed);
+    if (player->clockStarted.load() && !player->paused.load()) player->ui.timeline.rate = speed;
+    player->control.notify_all();
     return YCORE_OK;
 }
 
@@ -1288,10 +1333,8 @@ void ycore_mac_ffmpeg_set_volume(ycore_mac_ffmpeg_player_t *player, float volume
     float clamped = std::clamp(volume, 0.0f, 1.0f);
     player->volume.store(clamped);
     player->muted.store(muted);
-    std::lock_guard<std::mutex> lock(player->audioQueueMutex);
-    if (player->audioQueue) {
-        AudioQueueSetParameter(player->audioQueue, kAudioQueueParam_Volume, muted ? 0.0f : clamped);
-    }
+    player->ui.audioRenderer.muted = muted;
+    player->ui.audioRenderer.volume = clamped;
 }
 
 void ycore_mac_ffmpeg_set_hdr_prefs(ycore_mac_ffmpeg_player_t *player, const ycore_apple_hdr_preferences_t *prefs) {
@@ -1328,7 +1371,7 @@ void ycore_mac_ffmpeg_close(ycore_mac_ffmpeg_player_t *player) {
     if (!player) return;
     player->stopRequested.store(true);
     player->closed.store(true);
-    player->audioCv.notify_all();
+    player->control.notify_all();
     if (player->worker.joinable()) {
         player->worker.join();
     }

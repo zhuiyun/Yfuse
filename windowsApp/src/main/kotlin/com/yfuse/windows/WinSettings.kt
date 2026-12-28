@@ -99,11 +99,17 @@ internal fun Servers(app: WinController) {
         data.servers.forEach(app::countMedia)
     }
     var deleting by remember { mutableStateOf<WinServerConfig?>(null) }
-    val draft = remember { ServerDraft() }
+    var draft by remember { mutableStateOf(ServerDraft()) }
     val grid = rememberLazyGridState()
     val scrollScope = androidx.compose.runtime.rememberCoroutineScope()
+    var signingIn by remember { mutableStateOf(false) }
     val adding = app.openForm
-    LaunchedEffect(adding) { if (adding) grid.scrollToItem(0) }
+    LaunchedEffect(adding) { if (!adding) { draft = ServerDraft(); signingIn = false } }
+    if (adding && app.tab == Tab.Servers) {
+        DesktopServerForm(draft, app.connecting, WinEmbyClient::normalizeBaseUrl, app::connect,
+            dismiss = { app.openForm = false }, signingIn = signingIn,
+            message = app.status)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (app.tab == Tab.Servers && data.servers.isEmpty() && !adding) {
             com.yfuse.core.designsystem.PageHint(
@@ -135,11 +141,6 @@ internal fun Servers(app: WinController) {
                 contentPadding = PaddingValues(end = 14.dp, bottom = 25.dp),
             ) {
                 if (app.tab == Tab.Servers) {
-                    if (adding) item(span = { GridItemSpan(maxLineSpan) }) {
-                        SettingsCard {
-                            DesktopServerForm(draft, app.connecting, { WinEmbyClient.normalizeBaseUrl(it) }, app::connect)
-                        }
-                    }
                     items(data.servers, key = { it.id }) { server ->
                         val isActive = server.id == data.active?.id
                         SettingsCard {
@@ -191,13 +192,14 @@ internal fun Servers(app: WinController) {
                                     TextButton(onClick = {
                                         app.openForm = true
                                         scrollScope.launch { grid.scrollToItem(0) }
+                                        signingIn = true
                                         draft.editAddress(server.baseUrl)
                                         draft.name = server.name
                                         draft.user = server.username
                                         draft.kind = server.serverKind
                                         draft.password = ""
                                         draft.allowHttp = false
-                                        app.status = "已填入账号，请在上方输入密码"
+                                        app.status = "已填入账号，请输入密码"
                                     }) { Text("重新登录") }
                                     TextButton(onClick = { deleting = server }) { Text("删除") }
                                 }

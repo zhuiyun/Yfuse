@@ -1,6 +1,7 @@
 package com.yfuse.macos
 
 import com.yfuse.desktop.DesktopPageHeader
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.yfuse.core.designsystem.AppTypography
@@ -31,9 +32,9 @@ import com.yfuse.core.designsystem.GlassSearchField
 
 internal enum class Tab(val label: String) {
     Library("媒体库"), Home("首页"), History("观看"), Servers("服务器与来源"), Profile("我的与设置"),
-    Account("Yfuse 账号"),
+    Account("账号与同步"),
     Lists("我的片单"), Calendar("追剧日历"), Discover("发现"), Search("搜索"),
-    Sync("账号与同步"), Stats("观影统计"), Family("家庭资料"), Ducklog("Ducklog"), Playback("播放设置"), Appearance("外观与交互"),
+    Sync("同步设置"), Stats("观影统计"), Family("家庭资料"), Ducklog("Ducklog"), Playback("播放设置"), Appearance("外观与交互"),
     Diagnostics("数据与诊断"), About("关于 Yfuse"),
 }
 
@@ -78,24 +79,39 @@ internal fun NavigationDock(app: MacController, backdrop: BackdropState) {
 }
 
 @Composable
-internal fun PageHeader(app: MacController, mark: androidx.compose.ui.graphics.ImageBitmap) {
-    val srv = app.data.active.takeIf { app.tab == Tab.Library }
+internal fun PageHeader(app: MacController, mark: androidx.compose.ui.graphics.ImageBitmap, page: Tab, divided: Boolean) {
+    val srv = app.data.active.takeIf { page == Tab.Library }
+    val shelf = app.library.destination.takeIf { page == Tab.Library }
     DesktopPageHeader(
-        title = app.tab.label,
-        subtitle = when (app.tab) {
+        title = shelf?.title ?: page.label,
+        subtitle = when (page) {
             Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
-            Tab.Library -> srv?.counts().orEmpty()
+            Tab.Library -> if (shelf == null) srv?.counts().orEmpty() else ""
             Tab.Discover -> "来自最近入库与个人片单"
             else -> ""
         },
-        status = app.status,
-        mark = mark,
-        back = if (app.previous.isEmpty()) null else app::back,
-        server = srv?.name,
+        status = if (page in setOf(Tab.Library, Tab.Servers)) app.status else "",
+        mark = mark.takeIf { page == Tab.Discover },
+        back = if ((app.previous.isEmpty() || page != app.tab) && shelf == null) null else app::back,
+        connected = srv?.let { app.accessFor(it) == ServerAccess.Available },
+        server = srv?.name?.takeUnless { divided },
         loading = app.loading,
         openServers = { app.navigate(Tab.Servers) },
         refresh = { app.query = ""; app.refresh(); app.sync() },
     ) {
+        if (page == Tab.Servers) {
+            com.yfuse.core.designsystem.GlassToolbarCluster {
+                if (app.data.servers.isNotEmpty()) {
+                    com.yfuse.core.designsystem.GlassToolbarIconButton(AppIcons.Refresh, "检查全部服务器", app::refreshServers)
+                }
+                com.yfuse.core.designsystem.GlassToolbarIconButton(
+                    AppIcons.Add,
+                    "添加服务器",
+                    { app.openForm = true },
+                    enabled = !app.connecting,
+                )
+            }
+        }
         if (!app.ycore.loaded) {
             StatusBadgePill(label = "YCore 未就绪", dotColor = com.yfuse.core.designsystem.Brand.Danger)
         }
@@ -148,7 +164,7 @@ internal fun Watching(app: MacController) {
                 title = "还没有播放记录",
                 text = "播放过的影片会出现在这里。",
                 icon = AppIcons.TabWatching,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
                 actionLabel = "打开链接",
                 onAction = { openLink = true },
             )
@@ -171,19 +187,32 @@ internal fun SearchPane(app: MacController) {
         app.browse()
         app.navigate(Tab.Library, root = true)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)
+            .semantics { heading(); contentDescription = Tab.Search.label },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (app.previous.isNotEmpty()) IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
             GlassSearchField(
                 term, { term = it }, "搜索电影、剧集和个人片单", Modifier.weight(1f),
                 onSubmit = { if (app.data.active != null) submit() },
             )
-            if (app.data.active != null) TextButton(onClick = { submit() }) { Text("搜索服务器") }
+            if (app.data.active != null && term.isNotBlank()) TextButton(onClick = { submit() }) { Text("搜索服务器") }
         }
         val matches = remember(app.data, term, app.items) {
-            (app.data.history.map { it.item() } + app.data.watchlist + app.data.favorites + app.items)
+            if (term.isBlank()) emptyList() else (app.data.history.map { it.item() } + app.data.watchlist + app.data.favorites + app.items)
                 .distinctBy { it.key }.filter { it.title.contains(term.trim(), true) }
         }
-        if (matches.isEmpty()) {
+        if (term.isBlank()) {
+            Text("试试搜索", style = AppTypography.body.strong)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (sample in listOf("沙丘", "科幻", "悬疑", "动画", "纪录片")) {
+                    com.yfuse.core.designsystem.GlassActionPill(sample, { term = sample }, compact = true)
+                }
+            }
+        }
+        if (matches.isEmpty() && term.isNotBlank()) {
             EmptyPanel(app, AppIcons.Search, "暂无本地结果",
                 if (app.data.active == null) "连接媒体服务器后还可以搜索完整媒体库。" else "点击「搜索服务器」查找完整媒体库。")
         } else {

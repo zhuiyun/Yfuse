@@ -1,6 +1,7 @@
 package com.yfuse.feature.personal
 
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.yfuse.awaitInputFrame
 import com.yfuse.core.designsystem.OfficialNavDisplay
 import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.YfuseTheme
@@ -86,7 +88,7 @@ class PersonalSearchNavigationInstrumentedTest {
                 scenario.onActivity { committed = pages.value == listOf("profile") }
                 committed && node("片单返回后的个人页") != null && node("搜索片单") == null
             }
-            instrumentation.waitForIdleSync()
+            awaitInputFrame()
             scenario.onActivity {
                 assertEquals("Back callback count", 1, backCalls.get())
                 assertEquals("Back stack after one press", listOf("profile"), pages.value)
@@ -95,13 +97,18 @@ class PersonalSearchNavigationInstrumentedTest {
     }
 
     private fun tap(label: String) {
-        var target: AccessibilityNodeInfo? = null
-        await("Visible $label") {
-            target = node(label)
-            target != null
-        }
         val bounds = Rect()
-        requireNotNull(target).getBoundsInScreen(bounds)
+        // The search icon slides during disclosure. A stale node or an in-flight hit box can
+        // still point to the old tab. Send the real pointer press once two frames agree.
+        await("Visible and stable $label") {
+            val target = node(label) ?: return@await false
+            target.getBoundsInScreen(bounds)
+            awaitInputFrame()
+            val next = node(label) ?: return@await false
+            val updated = Rect()
+            next.getBoundsInScreen(updated)
+            !bounds.isEmpty && bounds == updated
+        }
         val downAt = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val event =
@@ -127,6 +134,7 @@ class PersonalSearchNavigationInstrumentedTest {
     }
 
     private fun node(label: String): AccessibilityNodeInfo? {
+        if (Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
         val pending = ArrayDeque<AccessibilityNodeInfo>()
         instrumentation.uiAutomation.rootInActiveWindow?.let(pending::addLast)
         while (pending.isNotEmpty()) {

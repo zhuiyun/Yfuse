@@ -3,6 +3,7 @@ package com.yfuse.windows
 import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.ThemeMode
+import com.yfuse.desktop.DesktopLibrary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ internal class WinController(
 ) {
     val ycore = YCoreNativeBridge.probeAndLoad()
     val emby = WinEmbyClient()
+    val library = DesktopLibrary(scope, emby)
     private val vault = if (smoke) TestSessionVault() else WindowsVault
     private val cloud = WinDucklog(vault = vault)
     private val playback = WinPlayback(emby, cloud)
@@ -101,6 +103,7 @@ internal class WinController(
     fun navigate(dest: Tab, root: Boolean = false, add: Boolean = false) {
         if (!ready) return
         show(null)
+        if (dest == Tab.Library && root) library.open(null)
         previous = nextTrail(previous, tab, dest, root)
         openForm = add
         tab = dest
@@ -112,6 +115,10 @@ internal class WinController(
     }
 
     fun back() {
+        if (tab == Tab.Library && library.destination != null) {
+            library.back()
+            return
+        }
         val destination = previous.lastOrNull() ?: return
         previous = previous.dropLast(1)
         openForm = false
@@ -242,6 +249,7 @@ internal class WinController(
 
     fun select(id: String?) {
         if (id != null && data.servers.none { it.id == id }) return
+        library.clear()
         detailJob?.cancel()
         detail = null
         episodes = emptyList()
@@ -333,8 +341,9 @@ internal class WinController(
         browseJob?.cancel()
         requests.next()
         loading = false
-        val server = data.active ?: return
+        val server = data.active ?: run { library.clear(); return }
         browse()
+        library.refresh(server)
         countMedia(server)
         val listVersion = favoriteVersion
         infoJob =
@@ -586,6 +595,7 @@ internal class WinController(
         playJob?.cancelAndJoin()
         pairJob?.cancelAndJoin()
         cloudJob?.cancelAndJoin()
+        library.clear()
         infoJob?.cancelAndJoin()
         browseJob?.cancelAndJoin()
         detailJob?.cancelAndJoin()
