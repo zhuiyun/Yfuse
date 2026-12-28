@@ -4,6 +4,11 @@ import com.yfuse.core.designsystem.AccessibilityOptions
 import com.yfuse.core.designsystem.GlassStyle
 import com.yfuse.core.designsystem.ThemeMode
 import com.yfuse.desktop.DesktopLibrary
+import com.yfuse.desktop.posterSizes
+import com.yfuse.desktop.ServerAccess
+import com.yfuse.desktop.sameSession
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -48,10 +53,19 @@ internal fun WinAppSnapshot.serverLists(
 internal class WinController(
     private val scope: CoroutineScope,
     private val smoke: Boolean = false,
+    val emby: WinEmbyClient = WinEmbyClient(),
 ) {
     val ycore = YCoreNativeBridge.probeAndLoad()
-    val emby = WinEmbyClient()
     val library = DesktopLibrary(scope, emby)
+    private val access = androidx.compose.runtime.mutableStateMapOf<String, ServerAccess>()
+
+    fun accessFor(server: WinServerConfig): ServerAccess =
+        if (server.accessToken.isBlank()) ServerAccess.Missing else access[server.id] ?: ServerAccess.Unknown
+
+    fun refreshServers() {
+        if (!smoke) data.servers.filterNot { server -> server.sameSession(counting[server.id]) }.forEach(::countMedia)
+    }
+    var serverFormMessage by mutableStateOf("")
     private val vault = if (smoke) TestSessionVault() else WindowsVault
     private val cloud = WinDucklog(vault = vault)
     private val playback = WinPlayback(emby, cloud)
@@ -96,6 +110,15 @@ internal class WinController(
     var showFeature: Boolean
         get() = appearance.showFeature
         set(value) { appearance = appearance.copy(showFeature = value) }
+    var posterNames: Boolean
+        get() = appearance.posterNames
+        set(value) { appearance = appearance.copy(posterNames = value) }
+    var posterRatingBadge: Boolean
+        get() = appearance.posterRatingBadge
+        set(value) { appearance = appearance.copy(posterRatingBadge = value) }
+    var posterWatchedBadge: Boolean
+        get() = appearance.posterWatchedBadge
+        set(value) { appearance = appearance.copy(posterWatchedBadge = value) }
     var openForm by mutableStateOf(false)
     var previous by mutableStateOf<List<Tab>>(emptyList())
         private set
@@ -127,7 +150,7 @@ internal class WinController(
 
     var items by mutableStateOf<List<WinMediaItem>>(emptyList())
     var total by mutableStateOf(0)
-    var query by mutableStateOf("")
+    val recentSearches = com.yfuse.desktop.DesktopSearchHistory()
     var loading by mutableStateOf(false)
     var connecting by mutableStateOf(false)
     var savingError by mutableStateOf(false)
@@ -150,8 +173,6 @@ internal class WinController(
     private var authVersion = 0L
     private var favoriteVersion = 0L
     private var nextStart = 0
-    var searchTerm by mutableStateOf("")
-        private set
     private val cloudLock = Mutex()
     private var writer = startWriter()
 
@@ -230,17 +251,28 @@ internal class WinController(
     ) {
         if (connecting) return
         connecting = true
+        serverFormMessage = ""
         task {
             try {
                 val url = WinEmbyClient.normalizeBaseUrl(raw)
                 require(!url.startsWith("http:") || insecure) { "请确认允许通过 HTTP 发送凭据" }
                 status = "正在验证账号…"
                 val result = emby.authenticate(name, url, user, pass, kind, data.deviceId)
-                val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId }
-                val server = result.copy(id = previous?.id ?: result.id)
+                val previous = data.servers.find { it.baseUrl == url && it.userId == result.userId && it.serverKind == kind }
+                val server = result.copy(
+                    id = previous?.id ?: result.id,
+                    iconEmoji = previous?.iconEmoji,
+                    iconTint = previous?.iconTint,
+                )
                 withContext(Dispatchers.IO) { vault.put("server:${server.id}", server.accessToken) }
+                access[server.id] = ServerAccess.Available
                 change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
                 select(server.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                serverFormMessage = if ((e as? ApiProblem)?.status == 401) "用户名或密码错误，请检查后重试。" else e.description()
+                status = serverFormMessage
             } finally {
                 connecting = false
             }
@@ -254,8 +286,7 @@ internal class WinController(
         detail = null
         episodes = emptyList()
         calendar = emptyList()
-        query = ""
-        searchTerm = ""
+        recentSearches.clear()
         items = emptyList()
         total = 0
         nextStart = 0
@@ -285,20 +316,26 @@ internal class WinController(
             items = emptyList()
             nextStart = 0
             total = 0
-            searchTerm = query.trim()
         }
         loading = true
         status = "正在读取 ${server.name}…"
         browseJob =
             task {
                 try {
-                    check(server.accessToken.isNotEmpty()) { "请重新登录该服务器" }
-                    val result = emby.browse(server, searchTerm, nextStart)
+                    check(server.accessToken.isNotBlank()) { "缺少服务器授权，请重新登录" }
+                    val result = emby.browse(server, start = nextStart)
                     if (!requests.accepts(ticket, server.id, data.active?.id)) return@task
+                    access[server.id] = ServerAccess.Available
                     items = (items + result.items).distinctBy { it.key }
                     nextStart += result.items.size
                     total = if (result.items.isEmpty()) nextStart else result.total
-                    status = "${server.name}  ·  ${items.size} / $total 部"
+                    status = ""
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!requests.accepts(ticket, server.id, data.active?.id) || !server.sameSession(data.active)) return@task
+                    access[server.id] = e.serverAccess()
+                    status = e.description()
                 } finally {
                     if (requests.accepts(ticket, server.id, data.active?.id)) loading = false
                 }
@@ -307,14 +344,23 @@ internal class WinController(
 
     val hasMore get() = nextStart < total
 
-    private val counting = mutableSetOf<String>()
+    private val counting = mutableMapOf<String, WinServerConfig>()
+    private val serverChecks = Semaphore(3)
 
     fun countMedia(server: WinServerConfig) {
-        if (!counting.add(server.id)) return
+        if (server.accessToken.isBlank() || server.sameSession(counting[server.id])) return
+        counting[server.id] = server
+        if (access[server.id] != ServerAccess.Refused) access[server.id] = ServerAccess.Checking
         task {
             try {
-                val movies = emby.browse(server, type = "Movie", limit = 1).total
-                val shows = emby.browse(server, type = "Series", limit = 1).total
+                val (movies, shows) = serverChecks.withPermit {
+                    if (!server.sameSession(data.servers.find { it.id == server.id })) return@task
+                    emby.browse(server, type = "Movie", limit = 1).total to
+                        emby.browse(server, type = "Series", limit = 1).total
+                }
+                if (!server.sameSession(data.servers.find { it.id == server.id })) return@task
+                access[server.id] = ServerAccess.Available
+                if (server.movies == movies && server.series == shows) return@task
                 change { d ->
                     d.copy(
                         servers =
@@ -329,9 +375,11 @@ internal class WinController(
                 }
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (tab == Tab.Servers) status = "${server.name} · ${error.description()}"
+                if (server.sameSession(data.servers.find { it.id == server.id }) &&
+                    access[server.id] == ServerAccess.Checking
+                ) access[server.id] = error.serverAccess()
             } finally {
-                counting.remove(server.id)
+                if (counting[server.id] === server) counting.remove(server.id)
             }
         }
     }
@@ -342,6 +390,12 @@ internal class WinController(
         requests.next()
         loading = false
         val server = data.active ?: run { library.clear(); return }
+        if (server.accessToken.isBlank()) {
+            library.clear()
+            items = emptyList()
+            status = "缺少服务器授权，请重新登录"
+            return
+        }
         browse()
         library.refresh(server)
         countMedia(server)
@@ -618,4 +672,10 @@ internal class WinController(
         cloud.close()
         return true
     }
+}
+
+internal fun Throwable.serverAccess(): ServerAccess = when ((this as? ApiProblem)?.status) {
+    401 -> ServerAccess.Refused
+    403 -> ServerAccess.Forbidden
+    else -> ServerAccess.Unavailable
 }

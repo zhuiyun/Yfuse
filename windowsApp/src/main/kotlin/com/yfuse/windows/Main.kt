@@ -1,6 +1,5 @@
 package com.yfuse.windows
 
-import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.liveStatus
 import com.yfuse.core.designsystem.PlayerSurfaceColors
@@ -14,7 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,18 +27,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -47,13 +41,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.yfuse.core.designsystem.GlassSearchField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.CompositionLocalProvider
-import com.yfuse.desktop.DesktopLibraryPage
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppBackdrop
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -177,7 +169,10 @@ fun main() =
 internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
     YfuseTheme(
         dark = app.themeMode.resolveDark(isSystemInDarkTheme()),
-        accessibility = app.accessibility,
+        accessibility = if (app.playing) app.accessibility.copy(reduceMotion = true) else app.accessibility,
+        particleActive = !app.playing,
+        motionTheme = com.yfuse.core.designsystem.MotionTheme.entries.firstOrNull { it.name == app.data.appearance.motionTheme }
+            ?: com.yfuse.core.designsystem.MotionTheme.Classic,
         glassStyle = app.glassStyle,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -187,15 +182,16 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                 LocalWideWindow provides wide,
                 androidx.compose.material3.LocalContentColor provides LocalPalette.current.text,
             ) {
-                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                val split = wide && (maxWidth >= 1040.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.25f)
+                val sideDetail = split && app.tab !in settingsPages && app.detail != null
+                AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop), imageUri = app.data.appearance.wallpaper) {
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
-                            .padding(horizontal = if (wide) 20.dp else 0.dp, vertical = 10.dp)
+                            .padding(horizontal = if (wide && app.tab !in settingsPages) 18.dp else 0.dp, vertical = 10.dp)
                             .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val settings = app.tab in settingsPages
-                        if (!settings) PageHeader(app, mark)
                         if (app.savingError) {
                             Row(
                                 Modifier.fillMaxWidth().glass(16).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -213,24 +209,24 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                             }
                             !app.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             settings -> PersonalCenter(app)
-                            else -> Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(app.tab)) {
-                                key(app.tab) {
-                                    when (app.tab) {
-                                        Tab.Library -> DesktopLibraryPage(app)
+                            else -> com.yfuse.desktop.DesktopBrowser(
+                                app, split, sideDetail,
+                                header = { page, divided -> PageHeader(app, mark, page, divided) },
+                                content = { page ->
+                                    when (page) {
                                         Tab.Home, Tab.Discover -> Showcase(app)
                                         Tab.History -> Watching(app)
-                                        Tab.Calendar -> CalendarPane(app)
-                                        Tab.Servers -> Servers(app)
-                                        Tab.Search -> SearchPane(app)
-                                        else -> error("Unhandled page: ${app.tab}")
+                                        Tab.Servers -> com.yfuse.desktop.DesktopServerCatalog(app)
+                                        else -> error("Unhandled page: $page")
                                     }
-                                }
-                            }
+                                },
+                                detail = { Detail(app, it, inline = true) },
+                            )
                         }
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
-                app.detail?.let { Detail(app, it) }
+                if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
             }
         }
     }
@@ -316,6 +312,7 @@ internal fun Progress(entry: WinHistoryEntry) {
 private fun Detail(
     app: WinController,
     item: WinMediaItem,
+    inline: Boolean = false,
 ) {
     val history = app.data.history.firstOrNull { it.key == item.key }
     val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
@@ -323,7 +320,7 @@ private fun Detail(
     val favorite = app.data.favorites.any { it.matches(item) }
     val later = app.data.watchlist.any { it.matches(item) }
     val dismiss = { app.show(null) }
-    com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp) {
+    val content: @Composable ColumnScope.() -> Unit = {
         com.yfuse.core.designsystem.OverlayHeader(
             title = item.title,
             subtitle = item.facts().ifBlank { null },
@@ -442,7 +439,7 @@ private fun Detail(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = dismiss) { Text("关闭") }
+            if (!inline) TextButton(onClick = dismiss) { Text("关闭") }
             if (!item.isSeries && (history != null || item.positionMs > 0)) {
                 TextButton(enabled = app.ycore.loaded && !app.playing, onClick = { app.play(item, true) }) { Text("从头播放") }
             }
@@ -457,6 +454,11 @@ private fun Detail(
                 }
             }
         }
+    }
+    if (inline) {
+        Column(Modifier.fillMaxSize().padding(vertical = 4.dp), content = content)
+    } else {
+        com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp, content = content)
     }
 }
 

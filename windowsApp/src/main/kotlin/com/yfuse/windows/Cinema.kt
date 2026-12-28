@@ -202,7 +202,7 @@ internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
     var index by remember(slides.map { it.key }) { mutableStateOf(0) }
     val heroInteraction = remember { MutableInteractionSource() }
     val heroHovered by heroInteraction.collectIsHoveredAsState()
-    val reducedMotion = app.accessibility.reduceMotion
+    val reducedMotion = app.playing || app.accessibility.reduceMotion
 
     LaunchedEffect(slides.map { it.key }, heroHovered, reducedMotion) {
         if (slides.size > 1 && !heroHovered && !reducedMotion) {
@@ -218,7 +218,7 @@ internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(324.dp)
+            .height(if (app.tab == Tab.Library) 254.dp else 324.dp)
             .glass(26, highlighted = heroHovered)
             .hoverable(heroInteraction),
     ) {
@@ -452,7 +452,7 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
             .clip(RoundedCornerShape(14.dp))
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .pressable(focusShape = RoundedCornerShape(14.dp), onClickLabel = "查看详情") { app.show(item) },
+            .pressable(focusShape = RoundedCornerShape(14.dp), onClickLabel = "查看 ${item.title} 的详情") { app.show(item) },
     ) {
         Box(
             Modifier
@@ -482,7 +482,17 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
                     }
                 }
             }
-            if (item.played) {
+            if (app.posterRatingBadge && item.rating != null) {
+                Text(
+                    "%.1f".format(java.util.Locale.ROOT, item.rating),
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .clip(CircleShape).background(PlayerSurfaceColors.Scrim.copy(alpha = 0.82f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = com.yfuse.core.designsystem.AppTypography.caption.strong.copy(fontFeatureSettings = "tnum"),
+                    color = Color.White,
+                )
+            }
+            if (app.posterWatchedBadge && (item.played || item.unplayed != null)) {
                 Row(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -494,28 +504,34 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(AppIcons.Check, null, Modifier.size(11.dp), tint = Brand.Online)
-                    Text("已看", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    if (item.played) Icon(AppIcons.Check, null, Modifier.size(11.dp), tint = Brand.Online)
+                    Text(
+                        if (item.played) "已看" else item.unplayed.toString(),
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    )
                 }
             }
         }
-        Text(
-            item.title,
-            Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            item.facts(),
-            Modifier.padding(horizontal = 2.dp),
-            color = muted,
-            fontSize = 12.sp,
-            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (app.posterNames) {
+            Text(
+                item.title,
+                Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                item.facts(),
+                Modifier.padding(horizontal = 2.dp),
+                color = muted,
+                fontSize = 12.sp,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (remove != null) {
             TextButton(onClick = remove, enabled = item.key !in app.pending) { Text("移除") }
         }

@@ -17,6 +17,8 @@ data class WinServerConfig(
     val movies: Int? = null,
     val series: Int? = null,
     val deviceId: String = "",
+    val iconEmoji: String? = null,
+    val iconTint: Long? = null,
 ) {
     override fun toString() = "WinServerConfig($id, $serverKind)"
 }
@@ -44,6 +46,8 @@ data class WinMediaItem(
     val introStart: Long? = null,
     val introEnd: Long? = null,
     val creditsStart: Long? = null,
+    val rating: Double? = null,
+    val unplayed: Int? = null,
 ) {
     val key get() = "$serverId:$id"
     val isEpisode get() = type == "Episode"
@@ -113,6 +117,11 @@ data class WinAppearance(
     val largeText: Boolean = false,
     val posterWidth: Int = 151,
     val showFeature: Boolean = true,
+    val wallpaper: String? = null,
+    val motionTheme: String = "Classic",
+    val posterNames: Boolean = true,
+    val posterRatingBadge: Boolean = true,
+    val posterWatchedBadge: Boolean = true,
 )
 
 @Serializable

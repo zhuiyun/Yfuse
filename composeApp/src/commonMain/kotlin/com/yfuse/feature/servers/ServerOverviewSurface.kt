@@ -9,9 +9,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.glassRibbon
 
@@ -51,4 +53,14 @@ internal fun Modifier.serverOverviewSurface(
         .glassRibbon(enabled = isCurrent)
         .floatingLight(AppShapes.card, isCurrent, accent.accent, 0.20f)
         .border(borderWidth, borderColor, AppShapes.card)
+}
+
+@Composable
+internal fun AddServerAction(onAdd: () -> Unit) {
+    PrimaryToolbarPill(
+        icon = AppIcons.Add,
+        label = "添加服务器",
+        contentDescription = "添加服务器",
+        onClick = onAdd,
+    )
 }

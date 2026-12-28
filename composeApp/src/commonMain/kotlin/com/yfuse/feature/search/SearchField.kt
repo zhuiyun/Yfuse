@@ -32,13 +32,14 @@ internal fun SearchField(
     motion: Modifier = Modifier,
     iconMotion: Modifier = Modifier,
     loading: Boolean = false,
+    label: String = "搜索电影、剧集、演员",
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     GlassSearchField(
         value = query,
         selectRequest = selectRequest,
         onValueChange = onQueryChange,
-        label = "搜索电影、剧集、演员",
+        label = label,
         onClear = onClear,
         onSubmit = {
             onSubmit()

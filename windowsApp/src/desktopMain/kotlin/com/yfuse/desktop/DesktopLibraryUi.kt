@@ -28,6 +28,7 @@ import com.yfuse.core.designsystem.*
 import com.yfuse.feature.library.LibraryCategoryTile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun LibraryShortcuts(app: DesktopController, server: DesktopServerConfig) {
@@ -49,21 +50,42 @@ internal fun LibraryShortcuts(app: DesktopController, server: DesktopServerConfi
         )
     }
     Column(Modifier.fillMaxWidth().testTag("library-categories")) {
-        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            item("favorites") {
-                Shortcut(Shelf("我的收藏", ShelfKind.Favorites), AppIcons.Heart, favorites.firstOrNull(), "${favorites.size} 部")
+        val scope = rememberCoroutineScope()
+        fun page(direction: Int) {
+            val info = state.layoutInfo
+            val step = (info.visibleItemsInfo.size - 1).coerceAtLeast(1)
+            val next = (state.firstVisibleItemIndex + step * direction).coerceIn(0, (info.totalItemsCount - 1).coerceAtLeast(0))
+            scope.launch { state.scrollToItem(next) }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                item("favorites") {
+                    Shortcut(Shelf("我的收藏", ShelfKind.Favorites), AppIcons.Heart, favorites.firstOrNull(), "${favorites.size} 部")
+                }
+                item("later") {
+                    Shortcut(Shelf("稍后观看", ShelfKind.Later), AppIcons.Bookmark, later.firstOrNull(), "${later.size} 部")
+                }
+                items(directory.sections, key = { "library:" + it.id }) { section ->
+                    Shortcut(
+                        Shelf(section.title, ShelfKind.Library, section.id), AppIcons.TabLibrary,
+                        section.preview.firstOrNull(), section.total?.let { "$it 部" } ?: if (section.failed) "点击重试" else null,
+                    )
+                }
+                item("playlists") {
+                    Shortcut(Shelf("播放列表", ShelfKind.Playlists), AppIcons.TabLibrary, null, null)
+                }
             }
-            item("later") {
-                Shortcut(Shelf("稍后观看", ShelfKind.Later), AppIcons.Bookmark, later.firstOrNull(), "${later.size} 部")
-            }
-            items(directory.sections, key = { "library:" + it.id }) { section ->
-                Shortcut(
-                    Shelf(section.title, ShelfKind.Library, section.id), AppIcons.TabLibrary,
-                    section.preview.firstOrNull(), section.total?.let { "$it 部" } ?: if (section.failed) "点击重试" else null,
+            if (state.canScrollBackward) {
+                GlassToolbarIconButton(
+                    AppIcons.ChevronLeft, "上一组分类", { page(-1) },
+                    modifier = Modifier.align(Alignment.CenterStart), standalone = true,
                 )
             }
-            item("playlists") {
-                Shortcut(Shelf("播放列表", ShelfKind.Playlists), AppIcons.TabLibrary, null, null)
+            if (state.canScrollForward) {
+                GlassToolbarIconButton(
+                    AppIcons.ChevronRight, "下一组分类", { page(1) },
+                    modifier = Modifier.align(Alignment.CenterEnd), standalone = true,
+                )
             }
         }
         HorizontalScrollbar(rememberScrollbarAdapter(state), Modifier.fillMaxWidth().height(9.dp))
@@ -225,21 +247,19 @@ internal fun DesktopLibraryPage(app: DesktopController) {
     val server = app.data.active
     val recent = app.data.recent().filter { server == null || it.serverId == server.id }
     val grid = rememberLazyGridState()
-    LaunchedEffect(server?.id, app.searchTerm) { grid.scrollToItem(0) }
+    LaunchedEffect(server?.id) { grid.scrollToItem(0) }
     val shelf = app.library.destination
     if (server != null && shelf != null) {
         key(server.id, shelf, app.library.revision) { ShelfGrid(app, server, shelf) }
         return
     }
     if (server == null && recent.isEmpty() && app.items.isEmpty()) {
-        com.yfuse.core.designsystem.PageHint(
-            title = "连接你的媒体库", text = "添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。",
-            icon = AppIcons.TabLibrary, modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
-            actionLabel = "添加服务器", onAction = { app.navigate(DesktopTab.Servers, add = true) },
-        )
+        Box(Modifier.fillMaxWidth().padding(vertical = Dimens.space.xxl), contentAlignment = Alignment.Center) {
+            com.yfuse.feature.library.LibraryConnectPrompt { app.navigate(DesktopTab.Servers, add = true) }
+        }
         return
     }
-    val home = server != null && app.searchTerm.isBlank()
+    val home = server != null
     val sections = app.library.sections.filter { it.preview.isNotEmpty() || it.failed }
     val hasShelves = home && sections.any { it.preview.isNotEmpty() }
     Box(Modifier.fillMaxSize()) {
@@ -251,7 +271,7 @@ internal fun DesktopLibraryPage(app: DesktopController) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (app.showFeature && app.searchTerm.isBlank() && app.items.isNotEmpty()) {
+            if (app.showFeature && app.items.isNotEmpty()) {
                 val slides = app.items.take(6)
                 item(span = { GridItemSpan(maxLineSpan) }) { LibraryFeature(app, slides) }
             }
@@ -268,7 +288,7 @@ internal fun DesktopLibraryPage(app: DesktopController) {
                     }
                 }
             }
-            if (app.searchTerm.isBlank() && recent.isNotEmpty()) {
+            if (recent.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +319,7 @@ internal fun DesktopLibraryPage(app: DesktopController) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        if (app.searchTerm.isBlank()) "最近入库" else "搜索结果 · ${app.searchTerm}",
+                        "最近入库",
                         maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

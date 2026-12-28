@@ -1,6 +1,5 @@
 package com.yfuse.macos
 
-import com.yfuse.core.designsystem.contentHandoff
 import com.yfuse.core.designsystem.motionAwareAnimateContentSize
 import com.yfuse.core.designsystem.liveStatus
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,11 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -84,7 +78,6 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.yfuse.desktop.DesktopLibraryPage
 import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppBackdrop
 import com.yfuse.core.designsystem.AppIcons
@@ -241,47 +234,24 @@ internal fun DesktopHome(
                             }
                             !app.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             settings -> PersonalCenter(app)
-                            else -> DesktopBrowser(app, mark, split, sideDetail)
+                            else -> com.yfuse.desktop.DesktopBrowser(
+                                app, split, sideDetail,
+                                header = { page, divided -> PageHeader(app, mark, page, divided) },
+                                content = { page ->
+                                    when (page) {
+                                        Tab.Home, Tab.Discover -> Showcase(app)
+                                        Tab.History -> Watching(app)
+                                        Tab.Servers -> ServerCatalog(app)
+                                        else -> error("Unhandled page: $page")
+                                    }
+                                },
+                                detail = { Detail(app, it, inline = true) },
+                            )
                         }
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
                 if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DesktopBrowser(app: MacController, mark: ImageBitmap, split: Boolean, sideDetail: Boolean) {
-    val calendar = app.tab == Tab.Calendar && split && !sideDetail
-    val page = if (calendar) Tab.History else app.tab
-    val divided = calendar || sideDetail
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(
-            Modifier.weight(if (divided) .45f else 1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (page != Tab.Calendar && page != Tab.Search) PageHeader(app, mark, page, divided)
-            Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(page), contentAlignment = Alignment.TopCenter) {
-                key(page) {
-                    when (page) {
-                        Tab.Library -> DesktopLibraryPage(app)
-                        Tab.Home, Tab.Discover -> Showcase(app)
-                        Tab.History -> Watching(app)
-                        Tab.Calendar -> CalendarPane(app)
-                        Tab.Servers -> ServerCatalog(app)
-                        Tab.Search -> SearchPane(app)
-                        else -> error("Unhandled page: $page")
-                    }
-                }
-            }
-        }
-        if (divided) {
-            Box(Modifier.width(1.dp).fillMaxHeight().background(LocalPalette.current.border))
-            Box(Modifier.weight(.55f).fillMaxHeight()) {
-                if (calendar) CalendarPane(app)
-                else app.detail?.let { key(it.key) { Detail(app, it, inline = true) } }
             }
         }
     }

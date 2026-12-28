@@ -149,7 +149,6 @@ import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.feature.history.rememberPlaybackHistoryRows
-import com.yfuse.feature.servers.AddServerAction
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
@@ -338,12 +337,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                             ) {
                                 when {
                                     state.currentServer == null && access.canManageServers ->
-                                        PageHint(
-                                            title = "连接你的媒体库",
-                                            text = "添加服务器后，就能在这里浏览影片和剧集。",
-                                            icon = AppIcons.TabLibrary,
-                                            actionContent = { AddServerAction(component.onAddServer) },
-                                        )
+                                        LibraryConnectPrompt(component.onAddServer)
                                     state.currentServer == null ->
                                         PageHint(
                                             "当前资料没有可用服务器，请由家长关联",

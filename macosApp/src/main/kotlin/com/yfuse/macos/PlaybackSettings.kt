@@ -1,5 +1,7 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.SettingsGroup
+
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState

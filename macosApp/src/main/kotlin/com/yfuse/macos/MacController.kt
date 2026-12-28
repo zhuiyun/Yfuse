@@ -1,6 +1,9 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.ServerAccess
+import com.yfuse.desktop.sameSession
 import com.yfuse.desktop.DesktopLibrary
+import com.yfuse.desktop.posterSizes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -160,7 +163,7 @@ internal class MacController(
 
     var items by mutableStateOf<List<MacMediaItem>>(emptyList())
     var total by mutableStateOf(0)
-    var query by mutableStateOf("")
+    val recentSearches = com.yfuse.desktop.DesktopSearchHistory()
     var loading by mutableStateOf(false)
     var connecting by mutableStateOf(false)
     var savingError by mutableStateOf(false)
@@ -189,8 +192,6 @@ internal class MacController(
     private var authVersion = 0L
     private var favoriteVersion = 0L
     private var nextStart = 0
-    var searchTerm by mutableStateOf("")
-        private set
     private val cloudLock = Mutex()
     private var writer = startWriter()
 
@@ -307,8 +308,7 @@ internal class MacController(
         detail = null
         episodes = emptyList()
         calendar = emptyList()
-        query = ""
-        searchTerm = ""
+        recentSearches.clear()
         items = emptyList()
         total = 0
         nextStart = 0
@@ -339,7 +339,6 @@ internal class MacController(
             items = emptyList()
             nextStart = 0
             total = 0
-            searchTerm = query.trim()
         }
         loading = true
         status = "正在读取 ${server.name}…"
@@ -347,7 +346,7 @@ internal class MacController(
             task {
                 try {
                     check(server.accessToken.isNotBlank()) { "缺少服务器授权，请从云端恢复或登录" }
-                    val result = emby.browse(server, searchTerm, nextStart)
+                    val result = emby.browse(server, start = nextStart)
                     if (!requests.accepts(ticket, server.id, data.active?.id)) return@task
                     access[server.id] = ServerAccess.Available
                     items = (items + result.items).distinctBy { it.key }
@@ -806,7 +805,7 @@ internal class MacController(
                     library.clear()
                     access.clear()
                     items = emptyList()
-                    query = ""
+                    recentSearches.clear()
                     change { outcome.snapshot }
                     accountState = accountService.state
                     status = (accountState as? MacAccountState.SignedIn)?.message ?: "已从云端恢复"

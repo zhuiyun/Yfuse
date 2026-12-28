@@ -1,5 +1,6 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.ServerAccess
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.model.SavedServer
 import com.yfuse.core.model.ServersData

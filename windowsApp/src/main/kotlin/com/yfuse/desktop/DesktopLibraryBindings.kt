@@ -14,7 +14,7 @@ internal typealias DesktopHistoryEntry = WinHistoryEntry
 internal typealias DesktopTab = Tab
 
 internal fun Throwable.libraryMessage() = description()
-internal fun DesktopController.needsLogin(server: DesktopServerConfig) = server.accessToken.isBlank()
+internal fun DesktopController.needsLogin(server: DesktopServerConfig) = accessFor(server).needsSignIn
 
 @Composable
 internal fun LibraryArtwork(app: DesktopController, item: DesktopMediaItem, modifier: Modifier) =
@@ -28,3 +28,7 @@ internal fun LibraryRecentCard(app: DesktopController, item: DesktopHistoryEntry
 
 @Composable
 internal fun LibraryFeature(app: DesktopController, items: List<DesktopMediaItem>) = Feature(app, items)
+
+internal fun DesktopHistoryEntry.lastWatchedDay() = day()
+internal fun DesktopServerConfig.resourceCounts() = counts()
+internal fun newCalendarEntry(title: String, episode: String, date: String) = calendarEntry(title, episode, date)

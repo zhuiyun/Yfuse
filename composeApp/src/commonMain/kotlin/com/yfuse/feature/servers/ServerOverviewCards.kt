@@ -40,7 +40,6 @@ import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.PrimaryToolbarPill
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.dialogControlAnchor
@@ -411,13 +410,3 @@ internal fun connectionLabel(health: ServerHealth?): String =
  */
 internal fun latencyLabel(health: ServerHealth?): String =
     health?.latencyMs?.let { "${health.latencySeverity.label} · $it ms" } ?: "延迟 · 未测速"
-
-@Composable
-internal fun AddServerAction(onAdd: () -> Unit) {
-    PrimaryToolbarPill(
-        icon = AppIcons.Add,
-        label = "添加服务器",
-        contentDescription = "添加服务器",
-        onClick = onAdd,
-    )
-}

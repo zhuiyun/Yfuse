@@ -571,5 +571,7 @@ internal fun JsonObject.toItem(serverId: String): WinMediaItem {
         chapter("IntroStart"),
         chapter("IntroEnd"),
         chapter("CreditsStart"),
+        str("CommunityRating")?.toDoubleOrNull()?.takeIf { it in 0.0..10.0 },
+        data.long("UnplayedItemCount")?.takeIf { it in 1..Int.MAX_VALUE }?.toInt(),
     )
 }

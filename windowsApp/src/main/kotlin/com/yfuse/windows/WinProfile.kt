@@ -60,8 +60,8 @@ internal fun PersonalCenter(app: WinController) {
                         }
                         if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.liveStatus())
                         when (page) {
-                            Tab.Playback, Tab.Ducklog -> Servers(app)
-                            Tab.Appearance -> AppearancePane(app)
+                            Tab.Playback, Tab.Ducklog -> ServiceSettings(app)
+                            Tab.Appearance -> com.yfuse.desktop.DesktopAppearancePane(app)
                             else -> ProfileDetail(app, page)
                         }
                     }
@@ -157,56 +157,6 @@ private fun SettingsIndex(app: WinController, library: PersonalLibraryState) {
         VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
 }
-
-internal val posterSizes = listOf(125, 151, 188)
-
-@Composable
-private fun AppearancePane(app: WinController) {
-    val scroll = rememberScrollState()
-    val options = app.accessibility
-    val spacing = Arrangement.spacedBy(10.dp)
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.verticalScroll(scroll).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = spacing) {
-                    Text("外观", style = AppTypography.section.strong)
-                    SettingSegmentControl(ThemeMode.entries.map { it.label }, app.themeMode.ordinal, false) {
-                        app.themeMode = ThemeMode.entries[it]
-                    }
-                    Text("玻璃材质", style = AppTypography.body.medium)
-                    SettingSegmentControl(GlassStyle.entries.map { it.label }, app.glassStyle.ordinal, false) {
-                        app.glassStyle = GlassStyle.entries[it]
-                    }
-                }
-                SettingsDivider()
-                SwitchRow("降低透明度", options.reduceTransparency, embedded = true) {
-                    app.accessibility = options.copy(reduceTransparency = it)
-                }
-                SettingsDivider()
-                SwitchRow("减弱动态效果", options.reduceMotion, embedded = true) {
-                    app.accessibility = options.copy(reduceMotion = it, reduceMotionByUser = it)
-                }
-                SettingsDivider()
-                SwitchRow("大号文字", options.largeText, embedded = true) {
-                    app.accessibility = options.copy(largeText = it)
-                }
-            }
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = spacing) {
-                    Text("海报大小", style = AppTypography.section.strong)
-                    SettingSegmentControl(listOf("紧凑", "标准", "宽松"), posterSizes.indexOf(app.posterWidth), false) {
-                        app.posterWidth = posterSizes[it]
-                    }
-                }
-                SettingsDivider()
-                SwitchRow("显示焦点图", app.showFeature, embedded = true) { app.showFeature = it }
-            }
-            Text("外观偏好保存在这台电脑上。", color = muted, style = AppTypography.caption.regular)
-        }
-        VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
-    }
-}
-
 
 @Composable
 internal fun ProfileDetail(app: WinController, page: Tab) {

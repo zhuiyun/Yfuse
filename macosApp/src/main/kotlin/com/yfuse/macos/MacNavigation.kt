@@ -1,34 +1,26 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.ServerAccess
 import com.yfuse.desktop.DesktopPageHeader
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.yfuse.core.designsystem.AppTypography
-import com.yfuse.core.designsystem.Dimens
 import androidx.compose.foundation.HorizontalScrollbar
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yfuse.app.BottomNavigationDock
 import com.yfuse.app.NavigationTab
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.BackdropState
-import com.yfuse.core.designsystem.GlassSearchField
 
 internal enum class Tab(val label: String) {
     Library("媒体库"), Home("首页"), History("观看"), Servers("服务器与来源"), Profile("我的与设置"),
@@ -97,7 +89,7 @@ internal fun PageHeader(app: MacController, mark: androidx.compose.ui.graphics.I
         server = srv?.name?.takeUnless { divided },
         loading = app.loading,
         openServers = { app.navigate(Tab.Servers) },
-        refresh = { app.query = ""; app.refresh(); app.sync() },
+        refresh = { app.refresh(); app.sync() },
     ) {
         if (page == Tab.Servers) {
             com.yfuse.core.designsystem.GlassToolbarCluster {
@@ -180,55 +172,9 @@ internal fun Watching(app: MacController) {
 }
 
 @Composable
-internal fun SearchPane(app: MacController) {
-    var term by remember { mutableStateOf(app.query) }
-    fun submit() {
-        app.query = term.trim()
-        app.browse()
-        app.navigate(Tab.Library, root = true)
-    }
-    Column(
-        Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = Dimens.pageHorizontal)
-            .semantics { heading(); contentDescription = Tab.Search.label },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (app.previous.isNotEmpty()) IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
-            GlassSearchField(
-                term, { term = it }, "搜索电影、剧集和个人片单", Modifier.weight(1f),
-                onSubmit = { if (app.data.active != null) submit() },
-            )
-            if (app.data.active != null && term.isNotBlank()) TextButton(onClick = { submit() }) { Text("搜索服务器") }
-        }
-        val matches = remember(app.data, term, app.items) {
-            if (term.isBlank()) emptyList() else (app.data.history.map { it.item() } + app.data.watchlist + app.data.favorites + app.items)
-                .distinctBy { it.key }.filter { it.title.contains(term.trim(), true) }
-        }
-        if (term.isBlank()) {
-            Text("试试搜索", style = AppTypography.body.strong)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (sample in listOf("沙丘", "科幻", "悬疑", "动画", "纪录片")) {
-                    com.yfuse.core.designsystem.GlassActionPill(sample, { term = sample }, compact = true)
-                }
-            }
-        }
-        if (matches.isEmpty() && term.isNotBlank()) {
-            EmptyPanel(app, AppIcons.Search, "暂无本地结果",
-                if (app.data.active == null) "连接媒体服务器后还可以搜索完整媒体库。" else "点击「搜索服务器」查找完整媒体库。")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-                items(matches, key = { it.key }) { media ->
-                    EntryRow(media.title, media.facts(), AppIcons.Movie, accent) { app.show(media) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun Showcase(app: MacController) {
     val data = app.data
-    val latest = if (app.searchTerm.isEmpty()) app.items else emptyList()
+    val latest = app.items
     val rails = if (app.tab == Tab.Home) {
         listOf("继续观看" to data.recent().filterNot { it.completed }.map { it.item() },
             "我的收藏" to data.favorites, "想看" to data.watchlist, "最近入库" to latest)

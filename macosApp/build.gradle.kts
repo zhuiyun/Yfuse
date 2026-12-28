@@ -168,7 +168,7 @@ kotlin {
             }
         }
         jvmTest {
-            kotlin.srcDir("src/test/kotlin")
+            kotlin.srcDirs("src/test/kotlin", "../windowsApp/src/desktopTest/kotlin")
             dependencies {
                 implementation(kotlin("test-junit5"))
                 implementation("io.ktor:ktor-client-mock:3.6.3")

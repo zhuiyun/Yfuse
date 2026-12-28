@@ -203,7 +203,7 @@ class ProfileInteractionTest {
             click("关闭")
             click("媒体库")
             find("连接你的媒体库")
-            find("添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。")
+            find("添加服务器后，就能在这里浏览影片和剧集。")
             click("添加服务器")
             find("登录并连接")
             click("关闭")

@@ -93,11 +93,14 @@ core/widget/WidgetNavigation.kt
 core/widget/WidgetSourceContext.kt
 feature/history/WatchingEntrySection.kt
 feature/library/LibraryCategoryTile.kt
+feature/library/LibraryConnectPrompt.kt
 feature/personal/PersonalContentScreen.kt
 @feature/personal/ViewingStatisticsScreen.kt
 @feature/profile/PersonalHomeScreen.kt
 feature/profile/SettingsMaterialEntry.kt
 feature/profile/SettingsPanes.kt
+feature/search/RecentSearches.kt
+feature/search/SearchField.kt
 feature/servers/ServerAddressParsing.kt
 feature/servers/ServerFormFields.kt
 feature/servers/ServerOverviewSurface.kt

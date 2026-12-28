@@ -1,4 +1,4 @@
-package com.yfuse.macos
+package com.yfuse.desktop
 
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.VerticalScrollbar
@@ -16,11 +16,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.*
-import com.yfuse.desktop.DesktopCalendarForm
 import java.time.LocalDate
 
 @Composable
-internal fun CalendarPane(app: MacController) {
+internal fun DesktopCalendarPane(app: DesktopController) {
     val rows = (app.calendar + app.data.calendar).distinctBy { it.id }.sortedBy { it.airDate }
     var source by remember { mutableIntStateOf(0) }
     val filtered = when (source) {
@@ -43,7 +42,7 @@ internal fun CalendarPane(app: MacController) {
             }
             Column(Modifier.weight(1f)) {
                 Text("追剧日历", style = AppTypography.section.strong, modifier = Modifier.semantics { heading() })
-                Text("按本机时间显示", style = AppTypography.caption.regular, color = muted)
+                Text("按本机时间显示", style = AppTypography.caption.regular, color = LocalPalette.current.sub)
             }
             GlassActionPill("追剧管理", { manage = true }, compact = true)
             if (app.data.active != null) {
@@ -79,7 +78,7 @@ internal fun CalendarPane(app: MacController) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${entry.title} · ${entry.episodeLabel}", style = AppTypography.body.strong)
                                 Text(listOf(entry.airDate, entry.platform).filter(String::isNotBlank).joinToString(" · "),
-                                    style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"), color = muted)
+                                    style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"), color = LocalPalette.current.sub)
                             }
                             if (entry.serverId == null) {
                                 TextButton(onClick = {
@@ -98,7 +97,7 @@ internal fun CalendarPane(app: MacController) {
             OverlayHeader("追剧管理", onClose = { manage = false })
             DesktopCalendarForm(
                 onAdd = { title, episode, date ->
-                    val entry = calendarEntry(title, episode, date)
+                    val entry = newCalendarEntry(title, episode, date)
                     app.change { it.copy(calendar = it.calendar + entry) }
                     source = 0
                     selected = null

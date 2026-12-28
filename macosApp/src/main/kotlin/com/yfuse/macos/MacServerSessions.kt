@@ -1,17 +1,7 @@
 package com.yfuse.macos
 
 import com.yfuse.core.model.SavedServer
-
-internal enum class ServerAccess(val label: String) {
-    Unknown("待检查"), Checking("检查中…"), Available("已连接"), Missing("缺少登录授权"),
-    Refused("授权已失效"), Forbidden("没有访问权限"), Unavailable("连接失败");
-
-    val needsSignIn get() = this == Missing || this == Refused
-}
-
-internal fun MacServerConfig.sameSession(other: MacServerConfig?): Boolean =
-    other != null && id == other.id && userId == other.userId && baseUrl == other.baseUrl &&
-        serverKind == other.serverKind && deviceId == other.deviceId && accessToken == other.accessToken
+import com.yfuse.desktop.ServerAccess
 
 internal fun Throwable.serverAccess(): ServerAccess = when ((this as? ApiProblem)?.status) {
     401 -> ServerAccess.Refused

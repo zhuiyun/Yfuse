@@ -51,8 +51,12 @@ class PageMatrixTest {
                     if (app.tab !in settingsPages) {
                         assertTrue(visible.any { node ->
                             node.config.contains(SemanticsProperties.Heading) &&
-                                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == app.tab.label } == true
+                                (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == app.tab.label } == true ||
+                                    (app.tab == Tab.Search && node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("搜索") == true))
                         }, "Missing page heading on $name at $width")
+                    }
+                    if (app.tab == Tab.Search) {
+                        assertTrue(visible.any { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) })
                     }
                     if (name == "series-detail") {
                         // The episode badge and title must both be visible in the same first episode row.
@@ -62,6 +66,7 @@ class PageMatrixTest {
                         val labels = nodes(row).filter {
                             it.boundsInRoot.width > 0 && it.boundsInRoot.height > 0
                         }.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+                        if (width == 1280) assertTrue(row.boundsInRoot.left > width * .42f, "Detail covered library")
                         assertTrue("S1E1" in labels, "Missing first episode number")
                         assertTrue(labels.any { "最后一位乘客" in it }, "Missing first episode title")
                     }
