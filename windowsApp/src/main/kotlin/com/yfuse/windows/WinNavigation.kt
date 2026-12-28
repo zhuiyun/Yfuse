@@ -86,15 +86,14 @@ internal fun PageHeader(app: WinController, mark: androidx.compose.ui.graphics.I
         back = if ((app.previous.isEmpty() || page != app.tab) && shelf == null) null else app::back,
         connected = srv?.let { app.accessFor(it) == ServerAccess.Available },
         server = srv?.name?.takeUnless { divided },
+        serverInHero = shelf == null && app.library.heroActionsVisible,
         loading = app.loading,
         openServers = { app.navigate(Tab.Servers) },
         refresh = { app.refresh(); app.sync() },
     ) {
-        if (page == Tab.Servers) {
+        if (page == Tab.Servers && app.data.servers.isNotEmpty()) {
             com.yfuse.core.designsystem.GlassToolbarCluster {
-                if (app.data.servers.isNotEmpty()) {
-                    com.yfuse.core.designsystem.GlassToolbarIconButton(AppIcons.Refresh, "检查全部服务器", app::refreshServers)
-                }
+                com.yfuse.core.designsystem.GlassToolbarIconButton(AppIcons.Refresh, "检查已有授权的服务器", app::refreshServers)
                 com.yfuse.core.designsystem.GlassToolbarIconButton(
                     AppIcons.Add,
                     "添加服务器",
@@ -128,17 +127,7 @@ internal fun EmptyPanel(app: WinController, icon: ImageVector, title: String, me
 @Composable
 internal fun Watching(app: WinController) {
     var openLink by remember { mutableStateOf(false) }
-    if (openLink) {
-        val dismiss = { openLink = false }
-        com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss) {
-            com.yfuse.core.designsystem.OverlayHeader(
-                title = "打开链接",
-                subtitle = if (!app.ycore.loaded) app.ycore.detail else "粘贴 HTTP 或 HTTPS 视频地址。地址和进度不会保存。",
-                onClose = dismiss,
-            )
-            com.yfuse.feature.profile.StreamLinkField(onDismiss = dismiss, canPlay = app.ycore.loaded && !app.playing, onPlay = app::openLink)
-        }
-    }
+    if (openLink) com.yfuse.desktop.OpenStreamDialog(app) { openLink = false }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         com.yfuse.feature.history.WatchingEntrySection(
             onOpenDiscovery = { app.navigate(Tab.Discover) },
@@ -188,7 +177,7 @@ internal fun Showcase(app: WinController) {
         rails.filter { it.second.isNotEmpty() }.forEach { (title, media) ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = AppTypography.section.strong, modifier = Modifier.semantics { heading() })
+                    com.yfuse.core.designsystem.SectionHeader(title)
                     val row = rememberLazyListState()
                     LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(media, key = { it.key }) { entry ->

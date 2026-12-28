@@ -46,10 +46,21 @@ internal class DesktopLibrary(private val scope: CoroutineScope, private val api
         private set
     var revision by mutableStateOf(0)
         private set
-    private var serverId: String? = null
+    var heroActionsVisible by mutableStateOf(false)
+    var resumeKeys by mutableStateOf(emptySet<String>())
+        private set
+    var playlistCover by mutableStateOf<DesktopMediaItem?>(null)
+        private set
+    private var owner: DesktopServerConfig? = null
     private var request: Job? = null
 
     fun open(shelf: Shelf?) { destination = shelf }
+
+    fun updateResume(server: DesktopServerConfig, items: List<DesktopMediaItem>) {
+        if (server.sameSession(owner)) {
+            resumeKeys = items.filter { it.serverId == server.id }.mapTo(mutableSetOf()) { it.key }
+        }
+    }
 
     fun back() {
         open(if (destination?.kind == ShelfKind.Playlist) Shelf("播放列表", ShelfKind.Playlists) else null)
@@ -57,7 +68,10 @@ internal class DesktopLibrary(private val scope: CoroutineScope, private val api
 
     fun clear() {
         request?.cancel()
-        serverId = null
+        owner = null
+        playlistCover = null
+        resumeKeys = emptySet()
+        heroActionsVisible = false
         sections = emptyList()
         destination = null
         failure = null
@@ -65,9 +79,9 @@ internal class DesktopLibrary(private val scope: CoroutineScope, private val api
     }
 
     fun refresh(server: DesktopServerConfig) {
-        if (serverId != server.id) clear()
+        if (!server.sameSession(owner)) clear()
         request?.cancel()
-        serverId = server.id
+        owner = server
         failure = null
         revision++
         loading = true
@@ -81,6 +95,19 @@ internal class DesktopLibrary(private val scope: CoroutineScope, private val api
                 // Keep server order even when the last section answers first.
                 val permits = Semaphore(3)
                 coroutineScope {
+                    launch {
+                        try {
+                            val page = permits.withPermit {
+                                api.browse(server, type = "Playlist", order = LibraryOrder.Name, limit = 1)
+                            }
+                            ensureActive()
+                            playlistCover = page.items.firstOrNull()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // A server without playlist support still has browsable media libraries.
+                        }
+                    }
                     directory.forEach { section ->
                         launch {
                             val next = try {

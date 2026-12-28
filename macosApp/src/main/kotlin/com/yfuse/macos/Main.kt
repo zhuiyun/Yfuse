@@ -38,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -84,6 +83,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PlayerSurfaceColors
 import com.yfuse.core.designsystem.YfuseTheme
 import com.yfuse.core.designsystem.backdropSource
@@ -118,7 +118,7 @@ fun main() =
         Window(
             icon = remember(mark) { BitmapPainter(mark) },
             onPreviewKeyEvent = { event ->
-                if (event.type == KeyEventType.KeyDown) {
+                if (app.ready && event.type == KeyEventType.KeyDown) {
                     when {
                         event.key == Key.Escape && app.detail != null -> {
                             app.show(null)
@@ -193,9 +193,9 @@ internal fun DesktopHome(
 ) {
     YfuseTheme(
         dark = dark,
-        accessibility = if (app.playing) app.accessibility.copy(reduceMotion = true) else app.accessibility,
+        accessibility = if (!app.ready || app.playing) app.accessibility.copy(reduceMotion = true) else app.accessibility,
         glassStyle = app.glassStyle,
-        particleActive = !app.playing,
+        particleActive = app.ready && !app.playing,
         motionTheme = com.yfuse.core.designsystem.MotionTheme.entries.firstOrNull { it.name == app.data.appearance.motionTheme }
             ?: com.yfuse.core.designsystem.MotionTheme.Classic,
     ) {
@@ -209,6 +209,10 @@ internal fun DesktopHome(
                 val split = wide && (maxWidth >= 1040.dp || LocalDensity.current.fontScale < 1.25f)
                 val sideDetail = split && app.tab !in settingsPages && app.detail != null
                 AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop), imageUri = app.data.appearance.wallpaper) {
+                    if (!app.ready) {
+                        StartupStatus(app, Modifier.fillMaxSize().padding(top = titleInset))
+                        return@AppBackdrop
+                    }
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
                             .padding(top = titleInset)
@@ -229,10 +233,6 @@ internal fun DesktopHome(
                             }
                         }
                         when {
-                            app.problem != null -> Box(Modifier.fillMaxWidth().glass(16).padding(16.dp)) {
-                                Text(app.problem.orEmpty(), color = colors.error)
-                            }
-                            !app.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             settings -> PersonalCenter(app)
                             else -> com.yfuse.desktop.DesktopBrowser(
                                 app, split, sideDetail,
@@ -250,11 +250,44 @@ internal fun DesktopHome(
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
-                if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
+                if (app.ready) {
+                    Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
+                    if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
+                }
             }
         }
     }
+}
+
+// A system Keychain prompt may remain open indefinitely. Avoid a continuously animated frame clock here.
+@Composable
+private fun StartupStatus(app: MacController, modifier: Modifier) {
+    val problem = app.problem
+    val showHint by produceState(false) {
+        kotlinx.coroutines.delay(600)
+        value = true
+    }
+    if (!showHint && problem == null) return
+    PageHint(
+        modifier = modifier,
+        icon = AppIcons.Lock,
+        title = when {
+            problem == null -> "正在读取本机资料"
+            app.canPostpone -> "暂时无法读取授权"
+            else -> "暂时无法读取本机资料"
+        },
+        text = problem ?: "如果 macOS 请求访问钥匙串，请在系统对话框中确认。",
+        actionLabel = if (problem == null) null else "重新读取",
+        onAction = app::retryStartup,
+        actionContent = if (app.canPostpone && problem != null) {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = app::postponeAuthorization) { Text("稍后连接") }
+                    com.yfuse.core.designsystem.GlassActionPill("重新读取", app::retryStartup, prominent = true)
+                }
+            }
+        } else null,
+    )
 }
 
 @Composable
@@ -270,7 +303,7 @@ internal fun Poster(
     val server = app.data.servers.find { it.id == item.serverId }
     key(server?.id, server?.baseUrl, server?.accessToken, item.imageId, artwork) {
         val bitmap by produceState<ImageBitmap?>(null) {
-            if (server != null) {
+            if (server != null && server.accessToken.isNotBlank()) {
                 try {
                     value = withContext(Dispatchers.IO) {
                         loadArtwork(artwork) { kind ->

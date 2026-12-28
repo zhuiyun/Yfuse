@@ -22,6 +22,11 @@ STATS = "feature/personal/ViewingStatisticsScreen.kt"
 BINDINGS = {
     "app/BottomNavigationDock.kt": [TAB],
     "app/AdaptiveWindow.kt": [TAB],
+    DS + "Indicators.kt": [
+        # Desktop uses the full accessible hit area for mouse and keyboard selection.
+        ("val screenReader = rememberScreenReaderActive()", ""),
+        ("val expandedTouch = screenReader || accessibility.largeText", "val expandedTouch = true"),
+    ],
     DS + "SharedMediaTransition.kt": [
         ("import androidx.navigation3.ui.LocalNavAnimatedContentScope", ""),
         ("val base = tracked.zoomBackSource(key)", "val base = tracked"),

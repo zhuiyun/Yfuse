@@ -16,10 +16,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.*
+import com.yfuse.feature.servers.SourceAction
+import com.yfuse.feature.servers.SourceActionGrid
 import com.yfuse.feature.servers.serverOverviewSurface
 
 internal enum class ServerAccess(val label: String) {
-    Unknown("待检查"), Checking("检查中…"), Available("已连接"), Missing("缺少登录授权"),
+    Unknown("待检查"), Pending("使用时验证"), Checking("检查中…"), Available("已连接"), Missing("缺少登录授权"),
     Refused("授权已失效"), Forbidden("没有访问权限"), Unavailable("连接失败");
 
     val needsSignIn get() = this == Missing || this == Refused
@@ -33,10 +35,13 @@ internal fun DesktopServerConfig.sameSession(other: DesktopServerConfig?): Boole
 internal fun DesktopServerCatalog(
     app: DesktopController,
     recover: (() -> Unit)? = null,
+    openAccount: (() -> Unit)? = null,
     extraActions: @Composable RowScope.() -> Unit = {},
 ) {
     val servers = app.data.servers
     var filters by remember { mutableStateOf(false) }
+    var openLink by remember { mutableStateOf(false) }
+    if (openLink) OpenStreamDialog(app) { openLink = false }
     var filter by remember { mutableIntStateOf(0) }
     var alphabetical by remember { mutableStateOf(false) }
     val visible = servers.filter {
@@ -79,21 +84,29 @@ internal fun DesktopServerCatalog(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "sources", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (servers.isNotEmpty()) {
-                        GlassActionPill("筛选与排序", { filters = true }, Modifier.weight(1f), AppIcons.Filter)
-                    }
-                    extraActions()
-                }
-            }
             if (servers.isEmpty()) {
                 item(key = "connect", span = { GridItemSpan(maxLineSpan) }) {
-                    PageHint(
-                        title = "连接媒体服务器", text = "连接 Emby 或 Jellyfin",
-                        icon = AppIcons.SettingsServer, modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
-                        actionLabel = "添加服务器", onAction = { app.openForm = true },
-                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val largeText = LocalAccessibilityOptions.current.largeText ||
+                            androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.2f
+                        SourceActionGrid(
+                            actions = buildList {
+                                add(SourceAction("添加服务器", "连接 Emby 或 Jellyfin") { app.openForm = true })
+                                add(SourceAction("打开链接", "播放 HTTP 或 HTTPS 视频地址") { openLink = true })
+                                if (openAccount != null) {
+                                    add(SourceAction("账号与同步", "从 Yfuse 账号恢复服务器和片单", openAccount))
+                                }
+                            },
+                            wide = maxWidth >= 720.dp && !largeText,
+                        )
+                    }
+                }
+            } else {
+                item(key = "sources", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassActionPill("筛选与排序", { filters = true }, Modifier.weight(1f), AppIcons.Filter)
+                        extraActions()
+                    }
                 }
             }
             if (servers.isNotEmpty() && visible.isEmpty()) {
@@ -212,5 +225,19 @@ private fun ServerTile(
             Text(server.resourceCounts(), style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"), color = palette.sub)
         }
         GlassToolbarIconButton(AppIcons.More, server.name + "更多操作", onMore, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+internal fun OpenStreamDialog(app: DesktopController, dismiss: () -> Unit) {
+    GlassDialog(onDismiss = dismiss) {
+        OverlayHeader(
+            title = "打开链接",
+            subtitle = if (!app.ycore.loaded) app.ycore.detail else "粘贴 HTTP 或 HTTPS 视频地址。地址和进度不会保存。",
+            onClose = dismiss,
+        )
+        com.yfuse.feature.profile.StreamLinkField(
+            onDismiss = dismiss, canPlay = app.ycore.loaded && !app.playing, onPlay = app::openLink,
+        )
     }
 }

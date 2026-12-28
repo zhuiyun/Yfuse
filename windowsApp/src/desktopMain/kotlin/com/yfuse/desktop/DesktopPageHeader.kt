@@ -31,6 +31,7 @@ internal fun DesktopPageHeader(
     openServers: () -> Unit,
     refresh: () -> Unit,
     connected: Boolean? = null,
+    serverInHero: Boolean = false,
     badges: @Composable RowScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -48,7 +49,7 @@ internal fun DesktopPageHeader(
                 }
             }
             badges()
-            if (server != null) {
+            if (server != null && !serverInHero) {
                 Surface(
                     onClick = openServers, shape = CircleShape, color = palette.card,
                     border = BorderStroke(1.dp, palette.border),
@@ -65,7 +66,9 @@ internal fun DesktopPageHeader(
                         )
                     }
                 }
-                IconButton(onClick = refresh, enabled = !loading) { Icon(AppIcons.Refresh, "刷新并清除搜索") }
+            }
+            if (server != null) {
+                IconButton(onClick = refresh, enabled = !loading) { Icon(AppIcons.Refresh, "刷新媒体库") }
             }
             if (mark != null) Image(mark, "Yfuse", Modifier.size(34.dp))
         }

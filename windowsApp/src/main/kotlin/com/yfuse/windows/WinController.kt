@@ -415,7 +415,8 @@ internal class WinController(
                                     limit = 100,
                                 ).items
                         ensureActive()
-                        if (data.active?.id == server.id) {
+                        if (server.sameSession(data.active)) {
+                            library.updateResume(server, recent)
                             change { d ->
                                 if (listVersion == favoriteVersion &&
                                     pending.isEmpty()

@@ -12,6 +12,7 @@ core/designsystem/ArtworkColorMotion.kt
 core/designsystem/ArtworkPageTheme.kt
 core/designsystem/Backdrop.kt
 core/designsystem/BackdropFrames.kt
+core/designsystem/CarouselMotion.kt
 core/designsystem/ContentHandoff.kt
 core/designsystem/ContextualTips.kt
 core/designsystem/ContinuousCorner.kt
@@ -36,6 +37,8 @@ core/designsystem/GlassMotionGeometry.kt
 core/designsystem/GlassSelectionStyle.kt
 core/designsystem/GlassToolbar.kt
 core/designsystem/Haptics.kt
+core/designsystem/HeroLabels.kt
+@core/designsystem/Indicators.kt
 core/designsystem/InlineLoadingContent.kt
 core/designsystem/Interaction.kt
 core/designsystem/InteractionMotion.kt
@@ -57,6 +60,7 @@ core/designsystem/PageStates.kt
 core/designsystem/PhaseLightParticles.kt
 core/designsystem/PulseSweep.kt
 core/designsystem/SearchDockMotion.kt
+core/designsystem/SectionHeader.kt
 core/designsystem/SegmentIndicator.kt
 core/designsystem/SelectionControls.kt
 core/designsystem/SemanticTypography.kt
@@ -94,6 +98,7 @@ core/widget/WidgetSourceContext.kt
 feature/history/WatchingEntrySection.kt
 feature/library/LibraryCategoryTile.kt
 feature/library/LibraryConnectPrompt.kt
+feature/library/LibraryHeroControls.kt
 feature/personal/PersonalContentScreen.kt
 @feature/personal/ViewingStatisticsScreen.kt
 @feature/profile/PersonalHomeScreen.kt
@@ -104,3 +109,4 @@ feature/search/SearchField.kt
 feature/servers/ServerAddressParsing.kt
 feature/servers/ServerFormFields.kt
 feature/servers/ServerOverviewSurface.kt
+feature/servers/SourceActionGrid.kt

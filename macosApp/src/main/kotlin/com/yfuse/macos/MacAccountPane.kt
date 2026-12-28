@@ -46,7 +46,6 @@ import com.yfuse.core.designsystem.ConfirmDialog
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.OrbProgress
 import com.yfuse.core.designsystem.OverlayButton
 import com.yfuse.core.designsystem.OverlayButtonTone
 import com.yfuse.core.designsystem.SettingRow
@@ -100,7 +99,7 @@ internal fun AccountPane(app: MacController) {
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OrbProgress(size = 20.dp)
+                            Icon(AppIcons.Lock, null, tint = palette.sub, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(12.dp))
                             Text("正在安全恢复 Yfuse 账号…", style = AppTypography.body.medium, color = palette.sub)
                         }

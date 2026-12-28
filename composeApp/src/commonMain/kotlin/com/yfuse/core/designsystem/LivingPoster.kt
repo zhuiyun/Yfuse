@@ -58,30 +58,6 @@ internal fun Modifier.livingPosterCaptionPadding(hasIndicator: Boolean): Modifie
     return padding(bottom = LivingPosterDefaults.captionBottom(hasIndicator, expandedTouch))
 }
 
-/** Compact carousel metadata shared by TMDB and Emby-backed titles. */
-fun heroDurationLabel(minutes: Int?): String? =
-    minutes
-        ?.takeIf { it > 0 }
-        ?.let {
-            val hours = it / 60
-            val remainder = it % 60
-            when {
-                hours == 0 -> "$remainder 分钟"
-                remainder == 0 -> "$hours 小时"
-                else -> "$hours 小时 $remainder 分钟"
-            }
-        }
-
-fun heroMediaTypeLabel(type: String): String =
-    when (type.lowercase()) {
-        "movie" -> "电影"
-        "tv", "series" -> "剧集"
-        "episode" -> "单集"
-        "video" -> "视频"
-        "musicvideo" -> "音乐视频"
-        else -> "视频"
-    }
-
 /**
  * Base reel height for 首页 and 媒体库 before screen-specific adjustments.
  *

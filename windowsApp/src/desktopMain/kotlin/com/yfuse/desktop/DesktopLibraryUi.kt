@@ -11,8 +11,6 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -20,12 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.*
 import com.yfuse.feature.library.LibraryCategoryTile
+import com.yfuse.feature.library.libraryRetryLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -38,12 +35,12 @@ internal fun LibraryShortcuts(app: DesktopController, server: DesktopServerConfi
     val state = rememberLazyListState()
 
     @Composable
-    fun Shortcut(shelf: Shelf, icon: ImageVector, cover: DesktopMediaItem?, count: String?) {
+    fun Shortcut(shelf: Shelf, icon: ImageVector, cover: DesktopMediaItem?, count: String?, failed: Boolean = false) {
         LibraryCategoryTile(
             title = shelf.title,
-            countLabel = count,
+            countLabel = if (failed) libraryRetryLabel() else count,
             fallbackIcon = icon,
-            onClick = { directory.open(shelf) },
+            onClick = { if (failed) directory.refresh(server) else directory.open(shelf) },
             cover = if (cover == null) null else {
                 { LibraryArtwork(app, cover, Modifier.fillMaxSize()) }
             },
@@ -68,11 +65,11 @@ internal fun LibraryShortcuts(app: DesktopController, server: DesktopServerConfi
                 items(directory.sections, key = { "library:" + it.id }) { section ->
                     Shortcut(
                         Shelf(section.title, ShelfKind.Library, section.id), AppIcons.TabLibrary,
-                        section.preview.firstOrNull(), section.total?.let { "$it 部" } ?: if (section.failed) "点击重试" else null,
+                        section.preview.firstOrNull(), section.total?.let { "$it 部" }, failed = section.failed,
                     )
                 }
                 item("playlists") {
-                    Shortcut(Shelf("播放列表", ShelfKind.Playlists), AppIcons.TabLibrary, null, null)
+                    Shortcut(Shelf("播放列表", ShelfKind.Playlists), AppIcons.TabLibrary, directory.playlistCover, null)
                 }
             }
             if (state.canScrollBackward) {
@@ -99,20 +96,17 @@ internal fun LibraryShortcuts(app: DesktopController, server: DesktopServerConfi
 @Composable
 internal fun LibraryShelf(app: DesktopController, section: LibrarySection) {
     val row = rememberLazyListState()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                section.title, modifier = Modifier.weight(1f).semantics { heading() },
-                style = AppTypography.section.strong, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(onClick = { app.library.open(Shelf(section.title, ShelfKind.Library, section.id)) }) {
-                Text("全部")
-            }
+    Column {
+        SectionHeader(
+            title = section.title,
+            actionLabel = "全部",
+            onAction = { app.library.open(Shelf(section.title, ShelfKind.Library, section.id)) },
+        )
+        if (section.failed) {
+            Text("暂时无法加载，点击“全部”查看或刷新重试", color = LocalPalette.current.sub, style = AppTypography.caption.regular)
         }
-        if (section.failed && section.preview.isEmpty()) {
-            Text("暂时无法加载，点击“全部”重试", color = LocalPalette.current.sub, style = AppTypography.body.regular)
-        } else {
-            LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (section.preview.isNotEmpty()) {
+            LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(section.preview, key = { it.key }) { media ->
                     Box(Modifier.width(app.posterWidth.dp)) { LibraryPoster(app, media) }
                 }
@@ -243,12 +237,53 @@ internal fun ShelfGrid(app: DesktopController, server: DesktopServerConfig, shel
 }
 
 @Composable
+private fun HistoryRail(app: DesktopController, entries: List<DesktopHistoryEntry>, fromServer: Boolean) {
+    val row = rememberLazyListState()
+    Column {
+        if (fromServer) {
+            SectionHeader("服务器续播")
+        } else {
+            SectionHeader("观看记录", actionLabel = "全部", onAction = { app.navigate(DesktopTab.History) })
+        }
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(entries, key = { it.key }) { entry ->
+                LibraryRecentCard(app, entry)
+            }
+        }
+        HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
+    }
+}
+
+@Composable
 internal fun DesktopLibraryPage(app: DesktopController) {
     val server = app.data.active
-    val recent = app.data.recent().filter { server == null || it.serverId == server.id }
+    val (resume, recent) = remember(app.data.history, server?.id, app.library.resumeKeys) {
+        // Filter before grouping and limiting. Activity on a different server must not hide this one.
+        val visible = app.data.history.filter { server == null || it.serverId == server.id }
+        app.data.copy(history = visible).recent().partition { !it.completed && it.key in app.library.resumeKeys }
+    }
     val grid = rememberLazyGridState()
-    LaunchedEffect(server?.id) { grid.scrollToItem(0) }
     val shelf = app.library.destination
+    val hasHero = app.showFeature && app.items.isNotEmpty() && shelf == null
+    LaunchedEffect(server?.id, app.showFeature) { grid.scrollToItem(0) }
+    // Keep a server switcher within reach even when its hero has scrolled out of view.
+    LaunchedEffect(grid, hasHero) {
+        snapshotFlow { hasHero && grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 }
+            .collect { app.library.heroActionsVisible = it }
+    }
+    DisposableEffect(app.library) {
+        onDispose { app.library.heroActionsVisible = false }
+    }
+    if (server != null && server.accessToken.isBlank() && !app.needsLogin(server)) {
+        val waiting = app.accessFor(server) == ServerAccess.Checking
+        PageHint(
+            title = if (waiting) "正在读取本机授权" else "连接${server.name}",
+            text = "连接后即可浏览这台服务器的媒体库。",
+            modifier = Modifier.fillMaxSize(), icon = AppIcons.Lock,
+            actionLabel = if (waiting) null else "读取授权", onAction = { app.select(server.id) },
+        )
+        return
+    }
     if (server != null && shelf != null) {
         key(server.id, shelf, app.library.revision) { ShelfGrid(app, server, shelf) }
         return
@@ -262,7 +297,8 @@ internal fun DesktopLibraryPage(app: DesktopController) {
     val home = server != null
     val sections = app.library.sections.filter { it.preview.isNotEmpty() || it.failed }
     val hasShelves = home && sections.any { it.preview.isNotEmpty() }
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val heroHeight = (maxHeight * .58f).coerceIn(232.dp, 440.dp)
         LazyVerticalGrid(
             GridCells.Adaptive(app.posterWidth.dp),
             Modifier.fillMaxSize(),
@@ -271,9 +307,19 @@ internal fun DesktopLibraryPage(app: DesktopController) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (app.showFeature && app.items.isNotEmpty()) {
+            if (hasHero) {
                 val slides = app.items.take(6)
-                item(span = { GridItemSpan(maxLineSpan) }) { LibraryFeature(app, slides) }
+                item(key = "library-hero", span = { GridItemSpan(maxLineSpan) }) { LibraryFeature(app, slides, heroHeight) }
+            }
+            if (recent.isNotEmpty()) {
+                item(key = "library-history", span = { GridItemSpan(maxLineSpan) }) {
+                    HistoryRail(app, recent, fromServer = false)
+                }
+            }
+            if (resume.isNotEmpty()) {
+                item(key = "library-resume", span = { GridItemSpan(maxLineSpan) }) {
+                    HistoryRail(app, resume, fromServer = true)
+                }
             }
             if (home) {
                 item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) {
@@ -285,23 +331,6 @@ internal fun DesktopLibraryPage(app: DesktopController) {
                         )
                     } else {
                         LibraryShortcuts(app, server)
-                    }
-                }
-            }
-            if (recent.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = { app.navigate(DesktopTab.History) }) { Text("全部记录  ›") }
-                        }
-                        val row = rememberLazyListState()
-                        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(recent, key = { it.key }) { entry ->
-                                LibraryRecentCard(app, entry)
-                            }
-                        }
-                        HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
                     }
                 }
             }
@@ -318,11 +347,7 @@ internal fun DesktopLibraryPage(app: DesktopController) {
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "最近入库",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    SectionHeader("最近入库")
                     if (server == null) {
                         Button(onClick = { app.navigate(DesktopTab.Servers) }) { Text("连接媒体服务器") }
                     } else if (!app.loading && app.items.isEmpty()) {

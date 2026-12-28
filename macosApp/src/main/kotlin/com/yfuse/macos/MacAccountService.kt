@@ -661,7 +661,9 @@ internal class MacAccountService(
             val vaultKey = withContext(Dispatchers.IO) { requireVaultKey(signedIn.session.user.id) }
             try {
                 val fields = decryptCloudFields(signedIn.session.user.id, remote, payload, vaultKey)
-                val outcome = applyCloudFieldsToMacSnapshot(current, fields, remote.version, verified)
+                val outcome = withContext(Dispatchers.IO) {
+                    applyCloudFieldsToMacSnapshot(current, fields, remote.version, verified)
+                }
                 state =
                     requireSignedIn().copy(
                         syncVersion = remote.version,
@@ -868,6 +870,13 @@ internal class MacAccountService(
                 val prior = if (existing != null) existing.takeIf { it.matchesSession(saved) }
                     else current.servers.singleOrNull { it.matchesSession(saved) }
                 val token = saved.accessToken.trim()
+                // Preserve an unopened local item on a normal restore. If this explicit restore
+                // changes its ID and the cloud has no replacement, migrate the exact match
+                // before the old ID can be removed. A denied read aborts the restore.
+                val pending = prior?.accessPending == true && prior.id == saved.id
+                val migrated = if (prior?.accessPending == true && prior.id != saved.id && token.isBlank()) {
+                    vault.read("server:${prior.id}").orEmpty()
+                } else null
                 require(existing == null || prior != null || token.isNotBlank()) {
                     "云端地址或账号已更改且缺少授权，已保留本机资料"
                 }
@@ -877,7 +886,8 @@ internal class MacAccountService(
                     baseUrl = MacEmbyClient.normalizeBaseUrl(saved.baseUrl),
                     username = saved.userName,
                     userId = saved.userId.requireId(),
-                    accessToken = prior?.accessToken?.takeIf {
+                    accessPending = pending,
+                    accessToken = if (pending) "" else migrated ?: prior?.accessToken?.takeIf {
                         it.isNotBlank() && (prior.id in verified || token.isBlank())
                     } ?: token,
                     serverKind = saved.kind.name,

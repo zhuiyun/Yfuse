@@ -19,6 +19,8 @@ data class MacServerConfig(
     val deviceId: String = "",
     val iconEmoji: String? = null,
     val iconTint: Long? = null,
+    // An unopened Keychain item is different from a confirmed missing session.
+    @Transient val accessPending: Boolean = false,
 ) {
     // Android IDs can survive a route edit. Never transfer a session solely on the ID.
     internal fun matchesSession(saved: com.yfuse.core.model.SavedServer): Boolean =

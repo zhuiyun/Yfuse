@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -66,12 +65,10 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Brand
 import com.yfuse.core.designsystem.CaptionedPoster
 import com.yfuse.core.designsystem.CarouselArtworkPageTheme
+import com.yfuse.core.designsystem.CinemaClearLogoOrTitle
 import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.ErrorState
 import com.yfuse.core.designsystem.FallbackImage
-import com.yfuse.core.designsystem.GlassLift
-import com.yfuse.core.designsystem.GlassSurfaceRole
-import com.yfuse.core.designsystem.HeroTextShadow
 import com.yfuse.core.designsystem.LaunchWaveState
 import com.yfuse.core.designsystem.LiftAnchor
 import com.yfuse.core.designsystem.LiftMenu
@@ -106,9 +103,6 @@ import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.carouselArtworkMotion
 import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glass
-import com.yfuse.core.designsystem.glassControlSurface
-import com.yfuse.core.designsystem.heroDurationLabel
-import com.yfuse.core.designsystem.heroMediaTypeLabel
 import com.yfuse.core.designsystem.heroScrollCollapse
 import com.yfuse.core.designsystem.horizontalSafeDrawingPadding
 import com.yfuse.core.designsystem.launchWaveImage
@@ -125,7 +119,6 @@ import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.designsystem.motionItemsIndexed
 import com.yfuse.core.designsystem.playerArtworkSource
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.refreshAction
 import com.yfuse.core.designsystem.rememberArtworkAccentTarget
 import com.yfuse.core.designsystem.rememberBackdropState
@@ -134,7 +127,6 @@ import com.yfuse.core.designsystem.rememberLivingPosterHeroState
 import com.yfuse.core.designsystem.rememberRefreshReveal
 import com.yfuse.core.designsystem.rememberRetainedArtworkPageColor
 import com.yfuse.core.designsystem.rememberScrolledPastHero
-import com.yfuse.core.designsystem.shadow
 import com.yfuse.core.designsystem.sharedMediaArtwork
 import com.yfuse.core.designsystem.sharedMediaOnClick
 import com.yfuse.core.designsystem.skeletonSweep
@@ -149,20 +141,10 @@ import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.HeroArtworkRequest
 import com.yfuse.core.util.rememberPosterCardSharer
 import com.yfuse.feature.history.rememberPlaybackHistoryRows
-import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
 /** How far the content column is pulled up over the lower edge of the hero. */
 private val HeroLift = 52.dp
-
-internal data class LibraryHeroPresentation(
-    val playActionLabel: String,
-)
-
-internal val libraryHeroPresentation =
-    LibraryHeroPresentation(
-        playActionLabel = "播放影片",
-    )
 
 internal fun libraryHeroHeight(viewportHeight: Dp) =
     viewportHeight * (0.60f + 0.08f * ((500f - viewportHeight.value) / 140f).coerceIn(0f, 1f))
@@ -891,164 +873,31 @@ private fun HeroCarousel(
                 )
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
+        LibraryHeroToolbar(
+            serverName = serverName,
+            favorite = item.isFavorite,
+            artworkBackdrop = artworkBackdrop,
+            onToggleFavorite = onToggleFavorite,
+            onToggleServerMenu = onToggleServerMenu,
+            onServerAnchorChanged = onServerAnchorChanged,
+        )
+        LibraryHeroCaption(
+            type = item.type,
+            year = item.year,
+            runtimeMinutes = item.runtimeMinutes,
+            resumeSeconds = (item.resumePositionTicks ?: 0L) / 10_000_000L,
+            overview = item.overview,
+            artworkBackdrop = artworkBackdrop,
+            onPlay = if (item.type == "Series" || item.type == "Season") openDetail else onPlay,
+            title = { CinemaClearLogoOrTitle(logoUrl = logoUrl, title = item.title) },
+            modifier =
                 Modifier
-                    .onGloballyPositioned { onServerAnchorChanged(it.boundsInWindow()) }
-                    .pressableTarget(AppShapes.pill, onClickLabel = "切换媒体服务器", onClick = onToggleServerMenu)
-                    .shadow(GlassLift.control, AppShapes.pill)
-                    .glassControlSurface(
-                        GlassSurfaceRole.Clear,
-                        AppShapes.pill,
-                        artworkBackdrop,
-                        darkSurface = true,
-                    ).padding(horizontal = 13.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    AppIcons.Server,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    serverName.ifBlank { "媒体库" },
-                    style = AppTypography.body.strong,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    AppIcons.ChevronDown,
-                    null,
-                    tint = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.size(10.dp),
-                )
-            }
-
-            Box(
-                Modifier
-                    .pressableTarget(
-                        CircleShape,
-                        onClickLabel = if (item.isFavorite) "取消收藏" else "收藏",
-                        onClick = onToggleFavorite,
-                    ).size(38.dp)
-                    .shadow(GlassLift.control, CircleShape)
-                    .glassControlSurface(
-                        GlassSurfaceRole.Clear,
-                        CircleShape,
-                        artworkBackdrop,
-                        darkSurface = true,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (item.isFavorite) AppIcons.StarFilled else AppIcons.Star,
-                    contentDescription = null,
-                    tint =
-                        if (item.isFavorite) {
-                            LocalPalette.current.error
-                        } else {
-                            Color.White.copy(
-                                alpha = 0.90f,
-                            )
-                        },
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .livingPosterCaptionPadding(hasIndicator)
-                .padding(
-                    start = 24.dp,
-                    end = 24.dp,
-                    top = 20.dp,
-                ).launchWaveItem(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .livingPosterCaptionPadding(hasIndicator)
+                    .padding(start = 24.dp, end = 24.dp, top = 20.dp)
+                    .launchWaveItem(),
         ) {
-            com.yfuse.core.designsystem.CinemaClearLogoOrTitle(
-                logoUrl = logoUrl,
-                title = item.title,
-            )
-            val facts =
-                listOfNotNull(
-                    item.year?.toString(),
-                    heroMediaTypeLabel(item.type),
-                    heroDurationLabel(item.runtimeMinutes),
-                )
-            if (facts.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = facts.joinToString(" · "),
-                    style = AppTypography.caption.medium.copy(shadow = HeroTextShadow),
-                    color = Color.White.copy(alpha = 0.86f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = overview,
-                    style = AppTypography.synopsisPreview,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-            val series = item.type == "Series" || item.type == "Season"
-            val seconds = (item.resumePositionTicks ?: 0L) / 10_000_000L
-            val playLabel =
-                when {
-                    series -> "选集"
-                    seconds > 0 -> "继续播放 · ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-                    else -> libraryHeroPresentation.playActionLabel
-                }
-            Row(
-                modifier =
-                    Modifier
-                        .padding(top = 6.dp)
-                        .pressableTarget(
-                            AppShapes.pill,
-                            onClickLabel = playLabel,
-                            onClick = if (series) openDetail else onPlay,
-                        ).then(
-                            if (series) {
-                                Modifier.border(1.dp, Color.White.copy(alpha = 0.78f), AppShapes.pill)
-                            } else {
-                                Modifier.glassControlSurface(
-                                    GlassSurfaceRole.Clear,
-                                    AppShapes.pill,
-                                    artworkBackdrop,
-                                    darkSurface = true,
-                                )
-                            },
-                        ).padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Text(
-                    playLabel,
-                    color = Color.White,
-                    style = AppTypography.body.strong.copy(shadow = HeroTextShadow),
-                    maxLines = 1,
-                )
-            }
             if (reserveRatingSlot) {
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -1112,7 +961,7 @@ internal fun LibraryCategoryCards(
             val coverUrl = coverBackdrop ?: cover?.let { EmbyImages.poster(baseUrl, it, accessToken = accessToken) }
             LibraryCategoryCard(
                 title = row.title,
-                countLabel = if (row.loadFailed) "加载失败，点击重试" else "${row.totalCount} 部",
+                countLabel = if (row.loadFailed) libraryRetryLabel() else "${row.totalCount} 部",
                 coverUrl = coverUrl,
                 coverBlurHash = if (coverBackdrop != null) cover?.backdropBlurHash else cover?.posterBlurHash,
                 fallbackIcon = personalIcon,

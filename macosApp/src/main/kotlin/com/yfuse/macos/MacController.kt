@@ -57,30 +57,41 @@ internal class MacController(
     private val scope: CoroutineScope,
     private val smoke: Boolean = false,
     val emby: MacEmbyClient = MacEmbyClient(),
+    private val vault: Vault = if (smoke) SessionVault() else Keychain,
+    private val store: MacLocalStore =
+        if (smoke) {
+            val temporary = java.nio.file.Files.createTempDirectory("yfuse-macos-preview-")
+            MacLocalStore(temporary.resolve("state.json").toFile(), vault)
+        } else {
+            MacLocalStore(vault = vault)
+        },
 ) {
     val ycore = YCoreNativeBridge.probeAndLoad()
     val library = DesktopLibrary(scope, emby)
     private val access = androidx.compose.runtime.mutableStateMapOf<String, ServerAccess>()
 
     fun accessFor(server: MacServerConfig): ServerAccess =
-        if (server.accessToken.isBlank()) ServerAccess.Missing else access[server.id] ?: ServerAccess.Unknown
+        when {
+            server.accessPending -> if (server.id == openingServer) ServerAccess.Checking else ServerAccess.Pending
+            server.accessToken.isBlank() -> ServerAccess.Missing
+            else -> access[server.id] ?: ServerAccess.Unknown
+        }
 
     fun requiresLogin() = data.servers.any { accessFor(it).needsSignIn }
 
     fun refreshServers() {
         if (!smoke) data.servers.filterNot { server -> server.sameSession(counting[server.id]) }.forEach(::countMedia)
     }
-    private val vault: Vault = if (smoke) SessionVault() else Keychain
     val accountService = MacAccountService(vault = vault)
     private val cloud = MacDucklog(vault = vault)
     private val playback = MacPlayback(emby, cloud)
-    private val store =
-        if (smoke) {
-            val temporary = java.nio.file.Files.createTempDirectory("yfuse-macos-preview-")
-            MacLocalStore(temporary.resolve("state.json").toFile(), vault)
-        } else {
-            MacLocalStore(vault = vault)
-        }
+    private var readingStore = false
+    var canPostpone by mutableStateOf(false)
+        private set
+    private var openingServer by mutableStateOf<String?>(null)
+    private var switchJob: Job? = null
+    var accountChecked by mutableStateOf(smoke)
+        private set
     var data by mutableStateOf(MacAppSnapshot())
         private set
     var ready by mutableStateOf(false)
@@ -138,6 +149,7 @@ internal class MacController(
 
     fun navigate(dest: Tab, root: Boolean = false, add: Boolean = false) {
         if (!ready) return
+        switchJob?.cancel()
         show(null)
         if (dest == Tab.Library && root) library.open(null)
         previous = nextTrail(previous, tab, dest, root)
@@ -145,7 +157,8 @@ internal class MacController(
         tab = dest
         when (dest) {
             Tab.Calendar -> loadCalendar()
-            Tab.History, Tab.Library, Tab.Lists -> sync()
+            Tab.Account -> if (!accountChecked) restoreAccount()
+            Tab.History, Tab.Library, Tab.Lists -> if (data.active?.accessPending != true) sync()
             else -> Unit
         }
     }
@@ -219,16 +232,42 @@ internal class MacController(
             }
         }
 
-    suspend fun start() {
+    fun retryStartup() = retryRead(openActive = true)
+
+    fun postponeAuthorization() = retryRead(openActive = false)
+
+    private fun retryRead(openActive: Boolean) {
+        if (ready || readingStore || problem == null || (!openActive && !canPostpone)) return
+        // Consume the failure before dispatching so a second click cannot queue another Keychain prompt.
+        problem = null
+        scope.launch { start(openActive) }
+    }
+
+    suspend fun start(openActive: Boolean = true) {
+        if (readingStore || ready) return
+        readingStore = true
+        canPostpone = false
+        problem = null
         try {
-            data = withContext(Dispatchers.IO) { store.load() }
+            data = withContext(Dispatchers.IO) { store.load(openActive) }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            problem = "无法读取钥匙串或配置。已停止写入，原文件保留在 ${MacLocalStore.defaultStateFile().absolutePath}"
+        } catch (_: VaultReadUnavailable) {
+            canPostpone = true
+            problem = "未能从钥匙串读取当前服务器的授权。你可以稍后再连接，原有资料已保留。"
             return
+        } catch (_: Exception) {
+            problem = "请检查钥匙串访问权限和本机配置，再重新读取。原有资料已保留。"
+            return
+        } finally {
+            readingStore = false
         }
         ready = true
+        if (!openActive) {
+            tab = Tab.Servers
+            status = "已打开本机资料，选择服务器时再读取授权"
+            return
+        }
         if (smoke) {
             status = ""
             items = smokeMedia()
@@ -244,7 +283,8 @@ internal class MacController(
         status = if (store.restored) "已从备份恢复配置，损坏文件已保留" else ""
         if (data.active == null) tab = Tab.Servers else refresh()
         if (data.autoUpdate) checkUpdate(false)
-        restoreAccount()
+        // Restoring the independent Yfuse account can require several additional
+        // Keychain operations. Wait until its screen is opened.
         sync()
         while (currentCoroutineContext().isActive) {
             delay(300_000)
@@ -259,7 +299,7 @@ internal class MacController(
     }
 
     fun retrySave() {
-        saves.trySend(data)
+        if (ready) saves.trySend(data)
     }
 
     fun connect(
@@ -286,7 +326,7 @@ internal class MacController(
                     iconEmoji = previous?.iconEmoji,
                     iconTint = previous?.iconTint,
                 )
-                withContext(Dispatchers.IO) { vault.put("server:${server.id}", server.accessToken) }
+                withContext(Dispatchers.IO) { store.persistSession(server) }
                 access[server.id] = ServerAccess.Available
                 change { it.copy(servers = it.servers.filterNot { s -> s.id == server.id } + server) }
                 select(server.id)
@@ -301,8 +341,48 @@ internal class MacController(
         }
     }
 
+    private suspend fun openSession(server: MacServerConfig): MacServerConfig {
+        if (!server.accessPending) return server
+        check(openingServer == null) { "请先完成当前钥匙串确认" }
+        openingServer = server.id
+        try {
+            val unlocked = withContext(Dispatchers.IO) { store.openSession(server) }
+            val current = data.servers.firstOrNull { it.id == server.id }
+            check(current != null && current.accessPending && server.sameSession(current)) { "服务器已改变，请重新选择" }
+            val next = current.copy(accessToken = unlocked.accessToken, accessPending = false)
+            // This is only an in-memory hydration. The persisted configuration is unchanged.
+            data = data.copy(servers = data.servers.map { if (it.id == next.id) next else it })
+            return next
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error("无法读取本机授权，请检查钥匙串访问权限后重试")
+        } finally {
+            openingServer = null
+        }
+    }
+
     fun select(id: String?) {
-        if (id != null && data.servers.none { it.id == id }) return
+        val server = data.servers.find { it.id == id }
+        if (id != null && server == null) return
+        if (server?.accessPending == true && openingServer != null) return
+        switchJob?.cancel()
+        if (server?.accessPending == true) {
+            status = "正在读取 ${server.name} 的本机授权…"
+            switchJob = task {
+                val opened = openSession(server)
+                if (opened.accessToken.isBlank()) {
+                    status = "未找到本机授权，请恢复授权或重新登录"
+                } else {
+                    activate(opened.id)
+                }
+            }
+        } else {
+            activate(id)
+        }
+    }
+
+    private fun activate(id: String?) {
         library.clear()
         detailJob?.cancel()
         detail = null
@@ -320,7 +400,7 @@ internal class MacController(
     }
 
     fun delete(id: String) {
-        if (playing || pending.isNotEmpty()) {
+        if (playing || pending.isNotEmpty() || openingServer != null) {
             status = "请先结束播放或等待同步完成"
             return
         }
@@ -413,6 +493,13 @@ internal class MacController(
         requests.next()
         loading = false
         val server = data.active ?: run { library.clear(); return }
+        if (server.accessPending) {
+            library.clear()
+            items = emptyList()
+            status = "选择服务器后读取本机授权"
+            tab = Tab.Servers
+            return
+        }
         if (server.accessToken.isBlank()) {
             library.clear()
             items = emptyList()
@@ -438,7 +525,8 @@ internal class MacController(
                                     limit = 100,
                                 ).items
                         ensureActive()
-                        if (data.active?.id == server.id) {
+                        if (server.sameSession(data.active)) {
+                            library.updateResume(server, recent)
                             change { d ->
                                 if (listVersion == favoriteVersion &&
                                     pending.isEmpty()
@@ -457,7 +545,7 @@ internal class MacController(
     }
 
     fun loadCalendar() {
-        val server = data.active ?: return
+        val server = data.active?.takeIf { it.accessToken.isNotBlank() } ?: return
         task {
             try {
                 val rows = emby.upcoming(server)
@@ -469,7 +557,9 @@ internal class MacController(
     }
 
     private suspend fun resolve(item: MacMediaItem): Pair<MacServerConfig, MacMediaItem> {
-        val server = data.servers.find { it.id == item.serverId } ?: data.active ?: error("请先连接媒体服务器")
+        val source = data.servers.find { it.id == item.serverId } ?: data.active ?: error("请先连接媒体服务器")
+        val server = openSession(source)
+        check(server.accessToken.isNotBlank()) { "缺少服务器授权，请从云端恢复或登录" }
         val result = emby.lookup(server, item) ?: error("当前服务器没有匹配片源")
         currentCoroutineContext().ensureActive()
         check(data.servers.any { it.id == server.id }) { "该服务器已移除" }
@@ -596,7 +686,11 @@ internal class MacController(
         task {
             try {
                 val server = data.servers.find { it.id == item.serverId }
-                if (favorite && server != null) emby.setFavorite(server, item, add)
+                if (favorite && server != null) {
+                    val opened = openSession(server)
+                    check(opened.accessToken.isNotBlank()) { "缺少服务器授权，请从云端恢复或登录" }
+                    emby.setFavorite(opened, item, add)
+                }
                 if (server != null && data.servers.none { it.id == server.id }) return@task
                 if (item.serverId != DUCK) applyList(item, favorite, add)
                 if (data.ducklogEnabled && authVersion == epoch) {
@@ -704,11 +798,12 @@ internal class MacController(
         }
 
     fun restoreAccount() {
-        if (smoke || accountBusy) return
+        if (smoke || accountBusy || accountState == MacAccountState.Restoring) return
+        accountChecked = true
+        accountState = MacAccountState.Restoring
         accountJob?.cancel()
         accountJob =
             scope.launch {
-                accountState = MacAccountState.Restoring
                 accountError = null
                 try {
                     accountState = accountService.restore()
@@ -1010,6 +1105,7 @@ internal class MacController(
     }
 
     suspend fun shutdown(): Boolean {
+        switchJob?.cancelAndJoin()
         playJob?.cancelAndJoin()
         pairJob?.cancelAndJoin()
         accountJob?.cancelAndJoin()

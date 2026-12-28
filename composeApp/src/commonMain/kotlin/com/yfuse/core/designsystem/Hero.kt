@@ -58,22 +58,6 @@ import com.yfuse.core.designsystem.ThemeText as Text
 /** `rgba(18,22,32,…)` — the ink the wash darkens towards under the status bar. */
 val HeroInk = Color(0xFF121620)
 
-/**
- * Legibility for hero copy that no longer sits on a scrim.
- *
- * A carousel that ends in the page's own colour cannot also be darkened at the bottom: the
- * two meet as a band of grey, with the picture ghosting through it, and no curve makes that
- * look deliberate. The dark band is gone — so the white title, which used to lean on it,
- * carries its own shadow instead. It costs nothing where the artwork is already dark and
- * saves the one case that used to be unreadable: a bright sky behind a white headline.
- */
-val HeroTextShadow: Shadow =
-    Shadow(
-        color = Color(0xFF05070D).copy(alpha = 0.58f),
-        offset = Offset(0f, 1.5f),
-        blurRadius = 12f,
-    )
-
 private val HeroToolSelectedFill = HeroInk.copy(alpha = 0.78f)
 
 /**

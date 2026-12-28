@@ -245,7 +245,7 @@ internal fun Poster(
     val server = app.data.servers.find { it.id == item.serverId }
     key(server?.id, server?.baseUrl, server?.accessToken, item.imageId, artwork) {
         val bitmap by produceState<ImageBitmap?>(null) {
-            if (server != null) {
+            if (server != null && server.accessToken.isNotBlank()) {
                 try {
                     value = withContext(Dispatchers.IO) {
                         loadArtwork(artwork) { kind ->

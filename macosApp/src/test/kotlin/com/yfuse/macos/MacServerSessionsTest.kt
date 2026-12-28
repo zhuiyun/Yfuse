@@ -63,6 +63,25 @@ class MacServerSessionsTest {
     }
 
     @Test
+    fun restoreDoesNotDiscardAnUnopenedKeychainItem() {
+        val vault = SessionVault()
+        vault.put("server:mac", server.accessToken)
+        val local = MacAppSnapshot(servers = listOf(server.copy(accessToken = "", accessPending = true)))
+        MacAccountService(vault = vault).use { service ->
+            val same = service.applyCloudFieldsToMacSnapshot(local, fields(remote.copy(id = server.id)), 2).snapshot
+            assertTrue(same.servers.single().accessPending)
+            assertEquals("", same.servers.single().accessToken)
+            val moved = service.applyCloudFieldsToMacSnapshot(local, fields(remote.copy(accessToken = "")), 2).snapshot
+            assertEquals("mobile", moved.servers.single().id)
+            assertEquals(server.accessToken, moved.servers.single().accessToken)
+            assertFalse(moved.servers.single().accessPending)
+            val different = service.applyCloudFieldsToMacSnapshot(local, fields(remote.copy(id = server.id, userId = "other")), 2).snapshot
+            assertFalse(different.servers.single().accessPending)
+            assertEquals(remote.accessToken, different.servers.single().accessToken)
+        }
+    }
+
+    @Test
     fun missingOrInvalidDataCannotReplaceAnExistingCredential() {
         val saved = remote.copy(id = server.id)
         MacAccountService(vault = SessionVault()).use { service ->

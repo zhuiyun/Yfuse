@@ -27,7 +27,8 @@ internal fun LibraryPoster(app: DesktopController, item: DesktopMediaItem) = Med
 internal fun LibraryRecentCard(app: DesktopController, item: DesktopHistoryEntry) = RecentCard(app, item)
 
 @Composable
-internal fun LibraryFeature(app: DesktopController, items: List<DesktopMediaItem>) = Feature(app, items)
+internal fun LibraryHeroImage(app: DesktopController, item: DesktopMediaItem, modifier: Modifier) =
+    Poster(app, item, modifier, artwork = Artwork.Feature, radius = 0)
 
 internal fun DesktopHistoryEntry.lastWatchedDay() = day()
 internal fun DesktopServerConfig.resourceCounts() = counts()

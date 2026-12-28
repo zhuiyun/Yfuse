@@ -2,7 +2,6 @@ package com.yfuse.feature.servers
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,7 +24,6 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
-import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.pressableTarget
@@ -101,20 +99,10 @@ internal fun SourceOptions(
     choose: (SourceChoice) -> Unit,
     wide: Boolean = false,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-        SourceChoice.entries.chunked(if (wide) 2 else 1).forEach { options ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
-                options.forEach { option ->
-                    OverlayActionRow(
-                        label = option.title,
-                        description = option.detail,
-                        modifier = Modifier.weight(1f),
-                        onClick = { choose(option) },
-                    )
-                }
-            }
-        }
-    }
+    SourceActionGrid(
+        actions = SourceChoice.entries.map { option -> SourceAction(option.title, option.detail) { choose(option) } },
+        wide = wide,
+    )
 }
 
 @Composable

@@ -59,6 +59,8 @@ internal object Keychain : Vault {
     }
 }
 
+internal class VaultReadUnavailable(cause: Exception) : IllegalStateException("无法读取本机授权", cause)
+
 internal class MacLocalStore(
     private val file: File = defaultStateFile(),
     private val vault: Vault = Keychain,
@@ -70,6 +72,7 @@ internal class MacLocalStore(
         }
     private val backup = File(file.parentFile, "${file.name}.bak")
     private val saved = mutableMapOf<String, String>()
+    private var listed = emptySet<String>()
     var restored = false
         private set
 
@@ -78,7 +81,8 @@ internal class MacLocalStore(
         return json.decodeFromJsonElement<MacAppSnapshot>(obj) to obj
     }
 
-    fun load(): MacAppSnapshot {
+    @Synchronized
+    fun load(openActive: Boolean = true): MacAppSnapshot {
         if (!file.exists() && !backup.exists()) return MacAppSnapshot()
         val (data, obj) =
             try {
@@ -96,8 +100,12 @@ internal class MacLocalStore(
                 }
                 recovered
             }
+        val active = data.active?.id
         val raw = obj["servers"] as? JsonArray
         var migrate = restored || "deviceId" !in obj
+        // Local-only mode must never trigger a migration or write an old inline credential.
+        val canDefer = !migrate && raw.orEmpty().none { "accessToken" in it.jsonObject }
+        check(openActive || canDefer) { "需要先完成配置迁移" }
         val servers =
             data.servers.mapIndexed { index, server ->
                 val legacy =
@@ -108,11 +116,24 @@ internal class MacLocalStore(
                         ?.jsonPrimitive
                         ?.contentOrNull
                 if (legacy != null) migrate = true
-                val token = legacy?.takeIf(String::isNotBlank) ?: vault.read("server:${server.id}").orEmpty()
-                if (legacy == null) saved[server.id] = token
-                server.copy(accessToken = token, deviceId = server.deviceId.ifBlank { data.deviceId })
+                val inline = legacy?.takeIf(String::isNotBlank)
+                val pending = inline == null && (!openActive || server.id != active)
+                val token = inline ?: if (pending) "" else {
+                    try {
+                        vault.read("server:${server.id}").orEmpty()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (canDefer) throw VaultReadUnavailable(e)
+                        throw e
+                    }
+                }
+                // Track unopened IDs too, so an explicit deletion still removes the right item.
+                if (inline == null) saved[server.id] = token
+                server.copy(accessToken = token, accessPending = pending, deviceId = server.deviceId.ifBlank { data.deviceId })
             }
         val next = data.copy(servers = servers)
+        listed = servers.mapTo(mutableSetOf()) { it.id }
         if (migrate) save(next)
         return next
     }
@@ -135,21 +156,38 @@ internal class MacLocalStore(
         }
     }
 
+    // Only an explicit switch or an action on that server's media may open a deferred item.
+    // Serialise with writes so a newly read value is never written back just to acknowledge the read.
+    @Synchronized
+    fun openSession(server: MacServerConfig): MacServerConfig {
+        if (!server.accessPending) return server
+        val cached = saved[server.id] ?: error("该服务器已移除")
+        val token = cached.ifBlank { vault.read("server:${server.id}").orEmpty() }
+        saved[server.id] = token
+        return server.copy(accessToken = token, accessPending = false)
+    }
+
+    @Synchronized
+    fun persistSession(server: MacServerConfig) {
+        if (server.accessPending || server.accessToken.isBlank() || saved[server.id] == server.accessToken) return
+        vault.put("server:${server.id}", server.accessToken)
+        saved[server.id] = server.accessToken
+    }
+
+    @Synchronized
     fun save(snapshot: MacAppSnapshot) {
-        snapshot.servers.forEach { server ->
-            if (server.accessToken.isNotBlank() && saved[server.id] != server.accessToken) {
-                vault.put("server:${server.id}", server.accessToken)
-                saved[server.id] = server.accessToken
-            }
-        }
+        snapshot.servers.forEach(::persistSession)
         val clean = json.encodeToString(snapshot)
         replace(file, clean)
         replace(backup, clean)
-        val deleted = saved.keys - snapshot.servers.map { it.id }.toSet()
-        for (id in deleted) {
+        // A possibly older queued save must not remove a session which was just authenticated
+        // and has not appeared in the configuration yet.
+        val live = snapshot.servers.mapTo(mutableSetOf()) { it.id }
+        for (id in listed - live) {
             vault.remove("server:$id")
             saved.remove(id)
         }
+        listed = live
     }
 
     companion object {

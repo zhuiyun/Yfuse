@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.AppShapes
@@ -22,6 +23,9 @@ import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.scrim
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
+
+@Composable
+internal fun libraryRetryLabel(): String = if (LocalDensity.current.fontScale >= 1.2f) "点击重试" else "加载失败，点击重试"
 
 /** Same library shortcut on phones and desktops. Artwork loading stays with the platform. */
 @Composable

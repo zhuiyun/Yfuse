@@ -10,9 +10,13 @@ import com.yfuse.desktop.DesktopServerCatalog
 @Composable
 internal fun ServerCatalog(app: MacController) {
     val signedIn = app.accountState is MacAccountState.SignedIn
-    DesktopServerCatalog(app, recover = if (signedIn && !app.accountBusy) app::recoverServerSessions else null) {
+    DesktopServerCatalog(
+        app,
+        recover = if (signedIn && !app.accountBusy) app::recoverServerSessions else null,
+        openAccount = { app.navigate(Tab.Account) },
+    ) {
         GlassActionPill(
-            if (signedIn) "账号与同步" else "登录 Yfuse 账号",
+            if (signedIn || !app.accountChecked) "账号与同步" else "登录 Yfuse 账号",
             { app.navigate(Tab.Account) }, Modifier.weight(1f), AppIcons.SettingsAccount,
         )
         if (app.requiresLogin() && signedIn) {

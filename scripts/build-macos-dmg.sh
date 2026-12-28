@@ -46,7 +46,9 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 ditto "$ROOT_DIR/macosApp/build/compose/binaries/main/app/Yfuse.app" "$stage/Yfuse.app"
 ln -s /Applications "$stage/Applications"
-if [[ "${YFUSE_SIGN_MAC:-false}" == true ]]; then
+if [[ "${YFUSE_SIGN_MAC_LOCAL:-false}" == true ]]; then
+  bash "$ROOT_DIR/scripts/sign-local-macos-dmg.sh" "$stage" "$DMG_FILE"
+elif [[ "${YFUSE_SIGN_MAC:-false}" == true ]]; then
   bash "$ROOT_DIR/scripts/sign-macos-dmg.sh" "$stage" "$DMG_FILE"
 else
   codesign --force --deep --sign - "$stage/Yfuse.app"

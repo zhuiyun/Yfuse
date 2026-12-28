@@ -46,7 +46,7 @@ private val suggestions = listOf("沙丘", "科幻", "悬疑", "动画", "纪录
 /** Remote search is scoped to this page. It must never replace the library feed or its categories. */
 @Composable
 internal fun DesktopSearchPane(app: DesktopController) {
-    val server = app.data.active
+    val server = app.data.active?.takeIf { it.accessToken.isNotBlank() }
     key(server?.id, server?.baseUrl, server?.userId, server?.accessToken) {
         SearchContent(app, server)
     }

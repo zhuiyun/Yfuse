@@ -29,7 +29,7 @@ public final class IOSEmbyClient {
     private let session: URLSession
     private let appVersion: String
 
-    public init(session: URLSession = .shared, appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.2.5") {
+    public init(session: URLSession = .shared, appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.2.6") {
         self.session = session
         self.appVersion = appVersion
     }

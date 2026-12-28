@@ -88,7 +88,7 @@ private fun SettingsIndex(app: MacController, library: PersonalLibraryState) {
             is MacAccountState.SignedIn -> "${acc.session.user.nickname} · @${acc.session.user.username} · 版本 ${acc.syncVersion}"
             MacAccountState.Restoring -> "正在恢复账号…"
             is MacAccountState.RestoreFailed -> "恢复失败，点击重试"
-            MacAccountState.SignedOut -> "未登录"
+            MacAccountState.SignedOut -> if (app.accountChecked) "未登录" else "打开后检查本机登录状态"
         }
     val groups = listOf(
         "服务器与账号" to listOf(
@@ -191,7 +191,7 @@ internal fun ProfileDetail(app: MacController, page: Tab) {
                         is MacAccountState.SignedIn -> "${acc.session.user.nickname} (@${acc.session.user.username}) · 云端版本 ${acc.syncVersion}"
                         MacAccountState.Restoring -> "正在恢复登录状态…"
                         is MacAccountState.RestoreFailed -> acc.message
-                        MacAccountState.SignedOut -> "未登录 · 点击登录并恢复手机端服务器与片单"
+                        MacAccountState.SignedOut -> if (app.accountChecked) "未登录 · 点击登录并恢复手机端服务器与片单" else "打开后检查本机登录状态"
                     }
                 EntryRow("Yfuse 云账号", accSub, AppIcons.User, SettingTint.account) { app.navigate(Tab.Account) }
                 Text("媒体服务器", fontWeight = FontWeight.Bold)
