@@ -302,11 +302,25 @@ private val TvPhoneRemoteMarkHeight = 40.dp
  */
 @Composable
 internal fun TvPhoneRemoteSettingsPage(
+    onBack: () -> Unit,
     focusMemory: TvUiFocusMemory,
     navigationRequester: FocusRequester,
     firstRowRequester: FocusRequester,
 ) {
-    val remote = TvPhoneRemote.current ?: return
+    val remote = TvPhoneRemote.current
+    if (remote == null) {
+        TvEmptyState(
+            title = "手机遥控暂时不可用",
+            description = "遥控服务尚未就绪，请稍后重新打开此页。",
+            actionLabel = "返回设置",
+            onAction = onBack,
+            focusScope = "settings:phone-remote",
+            focusMemory = focusMemory,
+            focusRequester = firstRowRequester,
+            navigationRequester = navigationRequester,
+        )
+        return
+    }
     val enabled by remote.preferences.enabled.collectAsState()
     val trusted by remote.preferences.trusted.collectAsState()
     val phones by remote.phones.collectAsState()

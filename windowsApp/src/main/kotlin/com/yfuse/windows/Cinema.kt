@@ -1,5 +1,7 @@
 package com.yfuse.windows
 
+import com.yfuse.core.designsystem.pressable
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -129,7 +131,8 @@ internal fun CinemaActionPill(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val scale by animateFloatAsState(if (hovered && enabled) 1.024f else 1f, tween(135))
+    val reduced = LocalAccessibilityOptions.current.reduceMotion
+    val scale by animateFloatAsState(if (hovered && enabled && !reduced) 1.024f else 1f, tween(if (reduced) 0 else 135))
     val shape = CircleShape
     val bgModifier = if (primary) {
         Modifier.background(
@@ -141,6 +144,7 @@ internal fun CinemaActionPill(
             .background(Color.White.copy(alpha = if (hovered) 0.22f else 0.14f), shape)
             .border(1.dp, Color.White.copy(alpha = if (hovered) 0.36f else 0.22f), shape)
     }
+    // Optical alignment (better-ui): 2dp tighter padding on the leading-icon side.
     val padStart = if (icon != null) 15.dp else 18.dp
     Row(
         Modifier
@@ -150,7 +154,7 @@ internal fun CinemaActionPill(
             .then(bgModifier)
             .hoverable(interaction)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
-            .clickable(enabled = enabled, onClick = onClick)
+            .pressable(enabled = enabled, focusShape = shape, onClickLabel = label, onClick = onClick)
             .padding(start = padStart, end = 18.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -194,6 +198,7 @@ internal fun WinMediaItem.facts() =
 
 @Composable
 internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
+    if (slides.isEmpty()) return
     var index by remember(slides.map { it.key }) { mutableStateOf(0) }
     val heroInteraction = remember { MutableInteractionSource() }
     val heroHovered by heroInteraction.collectIsHoveredAsState()
@@ -218,6 +223,7 @@ internal fun Feature(app: WinController, slides: List<WinMediaItem>) {
             .hoverable(heroInteraction),
     ) {
         Crossfade(
+            // Reduced motion (emilkowalski/skills): gentler short opacity fade rather than harsh 0ms pop.
             targetState = item,
             animationSpec = tween(if (reducedMotion) 110 else 360),
             modifier = Modifier.fillMaxSize(),
@@ -369,7 +375,11 @@ internal fun RecentCard(app: WinController, entry: WinHistoryEntry) {
             .glass(18, highlighted = hovered)
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(enabled = !app.playing) { if (app.ycore.loaded) app.play(item) else app.show(item) },
+            .pressable(
+                enabled = !app.playing,
+                focusShape = RoundedCornerShape(18.dp),
+                onClickLabel = if (app.ycore.loaded) entry.label() else "查看详情",
+            ) { if (app.ycore.loaded) app.play(item) else app.show(item) },
     ) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Card, radius = 0)
         Box(
@@ -382,6 +392,7 @@ internal fun RecentCard(app: WinController, entry: WinHistoryEntry) {
                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
+            // Optical alignment (better-ui): nudge play triangle +1.5dp toward its point.
             Icon(AppIcons.Play, null, Modifier.size(20.dp).offset(x = 1.5.dp), tint = Color.White)
         }
         Column(
@@ -428,6 +439,7 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
     val dark = palette.text.red > 0.5f
     val scale by animateFloatAsState(if (hovered && !reduced) 1.028f else 1f, tween(140))
     val overlayAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 90 else 140))
+    // Neutral image outline (better-ui): pure white on dark, pure black on light — zero accent fringe.
     val neutralOutline = if (dark) {
         Color.White.copy(alpha = if (hovered) 0.42f else 0.12f)
     } else {
@@ -440,7 +452,7 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
             .clip(RoundedCornerShape(14.dp))
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable { app.show(item) },
+            .pressable(focusShape = RoundedCornerShape(14.dp), onClickLabel = "查看详情") { app.show(item) },
     ) {
         Box(
             Modifier

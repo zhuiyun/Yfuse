@@ -13,8 +13,8 @@ class SplashScreen {
     func build() {
         Column {
             Blank()
-            Text("Yfuse").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
-            Text(if (restoring) { "正在恢复服务器与播放会话…" } else { "把影院带回家" }).fontColor(Color(DesignTokens.darkText)).fontSize(13)
+            Text("Yfuse").fontColor(Color(DesignTokens.darkText)).fontSize(DesignTokens.typeDisplay).fontWeight(FontWeight.Bold)
+            Text(if (restoring) { "正在恢复服务器与播放会话…" } else { "把影院带回家" }).fontColor(Color(DesignTokens.darkText)).fontSize(DesignTokens.typeBody)
             Blank()
         }.width(100.percent).height(100.percent).justifyContent(FlexAlign.Center)
     }

@@ -267,6 +267,9 @@ def check_native_core() -> None:
         if symbol_tool is None:
             raise CheckBlocked(f"{symbol_name} is required to verify the YCore shared-library ABI")
         symbol_flags = ["--coff-exports"] if windows else ["-D", "--defined-only"]
+        if sys.platform == "darwin":
+            # Apple's nm reads Mach-O, where -gU selects defined external symbols.
+            symbol_flags = ["-gU", "-j"]
         symbols = subprocess.run(
             [symbol_tool, *symbol_flags, str(shared_library)],
             check=True,
@@ -275,6 +278,8 @@ def check_native_core() -> None:
         ).stdout
         if windows:
             symbols = set(re.findall(r"^\s*Name:\s+(\S+)", symbols, re.MULTILINE))
+        elif sys.platform == "darwin":
+            symbols = {line.lstrip("_") for line in symbols.splitlines()}
         required_symbols = {
             "ycore_session_create",
             "ycore_session_open_values",

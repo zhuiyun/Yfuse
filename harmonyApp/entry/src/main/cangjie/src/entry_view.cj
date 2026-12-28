@@ -40,7 +40,7 @@ class EntryView {
                     NavButton("搜索", 3)
                     NavButton("我的", 4)
                 }
-                .height(DesignTokens.tabBarHeight)
+                .width(100.percent).height(DesignTokens.tabBarHeight)
                 .backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
             }
         }
@@ -77,7 +77,7 @@ class EntryView {
     func SecondaryContent() {
         Column {
             Row {
-                Button("‹ 返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { popOne() })
+                Button("‹ 返回").height(48).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick(() => { popOne() })
                 Blank()
             }.height(52).padding(left: 12, right: 12)
 

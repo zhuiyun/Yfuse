@@ -1,5 +1,10 @@
 package com.yfuse.windows
 
+import com.yfuse.desktop.DesktopPageHeader
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.yfuse.core.designsystem.AppTypography
+import com.yfuse.core.designsystem.Dimens
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -73,81 +78,43 @@ internal fun NavigationDock(app: WinController, backdrop: BackdropState) {
 
 @Composable
 internal fun PageHeader(app: WinController, mark: androidx.compose.ui.graphics.ImageBitmap) {
-    val srv = app.data.active
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val srv = app.data.active.takeIf { app.tab == Tab.Library }
+    DesktopPageHeader(
+        title = app.tab.label,
+        subtitle = when (app.tab) {
+            Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
+            Tab.Library -> srv?.counts().orEmpty()
+            Tab.Discover -> "来自最近入库与个人片单"
+            else -> ""
+        },
+        status = app.status,
+        mark = mark,
+        back = if (app.previous.isEmpty()) null else app::back,
+        server = srv?.name,
+        loading = app.loading,
+        openServers = { app.navigate(Tab.Servers) },
+        refresh = { app.query = ""; app.refresh(); app.sync() },
     ) {
-        if (app.previous.isNotEmpty()) {
-            IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(app.tab.label, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-            val subtitle = when (app.tab) {
-                Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
-                Tab.Library -> srv?.counts().orEmpty()
-                Tab.Discover -> "来自最近入库与个人片单"
-                else -> ""
-            }
-            if (subtitle.isNotEmpty()) Text(subtitle, color = muted, fontSize = 12.5.sp)
-        }
-        if (app.status.isNotBlank()) {
-            Box(Modifier.widthIn(max = 260.dp).glass(50).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Text(app.status, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
         if (!app.ycore.loaded) {
-            StatusBadgePill(label = app.ycore.detail, dotColor = com.yfuse.core.designsystem.Brand.Danger)
+            StatusBadgePill(label = "YCore 未就绪", dotColor = com.yfuse.core.designsystem.Brand.Danger)
         }
-        if (app.syncing) {
-            StatusBadgePill(label = "同步中…", dotColor = accent)
-        }
-        if (app.tab == Tab.Library && srv != null) {
-            Surface(
-                onClick = { app.navigate(Tab.Servers) },
-                shape = RoundedCornerShape(50),
-                color = com.yfuse.core.designsystem.LocalPalette.current.card,
-                border = androidx.compose.foundation.BorderStroke(1.dp, com.yfuse.core.designsystem.LocalPalette.current.border),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(7.dp).background(com.yfuse.core.designsystem.Brand.Online, RoundedCornerShape(50)))
-                    Text(srv.name, Modifier.widthIn(max = 120.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            IconButton(onClick = { app.query = ""; app.refresh(); app.sync() }, enabled = !app.loading) {
-                Icon(AppIcons.Refresh, "刷新并清除搜索")
-            }
-        }
-        androidx.compose.foundation.Image(mark, "Yfuse", Modifier.size(34.dp))
+        if (app.syncing) StatusBadgePill(label = "同步中…", dotColor = accent)
     }
 }
 
 @Composable
 internal fun EmptyPanel(app: WinController, icon: ImageVector, title: String, message: String) {
-    Box(Modifier.fillMaxSize().padding(top = 12.dp), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 680.dp).fillMaxWidth().glass(22).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.size(60.dp).background(colors.primaryContainer, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(30.dp), tint = accent)
-            }
-            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(message, color = muted, fontSize = 14.sp)
-            val add = app.data.active == null
-            OutlinedButton(onClick = {
-                if (add) app.navigate(Tab.Servers, add = true) else app.navigate(Tab.Library, root = true)
-            }) {
-                Icon(if (add) AppIcons.Add else AppIcons.TabLibrary, null, Modifier.size(19.dp))
-                Text(if (add) "  添加服务器" else "  浏览媒体库")
-            }
-        }
-    }
+    val add = app.data.active == null
+    com.yfuse.core.designsystem.PageHint(
+        title = title,
+        text = message,
+        icon = icon,
+        modifier = Modifier.fillMaxSize(),
+        actionLabel = if (add) "添加服务器" else "浏览媒体库",
+        onAction = {
+            if (add) app.navigate(Tab.Servers, add = true) else app.navigate(Tab.Library, root = true)
+        },
+    )
 }
 
 @Composable
@@ -173,13 +140,14 @@ internal fun Watching(app: WinController) {
             if (app.data.active != null || app.data.ducklogEnabled) Row {
                 TextButton(onClick = { app.refresh(); app.sync() }) { Text("同步观看记录") }
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 72.dp), contentAlignment = Alignment.Center) {
-                com.yfuse.core.designsystem.PageHint(
-                    "还没有播放记录，观看影片后会显示在这里",
-                    actionLabel = "打开链接",
-                    onAction = { openLink = true },
-                )
-            }
+            com.yfuse.core.designsystem.PageHint(
+                title = "还没有播放记录",
+                text = "播放过的影片会出现在这里。",
+                icon = AppIcons.TabWatching,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                actionLabel = "打开链接",
+                onAction = { openLink = true },
+            )
         } else {
             com.yfuse.core.designsystem.OverlayActionRow(
                 label = "打开链接",
@@ -215,7 +183,7 @@ internal fun SearchPane(app: WinController) {
             EmptyPanel(app, AppIcons.Search, "暂无本地结果",
                 if (app.data.active == null) "连接媒体服务器后还可以搜索完整媒体库。" else "点击「搜索服务器」查找完整媒体库。")
         } else {
-            LazyColumn {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
                 items(matches, key = { it.key }) { media ->
                     EntryRow(media.title, media.facts(), AppIcons.Movie, accent) { app.show(media) }
                 }
@@ -245,7 +213,7 @@ internal fun Showcase(app: WinController) {
         rails.filter { it.second.isNotEmpty() }.forEach { (title, media) ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, style = AppTypography.section.strong, modifier = Modifier.semantics { heading() })
                     val row = rememberLazyListState()
                     LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(media, key = { it.key }) { entry ->

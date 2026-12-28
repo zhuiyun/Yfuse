@@ -47,7 +47,7 @@ class PlayerScreen {
         Stack {
             if (source.isEmpty()) {
                 Column {
-                    Text("播放器").fontColor(Color(DesignTokens.darkText)).fontSize(26).fontWeight(FontWeight.Bold)
+                    Text("播放器").fontColor(Color(DesignTokens.darkText)).fontSize(DesignTokens.typeDisplay).fontWeight(FontWeight.Bold)
                     Text("等待媒体源").fontColor(Color(DesignTokens.darkText))
                     Button("返回").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => savePosition(true, true); onBack() })
                 }
@@ -80,14 +80,14 @@ class PlayerScreen {
             if (controlsVisible) {
                 Column {
                     Row {
-                        Button("‹").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => savePosition(true, true); onBack() })
+                        Button("返回").height(48).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => savePosition(true, true); onBack() })
                         Column {
                             if (!title.isEmpty()) {
                                 Text(title).fontColor(Color(DesignTokens.darkText)).fontSize(16).fontWeight(FontWeight.Bold).maxLines(1)
                             }
-                            Text(phase).fontColor(Color(DesignTokens.darkSecondary)).fontSize(13)
+                            Text(phase).fontColor(Color(DesignTokens.darkSecondary)).fontSize(DesignTokens.typeBody)
                         }.layoutWeight(1).padding(left: 8, right: 8)
-                        Button(if (locked) { "解锁" } else { "锁定" }).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => locked = !locked })
+                        Button(if (locked) { "解锁" } else { "锁定" }).height(48).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => locked = !locked })
                     }.padding(6).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusMedium)
                     Blank()
                     if (!locked) {
@@ -154,43 +154,45 @@ class PlayerScreen {
             .layoutWeight(1)
     }
     @Builder func PlayerPanel(value: Int64) {
-        Scroll {
-            Column {
-                Row { Text(panelTitle(value)).fontColor(Color(DesignTokens.darkText)).fontSize(18).fontWeight(FontWeight.Bold); Blank(); Button("关闭").backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => panel = 0 }) }
-                if (value == 9) {
-                    Text("返回详情可改选片源。当前系统播放器暂不支持画中画、音轨切换、外挂字幕、选集与弹幕。").fontColor(Color(DesignTokens.darkSecondary))
-                }
-                else if (value == 1) { Unavailable("播放中切换画质", "请返回媒体详情选择服务器实际提供的片源；本页未接入转码切换。") }
-                else if (value == 2) { Unavailable("音轨选择 / 音频直通", "当前系统 Video 未接入音轨枚举与选择，无法确认默认音轨或直通状态。") }
-                else if (value == 3) { Unavailable("主字幕 / 双字幕 / 样式与偏移", "字幕轨道与渲染接口尚未接入。") }
-                else if (value == 4) { Unavailable("下一集 / 剧集列表", "当前播放会话只含一个真实媒体源，请返回媒体库选择单集。") }
-                else if (value == 5) {
-                    Text("请求速度：" + speedLabel).fontColor(Color(DesignTokens.darkText))
-                    Row {
-                        SpeedButton("0.75×", PlaybackSpeed.SpeedForward075X)
-                        SpeedButton("1.0×", PlaybackSpeed.SpeedForward100X)
-                        SpeedButton("1.25×", PlaybackSpeed.SpeedForward125X)
+        Column {
+            Row { Text(panelTitle(value)).fontColor(Color(DesignTokens.darkText)).fontSize(DesignTokens.typeSection).fontWeight(FontWeight.Bold); Blank(); Button("关闭").height(48).backgroundColor(Color(DesignTokens.glassControl)).fontColor(Color(DesignTokens.darkText)).borderRadius(DesignTokens.radiusLarge).onClick({ => panel = 0 }) }
+            Scroll {
+                Column {
+                    if (value == 9) {
+                        Text("画中画暂不支持。返回详情可改选片源。当前系统播放器暂不支持切换音轨、外挂字幕、选集与弹幕。").fontColor(Color(DesignTokens.darkSecondary))
                     }
-                    Row {
-                        SpeedButton("1.75×", PlaybackSpeed.SpeedForward175X)
-                        SpeedButton("2.0×", PlaybackSpeed.SpeedForward200X)
+                    else if (value == 1) { Unavailable("播放中切换画质", "请返回媒体详情选择服务器实际提供的片源；本页未接入转码切换。") }
+                    else if (value == 2) { Unavailable("音轨选择 / 音频直通", "当前系统 Video 未接入音轨枚举与选择，无法确认默认音轨或直通状态。") }
+                    else if (value == 3) { Unavailable("主字幕 / 双字幕 / 样式与偏移", "字幕轨道与渲染接口尚未接入。") }
+                    else if (value == 4) { Unavailable("下一集 / 剧集列表", "当前播放会话只含一个真实媒体源，请返回媒体库选择单集。") }
+                    else if (value == 5) {
+                        Text("请求速度：" + speedLabel).fontColor(Color(DesignTokens.darkText))
+                        Row {
+                            SpeedButton("0.75×", PlaybackSpeed.SpeedForward075X)
+                            SpeedButton("1.0×", PlaybackSpeed.SpeedForward100X)
+                            SpeedButton("1.25×", PlaybackSpeed.SpeedForward125X)
+                        }
+                        Row {
+                            SpeedButton("1.75×", PlaybackSpeed.SpeedForward175X)
+                            SpeedButton("2.0×", PlaybackSpeed.SpeedForward200X)
+                        }
+                        Text("实际支持的倍速由系统播放器决定。该接口没有实际倍速回调。").fontColor(Color(DesignTokens.darkSecondary))
                     }
-                    Text("实际支持的倍速由系统播放器决定。该接口没有实际倍速回调。").fontColor(Color(DesignTokens.darkSecondary))
-                }
-                else if (value == 6) {
-                    Text("画面模式：" + fitLabel).fontColor(Color(DesignTokens.darkText))
-                    Row { FitButton("适应", ImageFit.Contain); FitButton("拉伸填充", ImageFit.Fill); FitButton("等比裁切", ImageFit.Cover) }
-                }
-                else if (value == 7) { Unavailable("弹幕显示 / 发送 / 屏蔽词", "尚未连接弹幕数据源与绘制层。") }
-                else {
-                    Text("内核：Harmony 系统 Video · 状态：" + phase).fontColor(Color(DesignTokens.darkText))
-                    Text("位置：" + formatTime(positionSeconds) + " / " + formatTime(durationSeconds)).fontColor(Color(DesignTokens.darkText))
-                    Text("请求速度：" + speedLabel + " · 画面：" + fitLabel).fontColor(Color(DesignTokens.darkText))
-                    Text("解码器、帧率、缓存区间、A/V 同步及 HDR/杜比实际输出：平台未提供证据").fontColor(Color(DesignTokens.darkSecondary))
-                    Unavailable("切换内核 / 导出诊断", "原生渲染和诊断导出适配尚未接入。")
-                }
-            }.padding(18).width(100.percent)
-        }.height(280).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
+                    else if (value == 6) {
+                        Text("画面模式：" + fitLabel).fontColor(Color(DesignTokens.darkText))
+                        Row { FitButton("适应", ImageFit.Contain); FitButton("拉伸填充", ImageFit.Fill); FitButton("等比裁切", ImageFit.Cover) }
+                    }
+                    else if (value == 7) { Unavailable("弹幕显示 / 发送 / 屏蔽词", "尚未连接弹幕数据源与绘制层。") }
+                    else {
+                        Text("内核：Harmony 系统 Video · 状态：" + phase).fontColor(Color(DesignTokens.darkText))
+                        Text("位置：" + formatTime(positionSeconds) + " / " + formatTime(durationSeconds)).fontColor(Color(DesignTokens.darkText))
+                        Text("请求速度：" + speedLabel + " · 画面：" + fitLabel).fontColor(Color(DesignTokens.darkText))
+                        Text("解码器、帧率、缓存区间、A/V 同步及 HDR/杜比实际输出：平台未提供证据").fontColor(Color(DesignTokens.darkSecondary))
+                        Unavailable("切换内核 / 导出诊断", "原生渲染和诊断导出适配尚未接入。")
+                    }
+                }.width(100.percent)
+            }.layoutWeight(1)
+        }.padding(18).height(260).backgroundColor(Color(DesignTokens.glassPanel)).borderRadius(DesignTokens.radiusLarge)
     }
 }
 

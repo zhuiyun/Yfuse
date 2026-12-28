@@ -28,6 +28,7 @@ import com.yfuse.core.account.AccountState
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.feature.profile.ProfileComponent
 import com.yfuse.feature.profile.ProfileIntent
 import com.yfuse.tv.focus.requestFocusWhenAttached
@@ -57,7 +58,7 @@ internal fun TvSettingsScreen(
     // down the list could not find the row that had opened it.
     val pageStates = rememberSaveableStateHolder()
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val travel = with(LocalDensity.current) { TvPageMotion.travel.roundToPx() }
+    val travel = if (calmMotion()) 0 else with(LocalDensity.current) { TvPageMotion.travel.roundToPx() }
     val account by component.account.state.collectAsState()
 
     BackHandler(enabled = page != TvSettingsPage.Root) {
@@ -125,7 +126,7 @@ private val TvSettingsPage.depth: Int
         }
 
 @Composable
-private fun TvSettingsPageContent(
+internal fun TvSettingsPageContent(
     page: TvSettingsPage,
     component: ProfileComponent,
     focusMemory: TvUiFocusMemory,
@@ -162,6 +163,7 @@ private fun TvSettingsPageContent(
             )
         TvSettingsPage.PhoneRemote ->
             TvPhoneRemoteSettingsPage(
+                onBack = { onOpen(TvSettingsPage.Root) },
                 focusMemory = focusMemory,
                 navigationRequester = navigationRequester,
                 firstRowRequester = pageRequester,
@@ -269,7 +271,7 @@ private fun TvSettingsRootPage(
     TvRestoreRouteFocusEffect(
         route = "settings",
         focusMemory = focusMemory,
-        fallback = contentRequester,
+        lazyFallback = focusMemory.targetId(scope, "settings:product:${TvSettingsPage.Personal.name}"),
         contentGeneration = listOf(state.currentServer?.id, largeText, reduceMotion, account::class),
         // Every sub-page shares the settings route; back from 弹幕 belongs on the 弹幕 row, not on
         // whichever row of 弹幕 had focus last.

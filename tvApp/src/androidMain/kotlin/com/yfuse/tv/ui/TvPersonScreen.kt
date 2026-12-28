@@ -62,7 +62,7 @@ internal fun TvPersonScreen(
     TvRestoreRouteFocusEffect(
         route = route,
         focusMemory = focusMemory,
-        fallback = backRequester,
+        lazyFallback = focusMemory.targetId("$route:header", "$route:back"),
         contentGeneration = listOf(state.worksLoading, state.works.size, state.otherWorks.size),
     )
     LazyColumn(

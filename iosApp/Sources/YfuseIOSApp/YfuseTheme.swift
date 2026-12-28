@@ -93,6 +93,29 @@ struct YfuseAmbientBackdrop: View {
     }
 }
 
+/// Keep related actions side by side only while their scaled content fits.
+struct YfuseAdaptiveRow<Content: View>: View {
+    let spacing: CGFloat
+    let alignment: HorizontalAlignment
+    @ScaledMetric private var minimumWidth: CGFloat
+    private let content: Content
+
+    init(spacing: CGFloat, minimumWidth: CGFloat, alignment: HorizontalAlignment = .center,
+         @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.alignment = alignment
+        self._minimumWidth = ScaledMetric(wrappedValue: minimumWidth, relativeTo: .body)
+        self.content = content()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }.frame(minWidth: minimumWidth)
+            VStack(alignment: alignment, spacing: spacing) { content }
+        }
+    }
+}
+
 struct YfuseGlassModifier: ViewModifier {
     let cornerRadius: CGFloat
     let style: YfuseGlassStyle
@@ -100,23 +123,26 @@ struct YfuseGlassModifier: ViewModifier {
     let elevated: Bool
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.accessibilityReduceTransparency) private var useSolidSurfaces
+
     func body(content: Content) -> some View {
+        let opaque = useSolidSurfaces || reduceTransparency
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let rim = LinearGradient(
             colors: [
                 Color.white.opacity(scheme == .dark ? (elevated ? 0.34 : 0.22) : 0.72),
-                (scheme == .dark ? Color.white : Color.black).opacity(reduceTransparency ? 0.26 : 0.10),
+                (scheme == .dark ? Color.white : Color.black).opacity(opaque ? 0.26 : 0.10),
                 (scheme == .dark ? Color.white : Color.black).opacity(0.05),
             ],
             startPoint: .top,
             endPoint: .bottom
         )
         Group {
-            if reduceTransparency {
+            if opaque {
                 content
                     .background(
                         scheme == .dark
-                            ? Color(red: 0x13 / 255.0, green: 0x1A / 255.0, blue: 0x28 / 255.0)
+                            ? Color(white: 0.115)
                             : Color.white,
                         in: shape
                     )
@@ -142,11 +168,14 @@ struct YfuseGlassModifier: ViewModifier {
 struct YfusePressScaleStyle: ButtonStyle {
     let reduceMotion: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
+        let gentle = reduceMotion || systemReduceMotion
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.968 : 1.0)
+            .scaleEffect(configuration.isPressed && !gentle ? 0.968 : 1.0)
             .opacity(configuration.isPressed ? 0.92 : 1.0)
-            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.76), value: configuration.isPressed)
+            .animation(gentle ? .easeOut(duration: 0.11) : .spring(response: 0.24, dampingFraction: 0.76), value: configuration.isPressed)
     }
 }
 
@@ -225,6 +254,7 @@ struct YfuseSegmentedControl<T: Hashable>: View {
     let options: [(title: String, value: T)]
     @Binding var selection: T
     let reduceMotion: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Namespace private var pillNamespace
     @Environment(\.colorScheme) private var scheme
 
@@ -234,7 +264,7 @@ struct YfuseSegmentedControl<T: Hashable>: View {
                 let active = selection == option.value
                 Button {
                     YfuseHaptics.selection()
-                    if reduceMotion {
+                    if reduceMotion || systemReduceMotion {
                         selection = option.value
                     } else {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
@@ -247,6 +277,8 @@ struct YfuseSegmentedControl<T: Hashable>: View {
                         .foregroundStyle(active ? Color.white : YfusePalette.secondaryText(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .background {
                             if active {
                                 Capsule()
@@ -256,6 +288,7 @@ struct YfuseSegmentedControl<T: Hashable>: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
         .padding(4)
@@ -266,30 +299,38 @@ struct YfuseSegmentedControl<T: Hashable>: View {
 }
 
 struct YfuseShimmerBox: View {
+    let reduceMotion: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.colorScheme) private var scheme
     let cornerRadius: CGFloat
     @State private var phase: CGFloat = -0.6
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let ink = scheme == .dark ? Color.white : Color.black
         shape
-            .fill(Color.white.opacity(0.08))
-            .overlay(
-                GeometryReader { geo in
-                    LinearGradient(
-                        colors: [.clear, Color.white.opacity(0.16), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: geo.size.width * 0.7)
-                    .offset(x: geo.size.width * phase)
-                }
-                .clipShape(shape)
-            )
-            .onAppear {
-                withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
-                    phase = 1.4
+            .fill(ink.opacity(0.08))
+            .overlay {
+                if !reduceMotion && !systemReduceMotion {
+                    GeometryReader { geo in
+                        LinearGradient(
+                            colors: [.clear, ink.opacity(0.14), .clear],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: geo.size.width * 0.7)
+                        .offset(x: geo.size.width * phase)
+                    }
+                    .clipShape(shape)
+                    .onAppear {
+                        phase = -0.7
+                        withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
+                            phase = 1.4
+                        }
+                    }
                 }
             }
+            .accessibilityHidden(true)
     }
 }
 

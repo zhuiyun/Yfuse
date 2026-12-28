@@ -5,11 +5,12 @@
 ## 使用
 
 1. 打开「服务器与来源」，点「添加服务器」，选择 Emby 或 Jellyfin，填写包括协议和可选反向代理前缀的服务器地址。推荐使用 HTTPS。仅在可信网络中明确同意后才可使用 HTTP。
-2. 在媒体库搜索、浏览海报或加载下一页。点海报查看详情，剧集可按季选集。窗口内播放由 YCore 调用 AVFoundation 和 AVKit。倍速在窗口标题栏，音轨、字幕由系统播放控件按媒体实际提供的可选轨道显示。直接播放失败时会尝试服务器 HLS 转码，服务器需要有对应能力和权限。
+2. 在媒体库搜索、浏览海报或加载下一页。点海报查看详情，剧集可按季选集。YCore 通过内置 FFmpeg 和苹果系统媒体框架播放视频，支持 MKV、TS、WebM 等格式和 HTTP 302 跳转。窗口标题栏可选择音轨、字幕与倍速。按空格暂停或继续，左右方向键快退或快进 10 秒。直接播放失败时会尝试服务器 HLS 转码，服务器需要有对应能力和权限。
 3. 在「观看」中续播、重播和移除记录。只有出现画面和真实进度后才写入历史。媒体库按剧合并最近 12 条。移除本机记录也会移除对应的观影统计，云端历史保留。「打开链接」直接播放用户输入的 HTTP 或 HTTPS 地址，链接和播放进度不保存在片单或历史中。
-4. 在「我的与设置」中搜索 Ducklog，获取设备配对码，打开 [官方授权页](https://ducklog.feifeiduck.cn/activate)，确认账号并输入短码。启用后同步历史、续播点、收藏和待看。客户端按外部编号匹配媒体。没有可用外部编号时，本地记录仍可使用。云端作品在本机播放前需要匹配到已登录服务器上的片源。
+4. 在「我的与设置」中搜索 Ducklog，获取设备配对码，打开 [官方授权页](https://ducklog.feifeiduck.cn/activate)，确认账号并输入短码。启用后同步历史、续播点、收藏和想看。客户端按外部编号匹配媒体。没有可用外部编号时，本地记录仍可使用。云端作品在本机播放前需要匹配到已登录服务器上的片源。
 5. 可选择自动跳过片头片尾。优先使用媒体服务器章节，允许联网后才向 TheIntroDB 和 IntroDB 请求缺失标记。在线请求仅包含作品标识、季集号和时长。
 6. 日历可读取服务器即将播出的剧集，也支持手工添加。更新检查从项目的公开 GitHub Releases 选择适合本机架构的新版 DMG，忽略预发布、Android 包和内部测试产物。用户确认下载及安装。
+7. 要恢复手机端的服务器和个人片单，可在「我的与设置」中打开「Yfuse 账号」，登录后查看加密同步状态与设备会话。
 
 授权令牌保存在登录钥匙串中。本地状态和恢复副本保存在 $HOME/Library/Application Support/Yfuse。首次迁移旧资料会先验证钥匙串写入成功。状态损坏时优先恢复备份并保留损坏文件。两份状态都不可读时暂停写入，避免覆盖原始资料。
 
@@ -17,7 +18,7 @@
 
 独立工程通过 Kotlin Multiplatform 的 JVM 目标使用 `composeApp/src/commonMain`。直接编译的文件列在 [shared-ui.txt](../windowsApp/shared-ui.txt)。带 `@` 的源文件需要桌面绑定。[prepare_shared.py](../windowsApp/prepare_shared.py) 处理这些绑定，并从其他文件提取仍与移动端服务写在一起的通用声明。输出只放在 macOS 的构建目录。上游声明变动导致匹配失败时，应检查对应实现后更新选择规则。
 
-与 Windows 共用的桌面适配位于 `../windowsApp/src/desktopMain` 和 `../windowsApp/src/sharedMain`。macOS 使用 `src/sharedMain` 下自己的个人片单投影，生成绑定时指定 `com.yfuse.macos`。桌面窗口和原有媒体服务位于 `src/main`。个人中心读取桌面资料的投影，服务器登录令牌留在服务层。个人首页的进度估算包含旧记录，统计页只累计本机播放时实际推进的时长。旧资料缺少外观偏好和本机观看会话时使用默认值。家庭账号切换、设备接力、云端恢复和观影票根分享尚未接入。
+与 Windows 共用的桌面适配位于 `../windowsApp/src/desktopMain` 和 `../windowsApp/src/sharedMain`。macOS 使用 `src/sharedMain` 下自己的个人片单投影，生成绑定时指定 `com.yfuse.macos`。桌面窗口和原有媒体服务位于 `src/main`。个人中心读取桌面资料的投影，服务器登录令牌留在服务层。个人首页的进度估算包含旧记录，统计页只累计本机播放时实际推进的时长。旧资料缺少外观偏好和本机观看会话时使用默认值。家庭账号切换、设备接力和观影票根分享尚未接入。
 
 在本地已有完整依赖缓存和兼容 JVM 时，可在根目录单独运行桌面测试。下面的方式使用当前 JVM 的 Java 17 API，关闭工具链自动下载。仅在仓库指定的 Gradle Wrapper 发行版已经缓存时使用，Wrapper 在启动 Gradle 之前就会检查发行版。
 
@@ -37,7 +38,7 @@ bash scripts/build-macos-dmg.sh
 bash scripts/verify-macos-dmg.sh macosApp/build/compose/binaries/main/dmg/Yfuse-$(sed -n 's/^VERSION_NAME=//p' version.properties).dmg
 ~~~
 
-[Build macOS DMG](../.github/workflows/build-macos.yml) 在两种架构上分别运行原生测试、JVM 测试、挂载验包、版本与签名检查，再启动打包后的主界面。使用独立测试目录和本地生成的视频，检查已解码的视频帧、播放时长和时间推进。测试包用 ad hoc 签名，仅供内部验证。
+[Build macOS DMG](../.github/workflows/build-macos.yml) 在两种架构上分别运行原生测试、JVM 测试、挂载验包、版本与签名检查，再启动打包后的主界面。使用独立测试目录和本地生成的视频，检查本地文件和经 HTTP 302 跳转的媒体链接是否能显示首帧、推进进度和跳转播放。测试包用 ad hoc 签名，仅供内部验证。
 
 手动运行时勾选 `arm64_macos_15` 可单独验证 macOS 15 的 Apple 芯片版。该任务与默认双架构构建分开排队。正式签名仍需在主分支使用完整的双架构构建。
 

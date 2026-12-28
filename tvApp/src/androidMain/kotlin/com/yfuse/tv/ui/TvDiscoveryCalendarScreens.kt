@@ -68,7 +68,7 @@ internal fun TvTmdbInfoScreen(
     TvRestoreRouteFocusEffect(
         route = "tmdb-info",
         focusMemory = focusMemory,
-        fallback = playRequester,
+        lazyFallback = focusMemory.targetId("tmdb-info:${item.id}:hero", "tmdb-info:${item.id}:play"),
         contentGeneration = listOf(item.id, state.loading, state.playable, state.sources.size),
         exitStableId = backStableId,
     )

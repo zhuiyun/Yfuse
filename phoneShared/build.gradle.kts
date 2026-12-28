@@ -97,13 +97,19 @@ tasks.withType<Test>().configureEach {
     workingDir(rootProject.file("composeApp"))
 }
 
+// Compile and test against the same QuickJS API when the Android artifact is replaced on the host.
+val quickJsVersion =
+    libs.widget.quickjs
+        .get()
+        .versionConstraint.requiredVersion
+
 configurations
     .matching {
         it.name.contains("HostTest", ignoreCase = true) && it.name.endsWith("RuntimeClasspath")
     }.configureEach {
         resolutionStrategy.dependencySubstitution {
             substitute(module("io.github.dokar3:quickjs-kt-android"))
-                .using(module("io.github.dokar3:quickjs-kt-jvm:1.0.15"))
+                .using(module("io.github.dokar3:quickjs-kt-jvm:$quickJsVersion"))
         }
     }
 

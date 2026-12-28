@@ -69,6 +69,7 @@ import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.MotionPulse
 import com.yfuse.core.designsystem.ParticleLight
 import com.yfuse.core.designsystem.YfuseTheme
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.network.LocalNetworkAccessNotice
 import com.yfuse.feature.home.HomeTabComponent
 import com.yfuse.feature.library.LibraryComponent
@@ -300,7 +301,7 @@ fun TvRoot(
         }
     val currentPage by rememberUpdatedState(page)
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
-    val travel = with(LocalDensity.current) { TvPageMotion.travel.roundToPx() }
+    val travel = if (calmMotion()) 0 else with(LocalDensity.current) { TvPageMotion.travel.roundToPx() }
     // 焦点视差 asks which way focus came. Every D-pad press passes through the root on its way to
     // focus, before focus moves, so the root writes it down for the card it lands on.
     val focusTravel = remember { TvFocusTravel() }

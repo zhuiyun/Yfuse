@@ -1,5 +1,7 @@
 package com.yfuse.tv.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +94,7 @@ internal data class TvSettingsNotice(
  * Shared page chrome. The navigation rail stays visible on a sub-page, so the header carries the
  * page name rather than a back button; Back and D-pad left both return to the settings root.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TvSettingsPageScaffold(
     page: TvSettingsPage,
@@ -98,33 +103,42 @@ internal fun TvSettingsPageScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(top = TvSafeVertical, bottom = TvSafeVertical),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "page-header:${page.name}") {
-                Column {
-                    Text(
-                        page.title,
-                        color = TvOnSurface,
-                        fontSize = TvType.display,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    if (page.subtitle.isNotEmpty()) {
-                        Text(page.subtitle, color = TvOnSurfaceMuted, fontSize = TvType.caption)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides TvSettingsBringIntoViewSpec) {
+            LazyColumn(
+                state = state,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(top = TvSafeVertical, bottom = TvSafeVertical),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "page-header:${page.name}") {
+                    Column {
+                        Text(
+                            page.title,
+                            modifier = Modifier.semantics { heading() },
+                            color = TvOnSurface,
+                            fontSize = TvType.display,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        if (page.subtitle.isNotEmpty()) {
+                            Text(
+                                page.subtitle,
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = TvOnSurfaceMuted,
+                                fontSize = TvType.caption,
+                                lineHeight = TvType.readingLineHeight,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
                 }
+                content()
             }
-            content()
         }
         if (status != null) {
             val tint = if (status.isError) TvDanger else DarkPalette.success
             Row(
                 Modifier.fillMaxWidth().padding(bottom = TvSafeVertical).semantics(mergeDescendants = true) {
-                    liveRegion = LiveRegionMode.Polite
+                    liveRegion = if (status.isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +167,7 @@ internal fun TvSettingsSectionTitle(
         color = TvOnSurface,
         fontSize = TvType.section,
         fontWeight = FontWeight.Bold,
-        modifier = modifier.padding(top = 16.dp),
+        modifier = modifier.padding(top = 16.dp).semantics { heading() },
     )
 }
 
@@ -168,7 +182,8 @@ internal fun TvSettingsNote(
         text,
         color = tone,
         fontSize = TvType.caption,
-        modifier = modifier.padding(top = 4.dp, bottom = 4.dp),
+        lineHeight = TvType.readingLineHeight,
+        modifier = modifier.padding(vertical = 4.dp),
     )
 }
 
@@ -266,6 +281,8 @@ internal fun TvSettingRow(
                 if (subtitle != null) {
                     Text(
                         subtitle,
+                        modifier = Modifier.padding(top = 4.dp),
+                        lineHeight = TvType.readingLineHeight,
                         color = TvOnSurfaceMuted,
                         fontSize = TvType.caption,
                         maxLines = 2,

@@ -119,6 +119,10 @@ internal data class TvPivotBringIntoViewSpec(
     ): Float = TvFocusPivot.scrollDistance(offset, size, containerSize, fraction)
 }
 
+// Settings have a search box and section headers. Keep them visible until the next focused
+// control actually needs room. The platform default scrolls just enough to reveal that control.
+internal object TvSettingsBringIntoViewSpec : BringIntoViewSpec
+
 /** The television's root: every page, list and grid below pivots at [TvFocusPivot.PAGE_FRACTION]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

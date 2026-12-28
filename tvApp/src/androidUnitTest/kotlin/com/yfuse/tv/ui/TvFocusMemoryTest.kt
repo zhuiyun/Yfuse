@@ -1,6 +1,11 @@
 package com.yfuse.tv.ui
 
+import androidx.compose.ui.focus.FocusRequester
 import com.yfuse.tv.focus.FocusAnchor
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,6 +14,29 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class TvFocusMemoryTest {
+    @Test
+    fun restore_waits_for_the_requested_lazy_target_and_ignores_stale_disposal() =
+        runTest {
+            val memory = TvUiFocusMemory()
+            val registry = memory.requesterRegistry
+            val target = memory.targetId("home:quick", "home:calendar")
+            val other = memory.targetId("home:quick", "home:refresh")
+            val wait = async(start = CoroutineStart.UNDISPATCHED) { registry.awaitRegistration(target) }
+            registry.register(other, FocusRequester())
+            yield()
+            assertFalse(wait.isCompleted)
+            val first = FocusRequester()
+            registry.register(target, first)
+            wait.await()
+            val next = FocusRequester()
+            registry.register(target, next)
+            registry.unregister(target, first)
+            assertTrue(registry.contains(target))
+            registry.awaitRegistration(target)
+            registry.unregister(target, next)
+            assertFalse(registry.contains(target))
+        }
+
     @Test
     fun popping_one_detail_forgets_only_its_focus_and_scroll_position() {
         val memory = TvUiFocusMemory()

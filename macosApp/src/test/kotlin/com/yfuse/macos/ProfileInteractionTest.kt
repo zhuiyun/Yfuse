@@ -65,6 +65,20 @@ class ProfileInteractionTest {
                 frame()
             }
 
+            fun edit(label: String, value: String) {
+                val field = nodes().single { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true &&
+                        node.config.contains(SemanticsActions.SetText)
+                }
+                assertTrue(field.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
+                frame()
+            }
+
+            fun checkEnabled(label: String, expected: Boolean) {
+                val button = nodes().single { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
+                assertEquals(expected, !button.config.contains(SemanticsProperties.Disabled), label)
+            }
+
             fun find(label: String): SemanticsNode {
                 return nodes().firstOrNull { node ->
                     node.config.getOrNull(SemanticsProperties.Text)?.any {
@@ -85,6 +99,16 @@ class ProfileInteractionTest {
             find("搜索结果")
             find("追剧日历")
             enterText("")
+            click("Yfuse 账号")
+            assertEquals(Tab.Account, app.tab)
+            find("登录 Yfuse 账号")
+            click("没有账号？创建一个")
+            find("创建 Yfuse 账号")
+            find("邀请码")
+            click("已有账号？去登录")
+            find("登录 Yfuse 账号")
+            click("返回")
+            assertEquals(Tab.Profile, app.tab)
             click("我的片单")
             assertEquals(Tab.Lists, app.tab)
             find("想看什么，先记在这里")
@@ -135,6 +159,22 @@ class ProfileInteractionTest {
             click("添加服务器")
             find("登录并连接")
             capture("add-server")
+            checkEnabled("登录并连接", false)
+            edit("用户名", "tester")
+            edit("服务器地址", "https://")
+            checkEnabled("登录并连接", false)
+            edit("服务器地址", "https://media.example.org/emby")
+            checkEnabled("登录并连接", true)
+            edit("服务器地址", "http://media.example.org")
+            checkEnabled("登录并连接", false)
+            click("我信任此网络并允许 HTTP 连接")
+            checkEnabled("登录并连接", true)
+            edit("服务器地址", "http://other.example.org")
+            checkEnabled("登录并连接", false)
+            click("显示密码")
+            find("隐藏密码")
+            click("隐藏密码")
+            capture("http-confirmation")
             click("媒体库")
             find("连接你的媒体库")
             find("添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。")
@@ -148,6 +188,17 @@ class ProfileInteractionTest {
             click("取消")
             click("追剧日历")
             assertEquals(Tab.Calendar, app.tab)
+            checkEnabled("添加", false)
+            edit("剧集名称", "长夜列车")
+            edit("播出日期", "2027-02-29")
+            checkEnabled("添加", false)
+            capture("invalid-date")
+            edit("播出日期", "2028-02-29")
+            checkEnabled("添加", true)
+            edit("集数", "  ")
+            checkEnabled("添加", false)
+            edit("集数", "S01E02")
+            checkEnabled("添加", true)
             click("返回")
             click("发现")
             assertEquals(Tab.Discover, app.tab)

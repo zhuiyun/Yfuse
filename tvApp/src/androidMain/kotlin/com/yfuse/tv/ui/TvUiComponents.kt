@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -79,10 +80,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -100,6 +103,7 @@ import com.yfuse.core.designsystem.LiftMenu
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.PosterCaption
+import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cinemaActivationPulse
 import com.yfuse.core.designsystem.cinemaConfirmation
 import com.yfuse.core.designsystem.lightPool
@@ -463,7 +467,7 @@ internal fun TvFocusableSurface(
             animationSpec = TvFocusMotion.spec(reduceMotion),
             label = "tv-focus",
         )
-    val focusScale = TvFocusMotion.scale(scaleWhenFocused, reduceMotion)
+    val focusScale = TvFocusMotion.scale(scaleWhenFocused, reduceMotion || calmMotion())
     // A 1dp accent edge alone was the selected state, and could not be told from the rest across
     // a room: selection now tints the plate too and draws the edge twice as wide.
     val opaquePlate = LocalAccessibilityOptions.current.reduceTransparency
@@ -633,7 +637,10 @@ internal fun TvFocusText(
         color = { lerp(rest, focused, focus.value.coerceIn(0f, 1f)) },
         autoSize =
             if (shrinkToFit) {
-                TextAutoSize.StepBased(minFontSize = fontSize * 0.8f, maxFontSize = fontSize)
+                TextAutoSize.StepBased(
+                    minFontSize = if (fontSize == TvType.body) TvType.caption else fontSize * 0.8f,
+                    maxFontSize = fontSize,
+                )
             } else {
                 null
             },
@@ -731,6 +738,7 @@ internal fun TvActionButton(
                 focused = focusInk,
                 fontSize = TvType.body,
                 fontWeight = FontWeight.SemiBold,
+                shrinkToFit = true,
             )
         }
     }
@@ -927,6 +935,7 @@ internal fun TvRestoreRouteFocusEffect(
     scrollToAnchor: suspend (FocusAnchor) -> Unit = {},
     section: String? = null,
     exitStableId: String? = null,
+    lazyFallback: FocusTargetId? = null,
 ) {
     // This page's own entry: the page it replaces may still be leaving under the same route.
     val entry = remember { Any() }
@@ -948,6 +957,7 @@ internal fun TvRestoreRouteFocusEffect(
         saved = saved,
         candidates = candidates,
         fallback = fallback,
+        lazyFallback = lazyFallback,
         contentGeneration = contentGeneration,
         scrollToAnchor = scrollToAnchor,
     )
@@ -987,13 +997,14 @@ private fun TvPendingFocusRestore(
     fallback: FocusRequester?,
     contentGeneration: Any?,
     scrollToAnchor: suspend (FocusAnchor) -> Unit,
+    lazyFallback: FocusTargetId? = null,
 ) {
     val latestSaved by rememberUpdatedState(saved)
     val latestCandidates by rememberUpdatedState(candidates)
     val latestFallback by rememberUpdatedState(fallback)
     val latestScrollToAnchor by rememberUpdatedState(scrollToAnchor)
     val policy = remember { FocusRestorePolicy() }
-    LaunchedEffect(focusMemory, route, contentGeneration) {
+    LaunchedEffect(focusMemory, route, contentGeneration, lazyFallback) {
         if (!focusMemory.restorePending(route)) return@LaunchedEffect
         val anchor = latestSaved
         val decision =
@@ -1022,6 +1033,14 @@ private fun TvPendingFocusRestore(
             if (candidate != null && focusMemory.requesterRegistry.requestFocus(candidate.targetId)) {
                 return@LaunchedEffect
             }
+        }
+        // Lazy items register on composition, which may happen after the route transition.
+        // Never pull focus back once the viewer has already picked a control.
+        if (lazyFallback != null) {
+            focusMemory.requesterRegistry.awaitRegistration(lazyFallback)
+            withFrameNanos { }
+            if (focusMemory.restorePending(route)) focusMemory.requesterRegistry.requestFocus(lazyFallback)
+            return@LaunchedEffect
         }
         val fallbackRequester = latestFallback ?: return@LaunchedEffect
         runCatching { fallbackRequester.requestFocus() }
@@ -1094,6 +1113,9 @@ internal fun TvMediaRow(
         ) {
             Text(
                 text = title,
+                modifier = Modifier.weight(1f).padding(end = 12.dp).semantics { heading() },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 color = TvOnSurface,
                 fontSize = TvType.section,
                 fontWeight = FontWeight.Bold,
@@ -1163,13 +1185,29 @@ internal fun TvEmptyState(
     navigationRequester: FocusRequester? = null,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(TvSafeHorizontal),
+        Modifier.fillMaxSize().padding(horizontal = TvSafeHorizontal, vertical = TvSafeVertical),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(title, color = TvOnSurface, fontSize = TvType.section, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Text(description, color = TvOnSurfaceMuted, fontSize = TvType.body)
+        Text(
+            title,
+            modifier = Modifier.semantics { heading() },
+            textAlign = TextAlign.Center,
+            color = TvOnSurface,
+            fontSize = TvType.section,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            description,
+            modifier = Modifier.widthIn(max = 560.dp),
+            textAlign = TextAlign.Center,
+            color = TvOnSurfaceMuted,
+            fontSize = TvType.body,
+            lineHeight = TvType.readingLineHeight,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(22.dp))
             TvActionButton(
@@ -1178,7 +1216,7 @@ internal fun TvEmptyState(
                 focusScope = focusScope,
                 focusMemory = focusMemory,
                 onClick = onAction,
-                modifier = Modifier.width(180.dp),
+                modifier = Modifier.widthIn(min = 180.dp),
                 primary = true,
                 focusRequester = focusRequester,
                 navigationRequester = navigationRequester,

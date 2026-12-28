@@ -8,6 +8,24 @@ import YfuseIOSCore
 #endif
 
 final class YfuseIOSCoreTests: XCTestCase {
+    func testPersonalSearchIncludesHistoryAndKeepsSameIDOnDifferentServers() {
+        let first = IOSMediaItem(id: "7", serverId: "a", title: "Yfuse 特辑")
+        let second = IOSMediaItem(id: "7", serverId: "b", title: "YFUSE 总集篇")
+        let history = IOSHistoryEntry(mediaId: "8", serverId: "a", title: "Yfuse 纪录片")
+        let snapshot = IOSAppSnapshot(history: [history], favorites: [first, second], watchlist: [first])
+        XCTAssertEqual(snapshot.searchPersonalMedia("  yfuse\n").map(\.key), ["a:7", "b:7", "a:8"])
+        XCTAssertTrue(snapshot.searchPersonalMedia("   ").isEmpty)
+        XCTAssertTrue(snapshot.searchPersonalMedia("未收录").isEmpty)
+    }
+
+    func testServerAddressRejectsIncompleteAndEmbeddedCredentials() throws {
+        for invalid in ["https://", "example.org", "ftp://example.org", "https://name@host", "https://host/?token=abc"] {
+            XCTAssertThrowsError(try IOSEmbyClient.normalizeBaseURL(invalid))
+        }
+        XCTAssertEqual(try IOSEmbyClient.normalizeBaseURL("  https://media.example.org/emby/ "), "https://media.example.org/emby")
+        XCTAssertEqual(try IOSEmbyClient.normalizeBaseURL("http://192.168.1.3:8096"), "http://192.168.1.3:8096")
+    }
+
     func testAppleDeviceProfileNegotiatesFmp4HevcDolbyVisionAndAtmos() {
         let profile = AppleDeviceProfileBuilder.build(
             clientName: "Yfuse iOS",

@@ -49,6 +49,15 @@ class TvFocusPivotTest {
     }
 
     @Test
+    fun `settings keep visible controls stationary and reveal clipped controls at either edge`() {
+        val spec = TvSettingsBringIntoViewSpec
+        assertEquals(0f, spec.calculateScrollDistance(386f, 117f, 718f))
+        assertEquals(0f, spec.calculateScrollDistance(519f, 117f, 718f))
+        assertEquals(51f, spec.calculateScrollDistance(652f, 117f, 718f))
+        assertEquals(-12f, spec.calculateScrollDistance(-12f, 117f, 718f))
+    }
+
+    @Test
     fun `a restore puts its item straight at the pivot`() {
         // A row: a third of 900 less the 8 of padding the content already starts in.
         assertEquals(292, TvFocusPivot.restoreLead(Orientation.Horizontal, IntSize(900, 300), 8))

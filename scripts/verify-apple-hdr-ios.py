@@ -107,12 +107,11 @@ def verify_hdr_device_profile_parity() -> None:
         "DOVI",
         "DOVIWithHDR10",
         "DOVIWithHLG",
-        "hvc1|dvh1|dvhe",
         "eac3,ac3",
         "AudioChannels",
     ]
-    assert_contains("macosApp/src/main/kotlin/com/yfuse/macos/MacEmbyClient.kt", shared_tokens)
-    assert_contains("iosApp/Sources/YfuseIOSCore/AppleHDRProfile.swift", shared_tokens[1:])
+    assert_contains("macosApp/src/main/kotlin/com/yfuse/macos/MacEmbyClient.kt", shared_tokens + ["hvc1|hev1|dvh1|dvhe"])
+    assert_contains("iosApp/Sources/YfuseIOSCore/AppleHDRProfile.swift", shared_tokens[1:] + ["hvc1|dvh1|dvhe"])
     assert_contains("iosApp/Sources/YfuseIOSCore/EmbyClient.swift", ["140_000_000", "AppleDeviceProfileBuilder.build"])
 
 

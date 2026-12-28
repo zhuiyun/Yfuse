@@ -1,5 +1,7 @@
 package com.yfuse.windows
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,24 +44,26 @@ internal fun PersonalCenter(app: WinController) {
     }
     SettingsPanes(wide, index) {
         val page = if (app.tab == Tab.Profile) Tab.Appearance else app.tab
-        key(page) {
-            if (page == Tab.Lists || page == Tab.Stats) {
-                DesktopPersonalPage(app, library)
-            } else {
-                Column(Modifier.fillMaxSize().padding(horizontal = Dimens.pageHorizontal),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (app.previous.isNotEmpty()) {
-                            IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
+        Box(Modifier.fillMaxSize().contentHandoff(page)) {
+            key(page) {
+                if (page == Tab.Lists || page == Tab.Stats) {
+                    DesktopPersonalPage(app, library)
+                } else {
+                    Column(Modifier.fillMaxSize().padding(horizontal = Dimens.pageHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (app.previous.isNotEmpty()) {
+                                IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
+                            }
+                            Text(page.label, style = AppTypography.hero.strong, modifier = Modifier.weight(1f).semantics { heading() })
+                            if (app.syncing) Text("同步中…", color = muted)
                         }
-                        Text(page.label, style = AppTypography.hero.strong, modifier = Modifier.weight(1f))
-                        if (app.syncing) Text("同步中…", color = muted)
-                    }
-                    if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular)
-                    when (page) {
-                        Tab.Playback, Tab.Ducklog -> Servers(app)
-                        Tab.Appearance -> AppearancePane(app)
-                        else -> ProfileDetail(app, page)
+                        if (app.status.isNotBlank()) Text(app.status, color = muted, style = AppTypography.caption.regular, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.liveStatus())
+                        when (page) {
+                            Tab.Playback, Tab.Ducklog -> Servers(app)
+                            Tab.Appearance -> AppearancePane(app)
+                            else -> ProfileDetail(app, page)
+                        }
                     }
                 }
             }

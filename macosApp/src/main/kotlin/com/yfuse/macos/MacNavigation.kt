@@ -1,10 +1,10 @@
 package com.yfuse.macos
 
+import com.yfuse.desktop.DesktopPageHeader
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.Dimens
-import com.yfuse.core.designsystem.liveStatus
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,6 +31,7 @@ import com.yfuse.core.designsystem.GlassSearchField
 
 internal enum class Tab(val label: String) {
     Library("媒体库"), Home("首页"), History("观看"), Servers("服务器与来源"), Profile("我的与设置"),
+    Account("Yfuse 账号"),
     Lists("我的片单"), Calendar("追剧日历"), Discover("发现"), Search("搜索"),
     Sync("账号与同步"), Stats("观影统计"), Family("家庭资料"), Ducklog("Ducklog"), Playback("播放设置"), Appearance("外观与交互"),
     Diagnostics("数据与诊断"), About("关于 Yfuse"),
@@ -46,7 +47,7 @@ internal fun nextTrail(trail: List<Tab>, current: Tab, next: Tab, root: Boolean)
 }
 
 internal val settingsPages = setOf(
-    Tab.Profile, Tab.Lists, Tab.Family, Tab.Stats, Tab.Appearance, Tab.Diagnostics,
+    Tab.Profile, Tab.Account, Tab.Lists, Tab.Family, Tab.Stats, Tab.Appearance, Tab.Diagnostics,
     Tab.Sync, Tab.Ducklog, Tab.Playback, Tab.About,
 )
 
@@ -78,60 +79,30 @@ internal fun NavigationDock(app: MacController, backdrop: BackdropState) {
 
 @Composable
 internal fun PageHeader(app: MacController, mark: androidx.compose.ui.graphics.ImageBitmap) {
-    val srv = app.data.active
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val srv = app.data.active.takeIf { app.tab == Tab.Library }
+    DesktopPageHeader(
+        title = app.tab.label,
+        subtitle = when (app.tab) {
+            Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
+            Tab.Library -> srv?.counts().orEmpty()
+            Tab.Discover -> "来自最近入库与个人片单"
+            else -> ""
+        },
+        status = app.status,
+        mark = mark,
+        back = if (app.previous.isEmpty()) null else app::back,
+        server = srv?.name,
+        loading = app.loading,
+        openServers = { app.navigate(Tab.Servers) },
+        refresh = { app.query = ""; app.refresh(); app.sync() },
     ) {
-        if (app.previous.isNotEmpty()) {
-            IconButton(onClick = app::back) { Icon(AppIcons.ChevronLeft, "返回") }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(app.tab.label, style = AppTypography.display.strong, modifier = Modifier.semantics { heading() })
-            val subtitle = when (app.tab) {
-                Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
-                Tab.Library -> srv?.counts().orEmpty()
-                Tab.Discover -> "来自最近入库与个人片单"
-                else -> ""
-            }
-            if (subtitle.isNotEmpty()) Text(subtitle, color = muted, fontSize = 12.5.sp)
-        }
-        if (app.status.isNotBlank()) {
-            Box(Modifier.widthIn(max = 260.dp).glass(50).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Text(app.status, Modifier.liveStatus(), color = muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
         if (!app.ycore.loaded) {
-            StatusBadgePill(label = app.ycore.detail, dotColor = com.yfuse.core.designsystem.Brand.Danger)
+            StatusBadgePill(label = "YCore 未就绪", dotColor = com.yfuse.core.designsystem.Brand.Danger)
         }
-        if (app.syncing) {
-            StatusBadgePill(label = "同步中…", dotColor = accent)
-        }
+        if (app.syncing) StatusBadgePill(label = "同步中…", dotColor = accent)
         app.update?.let { u ->
             TextButton(onClick = { app.task { u.open() } }) { Text("下载新版 ${u.version}") }
         }
-        if (app.tab == Tab.Library && srv != null) {
-            Surface(
-                onClick = { app.navigate(Tab.Servers) },
-                shape = RoundedCornerShape(50),
-                color = com.yfuse.core.designsystem.LocalPalette.current.card,
-                border = androidx.compose.foundation.BorderStroke(1.dp, com.yfuse.core.designsystem.LocalPalette.current.border),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(7.dp).background(com.yfuse.core.designsystem.Brand.Online, RoundedCornerShape(50)))
-                    Text(srv.name, Modifier.widthIn(max = 120.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            IconButton(onClick = { app.query = ""; app.refresh(); app.sync() }, enabled = !app.loading) {
-                Icon(AppIcons.Refresh, "刷新并清除搜索")
-            }
-        }
-        androidx.compose.foundation.Image(mark, "Yfuse", Modifier.size(34.dp))
     }
 }
 
@@ -175,7 +146,7 @@ internal fun Watching(app: MacController) {
             }
             com.yfuse.core.designsystem.PageHint(
                 title = "还没有播放记录",
-                text = "播放过的影片会出现在这里，也可以直接打开视频链接。",
+                text = "播放过的影片会出现在这里。",
                 icon = AppIcons.TabWatching,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 actionLabel = "打开链接",

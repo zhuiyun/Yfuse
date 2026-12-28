@@ -80,7 +80,12 @@ internal fun TvHomeScreen(
     TvRestoreRouteFocusEffect(
         route = "home",
         focusMemory = focusMemory,
-        fallback = contentRequester,
+        lazyFallback =
+            if (hero == null) {
+                focusMemory.targetId("home:quick", "home:calendar")
+            } else {
+                focusMemory.targetId("home:hero", "home:hero:play:${hero.id}")
+            },
         contentGeneration = listOf(state.loading, hero?.id, state.resume.size, state.nextUp.size),
     )
 
@@ -205,6 +210,7 @@ internal fun TvHomeScreen(
                     focusMemory = focusMemory,
                     onClick = component.onOpenCalendar,
                     icon = AppIcons.WatchCalendar,
+                    focusRequester = contentRequester.takeIf { hero == null },
                     navigationRequester = navigationRequester,
                     returnToNavigationOnLeft = true,
                 )

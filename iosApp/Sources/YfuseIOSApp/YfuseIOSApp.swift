@@ -13,7 +13,7 @@ struct YfuseIOSApp: App {
         WindowGroup {
             IOSRootShellView(controller: controller)
                 .preferredColorScheme(preferredScheme(controller.snapshot.appearance.theme))
-                .dynamicTypeSize(controller.snapshot.appearance.largeText ? .xxxLarge : .large)
+                .dynamicTypeSize((controller.snapshot.appearance.largeText ? DynamicTypeSize.xxxLarge : .xSmall)...)
                 .onAppear {
                     controller.onLaunch()
                 }
@@ -30,6 +30,7 @@ struct YfuseIOSApp: App {
 }
 
 struct IOSRootShellView: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @ObservedObject var controller: IOSAppController
 
     var body: some View {
@@ -52,9 +53,6 @@ struct IOSRootShellView: View {
                     case .search:
                         IOSSearchView(controller: controller)
                     }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    Color.clear.frame(height: 92)
                 }
                 .navigationDestination(
                     isPresented: Binding(
@@ -79,16 +77,18 @@ struct IOSRootShellView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-
-            if controller.activeSubPage == nil {
-                IOSBottomGlassDock(
-                    activeTab: $controller.activeTab,
-                    glassStyle: controller.snapshot.appearance.glass,
-                    reduceTransparency: controller.snapshot.appearance.reduceTransparency,
-                    reduceMotion: controller.snapshot.appearance.reduceMotion
-                )
-                .padding(.horizontal, 14)
-                .padding(.bottom, 8)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if controller.activeSubPage == nil {
+                    IOSBottomGlassDock(
+                        activeTab: $controller.activeTab,
+                        glassStyle: controller.snapshot.appearance.glass,
+                        reduceTransparency: controller.snapshot.appearance.reduceTransparency,
+                        reduceMotion: systemReduceMotion || controller.snapshot.appearance.reduceMotion
+                    )
+                    .frame(maxWidth: 560)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                }
             }
         }
         .sheet(item: $controller.selectedDetailItem) { item in
@@ -131,7 +131,7 @@ struct IOSBottomGlassDock: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 2) {
                 ForEach(IOSTab.mainTabs) { tab in
                     let selected = activeTab == tab
@@ -149,12 +149,16 @@ struct IOSBottomGlassDock: View {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 16, weight: selected ? .semibold : .regular))
                                 .symbolVariant(selected ? .fill : .none)
-                            Text(tab.rawValue)
-                                .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                            if selected {
+                                Text(tab.rawValue)
+                                    .font(.caption2.weight(.semibold))
+                                    .dynamicTypeSize(...DynamicTypeSize.large)
+                                    .lineLimit(1)
+                            }
                         }
                         .foregroundStyle(selected ? YfusePalette.accent(scheme) : YfusePalette.secondaryText(scheme))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                         .background {
                             if selected {
                                 Capsule()
@@ -167,9 +171,11 @@ struct IOSBottomGlassDock: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tab.rawValue)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6)
             .padding(.vertical, 6)
             .yfuseGlass(radius: 30, style: glassStyle, reduceTransparency: reduceTransparency, elevated: true)
 
@@ -186,11 +192,12 @@ struct IOSBottomGlassDock: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(activeTab == .search ? YfusePalette.accent(scheme) : YfusePalette.primaryText(scheme))
-                    .frame(width: 56, height: 56)
+                    .frame(width: 48, height: 48)
             }
             .buttonStyle(YfusePressScaleStyle(reduceMotion: reduceMotion))
-            .yfuseGlass(radius: 28, style: glassStyle, reduceTransparency: reduceTransparency, elevated: true)
+            .yfuseGlass(radius: 24, style: glassStyle, reduceTransparency: reduceTransparency, elevated: true)
             .accessibilityLabel("搜索")
+            .accessibilityAddTraits(activeTab == .search ? .isSelected : [])
         }
     }
 }
@@ -235,14 +242,15 @@ struct IOSLibraryView: View {
                         Image(systemName: "plus")
                             .font(.headline)
                             .foregroundStyle(YfusePalette.primaryText(scheme))
-                            .frame(width: 40, height: 40)
+                            .frame(width: 44, height: 44)
                             .yfuseGlass(
-                                radius: 20,
+                                radius: 22,
                                 style: controller.snapshot.appearance.glass,
                                 reduceTransparency: controller.snapshot.appearance.reduceTransparency
                             )
                     }
                     .buttonStyle(YfusePressScaleStyle(reduceMotion: controller.snapshot.appearance.reduceMotion))
+                    .accessibilityLabel("添加服务器")
                 }
 
                 if controller.isLoading && controller.libraryItems.isEmpty {
@@ -253,7 +261,7 @@ struct IOSLibraryView: View {
                         heroCarousel(slides)
                     }
 
-                    let recent = controller.snapshot.recentHistory(limit: 8)
+                    let recent = controller.snapshot.recentHistory()
                     if !recent.isEmpty {
                         HStack {
                             sectionHeader("继续观看")
@@ -307,12 +315,12 @@ struct IOSLibraryView: View {
 
     private var loadingSkeleton: some View {
         VStack(alignment: .leading, spacing: 18) {
-            YfuseShimmerBox(cornerRadius: 24).frame(height: 230)
+            YfuseShimmerBox(reduceMotion: controller.snapshot.appearance.reduceMotion, cornerRadius: 24).frame(height: 230)
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(0..<6, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 8) {
-                        YfuseShimmerBox(cornerRadius: 16).frame(height: 168)
-                        YfuseShimmerBox(cornerRadius: 6).frame(width: 84, height: 12)
+                        YfuseShimmerBox(reduceMotion: controller.snapshot.appearance.reduceMotion, cornerRadius: 16).frame(height: 168)
+                        YfuseShimmerBox(reduceMotion: controller.snapshot.appearance.reduceMotion, cornerRadius: 6).frame(width: 84, height: 12)
                     }
                 }
             }
@@ -327,6 +335,7 @@ struct IOSLibraryView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .onChange(of: slides.map(\.key)) { _ in heroIndex = 0 }
             .frame(height: 240)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
@@ -492,19 +501,24 @@ struct IOSLibraryView: View {
                     .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(YfusePalette.accent(scheme))
             }
-            Text("连接 Emby 或 Jellyfin 媒体库")
+            Text(controller.snapshot.activeServer == nil ? "连接你的媒体库" : "还没有可展示的作品")
                 .font(.headline)
                 .foregroundStyle(YfusePalette.primaryText(scheme))
-            Text("支持 iOS 系统级 EDR / HDR10 / 杜比视界与空间音频直通播放")
+            Text(controller.snapshot.activeServer == nil ? "添加 Emby 或 Jellyfin 服务器，在这里浏览影片和剧集。" : "下拉刷新媒体库，或检查当前账号的访问权限。")
                 .font(.subheadline)
                 .foregroundStyle(YfusePalette.secondaryText(scheme))
                 .multilineTextAlignment(.center)
-            HStack(spacing: 10) {
+            YfuseAdaptiveRow(spacing: 10, minimumWidth: 300) {
                 Button {
                     YfuseHaptics.impact(.light)
-                    controller.showAddServerSheet = true
+                    if controller.snapshot.activeServer == nil {
+                        controller.showAddServerSheet = true
+                    } else {
+                        Task { await controller.refreshLibrary() }
+                    }
                 } label: {
-                    Label("添加服务器", systemImage: "plus")
+                    Label(controller.snapshot.activeServer == nil ? "添加服务器" : "刷新媒体库",
+                          systemImage: controller.snapshot.activeServer == nil ? "plus" : "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -631,10 +645,10 @@ struct IOSHomeView: View {
                     .font(.largeTitle.bold())
                     .foregroundStyle(YfusePalette.primaryText(scheme))
 
-                HStack(spacing: 12) {
+                YfuseAdaptiveRow(spacing: 12, minimumWidth: 294) {
                     metricCard(title: "媒体服务器", value: "\(controller.snapshot.servers.count)", icon: "server.rack")
                     metricCard(title: "收藏", value: "\(controller.snapshot.favorites.count)", icon: "heart.fill")
-                    metricCard(title: "待看", value: "\(controller.snapshot.watchlist.count)", icon: "bookmark.fill")
+                    metricCard(title: "想看", value: "\(controller.snapshot.watchlist.count)", icon: "bookmark.fill")
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -646,7 +660,7 @@ struct IOSHomeView: View {
                         Image(systemName: "sparkles.tv")
                             .foregroundStyle(YfusePalette.accent(scheme))
                     }
-                    HStack(spacing: 8) {
+                    YfuseAdaptiveRow(spacing: 8, minimumWidth: 280) {
                         YfuseStatusPill(
                             label: controller.player.displayCaps.eligibleForHDR
                                 ? String(format: "EDR %.2f×", controller.player.displayCaps.potentialEDRHeadroom)
@@ -768,11 +782,11 @@ struct IOSWatchingView: View {
                     .buttonStyle(YfusePressScaleStyle(reduceMotion: controller.snapshot.appearance.reduceMotion))
                 }
 
-                HStack(spacing: 12) {
+                YfuseAdaptiveRow(spacing: 12, minimumWidth: 280) {
                     entryCard(title: "追剧日历", subtitle: "\(controller.snapshot.calendar.count) 条排期", icon: "calendar") {
                         controller.activeSubPage = .calendar
                     }
-                    entryCard(title: "个人片单", subtitle: "收藏与待看", icon: "star.fill") {
+                    entryCard(title: "我的片单", subtitle: "收藏与想看", icon: "star.fill") {
                         controller.activeSubPage = .lists
                     }
                 }
@@ -781,9 +795,9 @@ struct IOSWatchingView: View {
                     .font(.title3.bold())
                     .foregroundStyle(YfusePalette.primaryText(scheme))
 
-                let history = controller.snapshot.recentHistory(limit: 20)
+                let history = controller.snapshot.recentHistory(limit: .max)
                 if history.isEmpty {
-                    Text("暂无播放记录，点击右上角「打开链接」或从媒体库开始播放。")
+                    Text("还没有播放记录。可打开链接或从媒体库开始播放。")
                         .font(.subheadline)
                         .foregroundStyle(YfusePalette.secondaryText(scheme))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -870,8 +884,8 @@ struct IOSServersView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("服务器")
+                YfuseAdaptiveRow(spacing: 8, minimumWidth: 308, alignment: .leading) {
+                    Text("服务器与来源")
                         .font(.largeTitle.bold())
                         .foregroundStyle(YfusePalette.primaryText(scheme))
                     Spacer()
@@ -891,7 +905,7 @@ struct IOSServersView: View {
 
                 if controller.snapshot.servers.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("尚未配置 Emby / Jellyfin 服务器")
+                        Text("添加第一台服务器")
                             .font(.headline)
                             .foregroundStyle(YfusePalette.primaryText(scheme))
                         Text("账号令牌仅保存在 iOS 系统钥匙串（Keychain）中，不会写入明文配置。")
@@ -974,20 +988,20 @@ struct IOSProfileView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("我的")
+                Text("我的与设置")
                     .font(.largeTitle.bold())
                     .foregroundStyle(YfusePalette.primaryText(scheme))
 
-                navRow(title: "外观与玻璃材质", subtitle: "\(controller.snapshot.appearance.theme.label) · \(controller.snapshot.appearance.glass.label)", icon: "paintbrush.fill") {
+                navRow(title: "外观与交互", subtitle: "\(controller.snapshot.appearance.theme.label) · \(controller.snapshot.appearance.glass.label)", icon: "paintbrush.fill") {
                     controller.activeSubPage = .appearance
                 }
-                navRow(title: "播放、HDR 与杜比设置", subtitle: controller.player.displayCaps.summary, icon: "sparkles.tv") {
+                navRow(title: "播放设置", subtitle: controller.player.displayCaps.summary, icon: "sparkles.tv") {
                     controller.activeSubPage = .playback
                 }
-                navRow(title: "个人片单", subtitle: "收藏 \(controller.snapshot.favorites.count) · 待看 \(controller.snapshot.watchlist.count)", icon: "heart.fill") {
+                navRow(title: "我的片单", subtitle: "收藏 \(controller.snapshot.favorites.count) · 想看 \(controller.snapshot.watchlist.count)", icon: "heart.fill") {
                     controller.activeSubPage = .lists
                 }
-                navRow(title: "播放内核与 EDR 诊断", subtitle: "YCore iOS (AVFoundation / AVKit)", icon: "waveform.path.ecg") {
+                navRow(title: "数据与诊断", subtitle: "YCore iOS (AVFoundation / AVKit)", icon: "waveform.path.ecg") {
                     controller.activeSubPage = .diagnostics
                 }
             }
@@ -1088,7 +1102,7 @@ struct IOSAppearanceSettingsView: View {
                             set: { value in controller.updateAppearance { $0.reduceMotion = value } }
                         ))
                         Divider().opacity(0.25)
-                        glassToggleRow("更大字号", isOn: Binding(
+                        glassToggleRow("大号文字", isOn: Binding(
                             get: { controller.snapshot.appearance.largeText },
                             set: { value in controller.updateAppearance { $0.largeText = value } }
                         ))
@@ -1109,7 +1123,7 @@ struct IOSAppearanceSettingsView: View {
                 .padding(16)
             }
         }
-        .navigationTitle("外观与玻璃材质")
+        .navigationTitle("外观与交互")
     }
 
     private func glassToggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
@@ -1274,7 +1288,7 @@ struct IOSDiagnosticsView: View {
                 .padding(16)
             }
         }
-        .navigationTitle("内核与 EDR 诊断")
+        .navigationTitle("数据与诊断")
     }
 
     private func diagRow(_ label: String, _ value: String) -> some View {
@@ -1295,30 +1309,77 @@ struct IOSDiagnosticsView: View {
 struct IOSSearchView: View {
     @ObservedObject var controller: IOSAppController
     @Environment(\.colorScheme) private var scheme
+    @State private var results: [IOSMediaItem] = []
+    @State private var searchError: String?
+    @State private var searching = false
+    @State private var retry = 0
+
+    private struct SearchRequest: Equatable {
+        let text: String
+        let serverID: String?
+        let retry: Int
+    }
+
+    private var request: SearchRequest {
+        SearchRequest(
+            text: controller.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines),
+            serverID: controller.snapshot.activeServer?.id,
+            retry: retry
+        )
+    }
+
+    @MainActor
+    private func search(_ submitted: SearchRequest) async {
+        results = []
+        searchError = nil
+        searching = false
+        guard !submitted.text.isEmpty else { return }
+        let local = controller.snapshot.searchPersonalMedia(submitted.text)
+        guard let server = controller.snapshot.activeServer else {
+            results = local
+            return
+        }
+        searching = true
+        defer { if !Task.isCancelled && submitted == request { searching = false } }
+        do {
+            try await Task.sleep(nanoseconds: 280_000_000)
+            try Task.checkCancellation()
+            let remote = try await controller.emby.browse(server: server, query: submitted.text, limit: 48)
+            guard !Task.isCancelled, submitted == request else { return }
+            let keys = Set(remote.map(\.key))
+            results = remote + local.filter { !keys.contains($0.key) }
+        } catch {
+            guard !Task.isCancelled, submitted == request else { return }
+            results = local
+            searchError = error.localizedDescription
+        }
+    }
 
     var body: some View {
+        let current = request
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(YfusePalette.secondaryText(scheme))
-                TextField("搜索电影、剧集...", text: $controller.searchQuery)
+                TextField("搜索电影、剧集和我的片单", text: $controller.searchQuery)
                     .font(.body)
                     .foregroundStyle(YfusePalette.primaryText(scheme))
                     .submitLabel(.search)
-                    .onSubmit {
-                        Task { await controller.runSearch() }
-                    }
+                    .onSubmit { if searchError != nil { retry += 1 } }
                 if !controller.searchQuery.isEmpty {
                     Button {
                         controller.searchQuery = ""
-                        controller.searchResults = []
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(YfusePalette.secondaryText(scheme))
+                            .frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("清空搜索")
                 }
             }
-            .padding(13)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
             .yfuseGlass(
                 radius: 22,
                 style: controller.snapshot.appearance.glass,
@@ -1329,7 +1390,23 @@ struct IOSSearchView: View {
 
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    ForEach(controller.searchResults) { item in
+                    if current.text.isEmpty {
+                        Text(current.serverID == nil ? "搜索本地片单和观看历史，连接服务器后还可以搜索媒体库。" : "输入片名，搜索媒体库和我的片单。")
+                            .foregroundStyle(YfusePalette.secondaryText(scheme))
+                    } else if searching {
+                        ProgressView("正在搜索…")
+                    } else if let searchError {
+                        Text(searchError).foregroundStyle(YfusePalette.secondaryText(scheme))
+                        Button("重试") { retry += 1 }.frame(minHeight: 44)
+                    } else if results.isEmpty {
+                        Text("没有找到相关影片").font(.headline)
+                        Text("换个片名或关键词试试。").foregroundStyle(YfusePalette.secondaryText(scheme))
+                    }
+                    if current.serverID == nil && results.isEmpty {
+                        Button("添加服务器") { controller.showAddServerSheet = true }
+                            .frame(minHeight: 44)
+                    }
+                    ForEach(results, id: \.key) { item in
                         Button {
                             YfuseHaptics.impact(.light)
                             controller.selectedDetailItem = item
@@ -1360,6 +1437,7 @@ struct IOSSearchView: View {
                 .padding(.horizontal, 16)
             }
         }
+        .task(id: current) { await search(current) }
     }
 }
 
@@ -1372,13 +1450,13 @@ struct IOSListsView: View {
             YfuseAmbientBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    listSection("想看（\(controller.snapshot.watchlist.count)）", items: controller.snapshot.watchlist)
                     listSection("收藏（\(controller.snapshot.favorites.count)）", items: controller.snapshot.favorites)
-                    listSection("待看（\(controller.snapshot.watchlist.count)）", items: controller.snapshot.watchlist)
                 }
                 .padding(16)
             }
         }
-        .navigationTitle("个人片单")
+        .navigationTitle("我的片单")
     }
 
     private func listSection(_ title: String, items: [IOSMediaItem]) -> some View {
@@ -1394,7 +1472,7 @@ struct IOSListsView: View {
                     .padding(16)
                     .yfuseGlass(radius: 18, style: controller.snapshot.appearance.glass, reduceTransparency: controller.snapshot.appearance.reduceTransparency)
             } else {
-                ForEach(items) { item in
+                ForEach(items, id: \.key) { item in
                     Button {
                         controller.selectedDetailItem = item
                     } label: {
@@ -1529,6 +1607,9 @@ struct IOSMediaDetailSheet: View {
                                     .yfuseGlass(radius: 23, style: controller.snapshot.appearance.glass, reduceTransparency: controller.snapshot.appearance.reduceTransparency)
                             }
 
+                            .accessibilityLabel(fav ? "取消收藏" : "收藏")
+                            .accessibilityAddTraits(fav ? .isSelected : [])
+
                             let wl = controller.isInWatchlist(item)
                             Button {
                                 YfuseHaptics.impact(.light)
@@ -1539,6 +1620,8 @@ struct IOSMediaDetailSheet: View {
                                     .frame(width: 46, height: 46)
                                     .yfuseGlass(radius: 23, style: controller.snapshot.appearance.glass, reduceTransparency: controller.snapshot.appearance.reduceTransparency)
                             }
+                            .accessibilityLabel(wl ? "移出想看" : "加入想看")
+                            .accessibilityAddTraits(wl ? .isSelected : [])
                         }
 
                         if !item.overview.isEmpty {
@@ -1580,6 +1663,15 @@ struct IOSAddServerSheet: View {
     @State private var username = ""
     @State private var password = ""
     @State private var kind = "Emby"
+    @State private var connecting = false
+    @State private var allowHTTP = false
+
+    private var normalizedURL: String? { try? IOSEmbyClient.normalizeBaseURL(url) }
+    private var usesHTTP: Bool { normalizedURL?.lowercased().hasPrefix("http://") == true }
+    private var canSubmit: Bool {
+        !connecting && normalizedURL != nil && (!usesHTTP || allowHTTP) &&
+            !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -1595,7 +1687,22 @@ struct IOSAddServerSheet: View {
                                 reduceMotion: controller.snapshot.appearance.reduceMotion
                             )
                             glassField("名称（可选）", text: $name)
-                            glassField("服务器地址（https://...）", text: $url, isURL: true)
+                            glassField("服务器地址", text: $url, isURL: true)
+                                .onChange(of: url) { _ in
+                                    allowHTTP = false
+                                    controller.serverLoginError = nil
+                                }
+                            if normalizedURL == nil && !["", "https://", "http://"].contains(url) {
+                                Text("请填写完整的 HTTP 或 HTTPS 服务器地址。")
+                                    .font(.subheadline)
+                                    .foregroundStyle(YfusePalette.danger)
+                            }
+                            if usesHTTP {
+                                Toggle("我信任此网络并允许 HTTP 连接", isOn: $allowHTTP)
+                                Text("HTTP 会明文传输密码和令牌。建议使用 HTTPS。")
+                                    .font(.subheadline)
+                                    .foregroundStyle(YfusePalette.secondaryText(scheme))
+                            }
                         }
                         .padding(16)
                         .yfuseGlass(radius: 22, style: controller.snapshot.appearance.glass, reduceTransparency: controller.snapshot.appearance.reduceTransparency)
@@ -1603,26 +1710,37 @@ struct IOSAddServerSheet: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("账号凭据").font(.headline).foregroundStyle(YfusePalette.primaryText(scheme))
                             glassField("用户名", text: $username)
+                                .textContentType(.username)
                             SecureField("密码", text: $password)
+                                .textContentType(.password)
                                 .font(.body)
                                 .padding(12)
                                 .background((scheme == .dark ? Color.white : Color.black).opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .padding(16)
                         .yfuseGlass(radius: 22, style: controller.snapshot.appearance.glass, reduceTransparency: controller.snapshot.appearance.reduceTransparency)
+                        if let loginError = controller.serverLoginError {
+                            Text(loginError).font(.subheadline).foregroundStyle(YfusePalette.danger)
+                        }
                     }
                     .padding(16)
+                    .disabled(connecting)
                 }
             }
+            .onAppear { controller.serverLoginError = nil }
+            .interactiveDismissDisabled(connecting)
             .navigationTitle("添加服务器")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(connecting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("连接") {
+                    Button(connecting ? "登录中…" : "登录并连接") {
+                        guard canSubmit else { return }
+                        connecting = true
                         YfuseHaptics.impact(.light)
                         Task {
+                            defer { connecting = false }
                             if await controller.addServer(
                                 name: name,
                                 rawURL: url,
@@ -1634,7 +1752,7 @@ struct IOSAddServerSheet: View {
                             }
                         }
                     }
-                    .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty || username.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!canSubmit)
                 }
             }
         }

@@ -106,6 +106,7 @@ internal data class StreamChoice(
     val session: String,
     val source: String,
     val transcode: Boolean,
+    val canTranscode: Boolean = true,
 )
 
 internal const val PAGE = 48
@@ -125,15 +126,21 @@ internal fun appleDeviceProfile(
         put("Name", clientName)
         val audioCodecs =
             if (hdr.spatialAudioEnabled) {
-                "aac,ac3,eac3,alac,flac,mp3"
+                "aac,ac3,eac3,dts,dca,truehd,flac,opus,vorbis,alac,mp3,pcm"
             } else {
-                "aac,alac,flac,mp3"
+                "aac,dts,dca,flac,opus,vorbis,alac,mp3,pcm"
             }
-        val videoCodecs = if (hdr.hdrEnabled) "hevc,h264,av1" else "h264,hevc"
+        val videoCodecs =
+            if (hdr.hdrEnabled) {
+                "hevc,h264,av1,vp9,vp8,mpeg4,mpeg2video,vc1"
+            } else {
+                "h264,hevc,av1,vp9,vp8,mpeg4,mpeg2video,vc1"
+            }
         putJsonArray("DirectPlayProfiles") {
             if (!forceHls) {
+                // YCore macOS embeds FFmpeg + VideoToolbox so MKV/TS/MP4/WebM direct-play & 302 links work without transcoding.
                 addJsonObject {
-                    put("Container", "mp4,m4v,mov")
+                    put("Container", "mkv,mp4,m4v,mov,ts,m2ts,webm,flv,avi")
                     put("Type", "Video")
                     put("VideoCodec", videoCodecs)
                     put("AudioCodec", audioCodecs)
@@ -148,7 +155,6 @@ internal fun appleDeviceProfile(
         }
         putJsonArray("TranscodingProfiles") {
             if (hdr.hdrEnabled) {
-                // Apple AVFoundation requires fMP4 HLS segments for HEVC 10-bit HDR10, HLG, Dolby Vision & EAC3 Atmos.
                 addJsonObject {
                     put("Type", "Video")
                     put("Protocol", "hls")
@@ -206,7 +212,7 @@ internal fun appleDeviceProfile(
                     addJsonObject {
                         put("Condition", "EqualsAny")
                         put("Property", "VideoCodecTag")
-                        put("Value", if (hdr.dolbyVisionEnabled && hdr.hdrEnabled) "hvc1|dvh1|dvhe" else "hvc1")
+                        put("Value", if (hdr.dolbyVisionEnabled && hdr.hdrEnabled) "hvc1|hev1|dvh1|dvhe" else "hvc1|hev1")
                         put("IsRequired", false)
                     }
                 }
@@ -227,13 +233,21 @@ internal fun appleDeviceProfile(
             }
         }
         putJsonArray("SubtitleProfiles") {
+            for (fmt in listOf("srt", "subrip", "ass", "ssa", "vtt", "pgssub", "dvdsub")) {
+                addJsonObject {
+                    put("Format", fmt)
+                    put("Method", "Embed")
+                }
+            }
+            for (fmt in listOf("srt", "ass", "ssa", "vtt")) {
+                addJsonObject {
+                    put("Format", fmt)
+                    put("Method", "External")
+                }
+            }
             addJsonObject {
                 put("Format", "vtt")
                 put("Method", "Hls")
-            }
-            addJsonObject {
-                put("Format", "srt")
-                put("Method", "Encode")
             }
         }
     }
@@ -464,31 +478,54 @@ internal class MacEmbyClient(
         val source = info.array("MediaSources").firstOrNull() ?: error("未找到可用片源")
         val session = info.str("PlaySessionId") ?: UUID.randomUUID().toString()
         val sourceId = source.str("Id") ?: id
-        val hls = forceHls || source.str("SupportsDirectPlay") != "true"
-        val path = if (hls) source.str("TranscodingUrl") ?: "/Videos/$id/master.m3u8" else "/Videos/$id/stream"
-        val raw = safeStreamUrl(server.baseUrl, path)
+        val supportsDirectPlay = source.str("SupportsDirectPlay") == "true"
+        val supportsDirectStream = source.str("SupportsDirectStream") == "true"
+        val supportsTranscoding = source.str("SupportsTranscoding") != "false"
+        val directStreamUrl = source.str("DirectStreamUrl")?.takeIf(String::isNotBlank)
+        val transcodingUrl = source.str("TranscodingUrl")?.takeIf(String::isNotBlank)
+        val hls =
+            when {
+                forceHls -> true
+                supportsDirectPlay || supportsDirectStream -> false
+                !supportsTranscoding -> false
+                else -> true
+            }
+        val raw =
+            if (hls) {
+                safeStreamUrl(server.baseUrl, transcodingUrl ?: "/Videos/$id/master.m3u8")
+            } else if (directStreamUrl != null) {
+                safePlaybackUrl(server.baseUrl, directStreamUrl)
+            } else {
+                safeStreamUrl(server.baseUrl, "/Videos/$id/stream")
+            }
+        val sameOrigin = isSameOrigin(server.baseUrl, raw)
         val url =
-            URLBuilder(raw)
-                .apply {
-                    fun fallback(
-                        key: String,
-                        value: String,
-                    ) {
-                        if (parameters[key] == null) parameters.append(key, value)
-                    }
-                    fallback("api_key", server.accessToken)
-                    fallback("DeviceId", server.deviceId)
-                    fallback("MediaSourceId", sourceId)
-                    fallback("PlaySessionId", session)
-                    if (!hls) {
-                        fallback("Static", "true")
-                    } else if (source.str("TranscodingUrl") == null) {
-                        fallback("VideoCodec", if (hdr.hdrEnabled) "hevc,h264" else "h264")
-                        fallback("AudioCodec", if (hdr.spatialAudioEnabled) "eac3,ac3,aac" else "aac")
-                        fallback("SegmentContainer", if (hdr.hdrEnabled) "mp4" else "ts")
-                    }
-                }.buildString()
-        return StreamChoice(url, session, sourceId, hls)
+            if (!sameOrigin) {
+                // External 302 / CDN direct stream URLs must never receive Emby/Jellyfin API keys.
+                raw
+            } else {
+                URLBuilder(raw)
+                    .apply {
+                        fun fallback(
+                            key: String,
+                            value: String,
+                        ) {
+                            if (parameters[key] == null) parameters.append(key, value)
+                        }
+                        fallback("api_key", server.accessToken)
+                        fallback("DeviceId", server.deviceId)
+                        fallback("MediaSourceId", sourceId)
+                        fallback("PlaySessionId", session)
+                        if (!hls) {
+                            if (directStreamUrl == null) fallback("Static", "true")
+                        } else if (transcodingUrl == null) {
+                            fallback("VideoCodec", if (hdr.hdrEnabled) "hevc,h264" else "h264")
+                            fallback("AudioCodec", if (hdr.spatialAudioEnabled) "eac3,ac3,aac" else "aac")
+                            fallback("SegmentContainer", if (hdr.hdrEnabled) "mp4" else "ts")
+                        }
+                    }.buildString()
+            }
+        return StreamChoice(url, session, sourceId, transcode = hls, canTranscode = supportsTranscoding)
     }
 
     suspend fun report(
@@ -574,6 +611,40 @@ internal class MacEmbyClient(
                 "不允许跨站播放地址"
             }
             return url.toASCIIString()
+        }
+
+        fun safePlaybackUrl(
+            base: String,
+            path: String,
+        ): String {
+            val origin = URI(base)
+            val relative = URI(path)
+            val url =
+                when {
+                    relative.isAbsolute -> relative
+                    relative.rawAuthority != null -> error("播放地址格式无效")
+                    origin.path.isNotEmpty() && path.startsWith(origin.path + "/") -> origin.resolve(relative)
+                    else -> URI(base + "/" + path.trimStart('/'))
+                }
+            require(
+                url.scheme in listOf("http", "https") &&
+                    !url.host.isNullOrBlank() &&
+                    url.userInfo == null &&
+                    url.port in -1..65535 &&
+                    url.port != 0,
+            ) {
+                "播放地址格式无效"
+            }
+            return url.toASCIIString()
+        }
+
+        fun isSameOrigin(
+            base: String,
+            target: String,
+        ): Boolean {
+            val a = runCatching { URI(base) }.getOrNull() ?: return false
+            val b = runCatching { URI(target) }.getOrNull() ?: return false
+            return a.scheme == b.scheme && a.host == b.host && a.port == b.port
         }
     }
 }

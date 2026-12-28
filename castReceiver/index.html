@@ -20,17 +20,22 @@
       }
       #yfuse-error[hidden] { display: none; }
       .error-panel {
-        max-width: 64ch; max-height: 90vh; overflow: auto; box-sizing: border-box; padding: 28px 42px;
+        min-width: 0; max-width: min(64ch, 86vw); max-height: 90vh; overflow: auto;
+        box-sizing: border-box; padding: clamp(16px, 3vh, 36px) clamp(18px, 4vw, 60px);
         background: linear-gradient(145deg, #303f55, #182235 48%, #101825);
         border: 1px solid #7d8fa8; border-radius: 26px; text-align: center;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
       }
-      #yfuse-error .title { font-size: 40px; font-weight: 600; }
+      #yfuse-error .title { font-size: clamp(24px, 3.1vw, 56px); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
       #yfuse-error .detail {
-        margin-top: 12px; font-size: 24px; line-height: 1.45; color: #d0dbea;
+        margin-top: 12px; font-size: clamp(18px, 1.9vw, 34px); line-height: 1.45; color: #d0dbea;
         white-space: pre-line; overflow-wrap: anywhere;
       }
       #yfuse-error .detail::first-line { color: white; font-weight: 600; font-size: 1.12em; }
+      @media (prefers-reduced-motion: no-preference) {
+        #yfuse-error:not([hidden]) .error-panel { animation: reveal-error 160ms ease-out; }
+        @keyframes reveal-error { from { opacity: 0; } to { opacity: 1; } }
+      }
       @media (prefers-contrast: more) {
         .error-panel { background: #000; border: 2px solid white; }
         #yfuse-error .detail { color: white; }

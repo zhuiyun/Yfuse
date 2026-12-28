@@ -25,7 +25,7 @@ val appVersionName: String =
         ?.trim()
         ?.takeIf(String::isNotEmpty)
         ?: rootVersionProps.getProperty("VERSION_NAME")?.trim()?.takeIf(String::isNotEmpty)
-        ?: "3.1.1"
+        ?: error("Missing VERSION_NAME in version.properties")
 
 val appVersionCode: String =
     providers
@@ -34,7 +34,7 @@ val appVersionCode: String =
         ?.trim()
         ?.takeIf(String::isNotEmpty)
         ?: rootVersionProps.getProperty("VERSION_CODE")?.trim()?.takeIf(String::isNotEmpty)
-        ?: "464"
+        ?: error("Missing VERSION_CODE in version.properties")
 
 group = "com.yfuse.windows"
 version = appVersionName

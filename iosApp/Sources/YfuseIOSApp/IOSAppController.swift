@@ -50,13 +50,13 @@ final class IOSAppController: ObservableObject {
     @Published var activeSubPage: IOSSubPage?
     @Published var libraryItems: [IOSMediaItem] = []
     @Published var searchQuery: String = ""
-    @Published var searchResults: [IOSMediaItem] = []
     @Published var selectedDetailItem: IOSMediaItem?
     @Published var activePlaybackTitle: String = ""
     @Published var isShowingPlayer: Bool = false
     @Published var isLoading: Bool = false
     @Published var statusMessage: String?
     @Published var errorMessage: String?
+    @Published var serverLoginError: String?
     @Published var showAddServerSheet: Bool = false
     @Published var showOpenLinkSheet: Bool = false
 
@@ -126,36 +126,16 @@ final class IOSAppController: ObservableObject {
         defer { isLoading = false }
         do {
             let items = try await emby.browse(server: server, limit: 60)
+            guard snapshot.activeServer?.id == server.id else { return }
             libraryItems = items
         } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func runSearch() async {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else {
-            searchResults = []
-            return
-        }
-        guard let server = snapshot.activeServer else {
-            searchResults = libraryItems.filter { $0.title.localizedCaseInsensitiveContains(q) }
-            return
-        }
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        do {
-            searchResults = try await emby.browse(server: server, query: q, limit: 48)
-        } catch {
+            guard snapshot.activeServer?.id == server.id else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     func addServer(name: String, rawURL: String, username: String, password: String, kind: String) async -> Bool {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
+        serverLoginError = nil
         do {
             let config = try await emby.authenticate(
                 name: name,
@@ -167,23 +147,26 @@ final class IOSAppController: ObservableObject {
             )
             snapshot.servers.append(config)
             snapshot.activeServerId = config.id
+            libraryItems = []
             persist()
             statusMessage = "已连接 \(config.name)"
             await refreshLibrary()
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            serverLoginError = error.localizedDescription
             return false
         }
     }
 
     func selectServer(_ server: IOSServerConfig) {
+        if snapshot.activeServer?.id != server.id { libraryItems = [] }
         snapshot.activeServerId = server.id
         persist()
         Task { await refreshLibrary() }
     }
 
     func deleteServer(_ server: IOSServerConfig) {
+        if snapshot.activeServer?.id == server.id { libraryItems = [] }
         snapshot.removeServer(id: server.id)
         persist()
         Task { await refreshLibrary() }

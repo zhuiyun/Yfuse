@@ -26,7 +26,7 @@ jobs:
             arch: x86_64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Require tested packages from this master commit
@@ -43,7 +43,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" | jq -e \
             '[.artifacts[] | select(.expired == false) | .name]
             | contains(["yfuse-macos-arm64-dmg", "yfuse-macos-x86_64-dmg"])'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: yfuse-macos-${{ matrix.arch }}-dmg
           path: input
@@ -71,7 +71,7 @@ jobs:
         run: |
           bash scripts/verify-macos-dmg.sh "$DMG"
           (cd signed && shasum -a 256 *.dmg > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: yfuse-notarized-${{ matrix.arch }}
           path: signed/

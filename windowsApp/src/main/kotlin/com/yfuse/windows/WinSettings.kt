@@ -1,5 +1,8 @@
 package com.yfuse.windows
 
+import com.yfuse.desktop.DesktopCalendarForm
+import com.yfuse.desktop.DesktopServerForm
+import com.yfuse.desktop.ServerDraft
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -26,12 +29,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,23 +99,32 @@ internal fun Servers(app: WinController) {
         data.servers.forEach(app::countMedia)
     }
     var deleting by remember { mutableStateOf<WinServerConfig?>(null) }
-    var url by remember { mutableStateOf("https://") }
-    var name by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf("Emby") }
-    var allowHttp by remember { mutableStateOf(false) }
+    val draft = remember { ServerDraft() }
     val grid = rememberLazyGridState()
     val scrollScope = androidx.compose.runtime.rememberCoroutineScope()
-    var adding by remember { mutableStateOf(app.openForm) }
+    val adding = app.openForm
     LaunchedEffect(adding) { if (adding) grid.scrollToItem(0) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (app.tab == Tab.Servers && data.servers.isEmpty() && !adding) {
+            com.yfuse.core.designsystem.PageHint(
+                title = "添加第一台服务器",
+                text = "使用服务器地址和账号连接 Emby 或 Jellyfin。",
+                icon = com.yfuse.core.designsystem.AppIcons.SettingsServer,
+                modifier = Modifier.fillMaxSize(),
+                actionLabel = "添加服务器",
+                onAction = { app.openForm = true },
+            )
+            return@Column
+        }
         if (app.tab == Tab.Servers) {
             com.yfuse.core.designsystem.OverlayActionRow(
-                label = "添加服务器",
-                description = if (adding) "点击收起连接表单" else "连接 Emby 或 Jellyfin",
+                label = if (adding) "收起添加表单" else "添加服务器",
+                description = if (adding) null else "连接 Emby 或 Jellyfin",
                 modifier = Modifier.padding(end = 14.dp),
-                onClick = { adding = !adding },
+                onClick = {
+                    if (adding) draft.password = ""
+                    app.openForm = !adding
+                },
             )
         }
         Box(Modifier.fillMaxSize()) {
@@ -129,57 +137,7 @@ internal fun Servers(app: WinController) {
                 if (app.tab == Tab.Servers) {
                     if (adding) item(span = { GridItemSpan(maxLineSpan) }) {
                         SettingsCard {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("连接媒体服务器", Modifier.weight(1f), fontSize = 18.sp)
-                                listOf("Emby", "Jellyfin").forEach { type ->
-                                    FilterChip(kind == type, { kind = type }, { Text(type) })
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    name,
-                                    { name = it },
-                                    Modifier.weight(1f),
-                                    label = { Text("名称（可选）") },
-                                    singleLine = true,
-                                )
-                                OutlinedTextField(url, {
-                                    url = it
-                                    allowHttp = false
-                                }, Modifier.weight(2f), label = { Text("服务器地址") }, singleLine = true)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    user,
-                                    { user = it },
-                                    Modifier.weight(1f),
-                                    label = { Text("用户名") },
-                                    singleLine = true,
-                                )
-                                OutlinedTextField(
-                                    password,
-                                    { password = it },
-                                    Modifier.weight(1f),
-                                    label = { Text("密码") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation(),
-                                )
-                            }
-                            if (url.trim().startsWith("http:")) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(allowHttp, { allowHttp = it })
-                                    Text("HTTP 会明文传输密码和令牌。我信任此网络并允许连接。", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                                }
-                            }
-                            Button(onClick = {
-                                app.connect(name, url, user, password, kind, allowHttp)
-                                password = ""
-                            }, enabled = !app.connecting && user.isNotBlank() && (!url.trim().startsWith("http:") || allowHttp)) {
-                                Text(if (app.connecting) "登录中…" else "登录并连接")
-                            }
+                            DesktopServerForm(draft, app.connecting, { WinEmbyClient.normalizeBaseUrl(it) }, app::connect)
                         }
                     }
                     items(data.servers, key = { it.id }) { server ->
@@ -231,14 +189,14 @@ internal fun Servers(app: WinController) {
                                         Button(onClick = { app.select(server.id) }) { Text("切换") }
                                     }
                                     TextButton(onClick = {
-                                        adding = true
+                                        app.openForm = true
                                         scrollScope.launch { grid.scrollToItem(0) }
-                                        url = server.baseUrl
-                                        name = server.name
-                                        user = server.username
-                                        kind = server.serverKind
-                                        password = ""
-                                        allowHttp = false
+                                        draft.editAddress(server.baseUrl)
+                                        draft.name = server.name
+                                        draft.user = server.username
+                                        draft.kind = server.serverKind
+                                        draft.password = ""
+                                        draft.allowHttp = false
                                         app.status = "已填入账号，请在上方输入密码"
                                     }) { Text("重新登录") }
                                     TextButton(onClick = { deleting = server }) { Text("删除") }
@@ -316,9 +274,6 @@ internal fun Servers(app: WinController) {
 
 @Composable
 internal fun CalendarPane(app: WinController) {
-    var title by remember { mutableStateOf("") }
-    var episode by remember { mutableStateOf("S01E01") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
     val rows = (app.calendar + app.data.calendar).sortedBy { it.airDate }
     val days = rows.map { it.airDate }.distinct()
     var selected by remember { mutableStateOf<String?>(null) }
@@ -338,27 +293,17 @@ internal fun CalendarPane(app: WinController) {
             }
             HorizontalScrollbar(rememberScrollbarAdapter(rail), Modifier.fillMaxWidth().height(8.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(title, { title = it }, Modifier.weight(1f), singleLine = true, label = { Text("剧集名称") })
-            OutlinedTextField(
-                episode,
-                { episode = it },
-                Modifier.width(112.dp),
-                singleLine = true,
-                label = { Text("集数") },
-            )
-            OutlinedTextField(date, { date = it }, Modifier.width(160.dp), singleLine = true, label = { Text("播出日期") })
-            Button(onClick = {
+        DesktopCalendarForm(
+            onAdd = { title, episode, date ->
                 app.task {
                     val entry = calendarEntry(title, episode, date)
                     app.change { it.copy(calendar = it.calendar + entry) }
                     selected = null
-                    title = ""
                     app.status = "已添加追剧"
                 }
-            }) { Text("添加") }
-            TextButton(onClick = app::loadCalendar) { Text("刷新") }
-        }
+            },
+            onRefresh = app::loadCalendar,
+        )
         if (rows.isEmpty()) Text("暂无播出安排，可手动添加追剧。", color = muted)
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), state = scroll,

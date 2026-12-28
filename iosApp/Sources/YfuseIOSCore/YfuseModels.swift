@@ -313,6 +313,15 @@ public struct IOSAppSnapshot: Codable, Equatable, Sendable {
         self.appearance = appearance
     }
 
+    public func searchPersonalMedia(_ text: String) -> [IOSMediaItem] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        var keys = Set<String>()
+        return (watchlist + favorites + history.map { $0.resolveItem() }).filter {
+            $0.title.localizedCaseInsensitiveContains(query) && keys.insert($0.key).inserted
+        }
+    }
+
     public func recentHistory(limit: Int = 12) -> [IOSHistoryEntry] {
         var seen = Set<String>()
         var result: [IOSHistoryEntry] = []

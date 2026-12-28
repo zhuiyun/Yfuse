@@ -17,7 +17,7 @@ class AppleHdrDolbyTest {
         val json = profile.toString()
         assertTrue(json.contains("\"Container\":\"mp4\""))
         assertTrue(json.contains("DOVIWithHDR10"))
-        assertTrue(json.contains("dvh1|dvhe"))
+        assertTrue(json.contains("hvc1|hev1|dvh1|dvhe"))
         assertTrue(json.contains("HDR10|HLG"))
         assertTrue(json.contains("eac3"))
     }

@@ -1,5 +1,11 @@
 package com.yfuse.windows
 
+import com.yfuse.core.designsystem.contentHandoff
+import com.yfuse.core.designsystem.motionAwareAnimateContentSize
+import com.yfuse.core.designsystem.liveStatus
+import com.yfuse.core.designsystem.PlayerSurfaceColors
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
@@ -176,8 +182,10 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = useDualPaneLayout(maxWidth, maxHeight)
             val backdrop = rememberBackdropState()
-            CompositionLocalProvider(LocalWideWindow provides wide, androidx.compose.material3.LocalContentColor provides LocalPalette.current.text) {
-                // Capture only the page, never the glass dock that samples it.
+            CompositionLocalProvider(
+                LocalWideWindow provides wide,
+                androidx.compose.material3.LocalContentColor provides LocalPalette.current.text,
+            ) {
                 AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop)) {
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
@@ -204,18 +212,17 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                             }
                             !app.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
                             settings -> PersonalCenter(app)
-                            else -> androidx.compose.animation.Crossfade(
-                                targetState = app.tab,
-                                animationSpec = androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 90 else 120),
-                            ) { targetTab ->
-                                when (targetTab) {
-                                    Tab.Library -> Library(app)
-                                    Tab.Home, Tab.Discover -> Showcase(app)
-                                    Tab.History -> Watching(app)
-                                    Tab.Calendar -> CalendarPane(app)
-                                    Tab.Servers -> Servers(app)
-                                    Tab.Search -> SearchPane(app)
-                                    else -> Unit
+                            else -> Box(Modifier.weight(1f).fillMaxWidth().contentHandoff(app.tab)) {
+                                key(app.tab) {
+                                    when (app.tab) {
+                                        Tab.Library -> Library(app)
+                                        Tab.Home, Tab.Discover -> Showcase(app)
+                                        Tab.History -> Watching(app)
+                                        Tab.Calendar -> CalendarPane(app)
+                                        Tab.Servers -> Servers(app)
+                                        Tab.Search -> SearchPane(app)
+                                        else -> error("Unhandled page: ${app.tab}")
+                                    }
                                 }
                             }
                         }
@@ -233,19 +240,7 @@ private fun Library(app: WinController) {
     val recent = app.data.recent()
     val server = app.data.active
     if (server == null && recent.isEmpty() && app.items.isEmpty()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
-            com.yfuse.core.designsystem.PageHint(
-                "还没有可用的服务器，添加一台就能在这里浏览媒体库",
-                actionContent = {
-                    com.yfuse.core.designsystem.PrimaryToolbarPill(
-                        icon = AppIcons.Add,
-                        label = "添加服务器",
-                        contentDescription = "添加服务器",
-                        onClick = { app.navigate(Tab.Servers, add = true) },
-                    )
-                },
-            )
-        }
+        EmptyPanel(app, AppIcons.TabLibrary, "连接你的媒体库", "添加 Emby 或 Jellyfin 服务器后，在这里浏览影片和剧集。")
         return
     }
     val grid = rememberLazyGridState()
@@ -268,9 +263,7 @@ private fun Library(app: WinController) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("观看记录", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(onClick = {
-                                app.navigate(Tab.History)
-                            }) { Text("全部记录  ›") }
+                            TextButton(onClick = { app.navigate(Tab.History) }) { Text("全部记录  ›") }
                         }
                         val row = rememberLazyListState()
                         LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -404,12 +397,12 @@ private fun Detail(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(210.dp).glass(18)) {
+            Box(Modifier.fillMaxWidth().height(if (item.isSeries) 116.dp else 210.dp).glass(18)) {
                 Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature, radius = 0)
                 if (history != null) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, com.yfuse.core.designsystem.PlayerSurfaceColors.Scrim.copy(alpha = 0.94f))))
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.94f))))
                             .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -418,19 +411,8 @@ private fun Detail(
                     }
                 }
             }
-            var expanded by remember(item.key) { mutableStateOf(false) }
-            Text(
-                item.overview.ifBlank { "暂无简介" },
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                color = LocalPalette.current.text.copy(alpha = 0.90f),
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.overview.isNotBlank()) {
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!item.isSeries) DetailOverview(item)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { app.toggle(item, true) },
                     enabled = item.key !in app.pending,
@@ -468,12 +450,19 @@ private fun Detail(
                     }
                 }
                 HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    choices[season].orEmpty().forEach { ep ->
+                val episodes = rememberLazyListState()
+                LaunchedEffect(item.key, season) { episodes.scrollToItem(0) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 215.dp),
+                    state = episodes,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(choices[season].orEmpty(), key = { it.key }) { ep ->
                         val epEnabled = !app.playing && app.ycore.loaded
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .testTag("episode-${ep.key}")
                                 .glass(14)
                                 .clickable(enabled = epEnabled) { app.play(ep) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -491,7 +480,7 @@ private fun Detail(
                                 ep.title.removePrefix(item.title).trim(' ', '·'),
                                 Modifier.weight(1f),
                                 fontSize = 13.5.sp,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Icon(
@@ -504,8 +493,9 @@ private fun Detail(
                     }
                 }
             }
+            if (item.isSeries) DetailOverview(item)
             if (app.status.isNotBlank()) {
-                Text(app.status, color = muted, fontSize = 12.sp, maxLines = 2)
+                Text(app.status, Modifier.liveStatus(), color = muted, fontSize = 12.sp, maxLines = 2)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -529,6 +519,23 @@ private fun Detail(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailOverview(item: WinMediaItem) {
+    var expanded by remember(item.key) { mutableStateOf(false) }
+    Text(
+        item.overview.ifBlank { "暂无简介" },
+        modifier = Modifier.motionAwareAnimateContentSize(),
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        color = LocalPalette.current.text.copy(alpha = 0.90f),
+        maxLines = if (expanded) Int.MAX_VALUE else 3,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (item.overview.isNotBlank()) {
+        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
     }
 }
 

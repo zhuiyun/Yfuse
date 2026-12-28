@@ -9,7 +9,13 @@ import java.util.UUID
 
 internal suspend fun smokeTest(file: String) =
     withContext(Dispatchers.IO) {
-        require(File(file).isFile)
+        val uri =
+            if (file.startsWith("http://") || file.startsWith("https://")) {
+                file
+            } else {
+                require(File(file).isFile)
+                File(file).toURI().toASCIIString()
+            }
         if (System.getenv("YFUSE_SMOKE_KEYCHAIN") == "1") {
             val account = "smoke-${UUID.randomUUID()}"
             try {
@@ -23,12 +29,12 @@ internal suspend fun smokeTest(file: String) =
             println("YFUSE_KEYCHAIN_OK")
         }
         try {
-            check(MacNative.open(File(file).toURI().toASCIIString(), "Yfuse · 播放检查", 0))
+            check(MacNative.open(uri, "Yfuse · 播放检查", 0)) { "YCore open failed: ${MacNative.lastError()}" }
             withTimeout(35_000) {
                 while (true) {
                     delay(150)
                     val s = MacNative.state()
-                    check(s[0] in 1L..3L) { "YCore playback failed" }
+                    check(s[0] in 1L..3L) { "YCore playback failed: ${MacNative.lastError()}" }
                     if (s[5] == 1L && s[1] > 350 && s[2] > 0) {
                         println("YFUSE_FIRST_FRAME_OK ${s[1]} / ${s[2]}")
                         MacNative.seek(2800)
