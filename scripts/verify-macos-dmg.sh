@@ -58,7 +58,14 @@ run_smoke() {
     sleep 1
   done
   if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid"
+    echo "Yfuse startup and playback smoke exceeded 90 seconds" >&2
+    kill "$pid" 2>/dev/null || true
+    for n in {1..5}; do
+      if ! kill -0 "$pid" 2>/dev/null; then break; fi
+      sleep 1
+    done
+    if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
+    wait "$pid" 2>/dev/null || true
     cat "$logfile"
     exit 1
   fi

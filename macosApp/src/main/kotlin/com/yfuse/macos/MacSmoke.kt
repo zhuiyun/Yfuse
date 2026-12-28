@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -77,16 +78,28 @@ internal fun smokeMedia() =
 internal suspend fun MacController.smokeTitleBar(window: ComposeWindow, systemDark: Boolean, inset: () -> Dp) {
     check(System.getenv("YFUSE_MAC_SMOKE") != null)
     val initial = themeMode
-    for (mode in listOf(ThemeMode.Dark, ThemeMode.Light, ThemeMode.System, initial)) {
-        themeMode = mode
-        withTimeout(5_000) {
-            while (true) {
+    // On software-rendered runners the first frame can take several seconds.
+    // Turn a timeout into an explicit smoke failure, not a cancelled LaunchedEffect
+    // that leaves the application's event loop running until the shell kills it.
+    val passed = withTimeoutOrNull(35_000) {
+        for (mode in listOf(ThemeMode.Dark, ThemeMode.Light, ThemeMode.System, initial)) {
+            themeMode = mode
+            val dark = mode.resolveDark(systemDark)
+            println("YFUSE_TITLEBAR_CHECK mode=$mode dark=$dark")
+            while (!window.isShowing || inset() <= 0.dp || window.insets.top != 0) delay(50)
+            do {
                 androidx.compose.runtime.withFrameNanos { }
-                if (inset() <= 0.dp || window.insets.top != 0) continue
                 val handle = window.windowHandle
-                if (withContext(Dispatchers.IO) { MacNative.titleBarMatches(handle, mode.resolveDark(systemDark)) }) break
-            }
+                val matches = withContext(Dispatchers.IO) { MacNative.titleBarMatches(handle, dark) }
+                if (!matches) delay(50)
+            } while (!matches)
+            println("YFUSE_TITLEBAR_MATCH mode=$mode inset=${inset()}")
         }
+        true
+    }
+    check(passed == true) {
+        "Title bar did not settle: mode=$themeMode, showing=${window.isShowing}, " +
+            "inset=${inset()}, awtTop=${window.insets.top}, content=${window.contentPane.height}/${window.height}"
     }
     println("YFUSE_TITLEBAR_OK")
 }
