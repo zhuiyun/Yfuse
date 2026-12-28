@@ -127,7 +127,7 @@ class PublishJobSplitTest(unittest.TestCase):
                 if SECRETS_BY_JOB[name]:
                     self.assertIn("    environment:\n      name: production\n", block)
                 # Package-only runs build, sign and save the package through the same jobs.
-                if name not in {"request", "deploy"}:
+                if name not in {"request", "deploy", "release-identity"}:
                     self.assertNotRegex(block, r"(?m)^    if:")
 
     def test_signing_waits_for_the_gates_and_publishing_follows_signing(self):

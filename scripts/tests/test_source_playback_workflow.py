@@ -145,15 +145,19 @@ class SourcePlaybackWorkflowTest(unittest.TestCase):
     def test_manual_release_requires_the_same_successful_master_push(self):
         publish = workflow("publish-android.yml")
         trigger = publish.get("on", publish.get(True))
-        self.assertEqual(["workflow_dispatch"], list(trigger))
+        self.assertEqual({"workflow_dispatch", "push"}, set(trigger))
+        self.assertEqual({"branches": ["master"]}, trigger["push"])
+        self.assertEqual("gates", publish["jobs"]["request"]["needs"])
+        for job in ("release-identity", "deploy"):
+            self.assertEqual("github.event_name == 'workflow_dispatch'", publish["jobs"][job]["if"])
         self.assertIs(False, trigger["workflow_dispatch"]["inputs"]["publish"]["default"])
         request = publish["jobs"]["request"]
-        self.assertEqual("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", request["if"])
+        self.assertEqual("github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", request["if"])
         self.assertEqual("${{ github.sha }}", publish["env"]["SOURCE_COMMIT"])
         check = publish["jobs"]["gates"]["steps"][-1]["run"]
         self.assertIn('--event push --branch master --commit "$SOURCE_COMMIT" --limit 1', check)
         self.assertIn('--quality-run --commit "$SOURCE_COMMIT" --run-id "$run_id"', check)
-        self.assertEqual(5, publish["jobs"]["gates"]["timeout-minutes"])
+        self.assertEqual(120, publish["jobs"]["gates"]["timeout-minutes"])
         self.assertEqual(["request", "gates"], publish["jobs"]["build"]["needs"])
         for job in publish["jobs"].values():
             for step in job.get("steps", []):

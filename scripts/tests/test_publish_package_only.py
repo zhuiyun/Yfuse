@@ -51,18 +51,20 @@ class PublishPackageOnlyTest(unittest.TestCase):
         workflow = (WORKFLOWS / "publish-android.yml").read_text()
         self.assertIn("      PUBLISH_UPDATE: 'false'\n", workflow)
         job_header = workflow.split("\n  request:\n", 1)[1].split("    steps:\n", 1)[0]
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", job_header)
+        self.assertIn("github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", job_header)
         publish_input = workflow.split("      publish:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("default: false", publish_input)
         self.assertIn("type: boolean", publish_input)
 
-    def test_publication_mode_rejects_automatic_requests(self):
+    def test_automatic_requests_cannot_publish(self):
         resolve = script(step("publish-android.yml", "Resolve publication mode"))
         cases = (
             ("workflow_run", "Release 1.0.89", "", None),
             ("workflow_run", "Release 1.0.89 [artifact only]", "", None),
             ("workflow_run", "Merge pull request #200\n\n[ARTIFACT ONLY]", "true", None),
             ("workflow_run", "[artifact only] $(exit 99) `exit 99`", "", None),
+            ("push", "", "", "false"),
+            ("push", "", "true", "false"),
             ("workflow_dispatch", "", "false", "false"),
             ("workflow_dispatch", "[artifact only]", "true", "true"),
             ("workflow_dispatch", "", "", None),

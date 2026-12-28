@@ -1,9 +1,12 @@
 name: Publish Android update
 run-name: >-
-  ${{ inputs.publish && format('Publish Yfuse {0} ({1})', inputs.version_name, inputs.version_code)
+  ${{ github.event_name == 'push' && format('Package {0} without publishing', github.sha)
+  || inputs.publish && format('Publish Yfuse {0} ({1})', inputs.version_name, inputs.version_code)
   || format('Package Yfuse {0} ({1}) without publishing', inputs.version_name, inputs.version_code) }}
 
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       version_code:
@@ -32,7 +35,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: android-production-publish-manual
+  group: android-production-publish-${{ github.event_name == 'push' && github.run_id || 'manual' }}
   cancel-in-progress: false
 
 env:
@@ -52,7 +55,8 @@ env:
 jobs:
   request:
     name: Resolve release request
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: gates
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -104,6 +108,7 @@ jobs:
           set -euo pipefail
           publish=false
           case "$REQUEST_EVENT" in
+            push) publish=false ;;
             workflow_dispatch)
               case "$REQUEST_PUBLISH" in
                 true|false) publish="$REQUEST_PUBLISH" ;;
@@ -121,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/automatic_release_metadata.py prepare \
-            --directory build/release-request --commit "$SOURCE_COMMIT" --mode manual
+            --directory build/release-request --commit "$SOURCE_COMMIT" --mode "${{ github.event_name == 'push' && 'automatic' || 'manual' }}"
           python3 scripts/release_metadata.py --root build/release-request --format github-env >> "$GITHUB_ENV"
           echo "artifact=release-request-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
@@ -340,9 +345,8 @@ jobs:
 
   gates:
     name: Require green Android quality gates
-    needs: request
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: read
@@ -362,10 +366,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow quality-gates-v2.yml \
-            --event push --branch master --commit "$SOURCE_COMMIT" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          # The push schedules both workflows concurrently. Never fall back to a different SHA.
+          for attempt in {1..30}; do
+            run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow quality-gates-v2.yml \
+              --event push --branch master --commit "$SOURCE_COMMIT" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            [[ -z "$run_id" ]] || break
+            sleep 10
+          done
           [[ "$run_id" =~ ^[1-9][0-9]*$ ]] || { echo '::error::No master push quality run exists for this source'; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "$RUNNER_TEMP/quality-run.json"
+          echo "Waiting for Android quality run $run_id"
+          while true; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "$RUNNER_TEMP/quality-run.json"
+            [[ "$(jq -r .status "$RUNNER_TEMP/quality-run.json")" != completed ]] || break
+            sleep 30
+          done
           python3 scripts/approved_ycore_artifact.py "$RUNNER_TEMP/quality-run.json" \
             --quality-run --commit "$SOURCE_COMMIT" --run-id "$run_id"
 
@@ -855,7 +869,7 @@ jobs:
           name: ${{ steps.apk.outputs.artifact }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           compression-level: 0
 
   smoke:
@@ -875,6 +889,7 @@ jobs:
       source_sha: ${{ github.sha }}
 
   release-identity:
+    if: github.event_name == 'workflow_dispatch'
     name: Reserve the verified Android version for this commit
     needs: [request, sign, smoke]
     runs-on: ubuntu-24.04

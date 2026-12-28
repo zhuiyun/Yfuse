@@ -290,16 +290,16 @@ class PublisherTest(unittest.TestCase):
 
 
 class AutomaticWorkflowTest(unittest.TestCase):
-    def test_only_manual_master_runs_can_sign_and_must_pass_production_smoke(self):
+    def test_master_push_and_manual_runs_can_sign_and_must_pass_production_smoke(self):
         workflow = (ROOT / ".github/workflows/publish-android.yml").read_text()
         trigger = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertTrue(trigger.startswith("  workflow_dispatch:\n"))
+        self.assertTrue(trigger.startswith("  push:\n    branches: [master]\n  workflow_dispatch:\n"))
         self.assertNotIn("workflow_run", workflow)
-        self.assertNotIn("  push:", trigger)
-        self.assertIn("group: android-production-publish-manual", workflow)
+        self.assertIn("needs: gates", workflow)
+        self.assertIn("group: android-production-publish-${{ github.event_name == 'push' && github.run_id", workflow)
         self.assertNotIn("\n  github-release:\n", workflow)
         self.assertNotIn("--output build/github-release", workflow)
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", workflow)
+        self.assertIn("if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", workflow)
         self.assertNotIn("-PyfuseVersionCode=", workflow)
         self.assertNotIn("-PyfuseVersionName=", workflow)
         self.assertIn("automatic_release_metadata.py install", workflow)
