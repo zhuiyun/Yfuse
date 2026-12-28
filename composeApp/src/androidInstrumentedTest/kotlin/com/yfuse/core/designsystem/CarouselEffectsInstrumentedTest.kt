@@ -43,6 +43,7 @@ class CarouselEffectsInstrumentedTest {
         val output = AtomicReference<State<Color>>()
         val drawn = AtomicReference<Color>()
         val firstOutputForTarget = AtomicReference<Pair<Color, Color>>()
+        val committedVisible = AtomicReference<Boolean>()
         val compositions = AtomicInteger()
         val draws = AtomicInteger()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -51,10 +52,12 @@ class CarouselEffectsInstrumentedTest {
                     YfuseTheme(dark = true, accessibility = AccessibilityOptions(reduceMotion = reduced.value)) {
                         CompositionLocalProvider(LocalRouteVisible provides visible.value) {
                             val currentTarget = target.value
+                            val currentVisible = LocalRouteVisible.current
                             val colour = rememberCarouselPageColor(currentTarget)
                             SideEffect {
                                 output.set(colour)
                                 compositions.incrementAndGet()
+                                committedVisible.set(currentVisible)
                                 if (firstOutputForTarget.get()?.first != currentTarget) {
                                     firstOutputForTarget.set(currentTarget to colour.value)
                                 }
@@ -86,13 +89,15 @@ class CarouselEffectsInstrumentedTest {
             scenario.onActivity { target.value = third }
             waitUntil { drawn.get() != second && drawn.get() != third }
             scenario.onActivity { visible.value = false }
-            waitUntil { output.get()?.value == third }
+            // The last visible frame can already equal the target before the hidden composition commits.
+            waitUntil { committedVisible.get() == false && output.get()?.value == third }
             instrumentation.waitForIdleSync()
             val hiddenCompositions = compositions.get()
             SystemClock.sleep(150L)
             assertEquals(third, output.get().value)
             assertEquals(hiddenCompositions, compositions.get())
             scenario.onActivity { visible.value = true }
+            waitUntil { committedVisible.get() == true }
             instrumentation.waitForIdleSync()
             assertEquals("Returning to the page replayed its colour animation", third, output.get().value)
 

@@ -17,9 +17,13 @@ import com.yfuse.feature.json
 import com.yfuse.feature.testRepo
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -27,6 +31,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -420,20 +425,30 @@ class DucklogLibraryTest {
         val resume = DucklogResumeCache()
         var twoPages = false
         var limited = false
+
+        // Share the virtual clock so a pending response cannot race the next five-minute refresh.
+        private fun testEngine(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
+            MockEngine(
+                MockEngineConfig().apply {
+                    dispatcher = StandardTestDispatcher(scope.testScheduler)
+                    addHandler(handler)
+                },
+            )
+
         val client =
             HttpClient(
-                MockEngine { request ->
+                testEngine { request ->
                     val path = request.url.encodedPath
                     if (path == "/oauth/token") {
                         assertEquals("ducklog.feifeiduck.cn", request.url.host)
-                        return@MockEngine respond("""{"access_token":"duck","refresh_token":"refresh"}""")
+                        return@testEngine respond("""{"access_token":"duck","refresh_token":"refresh"}""")
                     }
                     assertEquals("ducklog-api.feifeiduck.cn", request.url.host)
                     assertEquals(DUCKLOG_CLIENT, request.headers["trakt-api-key"])
                     assertEquals("Bearer duck", request.headers["Authorization"])
-                    if (path == "/users/me") return@MockEngine respond("""{"username":"name"}""")
+                    if (path == "/users/me") return@testEngine respond("""{"username":"name"}""")
                     paths += path
-                    if (offline) return@MockEngine respond("{}", HttpStatusCode.ServiceUnavailable)
+                    if (offline) return@testEngine respond("{}", HttpStatusCode.ServiceUnavailable)
                     when {
                         path == "/sync/last_activities" -> respond(activity)
                         path == "/sync/playback" ->
@@ -445,7 +460,7 @@ class DucklogLibraryTest {
                             postPaths += path
                             writes[path] = request.body.toByteArray().decodeToString()
                             if (path.endsWith("/remove")) {
-                                return@MockEngine respond("""{"deleted":{"movies":1},"not_found":{}}""")
+                                return@testEngine respond("""{"deleted":{"movies":1},"not_found":{}}""")
                             }
                             respond("""{"added":{"movies":1},"not_found":{"movies":[]}}""", HttpStatusCode.Created)
                         }
