@@ -101,6 +101,8 @@ internal interface PlayerPort {
 
     fun setHdrPreferences(hdr: AppleHdrNegotiation) = Unit
 
+    fun lastError(): String = ""
+
     fun close()
 }
 
@@ -136,6 +138,8 @@ internal object DesktopPlayer : PlayerPort {
 
     override fun setHdrPreferences(hdr: AppleHdrNegotiation) =
         MacNative.setHdrPreferences(hdr.hdrEnabled, hdr.dolbyVisionEnabled, hdr.spatialAudioEnabled)
+
+    override fun lastError(): String = runCatching { MacNative.lastError() }.getOrDefault("")
 
     override fun close() = MacNative.close()
 }
@@ -265,7 +269,7 @@ internal class MacPlayback(
                     break
                 }
                 if (sample.phase == 4L || (!sample.frame && System.nanoTime() - opened > 25_000_000_000L)) {
-                    if (previous == null && !stream.transcode) {
+                    if (previous == null && !stream.transcode && stream.canTranscode) {
                         player.close()
                         message("正在切换到服务器转码")
                         stream = emby.stream(server, item, true, hdr)
@@ -273,7 +277,14 @@ internal class MacPlayback(
                         opened = System.nanoTime()
                         continue
                     }
-                    error("播放失败，请检查媒体格式与服务器转码权限")
+                    val detail = player.lastError().trim().take(90)
+                    val msg =
+                        when {
+                            detail.isNotEmpty() && !detail.contains("://") -> "播放失败：$detail"
+                            !stream.canTranscode -> "直链播放失败，当前服务器未开启转码"
+                            else -> "播放失败，请检查媒体格式与服务器转码权限"
+                        }
+                    error(msg)
                 }
                 if (!sample.valid || sample.buffering) {
                     if (sample.ended) break

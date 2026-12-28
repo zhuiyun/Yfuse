@@ -8,6 +8,9 @@
 #include "ycore/ycore.h"
 #include "ycore/ycore_apple.h"
 #include "apple_hdr_dolby.h"
+#ifdef YCORE_MAC_FFMPEG
+#include "mac_ffmpeg_player.h"
+#endif
 
 static void onMain(dispatch_block_t action) {
     if (NSThread.isMainThread) action();
@@ -124,8 +127,14 @@ static NSString *text(JNIEnv *env, jstring value) {
 
 // Single active video. All YCore session access and AppKit callbacks run on the main queue.
 static YFMovie *movie;
+#ifdef YCORE_MAC_FFMPEG
+static ycore_mac_ffmpeg_player_t *ffMovie = nullptr;
+static ycore_session_t *ffSession = nullptr;
+#endif
 static ycore_apple_hdr_preferences_t macHdrPrefs = {1, 1, 1};
+static NSString *lastFailureReason = @"";
 
+#ifndef YCORE_MAC_FFMPEG
 static YFMovie *owner(void *ctx) { return (__bridge YFMovie *)ctx; }
 static int32_t openMovie(void *ctx, const ycore_media_request_t *req) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:req->uri]];
@@ -175,9 +184,33 @@ static int32_t pollMovie(void *ctx, ycore_state_t *s) {
     return YCORE_OK;
 }
 static void closeMovie(void *ctx) { [owner(ctx) shutdown]; }
+#endif
+
+#ifdef YCORE_MAC_FFMPEG
+static int32_t ffOpen(void *ctx, const ycore_media_request_t *req) {
+    return ycore_mac_ffmpeg_open(static_cast<ycore_mac_ffmpeg_player_t *>(ctx), req);
+}
+static int32_t ffPlay(void *ctx) { return ycore_mac_ffmpeg_play(static_cast<ycore_mac_ffmpeg_player_t *>(ctx)); }
+static int32_t ffPause(void *ctx) { return ycore_mac_ffmpeg_pause(static_cast<ycore_mac_ffmpeg_player_t *>(ctx)); }
+static int32_t ffSeek(void *ctx, int64_t ms) { return ycore_mac_ffmpeg_seek(static_cast<ycore_mac_ffmpeg_player_t *>(ctx), ms); }
+static int32_t ffSpeed(void *ctx, float speed) { return ycore_mac_ffmpeg_set_speed(static_cast<ycore_mac_ffmpeg_player_t *>(ctx), speed); }
+static int32_t ffPoll(void *ctx, ycore_state_t *s) { return ycore_mac_ffmpeg_poll(static_cast<ycore_mac_ffmpeg_player_t *>(ctx), s); }
+static void ffClose(void *ctx) { ycore_mac_ffmpeg_close(static_cast<ycore_mac_ffmpeg_player_t *>(ctx)); }
+#endif
+
 static void releaseMovie() {
     if (movie) ycore_session_destroy(movie.session);
     movie = nil;
+#ifdef YCORE_MAC_FFMPEG
+    if (ffSession) {
+        ycore_session_destroy(ffSession);
+        ffSession = nullptr;
+    }
+    if (ffMovie) {
+        ycore_mac_ffmpeg_destroy(ffMovie);
+        ffMovie = nullptr;
+    }
+#endif
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_displayCaps(JNIEnv *env, jobject) {
@@ -207,6 +240,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setHdrPreferenc
             movie.hdrPrefs = macHdrPrefs;
             ycore_apple_configure_player_item(movie.player, movie.player.currentItem, &macHdrPrefs);
         }
+#ifdef YCORE_MAC_FFMPEG
+        if (ffMovie) {
+            ycore_mac_ffmpeg_set_hdr_prefs(ffMovie, &macHdrPrefs);
+        }
+#endif
     });
 }
 
@@ -218,6 +256,34 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_open(
         __block bool success = false;
         onMain(^{
             releaseMovie();
+            lastFailureReason = @"";
+#ifdef YCORE_MAC_FFMPEG
+            ffSession = ycore_session_create();
+            ffMovie = ycore_mac_ffmpeg_create(ffSession, name.UTF8String, &macHdrPrefs);
+            ycore_capabilities_t engineCaps =
+                YCORE_CAP_REMOTE_URL | YCORE_CAP_REQUEST_HEADERS |
+                YCORE_CAP_HARDWARE_VIDEO | YCORE_CAP_CUSTOM_DEMUX | YCORE_CAP_NATIVE_WINDOW;
+            ycore_engine_registration_t engine = {};
+            engine.struct_size = sizeof(engine);
+            engine.abi_version = YCORE_ABI_VERSION;
+            engine.name = "YCore macOS FFmpeg";
+            engine.route = YCORE_ROUTE_NATIVE_DIRECT;
+            engine.capabilities = engineCaps;
+            engine.context = ffMovie;
+            engine.vtable.struct_size = sizeof(engine.vtable);
+            engine.vtable.abi_version = YCORE_ABI_VERSION;
+            engine.vtable.open = ffOpen;
+            engine.vtable.play = ffPlay;
+            engine.vtable.pause = ffPause;
+            engine.vtable.seek_to = ffSeek;
+            engine.vtable.set_speed = ffSpeed;
+            engine.vtable.poll_state = ffPoll;
+            engine.vtable.close = ffClose;
+            success = ycore_session_register_engine(ffSession, &engine) == YCORE_OK &&
+                ycore_session_open_values(ffSession, "media", url.UTF8String, "", "", "desktop",
+                    start, 1, YCORE_CAP_NATIVE_WINDOW) == YCORE_OK;
+            if (!success) releaseMovie();
+#else
             movie = [YFMovie new];
             movie.session = ycore_session_create();
             movie.title = name;
@@ -253,6 +319,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_yfuse_macos_MacNative_open(
                 ycore_session_open_values(movie.session, "media", url.UTF8String, "", "", "desktop",
                     start, 1, YCORE_CAP_NATIVE_WINDOW) == YCORE_OK;
             if (!success) releaseMovie();
+#endif
         });
         return success;
     }
@@ -262,13 +329,31 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_yfuse_macos_MacNative_state(JNI
     __block ycore_state_t state = {};
     __block bool closed = false;
     onMain(^{
+#ifdef YCORE_MAC_FFMPEG
+        closed = !ffMovie || ycore_mac_ffmpeg_is_closed(ffMovie);
+        if (ffSession && ffMovie) {
+            state.struct_size = sizeof(state);
+            state.abi_version = YCORE_ABI_VERSION;
+            ycore_session_tick(ffSession);
+            ycore_session_get_state(ffSession, &state);
+            if (state.reason[0] != '\0') {
+                NSString *parsed = [NSString stringWithUTF8String:state.reason];
+                lastFailureReason = parsed != nil ? parsed : @"";
+            }
+        }
+#else
         closed = !movie || movie.closed;
         if (movie) {
             state.struct_size = sizeof(state);
             state.abi_version = YCORE_ABI_VERSION;
             ycore_session_tick(movie.session);
             ycore_session_get_state(movie.session, &state);
+            if (state.reason[0] != '\0') {
+                NSString *parsed = [NSString stringWithUTF8String:state.reason];
+                lastFailureReason = parsed != nil ? parsed : @"";
+            }
         }
+#endif
     });
     jlong values[] = {
         closed ? -1 : state.phase,
@@ -290,11 +375,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_yfuse_macos_MacNative_diagnostics(
     @autoreleasepool {
         __block NSString *summary = @"";
         onMain(^{
-            if (!movie) return;
+            ycore_session_t *activeSession = movie ? movie.session : nullptr;
+#ifdef YCORE_MAC_FFMPEG
+            if (!activeSession) activeSession = ffSession;
+#endif
+            if (!activeSession) return;
             ycore_state_t state = {};
             state.struct_size = sizeof(state);
             state.abi_version = YCORE_ABI_VERSION;
-            if (ycore_session_get_state(movie.session, &state) == YCORE_OK) {
+            if (ycore_session_get_state(activeSession, &state) == YCORE_OK) {
                 summary = [NSString stringWithFormat:@"%s | %s", state.decoder, state.renderer];
             }
         });
@@ -303,26 +392,58 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_yfuse_macos_MacNative_diagnostics(
     }
 }
 
+extern "C" JNIEXPORT jstring JNICALL Java_com_yfuse_macos_MacNative_lastError(JNIEnv *env, jobject) {
+    @autoreleasepool {
+        __block NSString *reason = @"";
+        onMain(^{
+            reason = lastFailureReason != nil ? lastFailureReason : @"";
+        });
+        NSData *utf16 = [reason dataUsingEncoding:NSUTF16LittleEndianStringEncoding];
+        return env->NewString((const jchar *)utf16.bytes, (jsize)(utf16.length / 2));
+    }
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_seek(JNIEnv *, jobject, jlong ms) {
-    onMain(^{ if (movie) ycore_session_seek_to(movie.session, ms); });
+    onMain(^{
+        if (movie) ycore_session_seek_to(movie.session, ms);
+#ifdef YCORE_MAC_FFMPEG
+        if (ffSession) ycore_session_seek_to(ffSession, ms);
+#endif
+    });
 }
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setPaused(JNIEnv *, jobject, jboolean paused) {
     onMain(^{
-        if (!movie) return;
-        if (paused) ycore_session_pause(movie.session);
-        else ycore_session_play(movie.session);
+        ycore_session_t *active = movie ? movie.session : nullptr;
+#ifdef YCORE_MAC_FFMPEG
+        if (!active) active = ffSession;
+#endif
+        if (!active) return;
+        if (paused) ycore_session_pause(active);
+        else ycore_session_play(active);
     });
 }
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setSpeed(JNIEnv *, jobject, jfloat speed) {
-    onMain(^{ if (movie && speed >= 0.25f && speed <= 4.0f) ycore_session_set_speed(movie.session, speed); });
+    onMain(^{
+        if (speed < 0.25f || speed > 4.0f) return;
+        if (movie) ycore_session_set_speed(movie.session, speed);
+#ifdef YCORE_MAC_FFMPEG
+        if (ffSession) ycore_session_set_speed(ffSession, speed);
+#endif
+    });
 }
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_setVolume(
     JNIEnv *, jobject, jfloat volume, jboolean muted) {
     onMain(^{
-        if (!movie || !movie.player) return;
         float clamped = volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume);
-        movie.player.volume = clamped;
-        movie.player.muted = muted ? YES : NO;
+        if (movie && movie.player) {
+            movie.player.volume = clamped;
+            movie.player.muted = muted ? YES : NO;
+        }
+#ifdef YCORE_MAC_FFMPEG
+        if (ffMovie) {
+            ycore_mac_ffmpeg_set_volume(ffMovie, clamped, muted ? true : false);
+        }
+#endif
     });
 }
 extern "C" JNIEXPORT void JNICALL Java_com_yfuse_macos_MacNative_close(JNIEnv *, jobject) {

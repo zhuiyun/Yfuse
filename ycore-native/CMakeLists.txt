@@ -19,6 +19,8 @@ target_compile_definitions(ycore PRIVATE YCORE_BUILDING_LIBRARY=1)
 set_target_properties(ycore PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 
 option(YCORE_MAC_DESKTOP "Include the macOS YCore playback, EDR HDR/Dolby, and Keychain bridge" OFF)
+option(YCORE_MAC_FFMPEG "Link pinned static FFmpeg into macOS YCore for MKV and 302 direct playback" OFF)
+set(YCORE_MAC_FFMPEG_PREFIX "" CACHE PATH "Install prefix of static macOS FFmpeg libraries")
 if(APPLE AND YCORE_MAC_DESKTOP)
     enable_language(OBJCXX)
     target_sources(ycore PRIVATE src/apple_hdr_dolby.mm src/mac_desktop.mm)
@@ -30,6 +32,24 @@ if(APPLE AND YCORE_MAC_DESKTOP)
         "-framework AppKit" "-framework AVKit" "-framework AVFoundation"
         "-framework AudioToolbox" "-framework CoreAudio"
         "-framework CoreMedia" "-framework CoreVideo" "-framework Security")
+    if(YCORE_MAC_FFMPEG)
+        if(NOT EXISTS "${YCORE_MAC_FFMPEG_PREFIX}/lib/libavformat.a")
+            message(FATAL_ERROR "YCORE_MAC_FFMPEG=ON requires static FFmpeg at YCORE_MAC_FFMPEG_PREFIX (${YCORE_MAC_FFMPEG_PREFIX})")
+        endif()
+        target_sources(ycore PRIVATE src/mac_ffmpeg_player.mm)
+        target_compile_definitions(ycore PRIVATE YCORE_MAC_FFMPEG=1)
+        target_include_directories(ycore SYSTEM PRIVATE "${YCORE_MAC_FFMPEG_PREFIX}/include")
+        set_source_files_properties(src/mac_ffmpeg_player.mm
+            PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+        target_link_libraries(ycore PRIVATE
+            "${YCORE_MAC_FFMPEG_PREFIX}/lib/libavformat.a"
+            "${YCORE_MAC_FFMPEG_PREFIX}/lib/libavcodec.a"
+            "${YCORE_MAC_FFMPEG_PREFIX}/lib/libswresample.a"
+            "${YCORE_MAC_FFMPEG_PREFIX}/lib/libswscale.a"
+            "${YCORE_MAC_FFMPEG_PREFIX}/lib/libavutil.a"
+            "-framework VideoToolbox" "-framework QuartzCore"
+            z bz2 iconv)
+    endif()
 endif()
 
 if(APPLE AND YCORE_IOS)

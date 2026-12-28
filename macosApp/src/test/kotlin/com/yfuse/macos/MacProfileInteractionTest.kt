@@ -187,9 +187,13 @@ class MacProfileInteractionTest {
                 app.show(null)
                 app.navigate(Tab.Playback)
                 snap("mac-playback-hdr-dark")
+                app.navigate(Tab.Account)
+                snap("mac-account-dark")
                 app.navigate(Tab.Diagnostics)
                 snap("mac-diagnostics-dark")
                 app.themeMode = ThemeMode.Light
+                app.navigate(Tab.Account)
+                snap("mac-account-light")
                 app.navigate(Tab.Library, root = true)
                 snap("mac-library-light")
             } finally {

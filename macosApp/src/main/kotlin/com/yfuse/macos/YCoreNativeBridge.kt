@@ -148,6 +148,8 @@ internal object MacNative {
 
     external fun diagnostics(): String
 
+    external fun lastError(): String
+
     external fun seek(ms: Long)
 
     external fun setPaused(paused: Boolean)
