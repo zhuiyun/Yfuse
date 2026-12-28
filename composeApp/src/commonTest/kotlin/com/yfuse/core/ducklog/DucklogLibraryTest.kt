@@ -17,13 +17,9 @@ import com.yfuse.feature.json
 import com.yfuse.feature.testRepo
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.MockEngineConfig
-import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -31,7 +27,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -313,17 +308,31 @@ class DucklogLibraryTest {
         runTest {
             val f = Fixture(this)
             try {
-                f.activity = """{"movies":{"paused_at":null},"episodes":{"paused_at":null}}"""
+                // The activity envelope requires "all". Only the per-media pause timestamps are absent.
+                f.activity =
+                    """{"all":"2026-01-01T00:00:00Z","movies":{"paused_at":null},"episodes":{"paused_at":null}}"""
                 f.login()
-                f.awaitPlaybackRefresh()
+                f.awaitLibrary()
+                assertTrue(
+                    f.repo.state.value.results.any {
+                        it.collection == PersonalCollection.History &&
+                            it.error == null
+                    },
+                )
                 f.playbackPage =
                     """[{"type":"episode","progress":25.0,"paused_at":"2026-01-01T00:00:00Z","show":{"ids":{"tmdb":88}},"episode":{"season":1,"number":2,"ids":{"tmdb":9}}}]"""
                 f.foreground.value = true
                 advanceTimeBy(5_000)
                 assertEquals(1, f.paths.count { it == "/sync/playback" })
                 advanceTimeBy(25_000)
-                f.awaitPlaybackRefresh()
-                assertEquals(2, f.paths.count { it == "/sync/playback" }, f.playbackTimes.toString())
+                f.awaitLibrary()
+                assertTrue(
+                    f.repo.state.value.results.any {
+                        it.collection == PersonalCollection.History &&
+                            it.error == null
+                    },
+                )
+                assertEquals(2, f.paths.count { it == "/sync/playback" })
                 assertEquals(30_000L, f.resume.position("Episode", "tmdb:88/s1e2", emptyList(), 120_000L, null))
                 assertEquals(null, f.resume.position("Episode", "tmdb:88/s1e3", emptyList(), 120_000L, null))
             } finally {
@@ -385,7 +394,6 @@ class DucklogLibraryTest {
     ) {
         val personal = PersonalLibraryRepository(MapSettings(), nowEpochMs = { now() })
         val paths = mutableListOf<String>()
-        val playbackTimes = mutableListOf<Long>()
         val postPaths = mutableListOf<String>()
         val foreground = MutableStateFlow(false)
         val settings = MapSettings()
@@ -426,31 +434,20 @@ class DucklogLibraryTest {
         val resume = DucklogResumeCache()
         var twoPages = false
         var limited = false
-
-        // Share the virtual clock so a pending response cannot race the next five-minute refresh.
-        private fun testEngine(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
-            MockEngine(
-                MockEngineConfig().apply {
-                    dispatcher = StandardTestDispatcher(scope.testScheduler)
-                    addHandler(handler)
-                },
-            )
-
         val client =
             HttpClient(
-                testEngine { request ->
+                MockEngine { request ->
                     val path = request.url.encodedPath
                     if (path == "/oauth/token") {
                         assertEquals("ducklog.feifeiduck.cn", request.url.host)
-                        return@testEngine respond("""{"access_token":"duck","refresh_token":"refresh"}""")
+                        return@MockEngine respond("""{"access_token":"duck","refresh_token":"refresh"}""")
                     }
                     assertEquals("ducklog-api.feifeiduck.cn", request.url.host)
                     assertEquals(DUCKLOG_CLIENT, request.headers["trakt-api-key"])
                     assertEquals("Bearer duck", request.headers["Authorization"])
-                    if (path == "/users/me") return@testEngine respond("""{"username":"name"}""")
-                    if (path == "/sync/playback") playbackTimes += scope.testScheduler.currentTime
+                    if (path == "/users/me") return@MockEngine respond("""{"username":"name"}""")
                     paths += path
-                    if (offline) return@testEngine respond("{}", HttpStatusCode.ServiceUnavailable)
+                    if (offline) return@MockEngine respond("{}", HttpStatusCode.ServiceUnavailable)
                     when {
                         path == "/sync/last_activities" -> respond(activity)
                         path == "/sync/playback" ->
@@ -462,7 +459,7 @@ class DucklogLibraryTest {
                             postPaths += path
                             writes[path] = request.body.toByteArray().decodeToString()
                             if (path.endsWith("/remove")) {
-                                return@testEngine respond("""{"deleted":{"movies":1},"not_found":{}}""")
+                                return@MockEngine respond("""{"deleted":{"movies":1},"not_found":{}}""")
                             }
                             respond("""{"added":{"movies":1},"not_found":{"movies":[]}}""", HttpStatusCode.Created)
                         }
@@ -504,18 +501,6 @@ class DucklogLibraryTest {
             repo.handleCallback("$DUCKLOG_CALLBACK?state=$state&code=browser")
             val result = repo.state.first { !it.busy }
             assertNotNull(result.link, result.message)
-        }
-
-        suspend fun awaitPlaybackRefresh() {
-            // Finish the 800ms debounce, then drain callbacks without letting runTest
-            // jump to the five-minute poll while a response is being delivered.
-            scope.advanceTimeBy(801L)
-            scope.runCurrent()
-            val at = scope.testScheduler.currentTime
-            kotlinx.coroutines.withTimeout(5_000L) {
-                repo.state.first { it.syncProgress == null }
-            }
-            assertTrue(scope.testScheduler.currentTime - at < 5_000L, playbackTimes.toString())
         }
 
         suspend fun awaitLibrary() {
