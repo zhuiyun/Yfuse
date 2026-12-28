@@ -358,11 +358,12 @@ fun Modifier.pressable(
             down -> Motion.pressSpec(pressed = true, reduceMotion = false)
             else -> Motion.pressSpec(pressed = false, reduceMotion = false)
         }
-    val scale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = scaleSpec,
-        label = "pressScale",
-    )
+    val scaleState =
+        animateFloatAsState(
+            targetValue = targetScale,
+            animationSpec = scaleSpec,
+            label = "pressScale",
+        )
     val ringAlpha =
         animateFloatAsState(
             targetValue = focusRingTargetAlpha(enabled, focused),
@@ -391,7 +392,7 @@ fun Modifier.pressable(
 
     // 减弱动态效果 turns the lean off rather than shortening it: a rotation that snaps to
     // its end state and back is exactly the kind of movement the setting exists to remove.
-    val tilting = tilt && !stillPress
+    val tilting = tilt && !stillPress && !LocalAccessibilityOptions.current.glassEconomy
     var pressPoint by remember { mutableStateOf(Offset.Unspecified) }
     LaunchedEffect(source, tilting, light) {
         if (!tilting && !light.enabled) return@LaunchedEffect
@@ -406,11 +407,12 @@ fun Modifier.pressable(
             }
         }
     }
-    val lean by animateFloatAsState(
-        targetValue = if (down && tilting) 1f else 0f,
-        animationSpec = Motion.pressSpec(pressed = down, reduceMotion = reduceMotion),
-        label = "pressTilt",
-    )
+    val leanState =
+        animateFloatAsState(
+            targetValue = if (down && tilting) 1f else 0f,
+            animationSpec = Motion.pressSpec(pressed = down, reduceMotion = reduceMotion),
+            label = "pressTilt",
+        )
 
     // Isolate callback caches from animation state. The minified search-toggle flow
     // previously read AnimationState as Function0 here. Keep these action dependencies
@@ -441,6 +443,8 @@ fun Modifier.pressable(
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
         .lightFeedback(light)
         .graphicsLayer {
+            val scale = scaleState.value
+            val lean = leanState.value
             scaleX = scale
             scaleY = scale
             rotationX = 0f

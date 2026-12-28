@@ -88,6 +88,7 @@ import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.cssLinearGradient
 import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.glassRibbon
 import com.yfuse.core.designsystem.isSharedMediaArtworkActive
 import com.yfuse.core.designsystem.liftExpansionTarget
 import com.yfuse.core.designsystem.liftable
@@ -350,6 +351,8 @@ internal fun Hero(
                     modifier = imageModifier,
                 )
             }
+            val visible by remember(scroll) { derivedStateOf { scroll.value <= 0f } }
+            if (visible && trailerUrls.isEmpty()) Box(Modifier.fillMaxSize().glassRibbon())
             HeroTrailer(trailerUrls, Modifier.fillMaxSize().fadeIntoPage(64.dp))
         }
     }

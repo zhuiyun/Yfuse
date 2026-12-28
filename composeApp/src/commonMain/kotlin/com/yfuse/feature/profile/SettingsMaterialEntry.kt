@@ -25,6 +25,7 @@ import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.glassMaterialFor
+import com.yfuse.core.designsystem.glassRibbon
 import com.yfuse.core.designsystem.glassStrata
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.pressableTarget
@@ -56,7 +57,7 @@ internal fun SettingsMaterialEntry(
                     if (LocalAccessibilityOptions.current.reduceTransparency) {
                         Modifier
                     } else {
-                        Modifier.glassStrata(
+                        Modifier.glassRibbon().glassStrata(
                             palette.isDark,
                         )
                     },

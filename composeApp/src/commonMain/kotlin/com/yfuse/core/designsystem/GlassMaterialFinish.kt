@@ -41,7 +41,7 @@ internal fun Modifier.glassMaterialFinish(
         val foot =
             if (material.pearl > 0f) {
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFFA8C9DE).copy(alpha = 0.12f * material.pearl)),
+                    listOf(Color.Transparent, Color(0xFFDADADA).copy(alpha = 0.12f * material.pearl)),
                 )
             } else {
                 null

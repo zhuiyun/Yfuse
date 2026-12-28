@@ -74,7 +74,12 @@ fun Modifier.navigationGlass(
                 Brush.linearGradient(
                     0f to lerp(palette.pearlRose, accent, 0.18f).copy(alpha = 0.035f),
                     0.5f to Color.Transparent,
-                    1f to lerp(palette.pearlBlue, accent, 0.18f).copy(alpha = 0.045f),
+                    1f to
+                        lerp(
+                            if (palette.isDark) Color.White else palette.pearlBlue,
+                            accent,
+                            0.18f,
+                        ).copy(alpha = 0.045f),
                     start = Offset.Zero,
                     end = Offset(size.width, size.height),
                 )
@@ -192,11 +197,20 @@ internal fun rememberLiquidNavigationGlass(backdrop: BackdropState): LiquidNavig
     val frosted = frostedGlass()
     val liquid = liquidNavigationGlass()
     val material = glassMaterialFor()
+    val options = LocalAccessibilityOptions.current
+    val economy = LocalMotionBudget.current.reduced || options.glassEconomy
     val blur =
         rememberPathBackdropBlur(
             backdrop,
-            radius = if (liquid) material.scaledBlur(NavigationGlassBlurRadius) else material.blur.dp,
-            saturation = material.saturation,
+            radius =
+                if (economy) {
+                    14.dp
+                } else if (liquid) {
+                    material.scaledBlur(NavigationGlassBlurRadius) * (0.75f + options.glassBlur * 0.25f)
+                } else {
+                    material.blur.dp * (0.75f + options.glassBlur * 0.25f)
+                },
+            saturation = if (economy) 1f else material.saturation,
         )
     return remember(palette, accent, reduceTransparency, frosted, liquid, blur) {
         LiquidNavigationGlass(
@@ -204,7 +218,7 @@ internal fun rememberLiquidNavigationGlass(backdrop: BackdropState): LiquidNavig
             blur = blur,
             ink = if (palette.isDark) NavigationGlassInk.Dark else NavigationGlassInk.Light,
             pearlStart = lerp(palette.pearlRose, accent, 0.18f).copy(alpha = 0.035f),
-            pearlEnd = lerp(palette.pearlBlue, accent, 0.18f).copy(alpha = 0.045f),
+            pearlEnd = lerp(if (palette.isDark) Color.White else palette.pearlBlue, accent, 0.18f).copy(alpha = 0.045f),
             plateFill = palette.glassStrong,
             plateBorder = glassPlateBorder(palette.tabbarBorder, palette, reduceTransparency, frosted),
             palette = palette,
@@ -365,12 +379,12 @@ internal class NavigationGlassInk(
                 rimNear = 0.68f,
                 rimSide = 0.12f,
                 rimFar = 0.36f,
-                shadow = CssShadow(0.dp, 8.dp, 24.dp, 0.dp, Color(0xFF161B25).copy(alpha = 0.14f)),
+                shadow = CssShadow(0.dp, 8.dp, 24.dp, 0.dp, Color(0xFF191919).copy(alpha = 0.14f)),
             )
         val Dark =
             NavigationGlassInk(
-                tintTop = Color(0xFF343B48).copy(alpha = 0.22f),
-                tintBottom = Color(0xFF161A22).copy(alpha = 0.30f),
+                tintTop = Color(0xFF363636).copy(alpha = 0.22f),
+                tintBottom = Color(0xFF161616).copy(alpha = 0.30f),
                 sheenAlpha = 0.12f,
                 rimNear = 0.52f,
                 rimSide = 0.08f,

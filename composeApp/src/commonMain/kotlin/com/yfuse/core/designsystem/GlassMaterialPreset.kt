@@ -25,15 +25,15 @@ enum class GlassMaterialPreset(
     Crystal(
         id = "crystal",
         label = "水晶透镜",
-        blur = 6f,
-        saturation = 1.26f,
-        refraction = 13f,
-        rim = 0.88f,
-        rimWidth = 0.85f,
-        panelShape = ContinuousRoundedCornerShape(31.dp),
+        blur = 26f,
+        saturation = 1.18f,
+        refraction = 2.6f,
+        rim = 0.46f,
+        rimWidth = 0.8f,
+        panelShape = ContinuousRoundedCornerShape(28.dp),
         grain = 0.006f,
-        lightTint = Color(0xFF101E2F),
-        darkTint = Color(0xFF101E2F),
+        lightTint = Color(0xFF171717),
+        darkTint = Color(0xFF171717),
         opacity = 0.38f,
         ink = GlassInk.Light,
     ),
@@ -41,21 +41,21 @@ enum class GlassMaterialPreset(
         id = "frosted",
         label = "细雾磨砂",
         blur = 30f,
-        saturation = 0.87f,
+        saturation = 1.14f,
         refraction = 2f,
-        rim = 0.18f,
-        rimWidth = 0.55f,
-        panelShape = ContinuousRoundedCornerShape(25.dp),
-        grain = 0.018f,
-        lightTint = Color(0xFFF1EFE9),
-        darkTint = Color(0xFF222D3F),
-        opacity = 0.70f,
+        rim = 0.44f,
+        rimWidth = 0.8f,
+        panelShape = ContinuousRoundedCornerShape(28.dp),
+        grain = 0.006f,
+        lightTint = Color(0xFFFFFFFF),
+        darkTint = Color(0xFF171717),
+        opacity = 0.56f,
         ink = GlassInk.Theme,
     ),
     ;
 
     private val light = GlassMaterial(opacity = opacity, scrim = 0.30f, preset = this, ink = ink)
-    private val dark = light.copy(scrim = 0.28f)
+    private val dark = light.copy(scrim = 0.28f, opacity = if (ink == GlassInk.Theme) 0.72f else opacity)
 
     fun material(dark: Boolean): GlassMaterial = if (dark) this.dark else light
 

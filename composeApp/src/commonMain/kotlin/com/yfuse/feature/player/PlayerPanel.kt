@@ -89,8 +89,7 @@ private val OpaquePlayerPalette = PlayerVideoMaterial.contentPalette(DarkPalette
 internal val PlayerPanelShape =
     RoundedCornerShape(topStart = PlayerPopupShape.radius, bottomStart = PlayerPopupShape.radius)
 internal val EpisodeStripShape = RoundedCornerShape(16.dp)
-private val CompactPanelShape = RoundedCornerShape(17.dp)
-private val CompactPanelMaterial = PlayerVideoMaterial.copy(tintRgb = 0x191918, opacity = 0.92f)
+private val CompactPanelShape = RoundedCornerShape(22.dp)
 
 @Composable
 private fun playerPanelPalette(): Palette {
@@ -104,7 +103,7 @@ internal fun Modifier.playerPanelGlass(shape: Shape = CompactPanelShape): Modifi
         shape,
         samplePage = false,
         dark = true,
-        materialOverride = CompactPanelMaterial,
+        materialOverride = PlayerVideoMaterial.copy(rim = 0.31f),
         translucentOverVideo = !LocalMotionBudget.current.reduced,
     )
 

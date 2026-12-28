@@ -29,6 +29,7 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.liveStatus
+import com.yfuse.core.designsystem.mutedGlassPanel
 import com.yfuse.core.designsystem.ThemeText as Text
 import com.yfuse.feature.widgets.WidgetTextButton as TextButton
 
@@ -43,9 +44,17 @@ internal fun FullWidgetDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         WidgetDialogSystemBars(darkIcons = !LocalPalette.current.isDark)
-        com.yfuse.core.designsystem.DialogBackdropHost {
-            com.yfuse.core.designsystem
-                .AppBackdrop { Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() } }
+        // Sample the parent window before installing the host for nested dialogs.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(12.dp)
+                .mutedGlassPanel(),
+        ) {
+            com.yfuse.core.designsystem.DialogBackdropHost {
+                Box(Modifier.fillMaxSize()) { content() }
+            }
         }
     }
 }

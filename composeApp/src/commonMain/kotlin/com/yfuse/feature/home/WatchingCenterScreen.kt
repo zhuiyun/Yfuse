@@ -18,6 +18,7 @@ import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.ErrorState
+import com.yfuse.core.designsystem.GlassWeight
 import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.MinTouchTarget
@@ -208,6 +209,7 @@ private fun WatchingQuickEntry(
             ).glass(
                 shape = AppShapes.card,
                 fill = palette.card,
+                weight = GlassWeight.Strong,
                 border = palette.border,
             ).padding(horizontal = 6.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),

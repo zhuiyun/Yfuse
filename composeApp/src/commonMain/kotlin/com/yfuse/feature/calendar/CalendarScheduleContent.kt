@@ -39,6 +39,7 @@ import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.SkeletonBlock
 import com.yfuse.core.designsystem.flatGlass
 import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
@@ -128,12 +129,14 @@ internal fun CalendarWeekNavigator(
                                 Modifier.glassSelection(AppShapes.thumb, selectionStyle)
                             isToday ->
                                 Modifier
-                                    .clip(AppShapes.thumb)
-                                    .background(accent.accent.copy(alpha = if (palette.isDark) 0.12f else 0.07f))
+                                    .glass(
+                                        AppShapes.thumb,
+                                        accent.accent.copy(alpha = if (palette.isDark) 0.12f else 0.07f),
+                                    )
                             else ->
                                 Modifier
-                                    .clip(AppShapes.thumb)
-                                    .background(
+                                    .glass(
+                                        AppShapes.thumb,
                                         palette.text.copy(alpha = if (palette.isDark) 0.04f else 0.025f),
                                     )
                         },

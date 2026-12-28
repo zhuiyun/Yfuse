@@ -50,7 +50,7 @@ fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .motionAwareAnimateContentSize()
-            .flatGlass(AppShapes.card, palette.card, palette.border),
+            .glass(AppShapes.card, palette.card, palette.border, GlassWeight.Quiet),
         content = content,
     )
 }

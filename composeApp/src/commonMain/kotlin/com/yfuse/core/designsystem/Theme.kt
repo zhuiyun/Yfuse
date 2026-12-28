@@ -240,6 +240,16 @@ data class AccessibilityOptions(
      */
     val reduceMotionByUser: Boolean = reduceMotion,
     val increaseContrast: Boolean = false,
+    val glassLight: Boolean = true,
+    val glassHaptics: Boolean = true,
+    val glassArtwork: Boolean = true,
+    val glassContrast: Boolean = false,
+    val glassDensity: Int = 1,
+    val glassBlur: Int = 1,
+    val glassFlow: Boolean = true,
+    val glassRefraction: Boolean = true,
+    val glassCurve: Boolean = true,
+    val glassEconomy: Boolean = false,
 ) {
     val opaqueGlass: Boolean get() = reduceTransparency || increaseContrast
 }
@@ -330,7 +340,14 @@ fun YfuseTheme(
             .value
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && LocalWindowInfo.current.isWindowFocused
     val systemContrast = rememberIncreasedContrast()
-    val resolvedAccessibility = if (systemContrast) accessibility.copy(increaseContrast = true) else accessibility
+    val resolvedAccessibility =
+        if (systemContrast ||
+            accessibility.glassContrast
+        ) {
+            accessibility.copy(increaseContrast = true)
+        } else {
+            accessibility
+        }
     val resolvedGlassStyle = if (resolvedAccessibility.opaqueGlass) GlassStyle.Frosted else glassStyle
     val theme = effectiveMotionTheme(motionTheme, budget)
     val calm = theme == MotionTheme.Calm
@@ -359,7 +376,7 @@ fun YfuseTheme(
         LocalParticleBudget provides remember { LightParticleBudget() },
         LocalOverlayVisibility provides remember { OverlayVisibility() },
         LocalDensity provides adjustedDensity,
-        LocalHaptics provides rememberHaptics(),
+        LocalHaptics provides if (accessibility.glassHaptics) rememberHaptics() else NoHaptics,
     ) {
         TargetThemeColors(dark, colors) { DialogBackdropHost(content) }
     }

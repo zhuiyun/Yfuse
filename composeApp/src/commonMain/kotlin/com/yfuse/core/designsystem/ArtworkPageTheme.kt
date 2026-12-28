@@ -108,7 +108,8 @@ internal fun CarouselArtworkPageTheme(
     artworkAccent: Color?,
     content: @Composable (State<Color>) -> Unit,
 ) {
-    val targetPalette = rememberArtworkPagePalette(background)
+    val useArtwork = LocalAccessibilityOptions.current.glassArtwork
+    val targetPalette = rememberArtworkPagePalette(if (useArtwork) background else null)
     // Match the detail surface. A route returning to view already starts at its retained colour.
     val pageColor =
         if (LocalRouteVisible.current) {
@@ -130,7 +131,8 @@ fun ArtworkPageTheme(
     artworkAccent: Color?,
     content: @Composable () -> Unit,
 ) {
-    ArtworkPaletteTheme(rememberArtworkPagePalette(background), artworkAccent, content)
+    val useArtwork = LocalAccessibilityOptions.current.glassArtwork
+    ArtworkPaletteTheme(rememberArtworkPagePalette(if (useArtwork) background else null), artworkAccent, content)
 }
 
 @Composable
@@ -140,7 +142,8 @@ private fun ArtworkPaletteTheme(
     content: @Composable () -> Unit,
 ) {
     val inheritedArtwork = LocalArtworkAccent.current
-    val resolvedArtwork = artworkAccent ?: inheritedArtwork
+    val enabled = LocalAccessibilityOptions.current.glassArtwork
+    val resolvedArtwork = if (enabled) artworkAccent ?: inheritedArtwork else null
     val inheritedAccent = LocalAccentColors.current
     val accentColors =
         remember(resolvedArtwork, palette, inheritedAccent) {

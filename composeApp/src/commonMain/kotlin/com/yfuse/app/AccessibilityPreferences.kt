@@ -22,10 +22,45 @@ fun rememberAppAccessibilityOptions(preferences: ThemePreferences?): Accessibili
     val reduceTransparency = preferences?.reduceTransparency?.collectAsState()?.value ?: false
     val largeText = preferences?.largeText?.collectAsState()?.value ?: false
     val reduceMotion = preferences?.reduceMotion?.collectAsState()?.value ?: false
+    val glassFlow = preferences?.glassFlow?.collectAsState()?.value ?: true
+    val glassRefraction = preferences?.glassRefraction?.collectAsState()?.value ?: true
+    val glassCurve = preferences?.glassCurve?.collectAsState()?.value ?: true
+    val glassEconomy = preferences?.glassEconomy?.collectAsState()?.value ?: false
+    val glassLight = preferences?.glassLight?.collectAsState()?.value ?: true
+    val glassHaptics = preferences?.glassHaptics?.collectAsState()?.value ?: true
+    val glassArtwork = preferences?.glassArtwork?.collectAsState()?.value ?: true
+    val glassContrast = preferences?.glassContrast?.collectAsState()?.value ?: false
+    val glassDensity = preferences?.glassDensity?.collectAsState()?.value ?: 1
+    val glassBlur = preferences?.glassBlur?.collectAsState()?.value ?: 1
     val systemMotionOff = platformAnimationsDisabled()
-    return remember(reduceTransparency, largeText, reduceMotion, systemMotionOff) {
+    return remember(
+        glassLight,
+        glassHaptics,
+        glassArtwork,
+        glassContrast,
+        glassDensity,
+        glassBlur,
+        glassEconomy,
+        glassCurve,
+        glassRefraction,
+        glassFlow,
+        reduceTransparency,
+        largeText,
+        reduceMotion,
+        systemMotionOff,
+    ) {
         AccessibilityOptions(
             reduceTransparency = reduceTransparency,
+            glassLight = glassLight,
+            glassHaptics = glassHaptics,
+            glassArtwork = glassArtwork,
+            glassContrast = glassContrast,
+            glassDensity = glassDensity,
+            glassBlur = glassBlur,
+            glassFlow = glassFlow,
+            glassRefraction = glassRefraction,
+            glassCurve = glassCurve,
+            glassEconomy = glassEconomy,
             largeText = largeText,
             reduceMotion = reduceMotion || systemMotionOff,
             reduceMotionByUser = reduceMotion,

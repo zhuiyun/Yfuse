@@ -61,3 +61,39 @@ fun Modifier.holographicFoil(
             }
     }
 }
+
+internal expect fun carouselLens(
+    width: Float,
+    height: Float,
+    bend: Float,
+): RenderEffect?
+
+/** Retain only the active size. Adjacent pages never share a mutable shader. */
+internal class CarouselLensCache {
+    private var width = 0f
+    private var height = 0f
+    private val effects = arrayOfNulls<RenderEffect>(49)
+    private val attempted = BooleanArray(effects.size)
+
+    fun get(
+        w: Float,
+        h: Float,
+        bend: Float,
+    ): RenderEffect? {
+        if (w < 2f || h < 2f || !bend.isFinite()) return null
+        val step = kotlin.math.round(bend.coerceIn(-1f, 1f) * 24f).toInt()
+        if (step == 0) return null
+        if (width != w || height != h) {
+            effects.fill(null)
+            attempted.fill(false)
+            width = w
+            height = h
+        }
+        val index = step + 24
+        if (!attempted[index]) {
+            attempted[index] = true
+            effects[index] = carouselLens(w, h, step / 24f)
+        }
+        return effects[index]
+    }
+}

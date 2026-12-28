@@ -53,6 +53,7 @@ import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.PlatformBackHandler
 import com.yfuse.core.designsystem.SkeletonHandoff
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.rememberDisclosureProgress
@@ -239,8 +240,7 @@ fun CalendarScreen(component: CalendarComponent) {
                                     onClickLabel = "刷新追剧日历",
                                 ) { component.store.accept(CalendarIntent.Refresh) }
                                 .size(CalendarToolbarControlHeight)
-                                .clip(CircleShape)
-                                .background(toolbarFill),
+                                .glass(CircleShape, toolbarFill, palette.border),
                             contentAlignment = Alignment.Center,
                         ) {
                             InlineLoadingContent(loading = state.refreshing, slotSize = 15.dp, color = accent.accent) {
@@ -268,9 +268,11 @@ fun CalendarScreen(component: CalendarComponent) {
                                     onClickLabel = "返回",
                                     onClick = handleBack,
                                 ).size(38.dp)
-                                .clip(CircleShape)
-                                .background(palette.card.copy(alpha = if (palette.isDark) 0.72f else 0.84f))
-                                .border(
+                                .glass(
+                                    CircleShape,
+                                    palette.card.copy(alpha = if (palette.isDark) 0.72f else 0.84f),
+                                    palette.border,
+                                ).border(
                                     Dimens.hairline,
                                     palette.text.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
                                     CircleShape,

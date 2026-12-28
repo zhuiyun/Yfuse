@@ -329,7 +329,7 @@ fun GlassDialog(
         val palette = LocalPalette.current
         val materialDark = LocalGlassAppearance.current ?: palette.isDark
         val material = panelGlassMaterial(materialDark)
-        val popoverMaterial = material.copy(scrim = if (dimBackground) 0.45f else 0f)
+        val popoverMaterial = material.copy(scrim = if (dimBackground) material.scrim else 0f)
         // The grey pane is not the page: `body` and `sub2` were measured against `background`
         // and landed at about 3:1 on the light dialog. Every dialog reads the recalibrated pair
         // from here, so the 48 call sites keep writing `palette.body` and get the right ink.
@@ -399,7 +399,12 @@ fun GlassDialog(
                         .then(
                             if (dimBackground) {
                                 Modifier.drawBehind {
-                                    drawRect(Color.Black.copy(alpha = 0.45f * progress().coerceIn(0f, 1f)))
+                                    drawRect(
+                                        Color.Black.copy(
+                                            alpha =
+                                                popoverMaterial.scrim * progress().coerceIn(0f, 1f),
+                                        ),
+                                    )
                                 }
                             } else {
                                 Modifier
@@ -582,15 +587,18 @@ internal fun rememberOverlayTransition(
 ): () -> Float {
     val reduceMotion = LocalAccessibilityOptions.current.reduceMotion
     // 静息 keeps the same shape at 60% of the length.
-    val scale = if (calmMotion()) CALM_DURATION_SCALE else 1f
+    val quiet = calmMotion() || LocalMotionBudget.current.reduced || LocalAccessibilityOptions.current.glassEconomy
+    val scale = if (quiet) CALM_DURATION_SCALE else 1f
     val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val finish by rememberUpdatedState(onLeft)
     // LaunchedEffect cancels an interrupted entrance. Exit also completes when dismissed
     // before the first frame, where animateFloatAsState's finishedListener may never run.
-    LaunchedEffect(leaving, reduceMotion) {
+    LaunchedEffect(leaving, reduceMotion, quiet) {
         val target = if (leaving) 0f else 1f
         if (reduceMotion) {
             progress.snapTo(target)
+        } else if (quiet && !leaving) {
+            progress.animateTo(target, tween(150, easing = Motion.Curve))
         } else if (leaving) {
             // The exit is a fixed curve: the person is waiting on it, and the panel has nothing
             // to say about how it leaves.
@@ -608,7 +616,7 @@ internal fun rememberOverlayTransition(
             progress.animateTo(
                 target,
                 spring(
-                    dampingRatio = 0.62f,
+                    dampingRatio = 0.82f,
                     stiffness = 420f,
                     visibilityThreshold = 0.001f,
                 ),

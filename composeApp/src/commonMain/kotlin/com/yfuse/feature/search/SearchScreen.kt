@@ -1393,9 +1393,7 @@ private fun SearchCoverageNotice(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(AppShapes.card)
-                    .background(palette.card2)
-                    .border(Dimens.hairline, palette.border, AppShapes.card)
+                    .glass(AppShapes.card, palette.card2, palette.border)
                     .padding(coverageInset),
                 verticalArrangement = Arrangement.spacedBy(Dimens.space.sm),
             ) {
@@ -1418,9 +1416,7 @@ private fun SearchCoverageNotice(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(groupShape)
-                            .background(palette.card3)
-                            .border(Dimens.hairline, palette.border, groupShape)
+                            .glass(groupShape, palette.card3, palette.border)
                             .padding(horizontal = 11.dp, vertical = 9.dp),
                     ) {
                         SettingRow(
@@ -1564,9 +1560,7 @@ private fun SkeletonResultRow(
     val palette = LocalPalette.current
     Row(
         modifier
-            .clip(AppShapes.card)
-            .background(palette.card)
-            .border(Dimens.hairline, palette.border, AppShapes.card)
+            .glass(AppShapes.card, palette.card, palette.border)
             .padding(resultCardInset),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
@@ -1637,9 +1631,7 @@ private fun ResultRow(
                 anchor = artwork,
                 onOpen = open,
             ).pressable(onClick = open)
-            .clip(AppShapes.card)
-            .background(palette.card)
-            .border(Dimens.hairline, palette.border, AppShapes.card)
+            .glass(AppShapes.card, palette.card, palette.border)
             .padding(resultCardInset),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {

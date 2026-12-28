@@ -84,6 +84,7 @@ import com.yfuse.core.designsystem.TOAST_UNDO_WINDOW_MS
 import com.yfuse.core.designsystem.artworkPageSurface
 import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.flatGlass
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItems
@@ -1397,7 +1398,7 @@ private fun ScheduleReminderPicker(
                                         if (minuteActive) {
                                             Modifier.glassSelection(CircleShape, selection)
                                         } else {
-                                            Modifier.clip(CircleShape).background(palette.card3)
+                                            Modifier.glass(CircleShape, palette.card3, palette.border)
                                         },
                                     ).padding(horizontal = Dimens.space.md, vertical = 7.dp),
                         )

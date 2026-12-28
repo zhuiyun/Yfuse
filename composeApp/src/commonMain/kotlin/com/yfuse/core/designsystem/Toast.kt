@@ -396,7 +396,7 @@ private fun ActionToastEntry(
                 shape = AppShapes.pill,
                 fill =
                     glassControlFill(
-                        glassMaterialFor().forUnfilteredBackdrop(),
+                        panelGlassMaterial().forUnfilteredBackdrop(),
                         GlassSurfaceRole.Regular,
                         palette.isDark,
                         live = false,

@@ -25,7 +25,7 @@ internal fun glassControlFill(
 ): Color {
     // Toolbar labels inherit the page ink. Light pages need a pale lens behind dark icons.
     val paleLens = !dark && material.preset == GlassMaterialPreset.Crystal
-    val base = if (paleLens) Color(0xFFE5F1FF) else material.tint(dark)
+    val base = if (paleLens) Color(0xFFFFFFFF) else material.tint(dark)
     val clear = live && role == GlassSurfaceRole.Clear
     val alpha =
         when {
@@ -68,6 +68,7 @@ fun Modifier.glassControlSurface(
             backdropBlur(
                 state = backdrop,
                 shape = shape,
+                saturation = material.saturation,
                 radius = material.scaledBlur(if (role == GlassSurfaceRole.Clear) 18.dp else 26.dp),
                 refraction =
                     material
@@ -77,16 +78,14 @@ fun Modifier.glassControlSurface(
         } else {
             this
         }
-    val lens = !frostedGlass()
     val plate =
         surface.liquidGlass(
             shape = shape,
             fill = fill,
-            border = if (lens) null else edge.copy(alpha = material.rim),
+            border = null,
             over = if (darkSurface) DarkPalette.background else LightPalette.background,
             sheen = 0.45f,
         )
-    if (!lens) return plate
     val rim = remember(material, darkSurface) { material.rimBrush(darkSurface) }
     return plate.border(material.rimWidth.dp, rim, shape)
 }

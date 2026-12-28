@@ -108,6 +108,7 @@ import com.yfuse.core.designsystem.coversAll
 import com.yfuse.core.designsystem.dragSelect
 import com.yfuse.core.designsystem.dragSelectRow
 import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.glassSelection
 import com.yfuse.core.designsystem.lightPool
@@ -1082,9 +1083,7 @@ private fun DownloadTaskRow(
                     Modifier.glassSelection(AppShapes.card, selection)
                 } else {
                     Modifier
-                        .clip(AppShapes.card)
-                        .background(palette.card)
-                        .border(Dimens.hairline, palette.border, AppShapes.card)
+                        .glass(AppShapes.card, palette.card, palette.border)
                 },
             ).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1283,8 +1282,13 @@ private fun DownloadProgressTrack(
             animationSpec = tween(if (reduceMotion) 0 else Motion.DOWNLOAD_COMPLETE, easing = Motion.Curve),
             label = "downloadComplete",
         )
-    val flowing = item.status == DownloadStatus.Downloading && !reduceMotion
-    val lit = floatingLightEnabled() && item.status == DownloadStatus.Downloading
+    val flowing =
+        item.status == DownloadStatus.Downloading &&
+            !reduceMotion &&
+            !com.yfuse.core.designsystem.LocalMotionBudget.current.reduced &&
+            !LocalAccessibilityOptions.current.glassEconomy &&
+            LocalAccessibilityOptions.current.glassFlow
+    val lit = flowing && floatingLightEnabled()
     val flow =
         rememberDecorativePhase(
             enabled = flowing,

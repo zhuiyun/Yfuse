@@ -110,6 +110,99 @@ class ThemePreferences(
     private val _autoNext = MutableStateFlow(settings.getBoolean(KEY_AUTO_NEXT, true))
     val autoNext: StateFlow<Boolean> = _autoNext.asStateFlow()
 
+    private val _glassLight = MutableStateFlow(settings.getBoolean("appearance.glassLight", true))
+    val glassLight: StateFlow<Boolean> = _glassLight.asStateFlow()
+
+    fun setGlassLight(value: Boolean) {
+        _glassLight.value = value
+        settings.putBoolean("appearance.glassLight", _glassLight.value)
+    }
+
+    private val _glassHaptics = MutableStateFlow(settings.getBoolean("appearance.glassHaptics", true))
+    val glassHaptics: StateFlow<Boolean> = _glassHaptics.asStateFlow()
+
+    fun setGlassHaptics(value: Boolean) {
+        _glassHaptics.value = value
+        settings.putBoolean("appearance.glassHaptics", _glassHaptics.value)
+    }
+
+    private val _glassArtwork = MutableStateFlow(settings.getBoolean("appearance.glassArtwork", true))
+    val glassArtwork: StateFlow<Boolean> = _glassArtwork.asStateFlow()
+
+    fun setGlassArtwork(value: Boolean) {
+        _glassArtwork.value = value
+        settings.putBoolean("appearance.glassArtwork", _glassArtwork.value)
+    }
+
+    private val _glassContrast = MutableStateFlow(settings.getBoolean("appearance.glassContrast", false))
+    val glassContrast: StateFlow<Boolean> = _glassContrast.asStateFlow()
+
+    fun setGlassContrast(value: Boolean) {
+        _glassContrast.value = value
+        settings.putBoolean("appearance.glassContrast", _glassContrast.value)
+    }
+
+    private val _glassDensity = MutableStateFlow(settings.getInt("appearance.glassDensity", 1).coerceIn(0, 2))
+    val glassDensity: StateFlow<Int> = _glassDensity.asStateFlow()
+
+    fun setGlassDensity(value: Int) {
+        _glassDensity.value = value.coerceIn(0, 2)
+        settings.putInt("appearance.glassDensity", _glassDensity.value)
+    }
+
+    private val _glassBlur = MutableStateFlow(settings.getInt("appearance.glassBlur", 1).coerceIn(0, 2))
+    val glassBlur: StateFlow<Int> = _glassBlur.asStateFlow()
+
+    fun setGlassBlur(value: Int) {
+        _glassBlur.value = value.coerceIn(0, 2)
+        settings.putInt("appearance.glassBlur", _glassBlur.value)
+    }
+
+    fun resetGlass() {
+        setGlassLight(true)
+        setGlassHaptics(true)
+        setGlassArtwork(true)
+        setGlassContrast(false)
+        setGlassDensity(1)
+        setGlassBlur(1)
+        setGlassFlow(true)
+        setGlassRefraction(true)
+        setGlassEconomy(false)
+        setGlassCurve(true)
+    }
+
+    private val _glassFlow = MutableStateFlow(settings.getBoolean("appearance.glassFlow", true))
+    val glassFlow: StateFlow<Boolean> = _glassFlow.asStateFlow()
+
+    fun setGlassFlow(enabled: Boolean) {
+        _glassFlow.value = enabled
+        settings.putBoolean("appearance.glassFlow", enabled)
+    }
+
+    private val _glassRefraction = MutableStateFlow(settings.getBoolean("appearance.glassRefraction", true))
+    val glassRefraction: StateFlow<Boolean> = _glassRefraction.asStateFlow()
+
+    fun setGlassRefraction(enabled: Boolean) {
+        _glassRefraction.value = enabled
+        settings.putBoolean("appearance.glassRefraction", enabled)
+    }
+
+    private val _glassCurve = MutableStateFlow(settings.getBoolean("appearance.glassCurve", true))
+    val glassCurve: StateFlow<Boolean> = _glassCurve.asStateFlow()
+
+    fun setGlassCurve(enabled: Boolean) {
+        _glassCurve.value = enabled
+        settings.putBoolean("appearance.glassCurve", enabled)
+    }
+
+    private val _glassEconomy = MutableStateFlow(settings.getBoolean("appearance.glassEconomy", false))
+    val glassEconomy: StateFlow<Boolean> = _glassEconomy.asStateFlow()
+
+    fun setGlassEconomy(enabled: Boolean) {
+        _glassEconomy.value = enabled
+        settings.putBoolean("appearance.glassEconomy", enabled)
+    }
+
     private val _reduceTransparency = MutableStateFlow(settings.getBoolean(KEY_REDUCE_TRANSPARENCY, false))
     val reduceTransparency: StateFlow<Boolean> = _reduceTransparency.asStateFlow()
 

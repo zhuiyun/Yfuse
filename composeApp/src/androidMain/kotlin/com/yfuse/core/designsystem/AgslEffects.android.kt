@@ -101,3 +101,49 @@ private fun buildHolographicFoilEffect(
     shader.setFloatUniform("intensity", intensity)
     return AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
 }
+
+private const val CAROUSEL_LENS = """
+uniform shader content;
+uniform float2 extent;
+uniform float bend;
+half4 main(float2 p) {
+    float2 uv = p / extent;
+    float edge = mix(uv.x, 1.0 - uv.x, step(0.0, bend));
+    float arc = edge * edge * abs(bend);
+    float y = (uv.y - 0.5) * (1.0 + 0.115 * arc) + 0.5;
+    float feather = clamp(min(y, 1.0 - y) * extent.y + 0.5, 0.0, 1.0);
+    float x = uv.x + bend * 0.09 * uv.x * (1.0 - uv.x);
+    return content.eval(float2(x, clamp(y, 0.0, 1.0)) * extent) * half(feather);
+}
+"""
+
+internal actual fun carouselLens(
+    width: Float,
+    height: Float,
+    bend: Float,
+): RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    return try {
+        buildCarouselLens(width, height, bend)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private val carouselShader =
+    object : ThreadLocal<RuntimeShader>() {
+        override fun initialValue(): RuntimeShader = RuntimeShader(CAROUSEL_LENS)
+    }
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun buildCarouselLens(
+    width: Float,
+    height: Float,
+    bend: Float,
+): RenderEffect {
+    val shader = carouselShader.get() ?: RuntimeShader(CAROUSEL_LENS)
+    shader.setFloatUniform("extent", width, height)
+    shader.setFloatUniform("bend", bend)
+    return AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+}

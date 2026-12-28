@@ -16,7 +16,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun floatingLightEnabled(): Boolean {
     val options = LocalAccessibilityOptions.current
-    return !options.opaqueGlass && !options.increaseContrast && LocalRouteVisible.current
+    return options.glassLight &&
+        !options.glassEconomy &&
+        !options.opaqueGlass &&
+        LocalRouteVisible.current &&
+        !LocalMotionBudget.current.reduced
 }
 
 // The caller owns the position and clock. No frame loop, blur pass or input layer.

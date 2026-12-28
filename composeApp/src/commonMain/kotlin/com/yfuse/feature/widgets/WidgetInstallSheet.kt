@@ -82,12 +82,8 @@ internal fun WidgetInstallSheet(
     GlassDialog(
         onDismiss = { if (!installing) onDismiss() },
         alignment = Alignment.BottomCenter,
-        windowPadding = PaddingValues(0.dp),
-        shape =
-            RoundedCornerShape(
-                topStart = com.yfuse.core.designsystem.Dimens.large,
-                topEnd = com.yfuse.core.designsystem.Dimens.large,
-            ),
+        windowPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(32.dp),
         maxWidth = 560.dp,
         contentPadding = 16.dp,
         dismissEnabled = !installing,

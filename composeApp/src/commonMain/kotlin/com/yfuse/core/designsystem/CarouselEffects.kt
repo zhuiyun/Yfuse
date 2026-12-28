@@ -70,16 +70,25 @@ fun Modifier.carouselArtworkMotion(
     reduceMotion: Boolean,
 ): Modifier {
     val still = reduceMotion || calmMotion() || !LocalRouteVisible.current || !LocalMotionForeground.current
+    val options = LocalAccessibilityOptions.current
+    val curve = options.glassCurve && !options.glassEconomy && !LocalMotionBudget.current.reduced
+    val lens = remember(curve, still) { if (curve && !still) CarouselLensCache() else null }
     val cinema = cinemaMotion() && !still
     return graphicsLayer {
+        val distance = if (still) 0f else offset().coerceIn(-1f, 1f)
         val visual =
             if (cinema) {
-                cinemaArtworkVisual(offset())
+                cinemaArtworkVisual(distance)
             } else if (still) {
                 carouselArtworkVisual(0f, true)
             } else {
-                carouselArtworkVisual(offset(), false)
+                carouselArtworkVisual(distance, false)
             }
+        // The caption and hit targets stay planar. The centered poster has no render effect.
+        val bend = distance * (2f - kotlin.math.abs(distance))
+        rotationY = if (curve) -bend * 8f else 0f
+        renderEffect = lens?.get(size.width, size.height, bend)
+        cameraDistance = 18f * density
         scaleX = visual.scale
         scaleY = visual.scale
         translationX = size.width * visual.translationFraction

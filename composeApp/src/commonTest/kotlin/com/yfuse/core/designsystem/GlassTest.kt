@@ -17,9 +17,9 @@ class GlassTest {
         assertTrue(crystal.blur < frost.blur)
         assertTrue(crystal.rim > frost.rim)
         assertTrue(crystal.opacity < frost.opacity)
-        assertTrue(crystal.saturation > 1f && frost.saturation < 1f)
+        assertTrue(crystal.saturation > frost.saturation && frost.saturation > 1f)
         assertTrue(crystal.scaledBlur(18.dp) < frost.scaledBlur(18.dp))
-        assertEquals(6.dp, crystal.scaledRefraction(0.2f, 0.3f, 6.dp)?.strength)
+        assertEquals(2.6f.dp, crystal.scaledRefraction(0.2f, 0.3f, 6.dp)?.strength)
         assertEquals(2.dp, frost.scaledRefraction(0.2f, 0.3f, 6.dp)?.strength)
     }
 
@@ -33,14 +33,14 @@ class GlassTest {
             assertEquals(fallback, fallback.forUnfilteredBackdrop())
             for (material in listOf(live, fallback)) {
                 val opaque = material.panelBody(page.isDark, true)
-                assertEquals(Color(0xFF101E2F), opaque)
+                assertEquals(Color(0xFF171717), opaque)
                 assertTrue(material.contentPalette(page, opaque = true).isDark)
                 val ink = material.contentPalette(page)
                 assertTrue(ink.isDark)
                 val peak = material.backdropLimit
                 for (backing in listOf(Color.Black, Color(peak, peak, peak))) {
                     val fill = material.panelBody(page.isDark, false).compositeOver(backing)
-                    val highlight = Color.White.copy(alpha = 0.04f).compositeOver(fill)
+                    val highlight = Color.White.copy(alpha = if (page.isDark) 0.055f else 0.09f).compositeOver(fill)
                     for (color in listOf(ink.text, ink.body, ink.sub, ink.sub2, ink.hint, ink.error)) {
                         assertTrue(artworkPageContrastRatio(color, highlight) >= GlassMaterial.MIN_TEXT_CONTRAST)
                     }

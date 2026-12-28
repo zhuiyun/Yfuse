@@ -531,16 +531,16 @@ internal fun Modifier.glassPageGround(): Modifier {
         val base =
             cssLinearGradient(
                 GlassLight.DIRECTION,
-                0f to if (dark) Color(0xFF172430) else Color(0xFFFAFCFD),
+                0f to if (dark) Color(0xFF222222) else Color(0xFFFAFCFD),
                 0.50f to palette.background,
-                1f to if (dark) Color(0xFF101C25) else Color(0xFFE4EDF3),
+                1f to if (dark) Color(0xFF101010) else Color(0xFFE4EDF3),
             )
         val lowerLight =
             cssRadialGradient(
                 centerX = GlassLight.ORIGIN_X,
                 centerY = GlassLight.ORIGIN_Y,
                 endStop = 0.62f,
-                inner = if (dark) Color(0xFF78ADB8).copy(alpha = 0.09f) else Color(0xFFBEDCD6).copy(alpha = 0.32f),
+                inner = if (dark) Color(0xFFCECECE).copy(alpha = 0.09f) else Color(0xFFBEDCD6).copy(alpha = 0.32f),
             )
         onDrawBehind {
             drawRect(base)

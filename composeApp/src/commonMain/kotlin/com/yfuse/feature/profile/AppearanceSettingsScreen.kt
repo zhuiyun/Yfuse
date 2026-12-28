@@ -103,6 +103,119 @@ private fun AppearanceOverview(
     val motion by prefs.motionTheme.collectAsState()
     val modes = listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)
     SettingsPage(title = "外观与交互", onBack = onBack, showBackButton = !LocalWideWindow.current) {
+        motionItem(key = "appearance-glass") {
+            Section("玻璃效果") {
+                SettingsCard {
+                    SwitchRow(
+                        "玻璃效果",
+                        !prefs.reduceTransparency.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = { prefs.setReduceTransparency(!it) },
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "动态流光",
+                        prefs.glassFlow.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassFlow,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "边缘折射",
+                        prefs.glassRefraction.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassRefraction,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "曲面轮播",
+                        prefs.glassCurve.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassCurve,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "低功耗玻璃",
+                        prefs.glassEconomy.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassEconomy,
+                    )
+
+                    SettingsDivider()
+                    SwitchRow(
+                        "动态高光",
+                        prefs.glassLight.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassLight,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "触觉反馈",
+                        prefs.glassHaptics.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassHaptics,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "海报动态取色",
+                        prefs.glassArtwork.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassArtwork,
+                    )
+                    SettingsDivider()
+                    SwitchRow(
+                        "增强文字对比度",
+                        prefs.glassContrast.collectAsState().value,
+                        true,
+                        icon = AppIcons.AspectFill,
+                        iconTint = SettingTint.components,
+                        onChange = prefs::setGlassContrast,
+                    )
+                    SettingsDivider()
+                    SettingSegmentRow(
+                        "玻璃浓度",
+                        listOf("轻", "标准", "强"),
+                        prefs.glassDensity.collectAsState().value,
+                        prefs::setGlassDensity,
+                        AppIcons.AspectFill,
+                        SettingTint.components,
+                    )
+                    SettingsDivider()
+                    SettingSegmentRow(
+                        "模糊强度",
+                        listOf("轻", "标准", "强"),
+                        prefs.glassBlur.collectAsState().value,
+                        prefs::setGlassBlur,
+                        AppIcons.AspectFill,
+                        SettingTint.components,
+                    )
+                    SettingsDivider()
+                    SettingRow(
+                        "恢复玻璃默认设置",
+                        embedded = true,
+                        onClick = prefs::resetGlass,
+                        showChevron = false,
+                        supporting = "保留辅助功能中的减少透明效果与减少动画",
+                    )
+                }
+            }
+        }
         motionItem(key = "appearance-theme") {
             Box(Modifier.padding(horizontal = Dimens.pageHorizontal)) {
                 SettingsCard {

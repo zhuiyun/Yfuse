@@ -134,7 +134,7 @@ data class GlassMaterial(
                 val backing = if (lightInk) Color(backdropLimit, backdropLimit, backdropLimit) else Color.Black
                 val body = panelBody(palette.isDark, false).compositeOver(backing)
                 if (lightInk) {
-                    Color.White.copy(alpha = if (palette.isDark) 0.025f else 0.04f).compositeOver(body)
+                    Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.09f).compositeOver(body)
                 } else {
                     body
                 }

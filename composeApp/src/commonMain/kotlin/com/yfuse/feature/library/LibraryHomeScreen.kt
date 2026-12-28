@@ -105,6 +105,7 @@ import com.yfuse.core.designsystem.arrivalSweep
 import com.yfuse.core.designsystem.backdropSource
 import com.yfuse.core.designsystem.carouselArtworkMotion
 import com.yfuse.core.designsystem.fadeIntoPage
+import com.yfuse.core.designsystem.glass
 import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.heroDurationLabel
 import com.yfuse.core.designsystem.heroMediaTypeLabel
@@ -768,9 +769,7 @@ private fun LibraryFreshnessBanner(
     Column(
         Modifier
             .padding(horizontal = Dimens.pageHorizontal)
-            .clip(AppShapes.card)
-            .background(palette.card2)
-            .border(Dimens.hairline, palette.border, AppShapes.card)
+            .glass(AppShapes.card, palette.card2, palette.border)
             .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
     ) {
         MotionSwap((error == null) to detail, Modifier.fillMaxWidth()) { (cached, message) ->

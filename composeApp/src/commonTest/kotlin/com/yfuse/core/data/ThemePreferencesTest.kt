@@ -17,6 +17,31 @@ import kotlin.test.assertTrue
 
 class ThemePreferencesTest {
     @Test
+    fun glassSettingsPersistAndResetWithoutChangingAccessibility() {
+        val settings = MapSettings()
+        val prefs = ThemePreferences(settings)
+        prefs.setGlassBlur(99)
+        prefs.setGlassDensity(-1)
+        prefs.setGlassFlow(false)
+        prefs.setGlassEconomy(true)
+        prefs.setReduceMotion(true)
+        prefs.setReduceTransparency(true)
+        val restored = ThemePreferences(settings)
+        assertEquals(2, restored.glassBlur.value)
+        assertEquals(0, restored.glassDensity.value)
+        assertFalse(restored.glassFlow.value)
+        assertTrue(restored.glassEconomy.value)
+        restored.resetGlass()
+        val reset = ThemePreferences(settings)
+        assertEquals(1, reset.glassBlur.value)
+        assertEquals(1, reset.glassDensity.value)
+        assertTrue(reset.glassFlow.value)
+        assertFalse(reset.glassEconomy.value)
+        assertTrue(reset.reduceMotion.value)
+        assertTrue(reset.reduceTransparency.value)
+    }
+
+    @Test
     fun old_custom_home_is_honoured_once_and_never_overrides_a_fixed_destination() {
         val settings = MapSettings().apply { putBoolean("appearance.resumeCustomHome", true) }
         val migrated = ThemePreferences(settings)

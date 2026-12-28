@@ -403,17 +403,22 @@ fun Modifier.backdropBlur(
 ): Modifier {
     if (!state.enabled) return this
     val material = glassMaterialFor()
-    val resolvedRadius = radius ?: material.blur.dp
-    val resolvedSaturation = saturation ?: material.saturation
+    val options = LocalAccessibilityOptions.current
+    val economy = options.glassEconomy || LocalMotionBudget.current.reduced
+    val requestedRadius = (radius ?: material.blur.dp) * (0.75f + 0.25f * options.glassBlur)
+    val resolvedRadius = if (economy) minOf(requestedRadius, 14.dp) else requestedRadius
+    val resolvedSaturation = if (economy) 1f else saturation ?: material.saturation
     val blurLayer = rememberGraphicsLayer()
     val density = LocalDensity.current
     val radiusPx = with(density) { resolvedRadius.toPx() }
-    val refractionPx = refraction?.let { with(density) { it.strength.toPx() } } ?: 0f
+    val bendEnabled = !economy && options.glassRefraction
+    val refractionPx = refraction?.takeIf { bendEnabled }?.let { with(density) { it.strength.toPx() } } ?: 0f
     // The material's 棱镜彩光 is the shader's dispersion, so the slider the user drags changes
     // the actual R/G/B separation at the rim instead of only tinting the rim gradient.
     val dispersion = remember(material.prism) { dispersionForPrism(material.prism) }
     val movingRim =
         refraction != null &&
+            bendEnabled &&
             supportsGlassRefraction &&
             !frostedGlass() &&
             !LocalAccessibilityOptions.current.reduceMotion &&
@@ -464,7 +469,10 @@ fun Modifier.backdropBlur(
             }
             // Advance the optical phase on a real draw. A stationary page needs no frame callback.
             val driftStep = (driftStart?.elapsedNow()?.inWholeMilliseconds ?: 0L) / DRIFT_STEP_MS
-            if (refraction != null && refractive.needsUpdate(size, driftStep)) {
+            if (refraction != null &&
+                (bendEnabled || refraction.backdropLimit < 1f) &&
+                refractive.needsUpdate(size, driftStep)
+            ) {
                 refractive.effect =
                     refractiveBlurEffect(
                         blurRadiusPx = radiusPx,

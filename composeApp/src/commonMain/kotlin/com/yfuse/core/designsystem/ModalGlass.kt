@@ -47,8 +47,39 @@ internal fun DialogBackdropHost(content: @Composable () -> Unit) {
 /** Every panel and its ink use the same fallback on blur-only platforms. */
 @Composable
 internal fun panelGlassMaterial(dark: Boolean = LocalPalette.current.isDark): GlassMaterial {
-    val material = glassMaterialFor(dark)
-    return if (supportsGlassRefraction) material else material.forUnfilteredBackdrop()
+    // A menu must keep the same optics when opened from different routes.
+    val options = LocalAccessibilityOptions.current
+    val reduced = LocalMotionBudget.current.reduced || options.glassEconomy
+    return remember(dark, reduced, options.glassRefraction, options.glassDensity) {
+        val base = GlassMaterialPreset.Frosted.material(dark)
+        base.copy(
+            blur =
+                if (reduced) {
+                    14f
+                } else if (dark) {
+                    32f
+                } else {
+                    28f
+                },
+            refraction = if (reduced || !options.glassRefraction) 0f else 2.4f,
+            saturation =
+                if (reduced) {
+                    1f
+                } else if (dark) {
+                    1.15f
+                } else {
+                    1.22f
+                },
+            rim = if (dark) 0.31f else 0.58f,
+            opacity =
+                if (dark) {
+                    0.72f + (options.glassDensity - 1) * 0.035f
+                } else {
+                    0.59f +
+                        (options.glassDensity - 1) * 0.06f
+                },
+        )
+    }
 }
 
 @Composable
@@ -156,7 +187,23 @@ private fun Modifier.paintGlassPanel(
     val body = material.panelBody(dark, opaque)
     val optics = material
     val rim = remember(material, dark) { material.rimBrush(dark) }
-    val bevelAlpha = if (opaque) 0f else 1f
+    val face =
+        remember(body, opaque, dark) {
+            val lift =
+                if (opaque) {
+                    0f
+                } else if (dark) {
+                    0.055f
+                } else {
+                    0.09f
+                }
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = lift).compositeOver(body),
+                0.34f to body,
+                0.76f to body.copy(alpha = (body.alpha + 0.025f).coerceAtMost(1f)),
+                1f to Color.White.copy(alpha = lift * 0.42f).compositeOver(body),
+            )
+        }
     return this
         .then(
             if (!opaque && backdrop != null) {
@@ -184,21 +231,9 @@ private fun Modifier.paintGlassPanel(
                 Modifier
             },
         ).clip(shape)
-        .background(
-            Brush.verticalGradient(
-                0f to body,
-                0.55f to body.copy(alpha = (body.alpha + 0.02f).coerceAtMost(1f)),
-                1f to body.copy(alpha = (body.alpha + 0.05f).coerceAtMost(1f)),
-            ),
-        ).background(
-            Brush.linearGradient(
-                0f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.025f else 0.04f),
-                0.32f to Color.Transparent,
-                0.82f to Color.Transparent,
-                1f to Color.White.copy(alpha = bevelAlpha * if (dark) 0.012f else 0.018f),
-            ),
-        ).glassMaterialFinish(optics, dark, opaque)
-        .floatingLight(shape, active = !opaque, strength = 0.14f)
+        .background(face)
+        .glassMaterialFinish(optics, dark, opaque)
+        .floatingLight(shape, active = !opaque && !LocalMotionBudget.current.reduced, strength = 0.14f)
         .then(
             if (LocalAccessibilityOptions.current.increaseContrast) {
                 Modifier.border(1.dp, contentColorForSurface(body), shape)

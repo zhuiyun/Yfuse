@@ -49,6 +49,7 @@ import com.yfuse.core.designsystem.ServerAvatar
 import com.yfuse.core.designsystem.dialogControlAnchor
 import com.yfuse.core.designsystem.floatingLight
 import com.yfuse.core.designsystem.floatingLightEnabled
+import com.yfuse.core.designsystem.glassRibbon
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
@@ -204,6 +205,7 @@ internal fun ServerCard(
                 onClick = onClick,
             ).clip(AppShapes.card)
             .background(ambientBrush)
+            .glassRibbon(enabled = isCurrent)
             .floatingLight(AppShapes.card, isCurrent, accent.accent, 0.20f)
             .border(borderWidth, borderColor, AppShapes.card),
     ) {
