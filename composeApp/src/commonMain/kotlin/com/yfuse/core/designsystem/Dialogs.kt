@@ -598,7 +598,7 @@ internal fun rememberOverlayTransition(
         if (reduceMotion) {
             progress.snapTo(target)
         } else if (quiet && !leaving) {
-            progress.animateTo(target, tween(150, easing = Motion.Curve))
+            progress.animateTo(target, Motion.tween(Motion.REDUCED_FADE, easing = Motion.Curve))
         } else if (leaving) {
             // The exit is a fixed curve: the person is waiting on it, and the panel has nothing
             // to say about how it leaves.
