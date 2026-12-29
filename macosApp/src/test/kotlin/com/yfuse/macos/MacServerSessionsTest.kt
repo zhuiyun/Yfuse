@@ -29,6 +29,28 @@ class MacServerSessionsTest {
     ))
 
     @Test
+    fun restoreAndBackupPreserveSettingsWithoutOpeningADeferredSession() {
+        val route = com.yfuse.core.model.ServerRoute("primary", "主线路", remote.baseUrl)
+        val saved = remote.copy(note = "我的电影", aggregateEnabled = false, routes = listOf(route))
+        val gate = object : Vault by SessionVault() {
+            override fun read(key: String): String? = error("unexpected vault request")
+        }
+        MacAccountService(vault = gate).use { service ->
+            val snapshot = service.applyCloudFieldsToMacSnapshot(MacAppSnapshot(), fields(saved), 2).snapshot
+            val local = checkNotNull(snapshot.active)
+            assertEquals(saved.note, local.note)
+            assertEquals(false, local.aggregateEnabled)
+            assertEquals(listOf(route), local.routes)
+            val pending = local.copy(note = "周末", accessToken = "", accessPending = true)
+            val document = service.buildCloudDocumentFromMacSnapshot(snapshot.copy(servers = listOf(pending)), fields(saved))
+            val restored = wireJson.decodeFromJsonElement(
+                ServersData.serializer(), wireJson.parseToJsonElement(document).jsonObject.getValue("servers"),
+            ).servers.single()
+            assertEquals(saved.copy(note = "周末"), restored)
+        }
+    }
+
+    @Test
     fun restorePreservesWorkingSessionHistoryAndOtherLocalServers() {
         val other = server.copy(id = "other", baseUrl = "https://office.invalid")
         val film = MacMediaItem("1", server.id, "影片")

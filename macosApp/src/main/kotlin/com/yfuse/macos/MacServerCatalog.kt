@@ -14,6 +14,8 @@ internal fun ServerCatalog(app: MacController) {
         app,
         recover = if (signedIn && !app.accountBusy) app::recoverServerSessions else null,
         openAccount = { app.navigate(Tab.Account) },
+        automaticConnection = !app.manualStartup,
+        setAutomaticConnection = app::setAutomaticConnection,
     ) {
         GlassActionPill(
             if (signedIn || !app.accountChecked) "账号与同步" else "登录 Yfuse 账号",

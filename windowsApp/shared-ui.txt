@@ -131,6 +131,7 @@ feature/search/RecentSearches.kt
 feature/search/SearchField.kt
 feature/servers/ServerAddressParsing.kt
 feature/servers/ServerFormFields.kt
+feature/servers/ServerMenuPanel.kt
 feature/servers/ServerOverviewSurface.kt
 feature/servers/ServerPageInset.kt
 feature/servers/SourceActionGrid.kt

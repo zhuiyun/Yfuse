@@ -106,6 +106,38 @@ class MacStartupTest {
     }
 
     @Test
+    fun aLocalLaunchDoesNotPromptOrChangeTheNextStartup(): Unit = runBlocking(Dispatchers.Swing) {
+        val dir = Files.createTempDirectory("yfuse-single-start-").toFile()
+        val file = File(dir, "state.json")
+        val vault = SessionVault()
+        val server = MacServerConfig("s", "Home", "https://example.com", "alice", "u", "original")
+        MacLocalStore(file, vault).save(MacAppSnapshot(servers = listOf(server)))
+        val before = file.readText()
+        val local = object : Vault by vault {
+            override fun read(key: String): String? = error("unexpected read")
+            override fun put(key: String, value: String) = error("unexpected write")
+            override fun remove(key: String) = error("unexpected removal")
+        }
+        val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
+        try {
+            val app = MacController(scope, smoke = true, store = MacLocalStore(file, local))
+            app.start(StartupMode.LocalOnce)
+            assertTrue(app.ready)
+            assertFalse(app.manualStartup)
+            assertEquals(Tab.Servers, app.tab)
+            assertTrue(checkNotNull(app.data.active).accessPending)
+            assertTrue(app.shutdown())
+            assertEquals(before, file.readText())
+            val next = MacLocalStore(file, vault)
+            assertFalse(next.isManualStartup())
+            assertEquals("original", next.load().active?.accessToken)
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun postponingAfterDenialLeavesEveryCredentialUntouched(): Unit = runBlocking(Dispatchers.Swing) {
         val dir = Files.createTempDirectory("yfuse-local-").toFile()
         val file = File(dir, "state.json")
@@ -137,6 +169,28 @@ class MacStartupTest {
             assertEquals(saved, file.readText())
             assertEquals(saved, File(dir, "state.json.bak").readText())
             assertEquals("original", vault.read("server:s"))
+            // Opening the same profile on a subsequent launch must not show the same prompt.
+            repeat(2) { launch ->
+                val reopened = MacController(scope, smoke = true, store = MacLocalStore(file, denied))
+                reopened.start()
+                assertTrue(reopened.ready)
+                assertTrue(reopened.manualStartup)
+                assertEquals(Tab.Servers, reopened.tab)
+                assertEquals(ServerAccess.Pending, reopened.accessFor(checkNotNull(reopened.data.active)))
+                if (launch == 1) {
+                    reopened.setAutomaticConnection(true)
+                    withTimeout(5000) { while (reopened.manualStartup) delay(10) }
+                }
+                assertTrue(reopened.shutdown())
+                assertEquals(1, reads.get())
+                assertEquals(saved, file.readText())
+                assertEquals(saved, File(dir, "state.json.bak").readText())
+            }
+            val enabled = MacController(scope, smoke = true, store = MacLocalStore(file, denied))
+            enabled.start()
+            assertTrue(enabled.canPostpone)
+            assertEquals(2, reads.get())
+            assertTrue(enabled.shutdown())
         } finally {
             scope.cancel()
             dir.deleteRecursively()

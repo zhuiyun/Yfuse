@@ -16,9 +16,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.core.designsystem.*
-import com.yfuse.feature.servers.SourceAction
-import com.yfuse.feature.servers.SourceActionGrid
-import com.yfuse.feature.servers.serverOverviewSurface
+import com.yfuse.feature.servers.*
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
 
 internal enum class ServerAccess(val label: String) {
     Unknown("待检查"), Pending("使用时验证"), Checking("检查中…"), Available("已连接"), Missing("缺少登录授权"),
@@ -36,6 +38,8 @@ internal fun DesktopServerCatalog(
     app: DesktopController,
     recover: (() -> Unit)? = null,
     openAccount: (() -> Unit)? = null,
+    automaticConnection: Boolean = true,
+    setAutomaticConnection: ((Boolean) -> Unit)? = null,
     extraActions: @Composable RowScope.() -> Unit = {},
 ) {
     val servers = app.data.servers
@@ -50,6 +54,8 @@ internal fun DesktopServerCatalog(
             else -> true
         }
     }.let { if (alphabetical) it.sortedBy { server -> server.name.lowercase() } else it }
+    val quick = remember { ServerMenuState() }
+    var editor by remember { mutableStateOf<Pair<String, ServerEditorPage>?>(null) }
     var menu by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<DesktopServerConfig?>(null) }
     var draft by remember { mutableStateOf(ServerDraft()) }
@@ -76,6 +82,28 @@ internal fun DesktopServerCatalog(
         app.openForm = true
     }
 
+    val target = servers.firstOrNull { it.id == quick.id }
+    val panel = target?.let { server ->
+        fun edit(page: ServerEditorPage) { editor = server.id to page }
+        val aggregate = server.aggregateEnabled != false
+        ServerMenuContent(server.id, server.name, server.iconTint, serverMenuActions(
+            canManage = true, current = app.data.active?.id == server.id, aggregate = aggregate,
+            configure = { edit(ServerEditorPage.Configuration) },
+            toggleAggregation = { app.updateServer(server) { it.copy(aggregateEnabled = !aggregate) } },
+            makeDefault = { app.select(server.id) },
+            routes = { edit(ServerEditorPage.Routes) },
+            refresh = {
+                when {
+                    app.accessFor(server).needsSignIn -> login(server)
+                    server.accessToken.isBlank() -> app.select(server.id)
+                    else -> app.countMedia(server)
+                }
+            },
+            icon = { edit(ServerEditorPage.Icon) },
+            more = { menu = server.id },
+            remove = { deleting = server },
+        ))
+    }
     val largeText = desktopServerRows()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
@@ -113,11 +141,13 @@ internal fun DesktopServerCatalog(
             }
             items(visible, key = { "server:" + it.id }) { server ->
                 val access = app.accessFor(server)
+                val anchor = remember { ServerCardAnchor() }
                 ServerTile(
                     server, access, app.data.active?.id == server.id,
                     app.data.history.firstOrNull { it.serverId == server.id }?.lastWatchedDay(),
                     onClick = { if (access.needsSignIn) login(server) else app.select(server.id) },
-                    onMore = { menu = server.id },
+                    onMore = { anchor.open(quick, server.id) },
+                    modifier = Modifier.serverMenuAnchor(anchor, quick, server.id),
                 )
             }
             if (servers.isNotEmpty()) {
@@ -131,6 +161,28 @@ internal fun DesktopServerCatalog(
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        val menuFocus = remember { FocusRequester() }
+        val keys = if (panel == null) Modifier else Modifier.focusRequester(menuFocus)
+            .onPreviewKeyEvent { event ->
+                if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+                    quick.close()
+                    true
+                } else false
+            }.focusable()
+        ServerMenuPanel(quick, panel, keys)
+        LaunchedEffect(panel?.id) {
+            if (panel == null) quick.close() else menuFocus.requestFocus()
+        }
+    }
+    editor?.let { (id, page) ->
+        servers.firstOrNull { it.id == id }?.let { server ->
+            key(id, server.baseUrl) {
+                DesktopServerEditor(app, server, page, { editor = null }) {
+                    editor = null
+                    login(server)
+                }
+            }
+        }
     }
     if (app.openForm) {
         DesktopServerForm(draft, app.connecting, DesktopEmbyClient::normalizeBaseUrl, app::connect,
@@ -148,6 +200,14 @@ internal fun DesktopServerCatalog(
     servers.firstOrNull { it.id == menu }?.let { server ->
         GlassDialog(onDismiss = { menu = null }) {
             OverlayHeader(title = server.name, subtitle = server.username + " · " + server.baseUrl, onClose = { menu = null })
+            if (setAutomaticConnection != null) {
+                SwitchRow(
+                    "启动时连接当前服务器", automaticConnection,
+                    description = "关闭后，只在你选择服务器时读取本机授权。",
+                    onChange = setAutomaticConnection,
+                )
+            }
+            OverlayActionRow("服务配置", { menu = null; editor = server.id to ServerEditorPage.Configuration })
             if (server.accessToken.isNotBlank()) {
                 OverlayActionRow("检查连接", { menu = null; app.countMedia(server) })
             }
@@ -177,6 +237,7 @@ private fun ServerTile(
     watched: String?,
     onClick: () -> Unit,
     onMore: () -> Unit,
+    modifier: Modifier,
 ) {
     val palette = LocalPalette.current
     val tint = serverTintColor(server.id, server.iconTint)
@@ -192,7 +253,7 @@ private fun ServerTile(
         else -> "切换到"
     }
     Box(
-        Modifier.fillMaxWidth().semantics { selected = current }
+        modifier.fillMaxWidth().semantics { selected = current }
             .pressable(onClickLabel = label + server.name, onLongClick = onMore, onLongClickLabel = "更多操作", onClick = onClick)
             .serverOverviewSurface(current, tint),
     ) {
@@ -209,6 +270,12 @@ private fun ServerTile(
                         .joinToString(" · "), style = AppTypography.caption.regular, color = palette.sub2,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            server.note?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = AppTypography.caption.regular, color = palette.sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (server.aggregateEnabled == false) {
+                Text("已禁用聚合", style = AppTypography.caption.medium, color = palette.sub)
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

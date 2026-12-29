@@ -225,9 +225,14 @@ sealed interface ServersIntent {
         val reauthenticate: Boolean = false,
     ) : ServersIntent
 
-    data class NoteChanged(val value: String) : ServersIntent
+    data class NoteChanged(
+        val value: String,
+    ) : ServersIntent
 
-    data class SetAggregation(val id: String, val enabled: Boolean) : ServersIntent
+    data class SetAggregation(
+        val id: String,
+        val enabled: Boolean,
+    ) : ServersIntent
 
     data class ServerNameChanged(
         val value: String,
@@ -376,7 +381,9 @@ private sealed interface Msg {
         val reauthenticate: Boolean,
     ) : Msg
 
-    data class Note(val value: String) : Msg
+    data class Note(
+        val value: String,
+    ) : Msg
 
     data class ServerName(
         val v: String,

@@ -44,6 +44,7 @@ import com.yfuse.core.personal.PersonalMediaRef
 import com.yfuse.core.personal.PersonalStamp
 import com.yfuse.feature.profile.SettingsPage
 import com.yfuse.feature.servers.ServerCard
+import com.yfuse.feature.servers.ServerMenuState
 import com.yfuse.feature.servers.ServerListFilter
 import com.yfuse.feature.servers.ServersHeader
 import com.yfuse.feature.servers.SourceChoice
@@ -320,7 +321,7 @@ class HistoryToolbarInstrumentedTest {
             if (current) "17 分钟前" else "1 个月前",
             false,
             {},
-            {},
+            remember { ServerMenuState() },
             modifier,
             grid,
         )

@@ -413,7 +413,31 @@ class Session:
         for args in settings:
             self.adb("shell", *args)
         time.sleep(3)
-        return self.capture(name)
+        try:
+            return self.capture(name)
+        except EnvironmentBlocked:
+            # On Android 15 a stalled status-bar rotation can leave UiAutomation with
+            # just TYPE_SYSTEM even though WindowManager still focuses MainActivity.
+            # Keep the first screenshot and the failed dump. A fresh foreground
+            # capture must pass the same package, hierarchy and focus assertions.
+            if (name != "07-landscape" or str(self.expected_api) != "35"
+                    or not (self.output / "hierarchy-capture-errors.txt").is_file()
+                    or not self.focused_app()):
+                raise
+            pid = self.adb("shell", "pidof", self.ui_package, check=False)
+            if not pid:
+                raise RuntimeError("App process is missing after rotation")
+            try:
+                self.adb("shell", "cmd", "statusbar", "expand-notifications")
+                time.sleep(1)
+            finally:
+                self.adb("shell", "cmd", "statusbar", "collapse")
+            time.sleep(3)
+            recovered = self.capture("07a-landscape-refocused")
+            if recovered["pid"] != pid:
+                raise RuntimeError("App process changed during landscape capture")
+            return {**recovered, "initial_screenshot": f"{name}.png",
+                    "hierarchy_retry": "Re-established status bar focus on API 35"}
 
     def landscape(self):
         # Preserve the original time-based capture. A later UI tree can already contain

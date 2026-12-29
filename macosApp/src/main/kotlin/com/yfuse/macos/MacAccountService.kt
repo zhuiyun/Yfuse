@@ -893,6 +893,9 @@ internal class MacAccountService(
                     serverKind = saved.kind.name,
                     iconEmoji = saved.iconEmoji,
                     iconTint = saved.iconTint,
+                    note = saved.note,
+                    aggregateEnabled = saved.aggregateEnabled,
+                    routes = saved.routes,
                     movies = prior?.movies,
                     series = prior?.series,
                     deviceId = prior?.deviceId?.ifBlank { current.deviceId } ?: current.deviceId,
@@ -1007,6 +1010,11 @@ internal class MacAccountService(
                         userName = srv.username,
                         accessToken = token,
                         kind = kind,
+                        note = srv.note ?: prior.note,
+                        aggregateEnabled = srv.aggregateEnabled ?: prior.aggregateEnabled,
+                        iconEmoji = (srv.iconEmoji ?: prior.iconEmoji)?.takeIf(String::isNotBlank),
+                        iconTint = srv.iconTint ?: prior.iconTint,
+                        routes = srv.routes.ifEmpty { prior.routes },
                     )
                 } else {
                     SavedServer(
@@ -1017,6 +1025,11 @@ internal class MacAccountService(
                         userName = srv.username,
                         accessToken = token,
                         kind = kind,
+                        note = srv.note.orEmpty(),
+                        aggregateEnabled = srv.aggregateEnabled != false,
+                        iconEmoji = srv.iconEmoji?.takeIf(String::isNotBlank),
+                        iconTint = srv.iconTint,
+                        routes = srv.routes,
                     )
                 }
             }

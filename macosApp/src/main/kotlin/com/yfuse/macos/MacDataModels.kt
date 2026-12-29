@@ -19,6 +19,9 @@ data class MacServerConfig(
     val deviceId: String = "",
     val iconEmoji: String? = null,
     val iconTint: Long? = null,
+    val note: String? = null,
+    val aggregateEnabled: Boolean? = null,
+    val routes: List<com.yfuse.core.model.ServerRoute> = emptyList(),
     // An unopened Keychain item is different from a confirmed missing session.
     @Transient val accessPending: Boolean = false,
 ) {

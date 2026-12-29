@@ -3,6 +3,7 @@
 package com.yfuse.feature.servers
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -39,16 +41,16 @@ import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
+import com.yfuse.core.designsystem.dialogControlAnchor
 import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
+import com.yfuse.core.designsystem.rememberDialogControlAnchor
 import com.yfuse.core.designsystem.serverTintColor
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaServerKind
@@ -167,8 +169,10 @@ internal fun ServerCard(
         modifier
             .fillMaxWidth()
             .serverMenuAnchor(menuAnchor, menu, server.id)
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .semantics { selected = isCurrent }
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }.semantics { selected = isCurrent }
             .pressable(
                 pressedScale = if (expanded) 1f else 0.96f,
                 onClickLabel =

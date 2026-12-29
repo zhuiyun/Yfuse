@@ -214,6 +214,20 @@ internal abstract class DesktopLibraryTest {
     }
 
     @Test
+    fun serverScopeRespectsAggregationAndExplicitSelection() {
+        val disabled = server.copy(id = "off", aggregateEnabled = false)
+        val enabled = server.copy(id = "on", aggregateEnabled = true)
+        val all = listOf(server, disabled, enabled)
+        assertEquals(listOf(server, enabled), all.searchScope(null))
+        assertEquals(listOf(disabled), all.searchScope("off"))
+        assertTrue(all.searchScope("removed").isEmpty())
+        assertEquals(setOf(disabled.id), all.excludedFromAggregation())
+        val route = com.yfuse.core.model.ServerRoute("primary", "主线路", server.baseUrl)
+        val invalid = route.copy(id = "other", url = "https://user:pass@backup.invalid")
+        assertEquals(listOf(route), server.copy(routes = listOf(route, route, invalid)).availableRoutes())
+    }
+
+    @Test
     fun categoriesRespondToClicksAtBothDesktopSizes(): Unit = runBlocking(Dispatchers.Swing) {
         for ((width, height, scale) in listOf(Triple(900, 630, 1.4f), Triple(1280, 800, 1f))) {
             val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
@@ -386,6 +400,34 @@ internal abstract class DesktopLibraryTest {
                 capture("servers-sessions")
                 assertNotNull(find("缺少登录授权"))
                 assertNotNull(find("已连接"))
+                click("家庭影院更多操作")
+                assertNotNull(find("服务配置"))
+                assertNotNull(find("禁用聚合"))
+                capture("server-menu")
+                click("服务配置")
+                assertNotNull(find("名称"))
+                assertNotNull(find("备注"))
+                capture("server-editor")
+                click("关闭")
+                click("家庭影院更多操作")
+                click("禁用聚合")
+                assertEquals(false, app.data.active?.aggregateEnabled)
+                assertEquals(server.accessToken, app.data.active?.accessToken)
+                click("家庭影院更多操作")
+                click("启用聚合")
+                assertEquals(true, app.data.active?.aggregateEnabled)
+                click("家庭影院更多操作")
+                click("切换线路")
+                assertNotNull(find("主线路"))
+                capture("server-routes")
+                click("关闭")
+                click("家庭影院更多操作")
+                click("修改图标")
+                capture("server-icon")
+                click("🎬")
+                click("保存")
+                assertEquals("🎬", app.data.active?.iconEmoji)
+                assertEquals(server.accessToken, app.data.active?.accessToken)
                 click("筛选与排序")
                 click("需要登录")
                 click("完成")

@@ -71,6 +71,14 @@ internal class MacLocalStore(
             encodeDefaults = true
         }
     private val backup = File(file.parentFile, "${file.name}.bak")
+    // A device-local choice. Saving it must never rewrite the snapshot or visit the vault.
+    private val manualStartup = File(file.parentFile, "${file.name}.manual-start")
+
+    fun isManualStartup() = manualStartup.isFile
+
+    fun setManualStartup(manual: Boolean) {
+        if (manual) replace(manualStartup, "1\n") else Files.deleteIfExists(manualStartup.toPath())
+    }
     private val saved = mutableMapOf<String, String>()
     private var listed = emptySet<String>()
     var restored = false

@@ -19,6 +19,9 @@ data class WinServerConfig(
     val deviceId: String = "",
     val iconEmoji: String? = null,
     val iconTint: Long? = null,
+    val note: String? = null,
+    val aggregateEnabled: Boolean? = null,
+    val routes: List<com.yfuse.core.model.ServerRoute> = emptyList(),
 ) {
     override fun toString() = "WinServerConfig($id, $serverKind)"
 }

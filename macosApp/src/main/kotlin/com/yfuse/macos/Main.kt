@@ -97,7 +97,7 @@ internal fun loadBrandMark(): ImageBitmap {
     return SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
 }
 
-fun main() =
+fun main(args: Array<String>) =
     application {
         val scope = rememberCoroutineScope()
         val fixture = System.getenv("YFUSE_MAC_SMOKE")
@@ -160,7 +160,8 @@ fun main() =
                 window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
             }
             LaunchedEffect(Unit) {
-                app.start()
+                val local = fixture == null && "--local" in args
+                app.start(if (local) StartupMode.LocalOnce else StartupMode.Default)
                 if (fixture != null) {
                     check(app.ready && app.ycore.loaded)
                     app.smokeTitleBar(window, systemDark) { titleInset }
@@ -271,7 +272,11 @@ private fun StartupStatus(app: MacController, modifier: Modifier) {
             app.canPostpone -> "暂时无法读取授权"
             else -> "暂时无法读取本机资料"
         },
-        text = problem ?: "如果 macOS 请求访问钥匙串，请在系统对话框中确认。",
+        text = when {
+            app.canPostpone -> "选择稍后连接，下次启动也会等你选择服务器再读取授权。原有资料已保留。"
+            problem != null -> problem
+            else -> "如果 macOS 请求访问钥匙串，请在系统对话框中确认。"
+        },
         actionLabel = if (problem == null) null else "重新读取",
         onAction = app::retryStartup,
         actionContent = if (app.canPostpone && problem != null) {

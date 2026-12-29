@@ -265,6 +265,9 @@ internal class WinController(
                     id = previous?.id ?: result.id,
                     iconEmoji = previous?.iconEmoji,
                     iconTint = previous?.iconTint,
+                    note = previous?.note,
+                    aggregateEnabled = previous?.aggregateEnabled,
+                    routes = previous?.routes.orEmpty(),
                 )
                 withContext(Dispatchers.IO) { vault.put("server:${server.id}", server.accessToken) }
                 access[server.id] = ServerAccess.Available

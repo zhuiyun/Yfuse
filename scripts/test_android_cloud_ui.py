@@ -108,6 +108,40 @@ def run_main(root, session_class, *extra):
 
 
 class LandscapeEvidenceTest(unittest.TestCase):
+    def test_api35_status_bar_retry_requires_the_same_process_and_a_real_second_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "hierarchy-capture-errors.txt").write_text("no accessible application window")
+            session = cloud.Session(out, {"versionName": "1.0.7", "versionCode": 7}, 1, 35)
+            for result, failure in [({"pid": "42"}, None), ({"pid": "90"}, RuntimeError),
+                                    (cloud.EnvironmentBlocked("still blocked"), cloud.EnvironmentBlocked)]:
+                with self.subTest(result=result), patch.object(cloud.time, "sleep"), \
+                        patch.object(session, "adb", return_value="42") as adb, \
+                        patch.object(session, "focused_app", return_value=["MainActivity"]), \
+                        patch.object(session, "capture", side_effect=[cloud.EnvironmentBlocked("null root"), result]) as capture:
+                    if failure:
+                        with self.assertRaises(failure):
+                            session.configuration("07-landscape")
+                    else:
+                        data = session.configuration("07-landscape")
+                        self.assertEqual(data["initial_screenshot"], "07-landscape.png")
+                    self.assertEqual(capture.call_count, 2)
+                    self.assertEqual(capture.call_args.args, ("07a-landscape-refocused",))
+                    self.assertEqual(adb.call_args.args, ("shell", "cmd", "statusbar", "collapse"))
+
+    def test_unfocused_windows_and_other_api_levels_stay_blocked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / "hierarchy-capture-errors.txt").write_text("null root")
+            for api, name, focused in [(36, "07-landscape", True), (35, "07-landscape", False), (35, "08-dark", True)]:
+                session = cloud.Session(out, {"versionName": "1.0.7", "versionCode": 7}, 1, api)
+                with self.subTest(api=api, name=name), patch.object(cloud.time, "sleep"), \
+                        patch.object(session, "adb") as adb, patch.object(session, "focused_app", return_value=focused), \
+                        patch.object(session, "capture", side_effect=cloud.EnvironmentBlocked("null root")):
+                    with self.assertRaises(cloud.EnvironmentBlocked):
+                        session.configuration(name)
+                    adb.assert_not_called()
+
     def test_keeps_the_early_frame_and_captures_again_after_discovery_is_visible(self):
         session = Recorder()
         with patch.object(session, "configuration", return_value={"screenshot": "07-landscape.png"}), \

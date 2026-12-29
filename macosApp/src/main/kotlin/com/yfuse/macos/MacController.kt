@@ -53,6 +53,8 @@ internal fun MacAppSnapshot.serverLists(
         .mergeHistory(played.map { it.history() })
 }
 
+internal enum class StartupMode { Default, LocalOnce, Retry, Postpone }
+
 internal class MacController(
     private val scope: CoroutineScope,
     private val smoke: Boolean = false,
@@ -86,8 +88,28 @@ internal class MacController(
     private val cloud = MacDucklog(vault = vault)
     private val playback = MacPlayback(emby, cloud)
     private var readingStore = false
+    // In local-only mode, opening and closing the app must not migrate a server
+    // or rewrite either copy of a profile while its credentials are deferred.
+    private var unchangedLocalProfile = false
     var canPostpone by mutableStateOf(false)
         private set
+    var manualStartup by mutableStateOf(false)
+        private set
+    private var savingStartupMode = false
+
+    fun setAutomaticConnection(enabled: Boolean) {
+        if (!ready || savingStartupMode || manualStartup == !enabled) return
+        savingStartupMode = true
+        task {
+            try {
+                withContext(Dispatchers.IO) { store.setManualStartup(!enabled) }
+                manualStartup = !enabled
+                status = if (enabled) "下次启动时连接当前服务器" else "下次启动时选择服务器后再连接"
+            } finally {
+                savingStartupMode = false
+            }
+        }
+    }
     private var openingServer by mutableStateOf<String?>(null)
     private var switchJob: Job? = null
     var accountChecked by mutableStateOf(smoke)
@@ -234,24 +256,43 @@ internal class MacController(
             }
         }
 
-    fun retryStartup() = retryRead(openActive = true)
+    fun retryStartup() = retryRead(StartupMode.Retry)
 
-    fun postponeAuthorization() = retryRead(openActive = false)
+    fun postponeAuthorization() = retryRead(StartupMode.Postpone)
 
-    private fun retryRead(openActive: Boolean) {
-        if (ready || readingStore || problem == null || (!openActive && !canPostpone)) return
+    private fun retryRead(mode: StartupMode) {
+        if (ready || readingStore || problem == null || (mode == StartupMode.Postpone && !canPostpone)) return
         // Consume the failure before dispatching so a second click cannot queue another Keychain prompt.
         problem = null
-        scope.launch { start(openActive) }
+        scope.launch { start(mode) }
     }
 
-    suspend fun start(openActive: Boolean = true) {
+    suspend fun start(mode: StartupMode = StartupMode.Default) {
         if (readingStore || ready) return
         readingStore = true
         canPostpone = false
         problem = null
         try {
-            data = withContext(Dispatchers.IO) { store.load(openActive) }
+            val (snapshot, manual, remembered) = withContext(Dispatchers.IO) {
+                val savedMode = store.isManualStartup()
+                val manual = savedMode || mode == StartupMode.Postpone
+                val defer = mode == StartupMode.LocalOnce || (mode != StartupMode.Retry && manual)
+                val loaded = store.load(openActive = !defer)
+                val persisted = mode != StartupMode.Postpone || runCatching { store.setManualStartup(true) }.isSuccess
+                Triple(loaded, manual && persisted, persisted)
+            }
+            data = snapshot
+            manualStartup = manual
+            if (mode == StartupMode.LocalOnce || mode == StartupMode.Postpone ||
+                (manual && mode == StartupMode.Default)
+            ) {
+                unchangedLocalProfile = true
+                tab = Tab.Servers
+                status = if (remembered) "已打开本机资料，选择服务器时再读取授权"
+                    else "已打开本机资料，未能保存启动偏好。下次启动可能需要确认。"
+                ready = true
+                return
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: VaultReadUnavailable) {
@@ -265,11 +306,6 @@ internal class MacController(
             readingStore = false
         }
         ready = true
-        if (!openActive) {
-            tab = Tab.Servers
-            status = "已打开本机资料，选择服务器时再读取授权"
-            return
-        }
         if (smoke) {
             status = ""
             items = smokeMedia()
@@ -297,6 +333,7 @@ internal class MacController(
     fun change(transform: (MacAppSnapshot) -> MacAppSnapshot) {
         if (!ready) return
         data = transform(data)
+        unchangedLocalProfile = false
         saves.trySend(data)
     }
 
@@ -327,6 +364,9 @@ internal class MacController(
                     id = previous?.id ?: result.id,
                     iconEmoji = previous?.iconEmoji,
                     iconTint = previous?.iconTint,
+                    note = previous?.note,
+                    aggregateEnabled = previous?.aggregateEnabled,
+                    routes = previous?.routes.orEmpty(),
                 )
                 withContext(Dispatchers.IO) { store.persistSession(server) }
                 access[server.id] = ServerAccess.Available
@@ -1116,12 +1156,12 @@ internal class MacController(
         infoJob?.cancelAndJoin()
         browseJob?.cancelAndJoin()
         detailJob?.cancelAndJoin()
-        if (pending.isNotEmpty() || connecting) {
+        if (pending.isNotEmpty() || connecting || savingStartupMode) {
             status = "正在保存，请稍后退出"
             return false
         }
         writer.cancelAndJoin()
-        if (ready) {
+        if (ready && !unchangedLocalProfile) {
             try {
                 withContext(Dispatchers.IO) { store.save(data) }
             } catch (_: Exception) {

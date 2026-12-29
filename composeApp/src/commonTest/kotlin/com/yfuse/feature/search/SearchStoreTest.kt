@@ -58,10 +58,11 @@ class SearchStoreTest {
             val registry = twoServers()
             registry.setAggregation("b", false)
             val hosts = mutableSetOf<String>()
-            val repo = testRepo(dispatcher) { request ->
-                if (request.url.parameters["SearchTerm"] != null) hosts.add(request.url.host)
-                json("""{"Items":[]}""")
-            }
+            val repo =
+                testRepo(dispatcher) { request ->
+                    if (request.url.parameters["SearchTerm"] != null) hosts.add(request.url.host)
+                    json("""{"Items":[]}""")
+                }
             val store = SearchStoreFactory(DefaultStoreFactory(), repo, registry).create()
             try {
                 advanceUntilIdle()

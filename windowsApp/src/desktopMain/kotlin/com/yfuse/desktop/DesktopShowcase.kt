@@ -50,6 +50,7 @@ internal fun DesktopShowcase(
     }
     val rails = remember(data, app.items, home, page) {
         val latest = app.items
+        val hidden = data.servers.excludedFromAggregation()
         if (home) {
             val entries = mapOf(
                 "resume" to data.recent().filterNot { it.completed }.map { it.item() },
@@ -57,6 +58,7 @@ internal fun DesktopShowcase(
             )
             layout.visible(ids).map { id ->
                 shelves.getValue(id) to entries.getValue(id).filter { media ->
+                    if (media.serverId in hidden) return@filter false
                     when (page) {
                         "films" -> !media.isSeries && !media.isEpisode
                         "shows" -> media.isSeries || media.isEpisode
@@ -65,7 +67,7 @@ internal fun DesktopShowcase(
                 }.distinctBy { it.key }
             }
         } else {
-            val pool = (latest + data.favorites + data.watchlist).distinctBy { it.key }
+            val pool = (latest + data.favorites + data.watchlist).filterNot { it.serverId in hidden }.distinctBy { it.key }
             listOf("电影" to pool.filterNot { it.isSeries || it.isEpisode }, "剧集" to pool.filter { it.isSeries || it.isEpisode })
         }
     }

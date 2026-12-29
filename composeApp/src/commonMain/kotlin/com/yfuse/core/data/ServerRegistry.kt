@@ -235,14 +235,22 @@ class ServerRegistry(
         visibleData.value.servers.firstOrNull { it.id == id }
             ?: visibleData.value.servers.firstOrNull { id in it.previousIds }
 
-    fun setAggregation(id: String, enabled: Boolean) {
+    fun setAggregation(
+        id: String,
+        enabled: Boolean,
+    ) {
         synchronized(lock) {
             personal?.requireServerManagement()
             val current = _data.value
             if (current.servers.none { it.id == id && it.aggregateEnabled != enabled }) return
-            commit(current.copy(servers = current.servers.map {
-                if (it.id == id) it.copy(aggregateEnabled = enabled) else it
-            }))
+            commit(
+                current.copy(
+                    servers =
+                        current.servers.map {
+                            if (it.id == id) it.copy(aggregateEnabled = enabled) else it
+                        },
+                ),
+            )
         }
     }
 

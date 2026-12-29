@@ -465,10 +465,14 @@ class SearchStoreFactory(
                         }?.launchIn(this)
                     registry.data
                         .map { data ->
-                            SearchAction.Servers(serverOptions(data.servers),
-                                data.servers.filterNot { it.aggregateEnabled }.map { it.id }.toSet())
-                        }
-                        .distinctUntilChanged()
+                            SearchAction.Servers(
+                                serverOptions(data.servers),
+                                data.servers
+                                    .filterNot { it.aggregateEnabled }
+                                    .map { it.id }
+                                    .toSet(),
+                            )
+                        }.distinctUntilChanged()
                         .onEach { dispatch(it) }
                         .launchIn(this)
                 },
@@ -874,7 +878,9 @@ class SearchStoreFactory(
             }
             syncServers()
             val allServers = registry.data.value.servers
-            val servers = state().serverId?.let { selected -> allServers.filter { it.id == selected } } ?: allServers.filter { it.aggregateEnabled }
+            val servers =
+                state().serverId?.let { selected -> allServers.filter { it.id == selected } }
+                    ?: allServers.filter { it.aggregateEnabled }
             if (servers.isEmpty()) {
                 val message =
                     if (allServers.isEmpty()) {

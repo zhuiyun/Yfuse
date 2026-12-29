@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,10 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,15 +146,26 @@ internal fun ServerFormRow(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
-    if (LocalServerEditor.current && capsule &&
+    if (LocalServerEditor.current &&
+        capsule &&
         androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
     ) {
-        Row(modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(label, style = AppTypography.body.medium, color = palette.text, modifier = Modifier.weight(0.34f))
             Box(Modifier.weight(0.66f)) { content() }
         }
-        if (divider) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(formDivider()))
+        if (divider) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(0.5.dp)
+                    .background(formDivider()),
+            )
+        }
         return
     }
     val inset = if (capsule) 0.dp else 12.dp
@@ -300,7 +314,12 @@ internal fun ServerFormInput(
                         if (autofillType != null) contentType = autofillType
                     },
             decorationBox = { innerTextField ->
-                Row(Modifier.fillMaxWidth().then(if (LocalServerEditor.current) Modifier.heightIn(min = 48.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().then(
+                        if (LocalServerEditor.current) Modifier.heightIn(min = 48.dp) else Modifier,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     leading?.invoke()
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty() && placeholder != null) {
@@ -499,3 +518,26 @@ private fun Modifier.providerArtwork(kind: MediaServerKind): Modifier =
             }
         }
     }
+
+@Composable
+internal fun ServerEditorTitle(title: String) {
+    Text(
+        title,
+        style = AppTypography.caption.medium,
+        color = LocalPalette.current.sub2,
+        modifier = Modifier.padding(start = 14.dp, top = 14.dp),
+    )
+}
+
+@Composable
+internal fun ServerEditorGroup(content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalServerEditor provides true) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(LocalPalette.current.card, RoundedCornerShape(24.dp))
+                .padding(vertical = 3.dp),
+            content = content,
+        )
+    }
+}

@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -59,7 +60,7 @@ class AnimatedServerLogoTest {
                                     "",
                                     false,
                                     {},
-                                    {},
+                                    remember { ServerMenuState() },
                                     Modifier.width(240.dp).onGloballyPositioned { card.set(it.boundsInWindow()) },
                                 )
                             }
