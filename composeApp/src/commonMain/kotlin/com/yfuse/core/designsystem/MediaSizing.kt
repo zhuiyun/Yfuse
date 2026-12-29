@@ -13,4 +13,7 @@ object MediaSizing {
 
     /** Portrait poster rail width used by recommendation/library shelves. */
     val posterRailWidth = 114.dp
+
+    /** Minimum poster width in an open library or playlist, before caption scaling. */
+    val posterGridMinimumWidth = 96.dp
 }

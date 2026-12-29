@@ -53,16 +53,6 @@ data class MediaRating(
 
 fun List<MediaRating>.validRatings(): List<MediaRating> = filter { it.valid }.distinctBy { it.source }
 
-fun MediaDetail.displayRatings(): List<MediaRating> =
-    ratings.validRatings().ifEmpty {
-        communityRating
-            ?.let {
-                listOf(
-                    MediaRating(RatingSource.Library, it),
-                ).validRatings()
-            }.orEmpty()
-    }
-
 fun MediaItem.displayRatings(): List<MediaRating> =
     ratings.validRatings().ifEmpty {
         (

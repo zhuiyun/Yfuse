@@ -28,6 +28,15 @@ internal class DesktopSearchHistory {
     var terms by mutableStateOf(emptyList<String>())
         private set
 
+    var requestedGenre by mutableStateOf<String?>(null)
+        private set
+
+    fun requestGenre(genre: String) {
+        requestedGenre = genre.trim().takeIf { it.isNotEmpty() }
+    }
+
+    fun consumeGenre() { requestedGenre = null }
+
     fun record(text: String) {
         val term = text.trim().takeIf { it.isNotEmpty() } ?: return
         terms = (listOf(term) + terms.filterNot { it.equals(term, ignoreCase = true) }).take(12)
@@ -55,6 +64,7 @@ internal fun DesktopSearchPane(app: DesktopController) {
 @Composable
 private fun SearchContent(app: DesktopController, server: DesktopServerConfig?) {
     val history = app.recentSearches
+    var genre by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
@@ -64,6 +74,7 @@ private fun SearchContent(app: DesktopController, server: DesktopServerConfig?) 
     val query = input.trim()
     fun edit(value: String) {
         input = value
+        if (genre != value.trim()) genre = null
         if (value.trim() != submitted) {
             submitted = ""
             filter = SearchMedia.All
@@ -78,8 +89,15 @@ private fun SearchContent(app: DesktopController, server: DesktopServerConfig?) 
         history.record(text)
         revision++
     }
+    LaunchedEffect(history.requestedGenre) {
+        history.requestedGenre?.let {
+            genre = it
+            submit(it)
+            history.consumeGenre()
+        }
+    }
     Column(
-        Modifier.widthIn(max = 900.dp).fillMaxSize()
+        Modifier.widthIn(max = 876.dp).fillMaxSize()
             .semantics { heading(); contentDescription = DesktopTab.Search.label },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -113,7 +131,7 @@ private fun SearchContent(app: DesktopController, server: DesktopServerConfig?) 
                 }
             }
             key(query, submitted, revision, filter) {
-                SearchResults(app, server, query, submitted.isNotEmpty(), filter) { busy = it }
+                SearchResults(app, server, query, submitted.isNotEmpty(), filter, genre) { busy = it }
             }
         }
     }
@@ -122,11 +140,11 @@ private fun SearchContent(app: DesktopController, server: DesktopServerConfig?) 
 @Composable
 private fun SearchResults(
     app: DesktopController, server: DesktopServerConfig?, query: String, submitted: Boolean,
-    filter: SearchMedia, progress: (Boolean) -> Unit,
+    filter: SearchMedia, genre: String?, progress: (Boolean) -> Unit,
 ) {
-    val local = remember(app.data, app.items, query, filter) {
+    val local = remember(app.data, app.items, query, filter, genre) {
         (app.data.history.map { it.item() } + app.data.watchlist + app.data.favorites + app.items)
-            .filter { it.title.contains(query, ignoreCase = true) }
+            .filter { if (genre == null) it.title.contains(query, ignoreCase = true) else genre in it.genres }
             .filter { filter == SearchMedia.All || if (filter == SearchMedia.Series) it.isSeries || it.isEpisode else it.type == "Movie" }
     }
     val remote = server?.takeIf { submitted && !app.needsLogin(it) }
@@ -144,7 +162,8 @@ private fun SearchResults(
         progress(loading)
         if (remote == null) return@LaunchedEffect
         try {
-            val page = app.emby.browse(remote, query, start = start, type = filter.types)
+            val page = app.emby.browse(remote, if (genre == null) query else "", start = start, type = filter.types,
+                criteria = ShelfQuery(genre = genre))
             ensureActive()
             media = if (start == 0) page.items else media + page.items
             loaded = start + page.items.size
@@ -162,11 +181,11 @@ private fun SearchResults(
     val results = remember(media, local) { (media + local).distinctBy { it.key } }
     Box(Modifier.fillMaxSize().padding(horizontal = Dimens.pageHorizontal)) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(app.posterWidth.dp),
+            columns = GridCells.Adaptive(app.gridPosterWidth()),
             modifier = Modifier.fillMaxSize(), state = grid,
             contentPadding = PaddingValues(end = 12.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (app.posterNames) 12.dp else 20.dp),
         ) {
             if (submitted && remote == null) item(span = { GridItemSpan(maxLineSpan) }) {
                 OverlayActionRow(

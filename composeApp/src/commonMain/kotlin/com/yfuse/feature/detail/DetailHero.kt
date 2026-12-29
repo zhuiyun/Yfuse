@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -85,7 +84,6 @@ import com.yfuse.core.designsystem.RatingBadges
 import com.yfuse.core.designsystem.ResolvedMediaSpecBadgeIcon
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.calmMotion
-import com.yfuse.core.designsystem.cssLinearGradient
 import com.yfuse.core.designsystem.fadeIntoPage
 import com.yfuse.core.designsystem.glassMaterialFor
 import com.yfuse.core.designsystem.glassRibbon
@@ -744,22 +742,6 @@ internal fun runtimeLabel(minutes: Int): String {
     }
 }
 
-/**
- * The primary play key belongs entirely to the poster. The old resolver always mixed in the
- * fixed product blue, so yellow, red and green artwork all converged on the same blue button.
- *
- * Keep the sampled hue intact and choose the ink by measured contrast. This lets bright posters
- * use a bright key with dark content and dark posters use a dark key with white content, without
- * repainting the artwork or depending on the app/system theme.
- */
-internal fun actionKeyBrush(accent: Color): Brush {
-    val body = accent
-    val edge = if (primaryActionContentColor(body) == Color.White) Color.Black else Color.White
-    return cssLinearGradient(135f, 0f to lerp(body, edge, 0.08f), 1f to body)
-}
-
-internal fun primaryActionColor(accent: Color): Color = accent.copy(alpha = 1f)
-
 internal fun detailArtworkFallbackColor(identity: Any?): Color {
     val seed =
         identity
@@ -777,13 +759,6 @@ internal fun detailArtworkFallbackColor(identity: Any?): Color {
         blue = channel(0),
         alpha = 1f,
     )
-}
-
-internal fun primaryActionContentColor(accent: Color): Color {
-    val bodyLuminance = primaryActionColor(accent).luminance()
-    val whiteContrast = (1.0f + 0.05f) / (bodyLuminance + 0.05f)
-    val blackContrast = (bodyLuminance + 0.05f) / 0.05f
-    return if (whiteContrast >= blackContrast) Color.White else Color.Black
 }
 
 private val ArtworkInkSub = Color.White.copy(alpha = 0.92f)

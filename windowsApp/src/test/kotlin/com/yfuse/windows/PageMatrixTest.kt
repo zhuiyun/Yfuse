@@ -49,9 +49,11 @@ class PageMatrixTest {
                     }
                     assertTrue(texts.size > 1, "Missing content on $name at $width")
                     if (app.tab !in settingsPages) {
+                        val title = if (app.tab == Tab.Home) "我的首页" else app.tab.label
+                        if (app.tab == Tab.Home) assertTrue("编辑" in texts, "Missing home editor at $width")
                         assertTrue(visible.any { node ->
                             node.config.contains(SemanticsProperties.Heading) &&
-                                (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == app.tab.label } == true ||
+                                (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == title } == true ||
                                     (app.tab == Tab.Search && node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("搜索") == true))
                         }, "Missing page heading on $name at $width")
                     }

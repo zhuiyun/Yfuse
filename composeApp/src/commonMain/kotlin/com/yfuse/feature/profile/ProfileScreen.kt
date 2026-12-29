@@ -86,7 +86,6 @@ import com.yfuse.core.designsystem.GlassEdge
 import com.yfuse.core.designsystem.GlassProgressiveBlur
 import com.yfuse.core.designsystem.GlassSearchField
 import com.yfuse.core.designsystem.GlassSlider
-import com.yfuse.core.designsystem.GlassSurfaceRole
 import com.yfuse.core.designsystem.GlassToolbarCluster
 import com.yfuse.core.designsystem.HapticSignal
 import com.yfuse.core.designsystem.LocalAccentColors
@@ -119,12 +118,10 @@ import com.yfuse.core.designsystem.SwitchRow
 import com.yfuse.core.designsystem.WindowWidthTier
 import com.yfuse.core.designsystem.YfChip
 import com.yfuse.core.designsystem.currentAppIconVariant
-import com.yfuse.core.designsystem.glassControlSurface
 import com.yfuse.core.designsystem.liquidGlass
 import com.yfuse.core.designsystem.motionItem
 import com.yfuse.core.designsystem.overlayAction
 import com.yfuse.core.designsystem.pressable
-import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.setAppIconVariant
 import com.yfuse.core.designsystem.settingsSearchAnchor
 import com.yfuse.core.designsystem.windowWidthTier
@@ -1394,35 +1391,6 @@ private fun SettingsPageHeader(
             }
         }
         primaryAction?.invoke()
-    }
-}
-
-@Composable
-internal fun SettingsBackButton(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalPalette.current
-    val dark = palette.isDark
-    val borderColor = palette.text.copy(alpha = if (dark) 0.14f else 0.08f)
-    Box(
-        modifier
-            .pressableTarget(CircleShape, onClickLabel = "返回", onClick = onBack)
-            .size(38.dp)
-            .let { base ->
-                if (dark) {
-                    base
-                } else {
-                    base.then(
-                        Modifier.glassControlSurface(GlassSurfaceRole.Regular, CircleShape),
-                    )
-                }
-            }.let { base ->
-                if (dark) base.glassControlSurface(GlassSurfaceRole.Regular, CircleShape) else base
-            }.border(Dimens.hairline, borderColor, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(AppIcons.ChevronLeft, "返回", tint = palette.text, modifier = Modifier.size(18.dp))
     }
 }
 

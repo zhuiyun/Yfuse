@@ -21,7 +21,12 @@ internal fun LibraryArtwork(app: DesktopController, item: DesktopMediaItem, modi
     Poster(app, item, modifier, artwork = Artwork.Card, radius = 0, category = true)
 
 @Composable
-internal fun LibraryPoster(app: DesktopController, item: DesktopMediaItem) = MediaTile(app, item)
+internal fun LibraryPoster(
+    app: DesktopController,
+    item: DesktopMediaItem,
+    showRating: Boolean = true,
+    open: (() -> Unit)? = null,
+) = MediaTile(app, item, showRating = showRating, open = open)
 
 @Composable
 internal fun LibraryRecentCard(app: DesktopController, item: DesktopHistoryEntry) = RecentCard(app, item)
@@ -33,3 +38,9 @@ internal fun LibraryHeroImage(app: DesktopController, item: DesktopMediaItem, mo
 internal fun DesktopHistoryEntry.lastWatchedDay() = day()
 internal fun DesktopServerConfig.resourceCounts() = counts()
 internal fun newCalendarEntry(title: String, episode: String, date: String) = calendarEntry(title, episode, date)
+
+internal fun DesktopController.pickPlaybackSpeed() = 1f
+
+@Composable
+internal fun PickArtwork(app: DesktopController, item: DesktopMediaItem, modifier: Modifier) =
+    Poster(app, item, modifier, radius = 0)

@@ -73,6 +73,12 @@ internal fun LibraryFeature(app: DesktopController, slides: List<DesktopMediaIte
             favoriteEnabled = server != null && active.key !in app.pending,
             onToggleFavorite = { app.toggle(active, true) },
             onToggleServerMenu = { app.navigate(DesktopTab.Servers) },
+            extraAction = {
+                GlassToolbarIconButton(
+                    AppIcons.Refresh, "刷新媒体库", { app.refresh(); app.sync() },
+                    enabled = !app.loading, standalone = true, backdrop = backdrop, tint = Color.White,
+                )
+            },
         )
         LibraryHeroCaption(
             type = active.type,

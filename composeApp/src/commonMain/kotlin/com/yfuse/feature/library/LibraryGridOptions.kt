@@ -1,6 +1,5 @@
 package com.yfuse.feature.library
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import com.yfuse.app.LocalWideWindow
 import com.yfuse.core.designsystem.AppIcons
 import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
@@ -31,14 +28,11 @@ import com.yfuse.core.designsystem.Dimens
 import com.yfuse.core.designsystem.GlassDialog
 import com.yfuse.core.designsystem.GlassToolbarIconButton
 import com.yfuse.core.designsystem.LocalAccentColors
-import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
-import com.yfuse.core.designsystem.LocalSharedTransitionScope
 import com.yfuse.core.designsystem.OverlayActionRow
 import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.OverlayOptionRow
 import com.yfuse.core.designsystem.YfChip
-import com.yfuse.core.designsystem.calmMotion
 import com.yfuse.core.designsystem.pressableTarget
 import com.yfuse.core.designsystem.waitingPulse
 import com.yfuse.core.model.LibraryResolution
@@ -47,30 +41,6 @@ import com.yfuse.core.model.MediaContainerKind
 import com.yfuse.feature.profile.SettingsBackButton
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-internal fun Modifier.libraryHeading(
-    serverId: String?,
-    libraryId: String?,
-): Modifier {
-    val scope = LocalSharedTransitionScope.current ?: return this
-    if (serverId == null ||
-        libraryId == null ||
-        LocalWideWindow.current ||
-        LocalAccessibilityOptions.current.reduceMotion ||
-        calmMotion()
-    ) {
-        return this
-    }
-    val visibility = LocalNavAnimatedContentScope.current
-    return with(scope) {
-        this@libraryHeading.sharedElement(
-            sharedContentState = rememberSharedContentState(listOf("library-heading", serverId, libraryId)),
-            animatedVisibilityScope = visibility,
-        )
-    }
-}
 
 @Composable
 internal fun LibraryPageHeader(
@@ -218,7 +188,9 @@ internal fun LibraryGridSortDialog(
 @Composable
 internal fun LibraryGridOptionsDialog(
     state: GridState,
-    gridDensity: GridDensityState,
+    shownColumns: Int,
+    columnRange: IntRange,
+    onStep: (Int) -> Unit,
     onIntent: (GridIntent) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -318,12 +290,12 @@ internal fun LibraryGridOptionsDialog(
             if (state.loadedCount > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "海报大小 · 每行 ${gridDensity.shownColumns} 张",
+                        "海报大小 · 每行 $shownColumns 张",
                         modifier = Modifier.weight(1f),
                         style = AppTypography.body.strong,
                         color = LocalPalette.current.text,
                     )
-                    GridDensityButtons(gridDensity)
+                    GridDensityButtons(shownColumns, columnRange, onStep)
                 }
             }
         }

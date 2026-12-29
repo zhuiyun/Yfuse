@@ -1,11 +1,8 @@
 package com.yfuse.windows
 
-import com.yfuse.core.designsystem.motionAwareAnimateContentSize
-import com.yfuse.core.designsystem.liveStatus
+import com.yfuse.desktop.DesktopDetail
+import com.yfuse.core.designsystem.FailedImagePlaceholder
 import com.yfuse.core.designsystem.PlayerSurfaceColors
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -13,33 +10,26 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import com.yfuse.core.designsystem.GlassSearchField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -176,6 +166,7 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
         glassStyle = app.glassStyle,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val contentWidth = maxWidth.coerceAtMost(1440.dp)
             val wide = useDualPaneLayout(maxWidth, maxHeight)
             val backdrop = rememberBackdropState()
             CompositionLocalProvider(
@@ -187,7 +178,11 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                 AppBackdrop(Modifier.fillMaxSize().backdropSource(backdrop), imageUri = app.data.appearance.wallpaper) {
                     Column(
                         Modifier.align(Alignment.TopCenter).widthIn(max = 1440.dp).fillMaxSize()
-                            .padding(horizontal = if (wide && app.tab !in settingsPages) 18.dp else 0.dp, vertical = 10.dp)
+                            .padding(
+                                horizontal = if (app.tab in settingsPages) 0.dp else
+                                    com.yfuse.desktop.desktopPageInset(app.tab, contentWidth, wide),
+                                vertical = 10.dp,
+                            )
                             .padding(bottom = com.yfuse.app.dockHeight() + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -220,13 +215,13 @@ internal fun DesktopHome(app: WinController, mark: ImageBitmap) {
                                         else -> error("Unhandled page: $page")
                                     }
                                 },
-                                detail = { Detail(app, it, inline = true) },
+                                detail = { DesktopDetail(app, it, inline = true) },
                             )
                         }
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { NavigationDock(app, backdrop) }
-                if (!sideDetail) app.detail?.let { key(it.key) { Detail(app, it) } }
+                if (!sideDetail) app.detail?.let { key(it.key) { DesktopDetail(app, it) } }
             }
         }
     }
@@ -258,29 +253,39 @@ internal fun Poster(
             }
         }
         val clipMod = if (radius > 0) modifier.clip(RoundedCornerShape(radius.dp)) else modifier
-        Box(clipMod.background(panel), contentAlignment = Alignment.Center) {
+        val fill = when {
+            category -> LocalPalette.current.reducedFill.control
+            artwork == Artwork.Poster -> Color.Transparent
+            else -> panel
+        }
+        Box(clipMod.background(fill), contentAlignment = Alignment.Center) {
             val image = bitmap
             val imgAlpha by androidx.compose.animation.core.animateFloatAsState(
                 if (image != null) 1f else 0f,
                 androidx.compose.animation.core.tween(if (app.accessibility.reduceMotion) 90 else 200),
             )
-            if (image != null) {
+            if (image != null && artwork == Artwork.Feature) {
+                com.yfuse.desktop.DesktopFeatureArtwork(
+                    image, item.title, contentScale, Modifier.fillMaxSize().graphicsLayer { alpha = imgAlpha },
+                )
+            } else if (image != null) {
                 Image(
                     image,
                     item.title,
                     Modifier.fillMaxSize().graphicsLayer { alpha = imgAlpha },
                     contentScale = contentScale,
                 )
+            } else if (artwork == Artwork.Poster || category) {
+                FailedImagePlaceholder(if (category) null else item.title)
             } else {
                 val position = when (artwork) {
                     Artwork.Feature -> Alignment.CenterEnd
-                    Artwork.Card -> if (category) Alignment.Center else Alignment.TopEnd
+                    Artwork.Card -> Alignment.TopEnd
                     Artwork.Poster -> Alignment.Center
                 }
                 Box(
                     Modifier.fillMaxSize().background(
-                        Brush.linearGradient(if (category) listOf(PlayerSurfaceColors.PanelBody, PlayerSurfaceColors.Scrim)
-                            else listOf(colors.primaryContainer, panel)),
+                        Brush.linearGradient(listOf(colors.primaryContainer, panel)),
                     )
                         .padding(if (artwork == Artwork.Feature) 36.dp else 12.dp),
                     contentAlignment = position,
@@ -288,7 +293,7 @@ internal fun Poster(
                     Icon(
                         if (item.isSeries || item.isEpisode) AppIcons.Series else AppIcons.Movie, null,
                         Modifier.size(if (artwork == Artwork.Feature) 76.dp else 28.dp),
-                        tint = (if (category) Color.White else muted).copy(alpha = .48f),
+                        tint = muted.copy(alpha = .48f),
                     )
                 }
             }
@@ -306,177 +311,6 @@ internal fun WinHistoryEntry.label() =
 @Composable
 internal fun Progress(entry: WinHistoryEntry) {
     CinemaProgressBar(progress = (entry.progressPercent / 100).toFloat().coerceIn(0f, 1f))
-}
-
-@Composable
-private fun Detail(
-    app: WinController,
-    item: WinMediaItem,
-    inline: Boolean = false,
-) {
-    val history = app.data.history.firstOrNull { it.key == item.key }
-    val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
-    var season by remember(choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
-    val favorite = app.data.favorites.any { it.matches(item) }
-    val later = app.data.watchlist.any { it.matches(item) }
-    val dismiss = { app.show(null) }
-    val content: @Composable ColumnScope.() -> Unit = {
-        com.yfuse.core.designsystem.OverlayHeader(
-            title = item.title,
-            subtitle = item.facts().ifBlank { null },
-            onClose = dismiss,
-        )
-        Spacer(Modifier.height(12.dp))
-        val scroll = rememberScrollState()
-        Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.fillMaxWidth().height(if (item.isSeries) 116.dp else 210.dp).glass(18)) {
-                Poster(app, item, Modifier.fillMaxSize(), Artwork.Feature, radius = 0)
-                if (history != null) {
-                    Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerSurfaceColors.Scrim.copy(alpha = 0.94f))))
-                            .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(history.label(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Progress(history)
-                    }
-                }
-            }
-            if (!item.isSeries) DetailOverview(item)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { app.toggle(item, true) },
-                    enabled = item.key !in app.pending,
-                    shape = RoundedCornerShape(50),
-                ) {
-                    Icon(
-                        if (favorite) AppIcons.HeartFilled else AppIcons.Heart,
-                        null,
-                        Modifier.size(18.dp),
-                        tint = if (favorite) com.yfuse.core.designsystem.Brand.Danger else LocalPalette.current.text,
-                    )
-                    Text(if (favorite) "  取消收藏" else "  收藏")
-                }
-                OutlinedButton(
-                    onClick = { app.toggle(item, false) },
-                    enabled = item.key !in app.pending,
-                    shape = RoundedCornerShape(50),
-                ) {
-                    Icon(
-                        if (later) AppIcons.BookmarkFilled else AppIcons.Bookmark,
-                        null,
-                        Modifier.size(18.dp),
-                        tint = if (later) accent else LocalPalette.current.text,
-                    )
-                    Text(if (later) "  移出想看" else "  想看")
-                }
-            }
-            if (item.isSeries) {
-                val seasons = rememberLazyListState()
-                LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(choices.keys.toList()) { s ->
-                        FilterChip(season == s, { season = s }, {
-                            Text(if (s == 0) "特别篇" else "第 $s 季")
-                        })
-                    }
-                }
-                HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
-                val episodes = rememberLazyListState()
-                LaunchedEffect(item.key, season) { episodes.scrollToItem(0) }
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 215.dp),
-                    state = episodes,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(choices[season].orEmpty(), key = { it.key }) { ep ->
-                        val epEnabled = !app.playing && app.ycore.loaded
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("episode-${ep.key}")
-                                .glass(14)
-                                .clickable(enabled = epEnabled) { app.play(ep) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .background(accent.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(ep.episodeLabel.ifBlank { "EP" }, color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Text(
-                                ep.title.removePrefix(item.title).trim(' ', '·'),
-                                Modifier.weight(1f),
-                                fontSize = 13.5.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                AppIcons.Play,
-                                null,
-                                Modifier.size(15.dp),
-                                tint = if (epEnabled) accent else muted.copy(alpha = 0.4f),
-                            )
-                        }
-                    }
-                }
-            }
-            if (item.isSeries) DetailOverview(item)
-            if (app.status.isNotBlank()) {
-                Text(app.status, Modifier.liveStatus(), color = muted, fontSize = 12.sp, maxLines = 2)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!inline) TextButton(onClick = dismiss) { Text("关闭") }
-            if (!item.isSeries && (history != null || item.positionMs > 0)) {
-                TextButton(enabled = app.ycore.loaded && !app.playing, onClick = { app.play(item, true) }) { Text("从头播放") }
-            }
-            if (!item.isSeries) {
-                Button(
-                    onClick = { app.play(item) },
-                    enabled = !app.playing && app.ycore.loaded,
-                    shape = RoundedCornerShape(50),
-                ) {
-                    Icon(AppIcons.Play, null, Modifier.size(15.dp))
-                    Text("  ${history?.label() ?: if (item.positionMs > 0) "续播" else "播放"}")
-                }
-            }
-        }
-    }
-    if (inline) {
-        Column(Modifier.fillMaxSize().padding(vertical = 4.dp), content = content)
-    } else {
-        com.yfuse.core.designsystem.GlassDialog(onDismiss = dismiss, scrollable = false, maxWidth = 660.dp, content = content)
-    }
-}
-
-@Composable
-private fun DetailOverview(item: WinMediaItem) {
-    var expanded by remember(item.key) { mutableStateOf(false) }
-    Text(
-        item.overview.ifBlank { "暂无简介" },
-        modifier = Modifier.motionAwareAnimateContentSize(),
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        color = LocalPalette.current.text.copy(alpha = 0.90f),
-        maxLines = if (expanded) Int.MAX_VALUE else 3,
-        overflow = TextOverflow.Ellipsis,
-    )
-    if (item.overview.isNotBlank()) {
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "完整简介") }
-    }
 }
 
 @Composable

@@ -105,9 +105,6 @@ internal val TopBarHeight = 52.dp
 /** The sheet's own rhythm — above the title block, and between it and everything after. */
 internal val SheetGap = 18.dp
 
-/** The hero overlap is measured through the premium primary play key. */
-internal val DetailPlayButtonHeight = 52.dp
-
 /** Keep the hero artwork visible for 20dp below the primary play button. */
 internal val PlayButtonHeroOverlap = SheetGap + DetailPlayButtonHeight + 20.dp
 

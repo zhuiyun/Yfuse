@@ -189,7 +189,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
         original[original.index("data class ViewingSummary("):])
     color = (COMMON / DS / "DominantColor.kt").read_text(encoding="utf-8")
     yield DS + "AnimatedColorState.kt", (color[:color.index("/**")] +
-        color[color.index("@Stable\nclass AnimatedColorState"):])
+        color[color.index("fun harmonizeArtworkAccent("):])
     tmdb = (COMMON / "core/network/Tmdb.kt").read_text(encoding="utf-8")
     yield "core/network/TmdbImages.kt", ("package com.yfuse.core.network\n" +
         tmdb[tmdb.index("object TmdbImages {"):])

@@ -97,6 +97,20 @@ import kotlinx.coroutines.flow.first
 import com.yfuse.core.designsystem.ThemeIcon as Icon
 import com.yfuse.core.designsystem.ThemeText as Text
 
+/** The hero overlap is measured through the premium primary play key. */
+internal val DetailPlayButtonHeight = 52.dp
+
+/** The ids of the page's own keys, for a key from elsewhere to be placed beside one of them. */
+internal object DetailActionKeyIds {
+    const val FAVORITE = "favorite"
+    const val WATCH_LATER = "watchLater"
+    const val PLAYED = "played"
+    const val DOWNLOAD = "download"
+
+    /** 预告片, last in the row: see DetailTrailers. */
+    const val TRAILER = "trailer"
+}
+
 private const val EmbyTicksPerSecond = 10_000_000L
 
 internal fun resumeBadgeFill(accent: Color): Color = lerp(Color.Black, accent.copy(alpha = 1f), 0.30f)

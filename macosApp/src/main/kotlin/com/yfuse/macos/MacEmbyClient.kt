@@ -1,7 +1,8 @@
 package com.yfuse.macos
 
 import com.yfuse.core.network.mediaBrowserAuthorization
-import com.yfuse.desktop.LibraryOrder
+import com.yfuse.desktop.ShelfQuery
+import com.yfuse.desktop.shelfFilters
 import com.yfuse.desktop.LibrarySection
 import com.yfuse.desktop.LIBRARY_TYPES
 import io.ktor.client.HttpClient
@@ -314,7 +315,7 @@ internal class MacEmbyClient(
 
     private fun MacServerConfig.userPath() = "$baseUrl/Users/${userId.requireId()}"
 
-    private val fields = "Overview,ProviderIds,PremiereDate,DateCreated,Chapters,UserData"
+    private val fields = "Overview,ProviderIds,PremiereDate,DateCreated,Chapters,UserData,Genres"
 
     private fun page(
         server: MacServerConfig,
@@ -334,8 +335,7 @@ internal class MacEmbyClient(
         limit: Int = PAGE,
         external: String? = null,
         parentId: String? = null,
-        genre: String? = null,
-        order: LibraryOrder = LibraryOrder.Newest,
+        criteria: ShelfQuery = ShelfQuery(),
     ): MediaPage {
         val body =
             client
@@ -343,10 +343,10 @@ internal class MacEmbyClient(
                     auth(server)
                     parameter("Recursive", true)
                     parameter("IncludeItemTypes", type)
-                    parameter("SortBy", if (filter == "IsPlayed") "DatePlayed" else order.field)
-                    parameter("SortOrder", if (order.descending) "Descending" else "Ascending")
+                    parameter("SortBy", if (filter == "IsPlayed") "DatePlayed" else criteria.sort.sortBy)
+                    parameter("SortOrder", if (criteria.sort.descending) "Descending" else "Ascending")
                     if (parentId != null) parameter("ParentId", parentId.requireId())
-                    if (!genre.isNullOrBlank()) parameter("Genres", genre)
+                    shelfFilters(criteria)
                     parameter("StartIndex", start)
                     parameter("Limit", limit)
                     parameter("Fields", fields)
@@ -368,14 +368,33 @@ internal class MacEmbyClient(
     }
 
     suspend fun genres(server: MacServerConfig, library: String): List<String> =
-        client.get("${server.baseUrl}/Genres") {
+        libraryLabels(server, library, tags = false)
+
+    suspend fun tags(server: MacServerConfig, library: String): List<String> =
+        libraryLabels(server, library, tags = true)
+
+    private suspend fun libraryLabels(server: MacServerConfig, library: String, tags: Boolean): List<String> {
+        val jellyfinTags = tags && server.serverKind.equals("Jellyfin", ignoreCase = true)
+        val path = if (!tags) "Genres" else if (jellyfinTags) "Items/Filters" else "Tags"
+        val body = client.get("${server.baseUrl}/$path") {
             auth(server)
             parameter("UserId", server.userId)
             parameter("ParentId", library.requireId())
             parameter("IncludeItemTypes", LIBRARY_TYPES)
-            parameter("Recursive", true)
-            parameter("Limit", 200)
-        }.objectBody().array("Items").mapNotNull { it.str("Name")?.trim()?.takeIf(String::isNotBlank) }.distinct()
+            if (!jellyfinTags) {
+                parameter("Recursive", true)
+                parameter("Limit", 200)
+                parameter("SortBy", "SortName")
+                parameter("SortOrder", "Ascending")
+            }
+        }.objectBody()
+        val labels = if (jellyfinTags) {
+            (body["Tags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        } else {
+            body.array("Items").mapNotNull { it.str("Name") }
+        }
+        return labels.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(200)
+    }
 
     suspend fun playlist(server: MacServerConfig, id: String, start: Int): MediaPage =
         page(server, client.get("${server.baseUrl}/Playlists/${id.requireId()}/Items") {
@@ -461,17 +480,21 @@ internal class MacEmbyClient(
         return null
     }
 
-    suspend fun setFavorite(
-        server: MacServerConfig,
-        item: MacMediaItem,
-        favorite: Boolean,
-    ) {
+    suspend fun setFavorite(server: MacServerConfig, item: MacMediaItem, favorite: Boolean) =
+        setUserFlag(server, item, "FavoriteItems", favorite)
+
+    suspend fun setPlayed(server: MacServerConfig, item: MacMediaItem, played: Boolean) {
+        require(!item.isSeries) { "请按集标记观看状态" }
+        setUserFlag(server, item, "PlayedItems", played)
+    }
+
+    private suspend fun setUserFlag(server: MacServerConfig, item: MacMediaItem, path: String, enabled: Boolean) {
         require(server.id == item.serverId)
-        client
-            .request("${server.userPath()}/FavoriteItems/${item.id.requireId()}") {
-                auth(server)
-                method = if (favorite) HttpMethod.Post else HttpMethod.Delete
-            }.checked()
+        check(server.accessToken.isNotBlank()) { "缺少服务器授权，请从云端恢复或登录" }
+        client.request("${server.userPath()}/$path/${item.id.requireId()}") {
+            auth(server)
+            method = if (enabled) HttpMethod.Post else HttpMethod.Delete
+        }.checked()
     }
 
     suspend fun poster(
@@ -703,6 +726,9 @@ internal fun JsonObject.providerIds() =
             }
         }.toMap()
 
+private fun JsonObject.imageTagsPresent(name: String): Boolean =
+    (get(name) as? JsonArray)?.any { it is JsonPrimitive && it.isString && it.content.isNotBlank() } == true
+
 internal fun JsonObject.toItem(serverId: String): MacMediaItem {
     val id = str("Id")?.requireId() ?: error("媒体信息不完整")
     val data = obj("UserData")
@@ -741,5 +767,9 @@ internal fun JsonObject.toItem(serverId: String): MacMediaItem {
         chapter("CreditsStart"),
         str("CommunityRating")?.toDoubleOrNull()?.takeIf { it in 0.0..10.0 },
         data.long("UnplayedItemCount")?.takeIf { it in 1..Int.MAX_VALUE }?.toInt(),
+        hasBackdrop = imageTagsPresent("BackdropImageTags") || (series != null && imageTagsPresent("ParentBackdropImageTags")),
+        genres = (get("Genres") as? JsonArray)?.mapNotNull {
+            (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content?.trim()?.takeIf(String::isNotBlank)
+        }?.distinct()?.take(6).orEmpty(),
     )
 }

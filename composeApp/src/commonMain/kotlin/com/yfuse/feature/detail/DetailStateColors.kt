@@ -1,9 +1,11 @@
 package com.yfuse.feature.detail
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.yfuse.core.designsystem.artworkPlayButtonColor
+import com.yfuse.core.designsystem.cssLinearGradient
 import kotlin.math.abs
 
 private val captionShade = Color(0xFF090F1B)
@@ -173,4 +175,27 @@ private fun DetailHsl.toDetailColor(): Color {
         blue = (b1 + m).coerceIn(0f, 1f),
         alpha = 1f,
     )
+}
+
+/**
+ * The primary play key belongs entirely to the poster. The old resolver always mixed in the
+ * fixed product blue, so yellow, red and green artwork all converged on the same blue button.
+ *
+ * Keep the sampled hue intact and choose the ink by measured contrast. This lets bright posters
+ * use a bright key with dark content and dark posters use a dark key with white content, without
+ * repainting the artwork or depending on the app/system theme.
+ */
+internal fun actionKeyBrush(accent: Color): Brush {
+    val body = accent
+    val edge = if (primaryActionContentColor(body) == Color.White) Color.Black else Color.White
+    return cssLinearGradient(135f, 0f to lerp(body, edge, 0.08f), 1f to body)
+}
+
+internal fun primaryActionColor(accent: Color): Color = accent.copy(alpha = 1f)
+
+internal fun primaryActionContentColor(accent: Color): Color {
+    val bodyLuminance = primaryActionColor(accent).luminance()
+    val whiteContrast = (1.0f + 0.05f) / (bodyLuminance + 0.05f)
+    val blackContrast = (bodyLuminance + 0.05f) / 0.05f
+    return if (whiteContrast >= blackContrast) Color.White else Color.Black
 }

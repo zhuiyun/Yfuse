@@ -63,6 +63,7 @@ import com.yfuse.core.designsystem.LocalPosterCaptionsVisible
 import com.yfuse.core.designsystem.LocalRouteVisible
 import com.yfuse.core.designsystem.LocalTips
 import com.yfuse.core.designsystem.MediaSharedElementKey
+import com.yfuse.core.designsystem.MediaSizing
 import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.MotionAction
 import com.yfuse.core.designsystem.OrbProgress
@@ -107,7 +108,7 @@ import com.yfuse.core.designsystem.ThemeText as Text
 internal fun posterMinimumWidth(
     fontScale: Float,
     captions: Boolean,
-    base: Dp = 96.dp,
+    base: Dp = MediaSizing.posterGridMinimumWidth,
 ): Dp = if (captions) base * fontScale.coerceIn(1f, 1.5f) else base
 
 /** The gap between two columns. */
@@ -144,7 +145,8 @@ fun LibraryGridScreen(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val minimum = posterMinimumWidth(LocalDensity.current.fontScale, LocalPosterCaptionsVisible.current)
-        val defaultColumns = if (maxWidth in 300.dp..599.dp && minimum == 96.dp) 3 else null
+        val standard = minimum == MediaSizing.posterGridMinimumWidth
+        val defaultColumns = if (maxWidth in 300.dp..599.dp && standard) 3 else null
         LibraryGridContent(component, selectedItemId, defaultColumns)
     }
 }
@@ -567,7 +569,9 @@ private fun LibraryGridContent(
         if (optionsOpen) {
             LibraryGridOptionsDialog(
                 state = state,
-                gridDensity = gridDensity,
+                shownColumns = gridDensity.shownColumns,
+                columnRange = gridDensity.columnRange,
+                onStep = gridDensity::step,
                 onIntent = component.store::accept,
                 onDismiss = { optionsOpen = false },
             )

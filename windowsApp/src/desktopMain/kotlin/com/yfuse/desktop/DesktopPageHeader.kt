@@ -1,13 +1,9 @@
 package com.yfuse.desktop
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,47 +26,34 @@ internal fun DesktopPageHeader(
     loading: Boolean,
     openServers: () -> Unit,
     refresh: () -> Unit,
-    connected: Boolean? = null,
     serverInHero: Boolean = false,
     badges: @Composable RowScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.space.xs)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
-        ) {
-            if (back != null) IconButton(onClick = back) { Icon(AppIcons.ChevronLeft, "返回") }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = AppTypography.section.strong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                if (subtitle.isNotEmpty()) {
-                    Text(subtitle, style = AppTypography.body.regular.copy(fontFeatureSettings = "tnum"), color = palette.sub)
-                }
-            }
-            badges()
-            if (server != null && !serverInHero) {
-                Surface(
-                    onClick = openServers, shape = CircleShape, color = palette.card,
-                    border = BorderStroke(1.dp, palette.border),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = Dimens.space.md, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (connected != null) Box(Modifier.size(7.dp).background(if (connected) Brand.Online else palette.sub2, CircleShape))
-                        Text(
-                            server, Modifier.widthIn(max = 120.dp), style = AppTypography.body.medium,
-                            color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+        if (server == null || !serverInHero || back != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm),
+            ) {
+                if (back != null) IconButton(onClick = back) { Icon(AppIcons.ChevronLeft, "返回") }
+                if (server != null && !serverInHero) {
+                    SettingRow(title, server, icon = AppIcons.Server, onClick = openServers, modifier = Modifier.weight(1f))
+                    GlassToolbarIconButton(AppIcons.Refresh, "刷新媒体库", refresh, enabled = !loading, standalone = true)
+                } else {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = AppTypography.section.strong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                        if (subtitle.isNotEmpty()) {
+                            Text(subtitle, style = AppTypography.body.regular.copy(fontFeatureSettings = "tnum"), color = palette.sub)
+                        }
                     }
                 }
+                badges()
+                if (mark != null) Image(mark, "Yfuse", Modifier.size(34.dp))
             }
-            if (server != null) {
-                IconButton(onClick = refresh, enabled = !loading) { Icon(AppIcons.Refresh, "刷新媒体库") }
-            }
-            if (mark != null) Image(mark, "Yfuse", Modifier.size(34.dp))
+        } else {
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Dimens.space.sm), content = badges)
         }
         // Status strings can be long. Keep the title, back and refresh actions available at 900 dp.
         if (status.isNotBlank()) {

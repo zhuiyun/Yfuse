@@ -119,3 +119,13 @@ data class PlayTarget(
     val itemId: String,
     val startPositionTicks: Long,
 )
+
+fun MediaDetail.displayRatings(): List<MediaRating> =
+    ratings.validRatings().ifEmpty {
+        communityRating
+            ?.let {
+                listOf(
+                    MediaRating(RatingSource.Library, it),
+                ).validRatings()
+            }.orEmpty()
+    }

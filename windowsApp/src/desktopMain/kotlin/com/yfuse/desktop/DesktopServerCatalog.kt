@@ -39,7 +39,6 @@ internal fun DesktopServerCatalog(
     extraActions: @Composable RowScope.() -> Unit = {},
 ) {
     val servers = app.data.servers
-    var filters by remember { mutableStateOf(false) }
     var openLink by remember { mutableStateOf(false) }
     if (openLink) OpenStreamDialog(app) { openLink = false }
     var filter by remember { mutableIntStateOf(0) }
@@ -77,18 +76,19 @@ internal fun DesktopServerCatalog(
         app.openForm = true
     }
 
+    val largeText = desktopServerRows()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            GridCells.Adaptive(238.dp), state = grid, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(end = 12.dp, bottom = 16.dp),
+            if (largeText) GridCells.Fixed(1) else GridCells.Adaptive(
+                168.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+            ), state = grid, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (servers.isEmpty()) {
                 item(key = "connect", span = { GridItemSpan(maxLineSpan) }) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val largeText = LocalAccessibilityOptions.current.largeText ||
-                            androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.2f
                         SourceActionGrid(
                             actions = buildList {
                                 add(SourceAction("添加服务器", "连接 Emby 或 Jellyfin") { app.openForm = true })
@@ -99,13 +99,6 @@ internal fun DesktopServerCatalog(
                             },
                             wide = maxWidth >= 720.dp && !largeText,
                         )
-                    }
-                }
-            } else {
-                item(key = "sources", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassActionPill("筛选与排序", { filters = true }, Modifier.weight(1f), AppIcons.Filter)
-                        extraActions()
                     }
                 }
             }
@@ -127,6 +120,15 @@ internal fun DesktopServerCatalog(
                     onMore = { menu = server.id },
                 )
             }
+            if (servers.isNotEmpty()) {
+                item(key = "sources", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassActionPill("检查连接", app::refreshServers, Modifier.weight(1f), AppIcons.Refresh)
+                        GlassActionPill("打开链接", { openLink = true }, Modifier.weight(1f), AppIcons.Play)
+                        extraActions()
+                    }
+                }
+            }
         }
         VerticalScrollbar(rememberScrollbarAdapter(grid), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
@@ -135,12 +137,12 @@ internal fun DesktopServerCatalog(
             dismiss = { app.openForm = false }, signingIn = signingIn != null,
             message = app.serverFormMessage)
     }
-    if (filters) {
-        GlassDialog(onDismiss = { filters = false }) {
-            OverlayHeader(title = "筛选与排序", onClose = { filters = false })
+    if (app.openServerFilters) {
+        GlassDialog(onDismiss = { app.openServerFilters = false }) {
+            OverlayHeader(title = "筛选与排序", onClose = { app.openServerFilters = false })
             SettingSegmentControl(listOf("全部", "已连接", "需要登录"), filter, true) { filter = it }
             SwitchRow("按名称排序", alphabetical) { alphabetical = it }
-            GlassActionPill("完成", { filters = false }, Modifier.fillMaxWidth(), prominent = true)
+            GlassActionPill("完成", { app.openServerFilters = false }, Modifier.fillMaxWidth(), prominent = true)
         }
     }
     servers.firstOrNull { it.id == menu }?.let { server ->

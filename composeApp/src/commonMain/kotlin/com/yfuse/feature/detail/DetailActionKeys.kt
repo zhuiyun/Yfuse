@@ -5,17 +5,6 @@ import com.yfuse.core.model.capabilities
 import com.yfuse.core.offline.DownloadStatus
 import com.yfuse.core.offline.OfflineMedia
 
-/** The ids of the page's own keys, for a key from elsewhere to be placed beside one of them. */
-internal object DetailActionKeyIds {
-    const val FAVORITE = "favorite"
-    const val WATCH_LATER = "watchLater"
-    const val PLAYED = "played"
-    const val DOWNLOAD = "download"
-
-    /** 预告片, last in the row: see DetailTrailers. */
-    const val TRAILER = "trailer"
-}
-
 /**
  * What decides which keys stand under 播放 and how each reads. A key with nothing to do is left out
  * rather than shown dead: with no server to write to (an offline copy, an external item) there is no

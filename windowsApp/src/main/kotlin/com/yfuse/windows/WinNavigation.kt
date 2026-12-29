@@ -1,17 +1,10 @@
 package com.yfuse.windows
 
 import com.yfuse.desktop.DesktopPageHeader
-import com.yfuse.desktop.ServerAccess
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.yfuse.core.designsystem.AppTypography
-import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -72,28 +65,30 @@ internal fun NavigationDock(app: WinController, backdrop: BackdropState) {
 @Composable
 internal fun PageHeader(app: WinController, mark: androidx.compose.ui.graphics.ImageBitmap, page: Tab, divided: Boolean) {
     val srv = app.data.active.takeIf { page == Tab.Library }
-    val shelf = app.library.destination.takeIf { page == Tab.Library }
     DesktopPageHeader(
-        title = shelf?.title ?: page.label,
+        title = page.label,
         subtitle = when (page) {
             Tab.History -> "${app.data.history.size} 部作品 · 最近观看优先"
-            Tab.Library -> if (shelf == null) srv?.counts().orEmpty() else ""
             Tab.Discover -> "来自最近入库与个人片单"
             else -> ""
         },
         status = if (page in setOf(Tab.Library, Tab.Servers)) app.status else "",
         mark = mark.takeIf { page == Tab.Discover },
-        back = if ((app.previous.isEmpty() || page != app.tab) && shelf == null) null else app::back,
-        connected = srv?.let { app.accessFor(it) == ServerAccess.Available },
-        server = srv?.name?.takeUnless { divided },
-        serverInHero = shelf == null && app.library.heroActionsVisible,
+        back = if (app.previous.isEmpty() || page != app.tab || (page == Tab.Library && divided)) null else app::back,
+        server = srv?.name,
+        serverInHero = app.library.heroActionsVisible,
         loading = app.loading,
         openServers = { app.navigate(Tab.Servers) },
         refresh = { app.refresh(); app.sync() },
     ) {
+        if (page == Tab.History && app.data.history.isEmpty() && (app.data.active != null || app.data.ducklogEnabled)) {
+            com.yfuse.core.designsystem.GlassToolbarIconButton(
+                AppIcons.Refresh, "同步观看记录", { app.refresh(); app.sync() }, enabled = !app.loading, standalone = true,
+            )
+        }
         if (page == Tab.Servers && app.data.servers.isNotEmpty()) {
             com.yfuse.core.designsystem.GlassToolbarCluster {
-                com.yfuse.core.designsystem.GlassToolbarIconButton(AppIcons.Refresh, "检查已有授权的服务器", app::refreshServers)
+                com.yfuse.core.designsystem.GlassToolbarIconButton(AppIcons.Filter, "筛选与排序", { app.openServerFilters = true })
                 com.yfuse.core.designsystem.GlassToolbarIconButton(
                     AppIcons.Add,
                     "添加服务器",
@@ -134,9 +129,6 @@ internal fun Watching(app: WinController) {
             onOpenCalendar = { app.navigate(Tab.Calendar) },
         )
         if (app.data.history.isEmpty()) {
-            if (app.data.active != null || app.data.ducklogEnabled) Row {
-                TextButton(onClick = { app.refresh(); app.sync() }) { Text("同步观看记录") }
-            }
             com.yfuse.core.designsystem.PageHint(
                 title = "还没有播放记录",
                 text = "播放过的影片会出现在这里。",
@@ -158,35 +150,9 @@ internal fun Watching(app: WinController) {
 
 @Composable
 internal fun Showcase(app: WinController) {
-    val data = app.data
-    val latest = app.items
-    val rails = if (app.tab == Tab.Home) {
-        listOf("继续观看" to data.recent().filterNot { it.completed }.map { it.item() },
-            "我的收藏" to data.favorites, "想看" to data.watchlist, "最近入库" to latest)
-    } else {
-        val pool = (latest + data.favorites + data.watchlist).distinctBy { it.key }
-        listOf("电影" to pool.filterNot { it.isSeries || it.isEpisode }, "剧集" to pool.filter { it.isSeries || it.isEpisode })
-    }
-    val slides = rails.flatMap { it.second }.distinctBy { it.key }.take(6)
-    if (slides.isEmpty()) {
-        EmptyPanel(app, AppIcons.TabHome, "还没有可展示的作品", "连接服务器或添加片单后，在这里浏览作品。")
-        return
-    }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (app.showFeature) item { Feature(app, slides) }
-        rails.filter { it.second.isNotEmpty() }.forEach { (title, media) ->
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.yfuse.core.designsystem.SectionHeader(title)
-                    val row = rememberLazyListState()
-                    LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(media, key = { it.key }) { entry ->
-                            Box(Modifier.width(app.posterWidth.dp)) { MediaTile(app, entry) }
-                        }
-                    }
-                    HorizontalScrollbar(rememberScrollbarAdapter(row), Modifier.fillMaxWidth().height(9.dp))
-                }
-            }
-        }
-    }
+    com.yfuse.desktop.DesktopShowcase(
+        app,
+        feature = { slides -> Feature(app, slides) },
+        empty = { EmptyPanel(app, AppIcons.TabHome, "还没有可展示的作品", "连接服务器或添加片单后，在这里浏览作品。") },
+    )
 }

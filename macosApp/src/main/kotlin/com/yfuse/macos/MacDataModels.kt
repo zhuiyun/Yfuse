@@ -55,6 +55,8 @@ data class MacMediaItem(
     val creditsStart: Long? = null,
     val rating: Double? = null,
     val unplayed: Int? = null,
+    val hasBackdrop: Boolean = false,
+    val genres: List<String> = emptyList(),
 ) {
     val key get() = "$serverId:$id"
     val isEpisode get() = type == "Episode"
@@ -126,7 +128,7 @@ data class MacAppearance(
     val showFeature: Boolean = true,
     val wallpaper: String? = null,
     val motionTheme: String = "Classic",
-    val posterNames: Boolean = true,
+    val posterNames: Boolean = false,
     val posterRatingBadge: Boolean = true,
     val posterWatchedBadge: Boolean = true,
 )
@@ -153,6 +155,9 @@ data class MacAppSnapshot(
     val spatialAudioOutput: Boolean = true,
     val viewingSessions: List<com.yfuse.core.personal.LocalViewingSession> = emptyList(),
     val appearance: MacAppearance = MacAppearance(),
+    val homeShelfOrder: List<String> = emptyList(),
+    val hiddenHomeShelves: Set<String> = emptySet(),
+    val homePage: String = "all",
 ) {
     val active get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
 

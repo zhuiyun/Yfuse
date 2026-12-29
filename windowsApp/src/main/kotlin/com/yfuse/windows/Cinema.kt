@@ -1,5 +1,9 @@
 package com.yfuse.windows
 
+import com.yfuse.core.designsystem.AppShapes
+import com.yfuse.core.designsystem.posterPlaceholderBrush
+import com.yfuse.core.designsystem.PosterBadgeConfig
+import com.yfuse.core.designsystem.PosterOverlay
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import androidx.compose.animation.Crossfade
@@ -431,37 +435,41 @@ internal fun RecentCard(app: WinController, entry: WinHistoryEntry) {
 }
 
 @Composable
-internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Unit)? = null) {
+internal fun MediaTile(
+    app: WinController,
+    item: WinMediaItem,
+    showRating: Boolean = true,
+    open: (() -> Unit)? = null,
+    remove: (() -> Unit)? = null,
+) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val reduced = app.accessibility.reduceMotion
-    val palette = LocalPalette.current
-    val dark = palette.text.red > 0.5f
     val scale by animateFloatAsState(if (hovered && !reduced) 1.028f else 1f, tween(140))
     val overlayAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 90 else 140))
-    // Neutral image outline (better-ui): pure white on dark, pure black on light — zero accent fringe.
-    val neutralOutline = if (dark) {
-        Color.White.copy(alpha = if (hovered) 0.42f else 0.12f)
-    } else {
-        Color.Black.copy(alpha = if (hovered) 0.24f else 0.10f)
-    }
+    val hoverBorder = if (hovered) LocalPalette.current.text.copy(alpha = .32f) else Color.Transparent
 
     Column(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(AppShapes.thumb)
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon.Hand)
-            .pressable(focusShape = RoundedCornerShape(14.dp), onClickLabel = "查看 ${item.title} 的详情") { app.show(item) },
+            .pressable(
+                focusShape = AppShapes.thumb,
+                onClickLabel = if (open == null) "查看 ${item.title} 的详情" else "打开 ${item.title}",
+                onClick = open ?: { app.show(item) },
+            ),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, neutralOutline, RoundedCornerShape(12.dp)),
+                .clip(AppShapes.thumb)
+                .background(posterPlaceholderBrush())
+                .border(1.dp, hoverBorder, AppShapes.thumb),
         ) {
-            Poster(app, item, Modifier.fillMaxSize(), radius = 12)
+            Poster(app, item, Modifier.fillMaxSize(), radius = 0)
             if (overlayAlpha > 0.01f) {
                 Box(
                     Modifier
@@ -482,36 +490,11 @@ internal fun MediaTile(app: WinController, item: WinMediaItem, remove: (() -> Un
                     }
                 }
             }
-            if (app.posterRatingBadge && item.rating != null) {
-                Text(
-                    "%.1f".format(java.util.Locale.ROOT, item.rating),
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .clip(CircleShape).background(PlayerSurfaceColors.Scrim.copy(alpha = 0.82f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = com.yfuse.core.designsystem.AppTypography.caption.strong.copy(fontFeatureSettings = "tnum"),
-                    color = Color.White,
-                )
-            }
-            if (app.posterWatchedBadge && (item.played || item.unplayed != null)) {
-                Row(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .background(PlayerSurfaceColors.Scrim.copy(alpha = 0.78f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (item.played) Icon(AppIcons.Check, null, Modifier.size(11.dp), tint = Brand.Online)
-                    Text(
-                        if (item.played) "已看" else item.unplayed.toString(),
-                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                    )
-                }
-            }
+            val displayed = app.library.withPlayed(item)
+            PosterOverlay(
+                PosterBadgeConfig(showRating && app.posterRatingBadge, showRating && app.posterWatchedBadge),
+                displayed.rating, displayed.played, displayed.unplayed,
+            )
         }
         if (app.posterNames) {
             Text(

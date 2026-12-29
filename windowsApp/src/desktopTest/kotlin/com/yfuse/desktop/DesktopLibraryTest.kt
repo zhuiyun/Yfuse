@@ -1,5 +1,8 @@
 package com.yfuse.desktop
 
+import com.yfuse.core.model.LibrarySort
+import com.yfuse.core.model.LibraryResolution
+
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -32,6 +35,7 @@ internal abstract class DesktopLibraryTest {
     private val directory = """{"Items":[{"Id":"films","Name":"华语电影"},{"Id":"series","Name":"电视剧"},
         {"Id":"films","Name":"重复"},{"Id":"docs","Name":"纪录片"},{"Id":"../bad","Name":"无效"}]}"""
     private val paths = CopyOnWriteArrayList<String>()
+    private val writes = CopyOnWriteArrayList<String>()
     private fun client() = DesktopEmbyClient(HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
         assertEquals("media.invalid", request.url.host)
@@ -41,6 +45,15 @@ internal abstract class DesktopLibraryTest {
         val query = request.url.parameters
         when (path) {
             "/Users/viewer/Views" -> respond(directory)
+            "/Users/viewer/PlayedItems/item-films-0" -> {
+                writes += request.method.value
+                respond("", HttpStatusCode.NoContent)
+            }
+            "/Users/viewer/Items/item-films-0" -> respond("""{"Id":"item-films-0","Name":"星际信号0","Type":"Movie",
+                "ProductionYear":2026,"RunTimeTicks":54000000000,"CommunityRating":8.5,"Genres":["科幻","剧情"],
+                "Overview":"在寂静的夜色中，列车接收到一段来自远方的信号。"}""")
+            "/Tags" -> respond("""{"Items":[{"Name":"家庭"},{"Name":"家庭"}]}""")
+            "/Items/Filters" -> respond("""{"Tags":["独家","独家"]}""")
             "/Genres" -> {
                 assertEquals("films", query["ParentId"])
                 respond("""{"Items":[{"Name":"科幻"},{"Name":"剧情"},{"Name":"科幻"}]}""")
@@ -61,7 +74,9 @@ internal abstract class DesktopLibraryTest {
                 }
                 val id = "item-${parent ?: "all"}-$offset"
                 val total = if (query["Limit"] == "12") 56 else 2
-                respond("""{"Items":[{"Id":"$id","Name":"$name$offset","CommunityRating":8.5,"ProductionYear":2026}],
+                val extra = if (parent == "films" && query["Genres"] == null && query["Limit"] != "12" && offset == 0)
+                    """,{"Id":"another","Name":"蓝色港口","Type":"Movie","CommunityRating":8.2}""" else ""
+                respond("""{"Items":[{"Id":"$id","Name":"$name$offset","Type":"Movie","CommunityRating":8.5,"ProductionYear":2026}$extra],
                     "TotalRecordCount":$total}""")
             }
             else -> error("Unexpected endpoint $path")
@@ -73,19 +88,85 @@ internal abstract class DesktopLibraryTest {
         client().use { api ->
             val shelf = Shelf("华语电影", ShelfKind.Library, "films")
             assertEquals(listOf("科幻", "剧情"), api.genres(server, "films"))
-            val page = api.shelfPage(server, shelf, pageSize, "科幻", LibraryOrder.Name)
+            val page = api.shelfPage(server, shelf, pageSize, ShelfQuery(sort = LibrarySort.Name, genre = "科幻"))
             assertEquals(8.5, page.items.single().rating)
             assertEquals("星际信号$pageSize", page.items.single().title)
             val url = paths.last()
             for (part in listOf("StartIndex=$pageSize", "ParentId=films", "SortBy=SortName", "SortOrder=Ascending", "Genres=")) {
                 assertTrue(part in url, url)
             }
-            val list = api.shelfPage(server, Shelf("播放列表", ShelfKind.Playlists), 0, null, LibraryOrder.Name).items.single()
+            assertEquals(listOf("家庭"), api.tags(server, "films"))
+            assertEquals(listOf("独家"), api.tags(server.copy(serverKind = "Jellyfin"), "films"))
+            api.shelfPage(server, shelf, pageSize, ShelfQuery(LibrarySort.Year, tag = "家庭",
+                resolution = LibraryResolution.FourK, unplayedOnly = true))
+            for (part in listOf("StartIndex=$pageSize", "ParentId=films", "SortBy=ProductionYear", "Tags=", "MinWidth=2560", "IsHD=true", "IsPlayed=false")) {
+                assertTrue(part in paths.last(), paths.last())
+            }
+            assertFalse("Genres=" in paths.last())
+            val list = api.shelfPage(server, Shelf("播放列表", ShelfKind.Playlists), 0, ShelfQuery(sort = LibrarySort.Name)).items.single()
             assertEquals("family", list.id)
-            val item = api.shelfPage(server, Shelf(list.title, ShelfKind.Playlist, list.id), 0, null, LibraryOrder.Name)
+            val item = api.shelfPage(server, Shelf(list.title, ShelfKind.Playlist, list.id), 0, ShelfQuery(sort = LibrarySort.Name))
             assertEquals("片单影片", item.items.single().title)
             assertTrue("UserId=viewer" in paths.last())
         }
+    }
+
+    @Test
+    fun watchedWriteCannotMoveToAnotherAccountOrEraseHistoryOnError(): Unit = runBlocking(Dispatchers.Swing) {
+        val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
+        val gate = CompletableDeferred<Unit>()
+        val paths = CopyOnWriteArrayList<String>()
+        val api = DesktopEmbyClient(HttpClient(MockEngine { request ->
+            assertEquals("media.invalid", request.url.host)
+            paths += request.url.encodedPath
+            gate.await()
+            respond("", if (paths.size == 1) HttpStatusCode.NoContent else HttpStatusCode.Forbidden)
+        }))
+        val app = DesktopController(scope, smoke = true, emby = api)
+        try {
+            val movie = DesktopMediaItem("movie", server.id, "夜班列车")
+            app.ready = true
+            app.change { it.copy(servers = listOf(server), activeServerId = server.id) }
+            app.detail = movie
+            app.setPlayed(movie.copy(serverId = "other"), true)
+            app.setPlayed(movie.copy(type = "Series"), true)
+            app.setPlayed(movie, true)
+            app.setPlayed(movie, true)
+            withTimeout(3000) { while (paths.isEmpty()) delay(10) }
+            assertEquals(listOf("/Users/viewer/PlayedItems/movie"), paths.toList())
+            app.change { it.copy(servers = listOf(server.copy(userId = "new", accessToken = "new-token"))) }
+            gate.complete(Unit)
+            withTimeout(3000) { while (app.pending.isNotEmpty()) delay(10) }
+            assertEquals(movie, app.detail)
+            assertTrue(app.data.history.isEmpty())
+            val prior = DesktopHistoryEntry(movie.id, server.id, movie.title, completed = true)
+            app.change { it.copy(history = listOf(prior)) }
+            app.setPlayed(movie, false)
+            withTimeout(3000) { while (app.pending.isNotEmpty()) delay(10) }
+            assertEquals("/Users/new/PlayedItems/movie", paths.last())
+            assertEquals(listOf(prior), app.data.history)
+            assertTrue(app.data.hiddenHistory.isEmpty())
+        } finally {
+            gate.complete(Unit)
+            app.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun heroUsesOnlyDistinctCurrentServerBackdropsAcrossLibraries() {
+        val first = DesktopMediaItem("first", "a", "第一部", hasBackdrop = true)
+        val second = first.copy(id = "second")
+        val third = first.copy(id = "third")
+        val empty = first.copy(id = "empty", hasBackdrop = false)
+        val rails = listOf(
+            LibrarySection("movies", "电影", listOf(empty, first, third)),
+            LibrarySection("shows", "剧集", listOf(second, first)),
+        )
+        assertEquals(listOf(first, second, third), librarySlides(listOf(first, empty), rails, "a"))
+        assertTrue(librarySlides(listOf(empty), emptyList(), "a").isEmpty())
+        assertTrue(librarySlides(listOf(first), rails, "b").isEmpty())
+        assertTrue(librarySlides(listOf(first), rails, null).isEmpty())
     }
 
     @Test
@@ -140,8 +221,9 @@ internal abstract class DesktopLibraryTest {
             app.ready = true
             app.status = ""
             app.themeMode = if (width == 900) ThemeMode.Light else ThemeMode.Dark
+            app.posterNames = true
             val missing = server.copy(id = "missing", name = "另一台服务器", accessToken = "")
-            val sample = DesktopMediaItem("feature", server.id, "夜班列车", year = 2026, overview = "沿海岸线行驶的最后一班列车。")
+            val sample = DesktopMediaItem("feature", server.id, "夜班列车", year = 2026, overview = "沿海岸线行驶的最后一班列车。", hasBackdrop = true)
             app.change { it.copy(servers = listOf(server, missing), activeServerId = server.id,
                 favorites = listOf(sample), watchlist = listOf(sample)) }
             app.items = listOf(sample)
@@ -170,7 +252,8 @@ internal abstract class DesktopLibraryTest {
                     .firstOrNull { node ->
                         node.boundsInRoot.height > 0 && node.boundsInRoot.width > 0 && (
                             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
-                            node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+                            node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+                            node.config.getOrNull(SemanticsProperties.TestTag) == label
                         )
                     }
                 suspend fun click(label: String) {
@@ -229,6 +312,7 @@ internal abstract class DesktopLibraryTest {
                 assertEquals(ShelfKind.Playlists, app.library.destination?.kind)
                 click("返回")
                 assertNull(app.library.destination)
+                if (width == 900) assertNotNull(find("上一组分类"))
                 if (find("上一组分类") != null) click("上一组分类")
                 assertNotNull(find("我的收藏"))
                 assertNotNull(find("稍后观看"))
@@ -236,11 +320,46 @@ internal abstract class DesktopLibraryTest {
                 click("华语电影")
                 assertEquals("films", app.library.destination?.id)
                 capture("library-grid")
+                val rootChip = find("家庭影院")
+                if (width == 1280) {
+                    assertTrue(assertNotNull(rootChip).boundsInRoot.right < width * .49f)
+                    assertTrue(assertNotNull(find("打开列表选项")).boundsInRoot.left > width * .5f)
+                } else {
+                    assertNull(rootChip)
+                }
+                click("抽片")
+                assertNotNull(find("片荒抽卡"))
+                capture("library-picker")
+                click("关闭")
+                click("打开列表选项")
+                assertNotNull(find("列表选项"))
+                capture("library-options")
                 click("科幻")
+                click("关闭")
                 assertNotNull(find("星际信号0"))
+                click("默认排序")
                 click("名称")
                 assertTrue(paths.any { "Genres=" in it && "SortBy=SortName" in it && "ParentId=films" in it })
                 capture("library-filter")
+                val requests = paths.count { "SortBy=SortName" in it && "ParentId=films" in it }
+                click("星际信号0")
+                assertEquals("item-films-0", app.detail?.id)
+                assertEquals(listOf("科幻", "剧情"), app.detail?.genres)
+                assertNotNull(find("已看"))
+                capture("library-movie")
+                click("已看")
+                assertEquals(true, app.detail?.played)
+                assertEquals(true, app.data.history.firstOrNull { it.key == app.detail?.key }?.completed)
+                assertTrue(app.data.viewingSessions.isEmpty())
+                click("已看")
+                assertEquals(false, app.detail?.played)
+                assertTrue(app.data.history.none { it.key == app.detail?.key })
+                assertEquals(listOf("POST", "DELETE"), writes.takeLast(2))
+                click("detail-back")
+                assertNull(app.detail)
+                assertNotNull(find("星际信号0"))
+                assertNotNull(find("名称"))
+                assertEquals(requests, paths.count { "SortBy=SortName" in it && "ParentId=films" in it })
                 click("返回")
                 assertNull(app.library.destination)
                 click("我的收藏")
@@ -272,6 +391,27 @@ internal abstract class DesktopLibraryTest {
                 click("完成")
                 assertNull(find("家庭影院"))
                 assertNotNull(find("另一台服务器"))
+                app.navigate(DesktopTab.Home, root = true)
+                frame(10)
+                assertNotNull(find("我的首页"))
+                click("编辑首页")
+                assertNotNull(find("调整推荐栏目"))
+                capture("home-editor")
+                click("关闭")
+                click("切换页面")
+                capture("home-pages")
+                click("剧集")
+                assertEquals("shows", app.data.homePage)
+                click("切换页面")
+                click("我的首页")
+                assertEquals("all", app.data.homePage)
+                if (width == 1280) {
+                    app.show(sample.copy(id = "item-films-0", hasBackdrop = false))
+                    frame(12)
+                    click("科幻")
+                    assertEquals(DesktopTab.Search, app.tab)
+                    assertTrue(paths.last { "IncludeItemTypes" in it }.let { "Genres=" in it && "SearchTerm=" !in it })
+                }
             } finally {
                 scene.close()
                 assertTrue(app.shutdown())

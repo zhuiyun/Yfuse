@@ -58,6 +58,7 @@ internal fun LibraryHeroToolbar(
     onToggleServerMenu: () -> Unit,
     onServerAnchorChanged: (Rect) -> Unit = {},
     favoriteEnabled: Boolean = true,
+    extraAction: @Composable () -> Unit = {},
 ) {
     Row(
         Modifier
@@ -104,36 +105,42 @@ internal fun LibraryHeroToolbar(
             )
         }
 
-        Box(
-            Modifier
-                .pressableTarget(
-                    CircleShape,
-                    enabled = favoriteEnabled,
-                    onClickLabel = if (favorite) "取消收藏" else "收藏",
-                    onClick = onToggleFavorite,
-                ).size(38.dp)
-                .shadow(GlassLift.control, CircleShape)
-                .glassControlSurface(
-                    GlassSurfaceRole.Clear,
-                    CircleShape,
-                    artworkBackdrop,
-                    darkSurface = true,
-                ),
-            contentAlignment = Alignment.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                if (favorite) AppIcons.StarFilled else AppIcons.Star,
-                contentDescription = null,
-                tint =
-                    if (favorite) {
-                        LocalPalette.current.error
-                    } else {
-                        Color.White.copy(
-                            alpha = 0.90f,
-                        )
-                    },
-                modifier = Modifier.size(18.dp),
-            )
+            extraAction()
+            Box(
+                Modifier
+                    .pressableTarget(
+                        CircleShape,
+                        enabled = favoriteEnabled,
+                        onClickLabel = if (favorite) "取消收藏" else "收藏",
+                        onClick = onToggleFavorite,
+                    ).size(38.dp)
+                    .shadow(GlassLift.control, CircleShape)
+                    .glassControlSurface(
+                        GlassSurfaceRole.Clear,
+                        CircleShape,
+                        artworkBackdrop,
+                        darkSurface = true,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (favorite) AppIcons.StarFilled else AppIcons.Star,
+                    contentDescription = null,
+                    tint =
+                        if (favorite) {
+                            LocalPalette.current.error
+                        } else {
+                            Color.White.copy(
+                                alpha = 0.90f,
+                            )
+                        },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

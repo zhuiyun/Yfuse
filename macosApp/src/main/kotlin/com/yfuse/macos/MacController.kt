@@ -144,6 +144,7 @@ internal class MacController(
         set(value) { appearance = appearance.copy(posterWatchedBadge = value) }
     var serverFormMessage by mutableStateOf("")
     var openForm by mutableStateOf(false)
+    var openServerFilters by mutableStateOf(false)
     var previous by mutableStateOf<List<Tab>>(emptyList())
         private set
 
@@ -154,6 +155,7 @@ internal class MacController(
         if (dest == Tab.Library && root) library.open(null)
         previous = nextTrail(previous, tab, dest, root)
         openForm = add
+        openServerFilters = false
         tab = dest
         when (dest) {
             Tab.Calendar -> loadCalendar()

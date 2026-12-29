@@ -17,6 +17,17 @@ import com.yfuse.feature.profile.SettingSegmentRow
 
 internal val posterSizes = listOf(125, 151, 188)
 
+// Retain persisted desktop size choices as a scale around the shared standard size.
+internal val DesktopController.posterRailWidth
+    get() = com.yfuse.core.designsystem.MediaSizing.posterRailWidth * (posterWidth / posterSizes[1].toFloat())
+
+@Composable
+internal fun DesktopController.gridPosterWidth(): androidx.compose.ui.unit.Dp {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val captions = if (posterNames) fontScale.coerceIn(1f, 1.5f) else 1f
+    return com.yfuse.core.designsystem.MediaSizing.posterGridMinimumWidth * (posterWidth / posterSizes[1].toFloat()) * captions
+}
+
 @Composable
 internal fun DesktopAppearancePane(app: DesktopController) {
     val scroll = rememberScrollState()

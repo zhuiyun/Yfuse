@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import com.yfuse.app.floatingNavigationContentInset
@@ -73,26 +72,6 @@ import com.yfuse.core.util.rememberShareHandler
 import com.yfuse.feature.profile.AddServerDialog
 import kotlinx.coroutines.delay
 import com.yfuse.core.designsystem.ThemeText as Text
-
-/** The header and results share one edge, including when a large font switches cards to rows. */
-internal fun serverPageInset(
-    width: Dp,
-    rows: Boolean,
-    minimum: Dp,
-): Dp {
-    val readableWidth = if (rows) 760.dp else 1180.dp
-    val gutter =
-        if (width >= 840.dp) {
-            32.dp
-        } else if (width >= 600.dp) {
-            24.dp
-        } else {
-            minimum
-        }
-    return maxOf(minimum, gutter, (width - readableWidth) / 2)
-}
-
-internal const val SERVER_LARGE_TEXT_SCALE = 1.3f
 
 /** How often 「上次观看」 re-reads the clock, so 「刚刚看过」 becomes 「1 分钟前」 on its own. */
 private const val AGE_TICK_MS = 30_000L

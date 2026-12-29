@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yfuse.app.floatingNavigationContentInset
 import com.yfuse.core.data.ThemePreferences
@@ -39,8 +37,6 @@ import com.yfuse.core.designsystem.AppShapes
 import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.SkeletonBlock
-import com.yfuse.core.designsystem.ThemeIcon
-import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.model.TmdbItem
 import com.yfuse.core.widget.WidgetDatabase
 import com.yfuse.core.widget.WidgetPage
@@ -100,44 +96,16 @@ fun CustomHomeScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val horizontalPadding = widgetHomeHorizontalPadding(maxWidth)
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = horizontalPadding, top = 12.dp, end = horizontalPadding, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(
-                        Modifier.defaultMinSize(minHeight = 48.dp).pressable(
-                            enabled =
-                                page != null && database.pages.count { !it.hidden } > 1,
-                            onClick = { choosing = true },
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            page?.title ?: "我的首页",
-                            Modifier.weight(1f, fill = false),
-                            color = palette.text,
-                            style = AppTypography.hero.strong,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (page != null &&
-                            database.pages.count { !it.hidden } > 1
-                        ) {
-                            ThemeIcon(
-                                AppIcons.ChevronDown,
-                                "切换页面",
-                                modifier = Modifier.padding(start = 8.dp).size(18.dp),
-                                tint = palette.sub2,
-                            )
-                        }
-                    }
-                }
-                WidgetHomeAction(AppIcons.Edit, "编辑首页", { manager = true }, label = "编辑")
-            }
+            WidgetPageHeader(
+                title = page?.title ?: "我的首页",
+                canChoose = page != null && database.pages.count { !it.hidden } > 1,
+                onChoose = { choosing = true },
+                onEdit = { manager = true },
+                modifier =
+                    Modifier
+                        .statusBarsPadding()
+                        .padding(start = horizontalPadding, top = 12.dp, end = horizontalPadding),
+            )
             if (page == null) {
                 LazyColumn(
                     Modifier
