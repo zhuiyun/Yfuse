@@ -116,6 +116,9 @@ internal fun embyRequestDispatcher(): Dispatcher =
 actual fun embyHttpEngine(): HttpClientEngine =
     OkHttp.create {
         config {
+            // Let Ktor alone govern redirects, including the no-redirect password client.
+            followRedirects(false)
+            followSslRedirects(false)
             val apiDispatcher = embyRequestDispatcher()
             dispatcher(apiDispatcher)
             connectionPool(sharedOriginConnectionPool)

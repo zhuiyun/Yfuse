@@ -90,6 +90,7 @@ internal fun AddServerDialog(
     onAdvanced: ((SavedServer) -> Unit)?,
     onTest: ((SavedServer) -> Unit)?,
     onDismiss: () -> Unit,
+    account: com.yfuse.core.account.AccountRepository? = null,
 ) {
     val sendIntent = rememberServerConnectionIntent(state, onIntent)
     val form = state.form
@@ -584,7 +585,7 @@ internal fun AddServerDialog(
                             placeholder =
                                 when {
                                     state.reauthenticating -> "输入密码重新登录"
-                                    editing -> "留空保持当前登录态"
+                                    editing -> "输入登录密码；只改名称或备注可留空"
                                     else -> "留空表示无密码"
                                 },
                             enabled = !form.submitting,
@@ -598,6 +599,17 @@ internal fun AddServerDialog(
                     }
                 }
             }
+            if (page && !authorizing) {
+                ServerFormButton(
+                    label = "登录并保存",
+                    onClick = { sendIntent(ServersIntent.LoginAndSave) },
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = canSubmit && form.canSubmit,
+                    loading = form.submitting,
+                )
+            }
+            if (account != null) com.yfuse.feature.servers.AccountPasswordControl(account, state, sendIntent)
             if (page && saved != null && onRoutes != null && onAdvanced != null && onTest != null) {
                 Spacer(Modifier.height(4.dp))
                 ServerEditorGroup {

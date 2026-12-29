@@ -44,7 +44,9 @@ data class PublicUserDto(
 data class AuthRequestDto(
     val Username: String,
     val Pw: String,
-)
+) {
+    override fun toString(): String = "AuthRequestDto(<redacted>)"
+}
 
 @Serializable
 data class AuthResultDto(

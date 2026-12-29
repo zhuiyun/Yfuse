@@ -449,6 +449,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     DialogPresence(state.takeIf { it.dialogVisible }) { shown ->
         AddServerDialog(
             state = shown,
+            account = component.account,
             onRoutes = { routesFor = it },
             onAdvanced = {
                 managementFor = it

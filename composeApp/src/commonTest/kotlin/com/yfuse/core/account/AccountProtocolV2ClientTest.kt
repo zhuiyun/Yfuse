@@ -297,6 +297,48 @@ class AccountProtocolV2ClientTest {
         }
 
     @Test
+    fun serverPasswordRoundTripAcrossDevicesConflictOfflineRotationAndDeletion() = runTest {
+        val service = FakeAccountService()
+        val phone = Device(service)
+        val tv = Device(service)
+        val name = "viewer_01"
+        phone.repository.register(name, PASSWORD.toCharArray()).getOrThrow()
+        val owner = service.user(name).id
+        val target = assertNotNull(PasswordTarget.forServer("Emby", "https://emby.example", "emby-user", "viewer"))
+        val first = "synthetic-only-first"
+        val second = "synthetic-only-second"
+        suspend fun Device.edit(action: PasswordAction) = repository.serverPassword(owner, target, action)
+        phone.addServer("synthetic-session")
+        phone.repository.uploadNow().getOrThrow()
+        val old = phone.edit(PasswordAction.Inspect).getOrThrow()
+        assertFalse(old.saved)
+        val saved = phone.edit(PasswordAction.Save(old.version, first)).getOrThrow()
+        tv.repository.login(name, PASSWORD.toCharArray()).getOrThrow()
+        tv.repository.downloadNow().getOrThrow()
+        assertTrue(tv.edit(PasswordAction.Use(saved.version)).getOrThrow().login == first)
+        assertTrue(tv.repository.serverPassword("other", target, PasswordAction.Inspect).isFailure)
+        val changed = tv.edit(PasswordAction.Save(saved.version, second)).getOrThrow()
+        assertTrue(phone.edit(PasswordAction.Delete(saved.version)).isFailure)
+        service.offline = true
+        assertTrue(phone.edit(PasswordAction.Save(changed.version, first)).isFailure)
+        assertTrue(phone.edit(PasswordAction.Use(changed.version)).isFailure)
+        service.offline = false
+        assertEquals(changed.version, service.sync(name).version)
+        service.rejectWrite = true
+        assertTrue(phone.edit(PasswordAction.Save(changed.version, first)).isFailure)
+        service.rejectWrite = false
+        phone.repository.uploadNow().getOrThrow()
+        phone.repository.changePassword(PASSWORD.toCharArray(), NEW_PASSWORD.toCharArray()).getOrThrow()
+        val fresh = Device(service)
+        fresh.repository.login(name, NEW_PASSWORD.toCharArray()).getOrThrow()
+        val rotated = fresh.edit(PasswordAction.Inspect).getOrThrow()
+        assertTrue(fresh.edit(PasswordAction.Use(rotated.version)).getOrThrow().login == second)
+        fresh.edit(PasswordAction.Delete(rotated.version)).getOrThrow()
+        assertFalse(fresh.edit(PasswordAction.Inspect).getOrThrow().saved)
+        assertFalse(service.bodies.any { first in it || second in it })
+    }
+
+    @Test
     fun devices_share_one_vault_and_the_service_never_sees_the_password() =
         runTest {
             val service = FakeAccountService()
@@ -587,6 +629,8 @@ class AccountProtocolV2ClientTest {
         val migrationBatches = mutableListOf<PlaybackRekeyBatch>()
         var migrationId: String? = null
         var failRekey = false
+        var offline = false
+        var rejectWrite = false
         var migrationAvailable = true
         var beforeRekey: (() -> Unit)? = null
         val claimsPasswordFor = mutableSetOf<String>()
@@ -712,6 +756,8 @@ class AccountProtocolV2ClientTest {
             body: String,
         ): HttpResponseData {
             val user = authorized(request) ?: return failure(HttpStatusCode.Unauthorized, "unauthorized")
+            if (offline) return failure(HttpStatusCode.ServiceUnavailable, "unavailable")
+            if (rejectWrite && request.method.value == "PUT") return failure(HttpStatusCode.Conflict, "sync_version_conflict")
             val current = syncByUser[user.id] ?: SyncResponse(version = 0)
             return when (request.method.value) {
                 "GET" -> ok(current)

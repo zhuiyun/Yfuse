@@ -6,6 +6,7 @@ import com.yfuse.core.data.dto.PublicInfoDto
 import com.yfuse.core.data.dto.PublicUserDto
 import com.yfuse.core.logging.AppLog
 import com.yfuse.core.model.MediaServerKind
+import com.yfuse.core.model.SavedServer
 import com.yfuse.core.network.EmbyError
 import com.yfuse.core.network.EmbyErrorException
 import io.ktor.client.HttpClient
@@ -24,6 +25,29 @@ internal class EmbyAuthService(
         embyApiCall("public_users") {
             client.get("${client.resolveMediaServerBaseUrl(baseUrl)}/Users/Public").body()
         }
+
+    /** Never run path discovery or follow a server suggestion with a recovered password. */
+    suspend fun renew(server: SavedServer, password: String): Result<SavedServer> = offUiThread {
+        try {
+            requireNotNull(
+                com.yfuse.core.account.PasswordTarget.forServer(server.kind.name, server.baseUrl, server.userId, server.userName),
+            )
+            val auth = client.config { followRedirects = false }.use { direct ->
+                direct.post("${server.baseUrl.trimEnd('/')}/Users/AuthenticateByName") {
+                    contentType(ContentType.Application.Json)
+                    setBody(AuthRequestDto(Username = server.userName, Pw = password))
+                }.body<AuthResultDto>()
+            }
+            require(auth.AccessToken.isNotBlank())
+            require(auth.User.Id == server.userId && auth.User.Name == server.userName)
+            Result.success(server.copy(accessToken = auth.AccessToken))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Do not retain parser exceptions or response excerpts from an untrusted endpoint.
+            Result.failure(EmbyErrorException(EmbyError.Unknown("登录失败，请检查服务器地址、账号和同步密码")))
+        }
+    }
 
     suspend fun authenticate(
         baseUrl: String,

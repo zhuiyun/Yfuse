@@ -72,6 +72,7 @@ class ServersTabComponent(
             },
         ).create()
 
+    val account = dependencies.account
     val health: ServerHealthMonitor = dependencies.serverHealthMonitor
     val activity: ServerActivityStore = dependencies.serverActivity
     val stats: ServerStatsStore = dependencies.serverStats

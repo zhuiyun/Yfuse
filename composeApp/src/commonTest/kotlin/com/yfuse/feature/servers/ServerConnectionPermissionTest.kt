@@ -29,7 +29,7 @@ class ServerConnectionPermissionTest {
             "http://[fe80::1]",
             "http://[::ffff:192.168.1.2]",
         )) {
-            for (action in listOf(ServersIntent.Submit, ServersIntent.StartQuickConnect)) {
+            for (action in listOf(ServersIntent.Submit, ServersIntent.LoginAndSave, ServersIntent.StartQuickConnect)) {
                 assertEquals(
                     ServersIntent.LocalNetworkPermissionDenied,
                     connectionIntentAfterPermission(action, endpoint, false),
@@ -81,6 +81,7 @@ class ServerConnectionPermissionTest {
     @Test
     fun only_connection_actions_request_permission() {
         assertTrue(ServersIntent.Submit.connectsToServer())
+        assertTrue(ServersIntent.LoginAndSave.connectsToServer())
         assertTrue(ServersIntent.StartQuickConnect.connectsToServer())
         assertTrue(ServersIntent.SelectPlexCloudServer("local").connectsToServer())
         assertFalse(ServersIntent.HostChanged("nas.local").connectsToServer())

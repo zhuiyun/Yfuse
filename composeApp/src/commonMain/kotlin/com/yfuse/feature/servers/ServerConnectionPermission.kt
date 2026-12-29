@@ -48,6 +48,8 @@ internal fun serverUsesLocalNetwork(url: String): Boolean {
 
 internal fun ServersIntent.connectsToServer(): Boolean =
     this == ServersIntent.Submit ||
+        this == ServersIntent.LoginAndSave ||
+        this is ServersIntent.LoginWithPassword ||
         this == ServersIntent.StartQuickConnect ||
         this is ServersIntent.SelectDiscovered ||
         this is ServersIntent.SelectPlexCloudServer ||

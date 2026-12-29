@@ -19,6 +19,7 @@ import com.yfuse.feature.testRegistry
 import com.yfuse.feature.testRepo
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
@@ -58,6 +59,93 @@ class ServersStoreTest {
             nowEpochMs = nowEpochMs,
             onAuthenticated = onAuthenticated,
         ).create()
+
+    @Test
+    fun recoveredLoginRejectsRedirectsAndOtherUsers() = runTest {
+        val saved = SavedServer(
+            id = "sample", baseUrl = "https://media.invalid/base", serverName = "Fixture",
+            userName = "viewer", userId = "u1", accessToken = "synthetic-old", kind = MediaServerKind.Emby,
+        )
+        var requests = 0
+        val repo = testRepo { request ->
+            requests++
+            assertEquals("https://media.invalid/base/Users/AuthenticateByName", request.url.toString())
+            when (requests) {
+                1, 2, 3 -> respond(
+                    "",
+                    listOf(HttpStatusCode.Found, HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)[requests - 1],
+                    io.ktor.http.headersOf("Location", listOf(
+                        "https://media.invalid/other", "http://media.invalid/base", "https://elsewhere.invalid/base",
+                    )[requests - 1]),
+                )
+                4 -> json("""{"AccessToken":"synthetic","User":{"Id":"u2","Name":"viewer"}}""")
+                5 -> json("""{"AccessToken":"synthetic","User":{"Id":"u1","Name":"other"}}""")
+                else -> json("""{"AccessToken":"synthetic","User":{"Id":"u1","Name":"viewer"}}""")
+            }
+        }
+        assertTrue(repo.renewWithPassword(saved.copy(baseUrl = "http://media.invalid"), "fixture").isFailure)
+        assertEquals(0, requests)
+        repeat(5) {
+            assertTrue(repo.renewWithPassword(saved, "fixture").isFailure)
+            assertEquals(it + 1, requests)
+        }
+        assertTrue(repo.renewWithPassword(saved, "fixture").isSuccess)
+    }
+
+    @Test
+    fun recoveredPasswordOnlyRenewsTheSelectedHttpsIdentity() = runTest {
+        for (kind in listOf(MediaServerKind.Emby, MediaServerKind.Jellyfin)) {
+            val registry = ServerRegistry(MapSettings(), TestSecureStore())
+            val server = SavedServer(
+                id = "original-id",
+                baseUrl = "https://media.invalid/emby",
+                serverName = "Library",
+                userId = "u1",
+                userName = "viewer",
+                accessToken = "synthetic-old",
+                kind = kind,
+            )
+            registry.addOrUpdate(server)
+            var posts = 0
+            val synthetic = "synthetic-only-login"
+            val store = store(registry) { request ->
+                if (request.method.value == "POST") {
+                    assertEquals("media.invalid", request.url.host)
+                    assertEquals("https", request.url.protocol.name)
+                    assertEquals("/emby/Users/AuthenticateByName", request.url.encodedPath)
+                    assertTrue(synthetic in request.body.toByteArray().decodeToString())
+                    posts++
+                }
+                authRoutes(request, authBody = """{"AccessToken":"synthetic-new","User":{"Id":"u1","Name":"viewer"}}""")
+            }
+            store.states.first { it.servers.isNotEmpty() }
+            store.accept(ServersIntent.EditServer(server))
+            val ready = store.state
+            val target = requireNotNull(ready.passwordTarget())
+            val intent = ServersIntent.LoginWithPassword(target, synthetic)
+            assertTrue(intent.connectsToServer())
+            assertFalse(synthetic in intent.toString())
+            assertFalse(synthetic in ready.form.copy(password = synthetic).toString())
+            assertNull(ready.copy(form = ready.form.copy(https = false)).passwordTarget())
+            assertNull(ready.copy(form = ready.form.copy(kind = MediaServerKind.Plex)).passwordTarget())
+            assertNull(ready.copy(form = ready.form.copy(username = "another")).passwordTarget())
+            assertNull(ready.copy(form = ready.form.copy(basePath = "/other")).passwordTarget())
+            store.accept(ServersIntent.HostChanged("elsewhere.invalid"))
+            store.accept(intent)
+            assertEquals(0, posts)
+            store.accept(ServersIntent.EditServer(server))
+            store.labels.test {
+                store.accept(intent)
+                assertEquals(ServersLabel.ServerAdded(first = false), awaitItem())
+                cancelAndConsumeRemainingEvents()
+            }
+            assertEquals(1, posts)
+            assertEquals("original-id", registry.defaultServer?.id)
+            assertEquals("synthetic-new", registry.defaultServer?.accessToken)
+            assertTrue(store.state.form.password.isEmpty())
+            store.dispose()
+        }
+    }
 
     @Test
     fun submit_adds_http_server_without_confirmation_and_emits_label() =
@@ -154,6 +242,33 @@ class ServersStoreTest {
                     .single()
                     .serverName,
             )
+            store.dispose()
+        }
+
+    @Test
+    fun explicit_login_with_unchanged_fields_refreshes_instead_of_renaming() =
+        runTest {
+            val registry = testRegistry()
+            val existing = SavedServer(
+                id = SavedServer.idOf("https://host.invalid", "u"),
+                baseUrl = "https://host.invalid",
+                serverName = "Cinema",
+                userId = "u",
+                userName = "viewer",
+                accessToken = "old-fixture",
+            )
+            registry.addOrUpdate(existing)
+            val store = store(registry) { request ->
+                authRoutes(request, authBody = """{"AccessToken":"new-fixture","User":{"Id":"u","Name":"viewer"}}""")
+            }
+            store.states.first { it.servers.isNotEmpty() }
+            store.accept(ServersIntent.EditServer(existing))
+            store.labels.test {
+                store.accept(ServersIntent.LoginAndSave)
+                assertEquals(ServersLabel.ServerAdded(first = false), awaitItem())
+                cancelAndConsumeRemainingEvents()
+            }
+            assertEquals("new-fixture", registry.defaultServer?.accessToken)
             store.dispose()
         }
 

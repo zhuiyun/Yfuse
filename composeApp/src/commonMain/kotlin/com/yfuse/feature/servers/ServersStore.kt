@@ -90,6 +90,8 @@ data class LoginForm(
     private val hasValidEndpoint: Boolean
         get() = hasValidAddress && validateEmbyServerEndpoint(url, httpRiskAccepted).allowed
 
+    override fun toString(): String = "LoginForm(<redacted>)"
+
     val canSubmit: Boolean
         get() = !submitting && hasCredentials && hasValidEndpoint
 }
@@ -264,7 +266,9 @@ sealed interface ServersIntent {
 
     data class PasswordChanged(
         val value: String,
-    ) : ServersIntent
+    ) : ServersIntent {
+        override fun toString(): String = "PasswordChanged(<redacted>)"
+    }
 
     data class HttpRiskAcceptedChanged(
         val accepted: Boolean,
@@ -290,7 +294,11 @@ sealed interface ServersIntent {
         val id: String,
     ) : ServersIntent
 
+    class LoginWithPassword(val target: com.yfuse.core.account.PasswordTarget, val secret: String) : ServersIntent
+
     data object Submit : ServersIntent
+
+    data object LoginAndSave : ServersIntent
 
     /**
      * 用手机登录: a session a phone of the same account handed this device. It is checked with its
@@ -415,7 +423,9 @@ private sealed interface Msg {
 
     data class Password(
         val v: String,
-    ) : Msg
+    ) : Msg {
+        override fun toString(): String = "Password(<redacted>)"
+    }
 
     data class HttpRiskAccepted(
         val accepted: Boolean,
@@ -604,7 +614,10 @@ class ServersStoreFactory(
                     dispatch(Msg.PlexHomePin(intent.value.filter(Char::isDigit).take(4)))
                 is ServersIntent.SelectPlexHomeUser -> selectPlexHomeUser(intent.id)
                 is ServersIntent.SelectPlexCloudServer -> selectPlexCloudServer(intent.id)
+                is ServersIntent.LoginWithPassword ->
+                    if (state().passwordTarget() == intent.target) submit(intent.secret)
                 ServersIntent.Submit -> submit()
+                ServersIntent.LoginAndSave -> submit(forceLogin = true)
                 is ServersIntent.SignInWithSession -> signInWithSession(intent)
                 ServersIntent.Scan -> scan()
                 ServersIntent.LocalNetworkPermissionDenied -> {
@@ -1168,7 +1181,7 @@ class ServersStoreFactory(
             )
         }
 
-        private fun submit() {
+        private fun submit(secret: String? = null, forceLogin: Boolean = false) {
             val form = state().form
             if (form.submitting) return
             val endpoint = validateEmbyServerEndpoint(form.url, form.httpRiskAccepted)
@@ -1180,9 +1193,10 @@ class ServersStoreFactory(
             // Not when signing in again: the kept token is the one the server refused. Decided
             // before the credential check, which a Plex server's empty token field always failed.
             val renameOnly =
-                existing != null &&
+                !forceLogin &&
+                    existing != null &&
                     endpoint.allowed &&
-                    form.password.isBlank() &&
+                    secret == null && form.password.isBlank() &&
                     !state().connectionEdited &&
                     !state().reauthenticating
             if (!renameOnly && !form.canSubmit) {
@@ -1217,20 +1231,19 @@ class ServersStoreFactory(
             }
             dispatch(Msg.Submitting)
             scope.launch {
-                repo
-                    .authenticate(form.url, form.username.trim(), form.password, form.kind)
-                    .onSuccess {
-                        val authResult = it
-                        // Preserve the user's chosen server name when editing — otherwise
-                        // a fresh login would clobber it with whatever the server reports
-                        // as the user's display name. New servers fall back to that name.
-                        val savedServer =
-                            authResult.toSavedServer(
-                                serverName =
-                                    requestedName.takeIf { it.isNotBlank() }
-                                        ?: existing?.serverName,
+                val result =
+                    if (secret == null) {
+                        repo.authenticate(form.url, form.username.trim(), form.password, form.kind).map {
+                            it.toSavedServer(
+                                serverName = requestedName.takeIf { it.isNotBlank() } ?: existing?.serverName,
                                 localCleartextConfirmed = form.httpRiskAccepted,
                             )
+                        }
+                    } else {
+                        repo.renewWithPassword(requireNotNull(existing), secret)
+                    }
+                result
+                    .onSuccess { savedServer ->
                         val firstServer = editingId == null && state().servers.isEmpty()
                         val saved =
                             writeRegistry {

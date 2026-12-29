@@ -1327,8 +1327,8 @@ private fun EncryptionInfoCard() {
         DisclosureContent(expanded, disclosure) {
             Spacer(Modifier.height(13.dp))
             Text(
-                "服务器令牌、弹幕源链接、绑定和同步设置会在本机使用 AES-256-GCM " +
-                    "加密后上传，服务器数据库只保存密文。登录时密码只在本机派生出两把钥匙：" +
+                "服务器令牌、手动保存的服务器密码、弹幕源链接和同步设置会在本机使用 AES-256-GCM " +
+                    "加密后上传，服务器数据库只保存密文。升级登录加密后，Yfuse 账号密码在本机派生两把钥匙，" +
                     "一把交给服务器核对身份，另一把打开同步密钥，服务器收不到密码本身。",
                 style = AppTypography.caption.regular,
                 color = palette.sub,
@@ -1336,7 +1336,7 @@ private fun EncryptionInfoCard() {
             Spacer(Modifier.height(7.dp))
             Text(
                 "服务器即使被完全控制也无法直接解密，但弱密码仍可能被离线猜出，请使用足够长的密码。" +
-                    "旧版本创建的账号会在本版本登录时自动升级。一起看设备 ID、缓存、离线文件、" +
+                    "升级登录加密并上传后，可在 HTTPS 服务器编辑页选择「管理同步密码」。旧授权无法恢复原密码。一起看设备 ID、缓存、离线文件、" +
                     "诊断日志和最近搜索不会同步。",
                 style = AppTypography.caption.regular,
                 color = palette.sub2,

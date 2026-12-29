@@ -569,6 +569,46 @@ class AccountRepository(
         }
     }
 
+    suspend fun serverPassword(
+        owner: String,
+        target: PasswordTarget,
+        action: PasswordAction,
+    ): Result<PasswordStatus> =
+        guarded(onFailure = {}) {
+            personal?.requireServerManagement()
+            val user = requireSignedIn().session.user.id
+            require(owner == user)
+            if (!usesDerivedKeys()) {
+                throw PasswordProblem("请先在安卓端升级 Yfuse 账号加密")
+            }
+            val remote = authorized { api.getSync(it) }
+            val payload = remote.payload ?: throw PasswordProblem("请先在账号页上传本机数据")
+            val key = requireVaultKey()
+            try {
+                val fields = decryptSnapshotLocked(remote, key).fields
+                editServerPassword(fields, remote.version, target, action) { updated ->
+                    val encrypted = withContext(cryptoDispatcher) {
+                        val plain = requireNotNull(encodeSyncDocument(updated.toString()))
+                        try {
+                            crypto.encrypt(key, plain, syncAad(user, remote.version + 1, payload.keyVersion))
+                        } finally {
+                            plain.fill(0)
+                        }
+                    }
+                    val sealed = EncryptedSyncPayload(
+                        keyVersion = payload.keyVersion,
+                        nonce = encrypted.nonce.toBase64Url(),
+                        ciphertext = encrypted.ciphertext.toBase64Url(),
+                    )
+                    val result = authorized { api.putSync(it, remote.version, sealed) }
+                    noteCloudVersion(result.version)
+                    result.version
+                }
+            } finally {
+                key.fill(0)
+            }
+        }
+
     suspend fun uploadNow(): Result<Unit> =
         guarded {
             personal?.requireServerManagement()
@@ -577,7 +617,7 @@ class AccountRepository(
             val vaultKey = requireVaultKey()
             try {
                 val cloud =
-                    if (personal != null && remote.payload != null) decryptSnapshotLocked(remote, vaultKey) else null
+                    if (remote.payload != null) decryptSnapshotLocked(remote, vaultKey) else null
                 cloud?.snapshot?.requireWritableByThisBuild()
                 cloud?.snapshot?.personalWithLegacyFollows()?.let { personal?.mergeRemote(it) }
                 val sentPersonal = personal?.snapshot()

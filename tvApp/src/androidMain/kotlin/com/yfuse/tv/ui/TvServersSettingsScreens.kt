@@ -239,6 +239,7 @@ internal fun TvServersScreen(
         val editing = shown.servers.firstOrNull { it.id == shown.editingServerId && access.canManageServers }
         var choosingIcon by rememberSaveable(shown.editingServerId) { mutableStateOf(false) }
         TvServerDialog(
+            account = component.account,
             state = shown,
             onChooseIcon = if (editing == null) null else ({ choosingIcon = true }),
             focusMemory = focusMemory,
@@ -349,6 +350,7 @@ private fun TvServerCard(
 
 @Composable
 private fun TvServerDialog(
+    account: com.yfuse.core.account.AccountRepository,
     state: ServersState,
     onChooseIcon: (() -> Unit)?,
     focusMemory: TvUiFocusMemory,
@@ -548,6 +550,7 @@ private fun TvServerDialog(
                     secret = true,
                 )
             }
+            if (onChooseIcon != null) com.yfuse.feature.servers.AccountPasswordControl(account, state, sendIntent)
             when (val quick = state.quickConnect) {
                 is QuickConnectUiState.AwaitingApproval ->
                     Text(
@@ -587,12 +590,23 @@ private fun TvServerDialog(
                     )
                     Spacer(Modifier.width(10.dp))
                 }
+                if (state.editingServerId != null && !state.reauthenticating && !state.connectionEdited && state.form.password.isEmpty()) {
+                    TvActionButton(
+                        label = "保存资料",
+                        stableId = "server-dialog:metadata",
+                        focusScope = "server-dialog:actions",
+                        focusMemory = focusMemory,
+                        onClick = { if (!state.form.submitting) sendIntent(ServersIntent.Submit) },
+                        modifier = Modifier.width(142.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 TvActionButton(
-                    label = if (state.form.submitting) "正在登录" else "连接",
+                    label = if (state.form.submitting) "正在登录" else if (state.editingServerId != null) "登录并保存" else "连接",
                     stableId = "server-dialog:submit",
                     focusScope = "server-dialog:actions",
                     focusMemory = focusMemory,
-                    onClick = { if (state.form.canSubmit) sendIntent(ServersIntent.Submit) },
+                    onClick = { if (state.form.canSubmit) sendIntent(ServersIntent.LoginAndSave) },
                     modifier = Modifier.width(150.dp),
                     icon = AppIcons.ChevronRight,
                     primary = state.form.canSubmit,
