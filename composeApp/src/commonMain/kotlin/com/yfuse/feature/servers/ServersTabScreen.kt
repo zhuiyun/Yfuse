@@ -133,6 +133,10 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
         }
     }
 
+    val quickMenu = remember { ServerMenuState() }
+    LaunchedEffect(routeVisible, canManage, state.servers, quickMenu.id) {
+        if (!routeVisible || state.servers.none { it.id == quickMenu.id }) quickMenu.close()
+    }
     var actionsFor by remember { mutableStateOf<SavedServer?>(null) }
     var confirmRemove by remember { mutableStateOf<SavedServer?>(null) }
     var routesFor by remember { mutableStateOf<SavedServer?>(null) }
@@ -323,7 +327,7 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                                 onClick = {
                                     component.openCheckedServer(server.id, onOffline = { actionsFor = it })
                                 },
-                                onMore = { actionsFor = server },
+                                menu = quickMenu,
                                 modifier = cardMotion,
                             )
                         }
@@ -411,6 +415,19 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                         base.onSizeChanged { measuredHeaderHeightPx = it.height }
                     },
         )
+        ServerQuickMenu(
+            menu = quickMenu,
+            servers = state.servers,
+            currentId = state.defaultServerId,
+            canManage = canManage,
+            backdrop = serversBackdrop,
+            onIntent = component.store::accept,
+            routes = { routesFor = it },
+            refresh = component::refreshHealth,
+            icon = { iconFor = it },
+            more = { actionsFor = it },
+            remove = { confirmRemove = it },
+        )
         // A new request cancels the previous toast's timer; it cannot dismiss this generation.
         key(if (routeVisible) refreshState.generation else null) {
             val feedbackGeneration = refreshState.generation
@@ -427,6 +444,25 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
     if (canManage) {
         SourceDialog(panel = panel, choose = choose, dismiss = { panel = null })
     }
+    // Held through its exit: a connection that succeeds closes the form from the store in the
+    // same step that empties it, so it leaves showing what was entered instead of vanishing.
+    DialogPresence(state.takeIf { it.dialogVisible }) { shown ->
+        AddServerDialog(
+            state = shown,
+            onRoutes = { routesFor = it },
+            onAdvanced = {
+                managementFor = it
+                component.loadManagement(it)
+            },
+            onTest = {
+                component.refreshHealth(it)
+                diagnosticsFor = it
+            },
+            onIntent = component.store::accept,
+            onDismiss = { component.store.accept(ServersIntent.DismissDialog) },
+        )
+    }
+
     actionsFor?.let { server ->
         ServerActionsDialog(
             server = server,
@@ -531,16 +567,6 @@ internal fun ServersGridScreen(component: ServersTabComponent) {
                 onDismiss = { iconFor = null },
             )
         }
-    }
-
-    // Held through its exit: a connection that succeeds closes the form from the store in the
-    // same step that empties it, so it leaves showing what was entered instead of vanishing.
-    DialogPresence(state.takeIf { it.dialogVisible }) { shown ->
-        AddServerDialog(
-            state = shown,
-            onIntent = component.store::accept,
-            onDismiss = { component.store.accept(ServersIntent.DismissDialog) },
-        )
     }
 
     if (filterVisible) {

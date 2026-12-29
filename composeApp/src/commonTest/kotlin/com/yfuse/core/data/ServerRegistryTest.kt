@@ -23,6 +23,29 @@ import kotlin.test.assertTrue
 
 class ServerRegistryTest {
     @Test
+    fun aggregationAndNoteSurviveReloadAndNewCredentials() {
+        val settings = MapSettings()
+        val secrets = TestSecureStore()
+        val original = server("a")
+        val registry = registry(settings, secrets)
+        registry.addOrUpdate(original)
+        assertTrue(original.aggregateEnabled)
+        registry.setAggregation(original.id, false)
+        assertTrue(registry.rename(original.id, original.serverName, " 客厅 "))
+        val reopened = ServerRegistry(settings, secrets)
+        assertEquals("客厅", reopened.defaultServer?.note)
+        assertEquals(false, reopened.defaultServer?.aggregateEnabled)
+        reopened.addOrUpdate(original.copy(accessToken = "new-token"))
+        assertEquals("客厅", reopened.defaultServer?.note)
+        assertEquals(false, reopened.defaultServer?.aggregateEnabled)
+        assertTrue(reopened.replace(original.id, server("b"), note = ""))
+        assertEquals("", reopened.defaultServer?.note)
+        assertEquals(false, reopened.defaultServer?.aggregateEnabled)
+        reopened.setAggregation("b", true)
+        assertEquals(true, ServerRegistry(settings, secrets).defaultServer?.aggregateEnabled)
+    }
+
+    @Test
     fun selectedOnlineIconSurvivesReloadAndReloginAndCanBeCleared() {
         val settings = MapSettings()
         val secrets = TestSecureStore()

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,6 +130,8 @@ internal fun Modifier.serverFormOutline(
     return border(if (highContrast) width + 0.5.dp else width, color, shape)
 }
 
+internal val LocalServerEditor = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Form row — label above content, optional hairline divider below. */
 @Composable
 internal fun ServerFormRow(
@@ -140,6 +143,17 @@ internal fun ServerFormRow(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
+    if (LocalServerEditor.current && capsule &&
+        androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+    ) {
+        Row(modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = AppTypography.body.medium, color = palette.text, modifier = Modifier.weight(0.34f))
+            Box(Modifier.weight(0.66f)) { content() }
+        }
+        if (divider) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(formDivider()))
+        return
+    }
     val inset = if (capsule) 0.dp else 12.dp
     Column(modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (capsule) 3.dp else 6.dp)) {
         Text(
@@ -252,7 +266,9 @@ internal fun ServerFormInput(
                 Modifier
                     .fillMaxWidth()
                     .then(
-                        if (outlined || capsule) {
+                        if (LocalServerEditor.current && capsule) {
+                            Modifier.heightIn(min = 48.dp)
+                        } else if (outlined || capsule) {
                             val shape = if (capsule) AppShapes.pill else AppShapes.control
                             Modifier
                                 .graphicsLayer { alpha = if (enabled) 1f else DisabledAlpha.FIELD }
@@ -284,7 +300,7 @@ internal fun ServerFormInput(
                         if (autofillType != null) contentType = autofillType
                     },
             decorationBox = { innerTextField ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(if (LocalServerEditor.current) Modifier.heightIn(min = 48.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
                     leading?.invoke()
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty() && placeholder != null) {

@@ -1,5 +1,11 @@
 package com.yfuse.feature.profile
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yfuse.feature.servers.LocalServerEditor
+import com.yfuse.core.model.SavedServer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,11 +81,23 @@ fun AddServerDialog(
     state: ServersState,
     onIntent: (ServersIntent) -> Unit,
     onDismiss: () -> Unit,
+) = AddServerDialog(state, onIntent, null, null, null, onDismiss)
+
+@Composable
+internal fun AddServerDialog(
+    state: ServersState,
+    onIntent: (ServersIntent) -> Unit,
+    onRoutes: ((SavedServer) -> Unit)?,
+    onAdvanced: ((SavedServer) -> Unit)?,
+    onTest: ((SavedServer) -> Unit)?,
+    onDismiss: () -> Unit,
 ) {
     val sendIntent = rememberServerConnectionIntent(state, onIntent)
     val form = state.form
     val uriHandler = LocalUriHandler.current
     val editing = state.editingServerId != null
+    val page = editing && !state.reauthenticating
+    val saved = state.servers.firstOrNull { it.id == state.editingServerId }
     // Editing credentials must not repeatedly parse the endpoint or keep credentials in a key.
     val endpointValidation =
         remember(form.host, form.port, form.https, form.basePath, form.httpRiskAccepted) {
@@ -99,6 +117,7 @@ fun AddServerDialog(
     val openedForm = remember(state.editingServerId) { form }
     val holdsInput = form.hasInputSince(openedForm)
     var confirmDiscard by remember { mutableStateOf(false) }
+    var chooseProvider by remember(state.editingServerId) { mutableStateOf(false) }
     var chooseProtocol by remember { mutableStateOf(false) }
     // One rule for the button and for the keyboard's 完成, so the keyboard cannot send a form the
     // button would refuse. The name-only shortcut is not open while signing in again: that needs
@@ -118,7 +137,8 @@ fun AddServerDialog(
         onDismiss = onDismiss,
         scrollable = false,
         adaptFormToIme = true,
-        windowPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        modifier = if (page) Modifier.fillMaxSize() else Modifier,
+        windowPadding = if (page) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         growFromControl = true,
         // Once anything is entered, closing asks before discarding the form.
         confirmDismiss = {
@@ -128,7 +148,24 @@ fun AddServerDialog(
     ) {
         val palette = LocalPalette.current
         val accent = LocalAccentColors.current
-        OverlayHeader(
+        if (page) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).background(palette.card, AppShapes.pill)
+                    .pressableTarget(AppShapes.pill, onClickLabel = "返回") {
+                        if (holdsInput) confirmDiscard = true else onDismiss()
+                    }, contentAlignment = Alignment.Center) {
+                    Icon(AppIcons.ChevronLeft, null, tint = palette.text, modifier = Modifier.size(22.dp))
+                }
+                Row(Modifier.weight(1f).pressableTarget(AppShapes.pill, enabled = !form.submitting,
+                    onClickLabel = "选择服务器类型") { chooseProvider = !chooseProvider }
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(form.kind.name, style = AppTypography.body.strong, color = palette.text)
+                    Icon(AppIcons.ChevronDown, null, tint = palette.sub2, modifier = Modifier.size(16.dp))
+                }
+                ServerFormButton("保存", submit, Modifier.width(92.dp), primary = true,
+                    enabled = canSubmit, loading = form.submitting)
+            }
+        } else OverlayHeader(
             title =
                 when {
                     state.reauthenticating -> "重新登录"
@@ -152,109 +189,151 @@ fun AddServerDialog(
                 .padding(horizontal = if (compact) 12.dp else 0.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                MediaServerKind.entries.forEach { provider ->
-                    ServerProviderSegment(
-                        label = provider.name,
-                        kind = provider,
-                        selectedKind = form.kind,
-                        modifier = Modifier.weight(1f),
-                        enabled = !form.submitting,
-                    ) {
-                        if (provider != form.kind) sendIntent(ServersIntent.ProviderChanged(provider))
+            if (!page || chooseProvider) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    MediaServerKind.entries.forEach { provider ->
+                        ServerProviderSegment(
+                            label = provider.name,
+                            kind = provider,
+                            selectedKind = form.kind,
+                            modifier = Modifier.weight(1f),
+                            enabled = !form.submitting,
+                        ) {
+                            chooseProvider = false
+                            if (provider != form.kind) sendIntent(ServersIntent.ProviderChanged(provider))
+                        }
                     }
                 }
             }
-            ServerFormInput(
-                capsule = true,
-                label = "显示名称",
-                value = form.serverName,
-                placeholder = if (editing) "输入服务器名称" else "留空使用服务器名称",
-                enabled = !form.submitting,
-                divider = false,
-                nextField = hostFocus,
-            ) { sendIntent(ServersIntent.ServerNameChanged(it)) }
-            if (editing && form.serverName.isBlank()) {
-                Text("请输入服务器显示名称", style = AppTypography.caption.medium, color = palette.error)
-            }
-            Column {
+            if (page) {
+                EditorGroup {
+                    ServerFormInput("名称", form.serverName, divider = true, capsule = true,
+                        enabled = !form.submitting, placeholder = "服务器名称") {
+                        sendIntent(ServersIntent.ServerNameChanged(it))
+                    }
+                    ServerFormInput("备注", form.note, divider = false, capsule = true,
+                        enabled = !form.submitting, placeholder = "备注（可选）", nextField = hostFocus) {
+                        sendIntent(ServersIntent.NoteChanged(it))
+                    }
+                }
+                if (form.serverName.isBlank()) Text("请输入服务器显示名称", style = AppTypography.caption.medium, color = palette.error)
+                EditorTitle("服务器地址")
+                EditorGroup {
+                    ServerFormInput("主机", form.host, divider = true, capsule = true,
+                        enabled = !form.submitting, placeholder = "可粘贴完整地址", keyboardType = KeyboardType.Uri,
+                        fieldFocus = hostFocus, nextField = pathFocus) { sendIntent(ServersIntent.HostChanged(it)) }
+                    ServerFormInput("路径", form.basePath, divider = true, capsule = true,
+                        enabled = !form.submitting, placeholder = "路径（可选）", keyboardType = KeyboardType.Uri,
+                        fieldFocus = pathFocus, nextField = portFocus) { sendIntent(ServersIntent.BasePathChanged(it)) }
+                    ServerFormInput("端口", form.port, divider = true, capsule = true, enabled = !form.submitting,
+                        keyboardType = KeyboardType.Number, fieldFocus = portFocus,
+                        nextField = when {
+                            authorizing -> null
+                            form.kind == MediaServerKind.Plex -> passwordFocus
+                            else -> userFocus
+                        }) { sendIntent(ServersIntent.PortChanged(it)) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 54.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("HTTPS", style = AppTypography.body.medium, color = palette.text, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = form.https, enabled = !form.submitting,
+                            onCheckedChange = { sendIntent(ServersIntent.ProtocolChanged(it)) })
+                    }
+                }
+                if (!validEndpoint) Text(endpointValidation.message ?: "请检查服务器地址和端口",
+                    style = AppTypography.caption.medium, color = palette.error)
+                if (!authorizing) EditorTitle("登录信息")
+            } else {
                 ServerFormInput(
                     capsule = true,
-                    label = "服务器地址",
-                    value = form.host,
-                    placeholder = "media.example.com",
+                    label = "显示名称",
+                    value = form.serverName,
+                    placeholder = if (editing) "输入服务器名称" else "留空使用服务器名称",
                     enabled = !form.submitting,
-                    keyboardType = KeyboardType.Uri,
                     divider = false,
-                    fieldFocus = hostFocus,
-                    nextField = portFocus,
-                    leading = {
-                        val scheme = if (form.https) "https://" else "http://"
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier
-                                    .pressableTarget(
-                                        AppShapes.pill,
-                                        enabled = !form.submitting,
-                                        onClickLabel = "选择连接协议",
-                                    ) { chooseProtocol = true }
-                                    .background(accent.container, AppShapes.pill)
-                                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                        ) {
-                            Text(scheme, style = AppTypography.caption.strong, color = palette.text)
-                            Icon(AppIcons.ChevronDown, null, tint = palette.text, modifier = Modifier.size(14.dp))
-                        }
-                        Spacer(Modifier.width(6.dp))
-                    },
-                ) { sendIntent(ServersIntent.HostChanged(it)) }
-                val invalid = form.host.isNotBlank() && !validEndpoint
-                Text(
-                    when {
-                        invalid -> endpointValidation.message ?: "请检查服务器地址和端口"
-                        !form.https -> "HTTP 未加密，轻点切换至 HTTPS"
-                        else -> "可粘贴完整地址"
-                    },
-                    style = AppTypography.caption.regular,
-                    color = if (invalid) palette.error else palette.sub2,
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(0.34f)) {
-                    ServerFormInput(
-                        capsule = true,
-                        label = "端口",
-                        value = form.port,
-                        enabled = !form.submitting,
-                        keyboardType = KeyboardType.Number,
-                        divider = false,
-                        fieldFocus = portFocus,
-                        nextField = pathFocus,
-                    ) { sendIntent(ServersIntent.PortChanged(it)) }
+                    nextField = hostFocus,
+                ) { sendIntent(ServersIntent.ServerNameChanged(it)) }
+                if (editing && form.serverName.isBlank()) {
+                    Text("请输入服务器显示名称", style = AppTypography.caption.medium, color = palette.error)
                 }
-                Box(Modifier.weight(0.66f)) {
+                Column {
                     ServerFormInput(
                         capsule = true,
-                        label = "路径（可空）",
-                        value = form.basePath,
+                        label = "服务器地址",
+                        value = form.host,
+                        placeholder = "media.example.com",
                         enabled = !form.submitting,
                         keyboardType = KeyboardType.Uri,
                         divider = false,
-                        fieldFocus = pathFocus,
-                        nextField =
-                            when {
-                                authorizing -> null
-                                form.kind == MediaServerKind.Plex -> passwordFocus
-                                else -> userFocus
-                            },
-                    ) { sendIntent(ServersIntent.BasePathChanged(it)) }
+                        fieldFocus = hostFocus,
+                        nextField = portFocus,
+                        leading = {
+                            val scheme = if (form.https) "https://" else "http://"
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier =
+                                    Modifier
+                                        .pressableTarget(
+                                            AppShapes.pill,
+                                            enabled = !form.submitting,
+                                            onClickLabel = "选择连接协议",
+                                        ) { chooseProtocol = true }
+                                        .background(accent.container, AppShapes.pill)
+                                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                            ) {
+                                Text(scheme, style = AppTypography.caption.strong, color = palette.text)
+                                Icon(AppIcons.ChevronDown, null, tint = palette.text, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        },
+                    ) { sendIntent(ServersIntent.HostChanged(it)) }
+                    val invalid = form.host.isNotBlank() && !validEndpoint
+                    Text(
+                        when {
+                            invalid -> endpointValidation.message ?: "请检查服务器地址和端口"
+                            !form.https -> "HTTP 未加密，轻点切换至 HTTPS"
+                            else -> "可粘贴完整地址"
+                        },
+                        style = AppTypography.caption.regular,
+                        color = if (invalid) palette.error else palette.sub2,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(0.34f)) {
+                        ServerFormInput(
+                            capsule = true,
+                            label = "端口",
+                            value = form.port,
+                            enabled = !form.submitting,
+                            keyboardType = KeyboardType.Number,
+                            divider = false,
+                            fieldFocus = portFocus,
+                            nextField = pathFocus,
+                        ) { sendIntent(ServersIntent.PortChanged(it)) }
+                    }
+                    Box(Modifier.weight(0.66f)) {
+                        ServerFormInput(
+                            capsule = true,
+                            label = "路径（可空）",
+                            value = form.basePath,
+                            enabled = !form.submitting,
+                            keyboardType = KeyboardType.Uri,
+                            divider = false,
+                            fieldFocus = pathFocus,
+                            nextField =
+                                when {
+                                    authorizing -> null
+                                    form.kind == MediaServerKind.Plex -> passwordFocus
+                                    else -> userFocus
+                                },
+                        ) { sendIntent(ServersIntent.BasePathChanged(it)) }
+                    }
                 }
             }
             if (!authorizing) {
-                ServerFormSection {
+                ServerFormSection(page) {
                     if (form.kind == MediaServerKind.Plex) {
                         ServerFormRow(label = "Plex 云账号", divider = true) {
                             Column(
@@ -417,7 +496,7 @@ fun AddServerDialog(
                             value = form.username,
                             placeholder = "输入用户名",
                             enabled = !form.submitting,
-                            divider = false,
+                            divider = page,
                             autofillType = ContentType.Username,
                         ) { sendIntent(ServersIntent.UsernameChanged(it)) }
                         ServerFormInput(
@@ -440,6 +519,17 @@ fun AddServerDialog(
                         ) { sendIntent(ServersIntent.PasswordChanged(it)) }
                     }
                 }
+            }
+            if (page && saved != null && onRoutes != null && onAdvanced != null && onTest != null) {
+                Spacer(Modifier.height(4.dp))
+                EditorGroup {
+                    val enabled = !form.submitting && !state.connectionEdited && !authorizing
+                    EditorLink("备用线路", (saved.effectiveRoutes.size - 1).toString(), enabled) { onRoutes(saved) }
+                    EditorLink("高级设置", "服务器管理", enabled) { onAdvanced(saved) }
+                    EditorLink("检测连接", "当前线路", enabled) { onTest(saved) }
+                }
+                if (state.connectionEdited) Text("请先保存连接修改，再管理或检测线路",
+                    style = AppTypography.caption.regular, color = palette.sub2)
             }
             // Place optional actions after the fields so validating a host never displaces the IME target.
             if (quickAvailable && !form.submitting) {
@@ -502,7 +592,7 @@ fun AddServerDialog(
             )
         }
 
-        ServerFormButton(
+        if (!page) ServerFormButton(
             label =
                 when {
                     state.reauthenticating -> "重新登录"
@@ -601,7 +691,36 @@ private fun PlexChoiceRow(
  * hairline now, and the panel stays the one surface.
  */
 @Composable
-private fun ServerFormSection(content: @Composable ColumnScope.() -> Unit) {
+private fun EditorTitle(title: String) {
+    Text(title, style = AppTypography.caption.medium, color = LocalPalette.current.sub2,
+        modifier = Modifier.padding(start = 14.dp, top = 14.dp))
+}
+
+@Composable
+private fun EditorLink(label: String, detail: String, enabled: Boolean, action: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).pressableTarget(AppShapes.control, enabled = enabled, onClick = action)
+        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = AppTypography.body.medium, color = if (enabled) palette.text else palette.sub2, modifier = Modifier.weight(1f))
+        Text(detail, style = AppTypography.caption.regular, color = palette.sub2)
+        Icon(AppIcons.ChevronRight, null, tint = palette.sub2, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun EditorGroup(content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalServerEditor provides true) {
+        Column(Modifier.fillMaxWidth().background(LocalPalette.current.card, RoundedCornerShape(24.dp))
+            .padding(vertical = 3.dp), content = content)
+    }
+}
+
+@Composable
+private fun ServerFormSection(page: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (page) {
+        EditorGroup(content)
+        return
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         content = content,

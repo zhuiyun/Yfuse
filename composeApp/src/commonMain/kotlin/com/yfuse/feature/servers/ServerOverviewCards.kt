@@ -42,12 +42,13 @@ import com.yfuse.core.designsystem.LocalAccentColors
 import com.yfuse.core.designsystem.LocalPalette
 import com.yfuse.core.designsystem.Semantic
 import com.yfuse.core.designsystem.ServerAvatar
-import com.yfuse.core.designsystem.dialogControlAnchor
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.floatingLightEnabled
 import com.yfuse.core.designsystem.lightPool
 import com.yfuse.core.designsystem.pressable
 import com.yfuse.core.designsystem.refreshAction
-import com.yfuse.core.designsystem.rememberDialogControlAnchor
 import com.yfuse.core.designsystem.serverTintColor
 import com.yfuse.core.designsystem.touchTarget
 import com.yfuse.core.model.MediaServerKind
@@ -144,7 +145,7 @@ internal fun ServerCard(
     /** The server wants a new sign-in, and [onClick] opens that form instead of 库. */
     signInOnClick: Boolean,
     onClick: () -> Unit,
-    onMore: () -> Unit,
+    menu: ServerMenuState,
     modifier: Modifier = Modifier,
     gridMode: Boolean = true,
 ) {
@@ -158,20 +159,25 @@ internal fun ServerCard(
     val latencySeverity = health?.latencySeverity ?: LatencySeverity.Unknown
     val latencyColor = latencySeverityColor(latencySeverity)
     val totalResources = stats?.let { it.movieCount + it.seriesCount }
-    val menuAnchor = rememberDialogControlAnchor()
+    val menuAnchor = remember(server.id) { ServerCardAnchor() }
+    val expanded = menu.id == server.id && !LocalAccessibilityOptions.current.reduceMotion
+    val scale = animateFloatAsState(if (expanded) 1.03f else 1f, label = "serverMenuScale")
 
     Box(
         modifier
             .fillMaxWidth()
+            .serverMenuAnchor(menuAnchor, menu, server.id)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .semantics { selected = isCurrent }
             .pressable(
+                pressedScale = if (expanded) 1f else 0.96f,
                 onClickLabel =
                     when {
                         signInOnClick -> "重新登录${server.serverName}"
                         isCurrent -> "打开${server.serverName}媒体库"
                         else -> "切换到${server.serverName}"
                     },
-                onLongClick = { menuAnchor.open(onMore) },
+                onLongClick = { menuAnchor.open(menu, server.id) },
                 onLongClickLabel = "打开${server.serverName}操作",
                 onClick = onClick,
             ).serverOverviewSurface(isCurrent, badgeColor),
@@ -207,7 +213,7 @@ internal fun ServerCard(
                     val subtitle =
                         listOfNotNull(
                             server.kind.name.takeUnless { gridMode && server.kind == MediaServerKind.Emby },
-                            account,
+                            server.note.ifBlank { account },
                             "${server.effectiveRoutes.size} 条线路".takeIf { server.hasBackupRoutes },
                         ).joinToString(" · ")
                     Text(
@@ -283,11 +289,10 @@ internal fun ServerCard(
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .dialogControlAnchor(menuAnchor)
                 .pressable(
                     focusShape = CircleShape,
                     label = "${server.serverName}更多操作",
-                    onClick = { menuAnchor.open(onMore) },
+                    onClick = { menuAnchor.open(menu, server.id) },
                 ).touchTarget()
                 .padding(10.dp),
             contentAlignment = Alignment.Center,

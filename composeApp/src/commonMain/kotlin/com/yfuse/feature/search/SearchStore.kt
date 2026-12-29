@@ -432,6 +432,7 @@ private sealed interface SearchAction {
     /** The saved servers as they are now, after one was added, removed or renamed. */
     data class Servers(
         val options: List<SearchOption>,
+        val excluded: Set<String>,
     ) : SearchAction
 }
 
@@ -463,9 +464,12 @@ class SearchStoreFactory(
                             previousOwner = owner
                         }?.launchIn(this)
                     registry.data
-                        .map { serverOptions(it.servers) }
+                        .map { data ->
+                            SearchAction.Servers(serverOptions(data.servers),
+                                data.servers.filterNot { it.aggregateEnabled }.map { it.id }.toSet())
+                        }
                         .distinctUntilChanged()
-                        .onEach { dispatch(SearchAction.Servers(it)) }
+                        .onEach { dispatch(it) }
                         .launchIn(this)
                 },
             executorFactory = ::ExecutorImpl,
@@ -482,6 +486,7 @@ class SearchStoreFactory(
         private val retryJobs = mutableMapOf<String, Job>()
         private var searchGeneration = 0L
         private var remoteSearchEnabled = true
+        private var excludedServers = emptySet<String>()
 
         /** The server whose 媒体库 the state offers, loaded or on the way. */
         private var librariesFor: String? = null
@@ -516,7 +521,13 @@ class SearchStoreFactory(
                 }
                 is SearchAction.Servers -> {
                     val previous = state()
+                    val changed = excludedServers != action.excluded
+                    excludedServers = action.excluded
                     syncServers(action.options)
+                    if (changed && previous.serverId == null && (previous.loading || previous.hasSearched)) {
+                        search(previous.query)
+                        return
+                    }
                     if (previous.error != null &&
                         previous.serverOptions.isEmpty() &&
                         action.options.isNotEmpty() &&
@@ -626,6 +637,7 @@ class SearchStoreFactory(
         ) {
             if (retryJobs[serverId]?.isActive == true) return
             val server = registry.serverById(serverId) ?: return
+            if (snapshot.serverId == null && !server.aggregateEnabled) return
             val generation = searchGeneration
             dispatch(SearchMsg.ServerRetrying(serverId))
             retryJobs[serverId] =
@@ -701,6 +713,7 @@ class SearchStoreFactory(
                 return
             }
             val server = registry.serverById(serverId) ?: return
+            if (snapshot.serverId == null && !server.aggregateEnabled) return
             val query = snapshot.searchedQuery
             val generation = searchGeneration
             if (query.isBlank() && snapshot.playlistName == null) return
@@ -861,11 +874,13 @@ class SearchStoreFactory(
             }
             syncServers()
             val allServers = registry.data.value.servers
-            val servers = state().serverId?.let { selected -> allServers.filter { it.id == selected } } ?: allServers
+            val servers = state().serverId?.let { selected -> allServers.filter { it.id == selected } } ?: allServers.filter { it.aggregateEnabled }
             if (servers.isEmpty()) {
                 val message =
                     if (allServers.isEmpty()) {
                         "还没有可用的服务器，请先到「服务器」添加"
+                    } else if (state().serverId == null) {
+                        "所有服务器均已禁用聚合，请指定服务器搜索"
                     } else if (state().playlistName == null) {
                         "筛选的服务器已移除，请重置筛选"
                     } else {

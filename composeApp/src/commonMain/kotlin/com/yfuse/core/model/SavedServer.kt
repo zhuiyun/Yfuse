@@ -49,6 +49,8 @@ data class SavedServer(
     val localCleartextConfirmed: Boolean = false,
     /** Explicit artwork takes priority over the catalog match and the local badge fallback. */
     val iconUrl: String? = null,
+    val note: String = "",
+    val aggregateEnabled: Boolean = true,
 ) {
     /**
      * The routes as the user sees them. A server saved before multi-route existed has one

@@ -66,6 +66,8 @@ private data class PersistedServer(
     @SerialName("ar") val activeRouteId: String? = null,
     @SerialName("ie") val iconEmoji: String? = null,
     @SerialName("it") val iconTint: Long? = null,
+    @SerialName("nt") val note: String = "",
+    @SerialName("ag") val aggregateEnabled: Boolean = true,
     @SerialName("iu") val iconUrl: String? = null,
     @SerialName("lc") val localCleartextConfirmed: Boolean = false,
     @SerialName("k") val kind: MediaServerKind = MediaServerKind.Emby,
@@ -91,6 +93,8 @@ private data class PortableServer(
     @SerialName("rt") val routes: List<ServerRoute> = emptyList(),
     @SerialName("ie") val iconEmoji: String? = null,
     @SerialName("it") val iconTint: Long? = null,
+    @SerialName("nt") val note: String = "",
+    @SerialName("ag") val aggregateEnabled: Boolean = true,
     @SerialName("iu") val iconUrl: String? = null,
     @SerialName("k") val kind: MediaServerKind = MediaServerKind.Emby,
 )
@@ -231,6 +235,17 @@ class ServerRegistry(
         visibleData.value.servers.firstOrNull { it.id == id }
             ?: visibleData.value.servers.firstOrNull { id in it.previousIds }
 
+    fun setAggregation(id: String, enabled: Boolean) {
+        synchronized(lock) {
+            personal?.requireServerManagement()
+            val current = _data.value
+            if (current.servers.none { it.id == id && it.aggregateEnabled != enabled }) return
+            commit(current.copy(servers = current.servers.map {
+                if (it.id == id) it.copy(aggregateEnabled = enabled) else it
+            }))
+        }
+    }
+
     /** Adds a server (or updates it if the same id already exists). First one becomes default. */
     fun addOrUpdate(server: SavedServer) {
         synchronized(lock) {
@@ -298,6 +313,7 @@ class ServerRegistry(
     fun rename(
         id: String,
         name: String,
+        note: String? = null,
     ): Boolean {
         synchronized(lock) {
             personal?.requireServerManagement()
@@ -310,12 +326,13 @@ class ServerRegistry(
             if (normalized.isBlank()) return false
             val current = _data.value
             val existing = current.servers.firstOrNull { it.id == id } ?: return false
-            if (existing.serverName == normalized) return true
+            val updatedNote = note?.trim()?.take(120) ?: existing.note
+            if (existing.serverName == normalized && existing.note == updatedNote) return true
             commit(
                 current.copy(
                     servers =
                         current.servers.map {
-                            if (it.id == id) it.copy(serverName = normalized) else it
+                            if (it.id == id) it.copy(serverName = normalized, note = updatedNote) else it
                         },
                 ),
             )
@@ -481,6 +498,7 @@ class ServerRegistry(
     fun replace(
         id: String,
         server: SavedServer,
+        note: String? = null,
     ): Boolean {
         synchronized(lock) {
             personal?.requireServerManagement()
@@ -501,6 +519,7 @@ class ServerRegistry(
                                 listOf(id),
                             ),
                     ).carryingUserSettingsFrom(existing)
+                    .copy(note = note?.trim()?.take(120) ?: existing.note)
                     .requiringAllowedTransport("服务器", allowUnconfirmedLocalForTests)
             val remaining =
                 current.servers
@@ -581,6 +600,8 @@ class ServerRegistry(
                             routes = server.routes,
                             iconEmoji = server.iconEmoji,
                             iconTint = server.iconTint,
+                            note = server.note.take(120),
+                            aggregateEnabled = server.aggregateEnabled,
                             iconUrl = server.iconUrl,
                             localCleartextConfirmed = deviceConfirmation,
                             kind = server.kind,
@@ -756,6 +777,8 @@ class ServerRegistry(
                                 routes = it.routes,
                                 iconEmoji = it.iconEmoji,
                                 iconTint = it.iconTint,
+                                note = it.note.take(120),
+                                aggregateEnabled = it.aggregateEnabled,
                                 iconUrl = it.iconUrl,
                                 kind = it.kind,
                             )
@@ -797,6 +820,8 @@ class ServerRegistry(
                         routes = portable.routes,
                         iconEmoji = portable.iconEmoji,
                         iconTint = portable.iconTint,
+                        note = portable.note.take(120),
+                        aggregateEnabled = portable.aggregateEnabled,
                         iconUrl = portable.iconUrl,
                         kind = portable.kind,
                     )
@@ -1159,6 +1184,8 @@ class ServerRegistry(
                             activeRouteId = stored.activeRouteId,
                             iconEmoji = sanitizeIconEmoji(stored.iconEmoji),
                             iconTint = stored.iconTint,
+                            note = stored.note.take(120),
+                            aggregateEnabled = stored.aggregateEnabled,
                             iconUrl = normalizeServerIconUrl(stored.iconUrl),
                             localCleartextConfirmed = stored.localCleartextConfirmed,
                             kind = stored.kind,
@@ -1307,6 +1334,8 @@ class ServerRegistry(
                             activeRouteId = server.activeRouteId,
                             iconEmoji = server.iconEmoji,
                             iconTint = server.iconTint,
+                            note = server.note.take(120),
+                            aggregateEnabled = server.aggregateEnabled,
                             iconUrl = server.iconUrl,
                             localCleartextConfirmed = server.localCleartextConfirmed,
                             kind = server.kind,
@@ -1463,6 +1492,8 @@ class ServerRegistry(
         iconEmoji: String? = null,
         iconTint: Long? = null,
         iconUrl: String? = null,
+        note: String = "",
+        aggregateEnabled: Boolean = true,
         localCleartextConfirmed: Boolean = false,
         kind: MediaServerKind = MediaServerKind.Emby,
     ): SavedServer {
@@ -1542,6 +1573,8 @@ class ServerRegistry(
             activeRouteId = ServerRoute.PRIMARY_ID,
             iconEmoji = sanitizeIconEmoji(iconEmoji),
             iconTint = iconTint,
+            note = note,
+            aggregateEnabled = aggregateEnabled,
             iconUrl = normalizeServerIconUrl(iconUrl),
             localCleartextConfirmed = localCleartextConfirmed,
         ).withNormalizedRoutes()

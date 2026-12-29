@@ -54,6 +54,7 @@ data class LoginForm(
     val protocolChosen: Boolean = false,
     /** Whether the person has picked the port — typed one, here or in the address. */
     val portChosen: Boolean = false,
+    val note: String = "",
 ) {
     val url: String
         get() {
@@ -224,6 +225,10 @@ sealed interface ServersIntent {
         val reauthenticate: Boolean = false,
     ) : ServersIntent
 
+    data class NoteChanged(val value: String) : ServersIntent
+
+    data class SetAggregation(val id: String, val enabled: Boolean) : ServersIntent
+
     data class ServerNameChanged(
         val value: String,
     ) : ServersIntent
@@ -370,6 +375,8 @@ private sealed interface Msg {
         val server: SavedServer,
         val reauthenticate: Boolean,
     ) : Msg
+
+    data class Note(val value: String) : Msg
 
     data class ServerName(
         val v: String,
@@ -545,6 +552,10 @@ class ServersStoreFactory(
                     cancelDialogJobs()
                     dispatch(Msg.EditOpen(intent.server, intent.reauthenticate))
                 }
+                is ServersIntent.SetAggregation ->
+                    writeRegistry { registry.setAggregation(intent.id, intent.enabled) }
+                        .onFailure { dispatch(Msg.Notice(it.registryEditMessage())) }
+                is ServersIntent.NoteChanged -> dispatch(Msg.Note(intent.value))
                 is ServersIntent.ServerNameChanged -> dispatch(Msg.ServerName(intent.value))
                 is ServersIntent.ProviderChanged -> {
                     if (intent.kind == state().form.kind) return
@@ -887,7 +898,7 @@ class ServersStoreFactory(
                                         registry.addOrUpdate(savedServer)
                                         true
                                     } else {
-                                        registry.replace(editingId, savedServer)
+                                        registry.replace(editingId, savedServer, state().form.note)
                                     }
                                 }.getOrElse {
                                     dispatch(Msg.PlexAccount(PlexAccountUiState.Error(it.registryEditMessage())))
@@ -1063,7 +1074,7 @@ class ServersStoreFactory(
                         registry.addOrUpdate(savedServer)
                         true
                     } else {
-                        registry.replace(editingId, savedServer)
+                        registry.replace(editingId, savedServer, state().form.note)
                     }
                 }.getOrElse {
                     dispatch(Msg.QuickConnect(QuickConnectUiState.Error(it.registryEditMessage())))
@@ -1185,7 +1196,7 @@ class ServersStoreFactory(
 
             if (renameOnly && existing != null) {
                 val renamed =
-                    writeRegistry { registry.rename(existing.id, requestedName) }.getOrElse {
+                    writeRegistry { registry.rename(existing.id, requestedName, form.note) }.getOrElse {
                         dispatch(Msg.SubmitError(it.registryEditMessage()))
                         return
                     }
@@ -1220,7 +1231,7 @@ class ServersStoreFactory(
                                     registry.addOrUpdate(savedServer)
                                     true
                                 } else {
-                                    registry.replace(editingId, savedServer)
+                                    registry.replace(editingId, savedServer, state().form.note)
                                 }
                             }.getOrElse {
                                 dispatch(Msg.SubmitError(it.registryEditMessage()))
@@ -1315,6 +1326,7 @@ class ServersStoreFactory(
                             LoginForm(
                                 kind = msg.server.kind,
                                 serverName = msg.server.serverName,
+                                note = msg.server.note,
                                 https = https,
                                 host = parsed.host,
                                 port = parsed.port ?: defaultServerPort(https),
@@ -1328,6 +1340,7 @@ class ServersStoreFactory(
                             ),
                     )
                 }
+                is Msg.Note -> copy(form = form.copy(note = msg.value.take(120)))
                 is Msg.ServerName ->
                     copy(
                         form = form.copy(serverName = msg.v.take(60), error = null),

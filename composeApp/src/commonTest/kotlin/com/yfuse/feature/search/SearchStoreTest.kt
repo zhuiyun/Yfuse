@@ -53,6 +53,39 @@ class SearchStoreTest {
     }
 
     @Test
+    fun aggregateExclusionDoesNotBlockExplicitSearch() =
+        runTest {
+            val registry = twoServers()
+            registry.setAggregation("b", false)
+            val hosts = mutableSetOf<String>()
+            val repo = testRepo(dispatcher) { request ->
+                if (request.url.parameters["SearchTerm"] != null) hosts.add(request.url.host)
+                json("""{"Items":[]}""")
+            }
+            val store = SearchStoreFactory(DefaultStoreFactory(), repo, registry).create()
+            try {
+                advanceUntilIdle()
+                store.accept(SearchIntent.QueryChanged("沙丘"))
+                store.accept(SearchIntent.Submit)
+                advanceUntilIdle()
+                assertEquals(setOf("one"), hosts.toSet())
+                hosts.clear()
+                registry.setAggregation("b", true)
+                advanceUntilIdle()
+                assertEquals(setOf("one", "two"), hosts.toSet())
+                registry.setAggregation("b", false)
+                advanceUntilIdle()
+                hosts.clear()
+                store.accept(SearchIntent.SetServer("b"))
+                store.accept(SearchIntent.Submit)
+                advanceUntilIdle()
+                assertEquals(setOf("two"), hosts.toSet())
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun addingTheFirstServerRestoresTheSubmittedSearch() =
         runTest {
             val registry = testRegistry()

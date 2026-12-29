@@ -36,6 +36,8 @@ internal fun SavedServer.carryingUserSettingsFrom(existing: SavedServer?): Saved
         iconEmoji = iconEmoji ?: existing.iconEmoji,
         iconTint = iconTint ?: existing.iconTint,
         iconUrl = iconUrl ?: existing.iconUrl,
+        note = existing.note,
+        aggregateEnabled = existing.aggregateEnabled,
         localCleartextConfirmed = localCleartextConfirmed || existing.localCleartextConfirmed,
     )
 }

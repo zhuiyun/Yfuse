@@ -1063,7 +1063,7 @@ class HomeStoreFactory(
             force: Boolean = false,
             refresh: Boolean = false,
         ) {
-            val availableServers = servers.filter { it.knownUnavailableEndpointReason() == null }
+            val availableServers = servers.filter { it.aggregateEnabled && it.knownUnavailableEndpointReason() == null }
             val connection = availableServers.map(SavedServer::homeConnection)
             if (!force && connection == resumeConnection) return
             resumeConnection = connection
@@ -1121,7 +1121,7 @@ class HomeStoreFactory(
 
         private fun loadNextUp(servers: List<SavedServer>) {
             val request = nextUpLoad.next()
-            val available = servers.filter { it.knownUnavailableEndpointReason() == null }
+            val available = servers.filter { it.aggregateEnabled && it.knownUnavailableEndpointReason() == null }
             if (available.isEmpty()) {
                 dispatch(Msg.NextUpLoaded(emptyList()))
                 return
@@ -1162,7 +1162,7 @@ class HomeStoreFactory(
                 owner == playbackSync?.playbackScopeToken &&
                 resumeConnection == connection &&
                 registry.data.value.servers
-                    .filter { it.knownUnavailableEndpointReason() == null }
+                    .filter { it.aggregateEnabled && it.knownUnavailableEndpointReason() == null }
                     .map(SavedServer::homeConnection) == connection
 
         private fun resolve(
