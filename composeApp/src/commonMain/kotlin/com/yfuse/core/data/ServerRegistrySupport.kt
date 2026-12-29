@@ -82,6 +82,10 @@ internal fun recentPreviousIds(
     }
 }
 
+/** Changes one server in place in the display order, keeping the default and other sessions intact. */
+internal fun ServersData.replacingServer(updated: SavedServer): ServersData =
+    copy(servers = servers.map { if (it.id == updated.id) updated else it })
+
 internal fun ServersData.withBoundedPreviousIds(): ServersData =
     copy(
         servers =

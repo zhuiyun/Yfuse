@@ -708,6 +708,7 @@ object Motion {
 
     const val STATE_HANDOFF = 150
     const val DISCLOSURE = 160
+    const val MENU_ENTER = 220
 
     /**
      * A wait shorter than this never shows its indicator. A request answered from cache would

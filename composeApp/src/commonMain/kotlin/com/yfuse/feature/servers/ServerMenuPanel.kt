@@ -1,7 +1,6 @@
 package com.yfuse.feature.servers
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -49,6 +48,7 @@ import com.yfuse.core.designsystem.AppTypography
 import com.yfuse.core.designsystem.BackdropState
 import com.yfuse.core.designsystem.LocalAccessibilityOptions
 import com.yfuse.core.designsystem.LocalPalette
+import com.yfuse.core.designsystem.Motion
 import com.yfuse.core.designsystem.ThemeText
 import com.yfuse.core.designsystem.backdropBlur
 import com.yfuse.core.designsystem.liquidGlass
@@ -198,8 +198,18 @@ internal fun ServerMenuPanel(
                     )
                 },
             visible = server != null,
-            enter = fadeIn(tween(if (reduced) 0 else 150)) + scaleIn(tween(if (reduced) 0 else 220), 0.86f, origin),
-            exit = fadeOut(tween(if (reduced) 0 else 160)) + scaleOut(tween(if (reduced) 0 else 160), 0.92f, origin),
+            enter =
+                if (reduced) {
+                    fadeIn(Motion.tween(Motion.QUICK))
+                } else {
+                    fadeIn(Motion.tween(Motion.STATE_HANDOFF)) + scaleIn(Motion.tween(Motion.MENU_ENTER), 0.92f, origin)
+                },
+            exit =
+                if (reduced) {
+                    fadeOut(Motion.tween(Motion.QUICK))
+                } else {
+                    fadeOut(Motion.tween(Motion.DISCLOSURE)) + scaleOut(Motion.tween(Motion.DISCLOSURE), 0.92f, origin)
+                },
         ) {
             val last = remember { mutableStateOf<ServerMenuContent?>(server) }
             SideEffect { if (server != null) last.value = server }

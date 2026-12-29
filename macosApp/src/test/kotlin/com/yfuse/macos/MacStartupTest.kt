@@ -138,6 +138,102 @@ class MacStartupTest {
     }
 
     @Test
+    fun theServerPageSavesLocalStartupWithoutOpeningAnySession(): Unit = runBlocking(Dispatchers.Swing) {
+        val mark = loadBrandMark()
+        for ((width, height, scale) in listOf(Triple(900, 630, 1.4f), Triple(1280, 800, 1f))) {
+            val dir = Files.createTempDirectory("yfuse-startup-switch-").toFile()
+            val file = File(dir, "state.json")
+            val original = SessionVault()
+            val servers = List(8) {
+                MacServerConfig("s$it", "家庭影院 ${it + 1}", "https://server$it.invalid", "alice", "u$it", "token-$it")
+            }
+            MacLocalStore(file, original).save(MacAppSnapshot(servers = servers, activeServerId = "s6"))
+            val saved = file.readText()
+            val calls = AtomicInteger()
+            val selections = CopyOnWriteArrayList<String>()
+            val gate = object : Vault {
+                override fun read(key: String): String? {
+                    calls.incrementAndGet()
+                    selections.add(key)
+                    return null
+                }
+
+                override fun put(key: String, value: String) {
+                    calls.incrementAndGet()
+                }
+
+                override fun remove(key: String) {
+                    calls.incrementAndGet()
+                }
+            }
+            val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
+            fun controller() = MacController(scope, smoke = true, vault = gate, store = MacLocalStore(file, gate))
+            val app = controller()
+            val scene = ImageComposeScene(width, height, density = Density(1f, scale)) {
+                DesktopHome(app, mark, dark = width == 1280, titleInset = 28.dp)
+            }
+            try {
+                app.start(StartupMode.LocalOnce)
+                var time = 0L
+                fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)
+                suspend fun frame() {
+                    repeat(6) {
+                        delay(10)
+                        Snapshot.sendApplyNotifications()
+                        time += 120_000_000L
+                        scene.render(time).close()
+                    }
+                }
+                frame()
+                val toggle = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }.single {
+                    it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == "启动时连接当前服务器" }
+                }.boundsInRoot
+                assertTrue(toggle.width > 0 && toggle.height > 0 && toggle.top >= 28 && toggle.bottom <= height)
+                assertFalse(app.manualStartup)
+                scene.sendPointerEvent(PointerEventType.Press, toggle.center)
+                scene.sendPointerEvent(PointerEventType.Release, toggle.center)
+                withTimeout(5_000) { while (!app.manualStartup) frame() }
+                frame()
+                System.getenv("YFUSE_PAGE_CAPTURE")?.let { output ->
+                    scene.render(time).use {
+                        File(output, "$width-startup-local.png").apply { parentFile.mkdirs() }
+                            .writeBytes(checkNotNull(it.encodeToData()).bytes)
+                    }
+                }
+                val reopened = controller()
+                reopened.start()
+                assertTrue(reopened.ready && reopened.manualStartup)
+                assertEquals(Tab.Servers, reopened.tab)
+                assertEquals("s6", reopened.data.active?.id)
+                assertTrue(reopened.data.servers.all { it.accessPending })
+                assertTrue(reopened.shutdown())
+                assertEquals(0, calls.get())
+                if (width == 1280) {
+                    val labels = scene.semanticsOwners.flatMap { nodes(it.unmergedRootSemanticsNode) }
+                    fun SemanticsNode.hasText(text: String) =
+                        config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+                    assertTrue(labels.any { it.hasText("默认") })
+                    assertTrue(labels.none { it.hasText("使用中") || it.hasText("检查连接") })
+                    val connect = labels.single { it.hasText("连接默认服务器") }.boundsInRoot
+                    scene.sendPointerEvent(PointerEventType.Press, connect.center)
+                    scene.sendPointerEvent(PointerEventType.Release, connect.center)
+                    withTimeout(5_000) { while (app.data.active?.accessPending != false) frame() }
+                    assertEquals(listOf("server:s6"), selections.toList())
+                    assertEquals(1, calls.get())
+                }
+                assertTrue(app.shutdown())
+                assertEquals(saved, file.readText())
+                assertEquals(saved, File(dir, "state.json.bak").readText())
+                assertEquals("token-6", original.read("server:s6"))
+            } finally {
+                scene.close()
+                scope.cancel()
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
     fun postponingAfterDenialLeavesEveryCredentialUntouched(): Unit = runBlocking(Dispatchers.Swing) {
         val dir = Files.createTempDirectory("yfuse-local-").toFile()
         val file = File(dir, "state.json")

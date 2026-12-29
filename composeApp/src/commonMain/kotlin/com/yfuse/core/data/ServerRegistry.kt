@@ -242,15 +242,9 @@ class ServerRegistry(
         synchronized(lock) {
             personal?.requireServerManagement()
             val current = _data.value
-            if (current.servers.none { it.id == id && it.aggregateEnabled != enabled }) return
-            commit(
-                current.copy(
-                    servers =
-                        current.servers.map {
-                            if (it.id == id) it.copy(aggregateEnabled = enabled) else it
-                        },
-                ),
-            )
+            val server = current.servers.firstOrNull { it.id == id } ?: return
+            if (server.aggregateEnabled == enabled) return
+            commit(current.replacingServer(server.copy(aggregateEnabled = enabled)))
         }
     }
 
@@ -480,18 +474,8 @@ class ServerRegistry(
             ) {
                 return true
             }
-            commit(
-                current.copy(
-                    servers =
-                        current.servers.map { server ->
-                            if (server.id == id) {
-                                server.copy(iconEmoji = normalizedEmoji, iconTint = tint, iconUrl = url)
-                            } else {
-                                server
-                            }
-                        },
-                ),
-            )
+            val updated = existing.copy(iconEmoji = normalizedEmoji, iconTint = tint, iconUrl = url)
+            commit(current.replacingServer(updated))
             AppLog.info(
                 category = "server.registry",
                 event = "server_icon_changed",

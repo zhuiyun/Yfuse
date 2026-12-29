@@ -104,7 +104,7 @@ internal class MacController(
             try {
                 withContext(Dispatchers.IO) { store.setManualStartup(!enabled) }
                 manualStartup = !enabled
-                status = if (enabled) "下次启动时连接当前服务器" else "下次启动时选择服务器后再连接"
+                status = if (enabled) "已开启自动连接" else "已关闭自动连接"
             } finally {
                 savingStartupMode = false
             }

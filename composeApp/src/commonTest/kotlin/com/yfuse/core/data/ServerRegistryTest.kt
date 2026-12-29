@@ -23,6 +23,32 @@ import kotlin.test.assertTrue
 
 class ServerRegistryTest {
     @Test
+    fun changingAnotherServersCardPreservesOrderDefaultAndSessions() {
+        val settings = MapSettings()
+        val secrets = TestSecureStore()
+        val registry = registry(settings, secrets)
+        val ids = listOf("a", "b", "c")
+        ids.forEach { registry.addOrUpdate(server(it)) }
+        registry.setDefault("b")
+        val before = registry.data.value
+        registry.setAggregation("missing", false)
+        registry.setAggregation("c", true)
+        assertSame(before, registry.data.value)
+        registry.setAggregation("c", false)
+        assertTrue(registry.setIcon("c", "🎬", 42L))
+
+        val after = ServerRegistry(settings, secrets).data.value
+        assertEquals(before.servers.map { it.id }, after.servers.map { it.id })
+        assertEquals("b", after.defaultServer?.id)
+        assertEquals(before.servers.map { it.accessToken }, after.servers.map { it.accessToken })
+        assertEquals(before.servers.filterNot { it.id == "c" }, after.servers.filterNot { it.id == "c" })
+        val updated = after.servers.single { it.id == "c" }
+        assertFalse(updated.aggregateEnabled)
+        assertEquals("🎬", updated.iconEmoji)
+        assertEquals(42L, updated.iconTint)
+    }
+
+    @Test
     fun aggregationAndNoteSurviveReloadAndNewCredentials() {
         val settings = MapSettings()
         val secrets = TestSecureStore()

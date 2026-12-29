@@ -105,15 +105,23 @@ internal fun DesktopServerCatalog(
         ))
     }
     val largeText = desktopServerRows()
+    val localOnly = setAutomaticConnection != null && servers.isNotEmpty() && servers.all {
+        it.accessToken.isBlank() && (app.accessFor(it) == ServerAccess.Pending || app.accessFor(it) == ServerAccess.Checking)
+    }
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             if (largeText) GridCells.Fixed(1) else GridCells.Adaptive(
                 168.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
             ), state = grid, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(end = 12.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (localOnly && setAutomaticConnection != null) {
+                item(key = "startup", span = { GridItemSpan(maxLineSpan) }) {
+                    StartupConnectionRow(automaticConnection, setAutomaticConnection)
+                }
+            }
             if (servers.isEmpty()) {
                 item(key = "connect", span = { GridItemSpan(maxLineSpan) }) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -153,7 +161,15 @@ internal fun DesktopServerCatalog(
             if (servers.isNotEmpty()) {
                 item(key = "sources", span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassActionPill("检查连接", app::refreshServers, Modifier.weight(1f), AppIcons.Refresh)
+                        val current = app.data.active
+                        if (localOnly && current != null) {
+                            GlassActionPill(
+                                "连接默认服务器", { app.select(current.id) }, Modifier.weight(1f), AppIcons.TabLibrary,
+                                enabled = app.accessFor(current) == ServerAccess.Pending,
+                            )
+                        } else if (servers.any { it.accessToken.isNotBlank() }) {
+                            GlassActionPill("检查连接", app::refreshServers, Modifier.weight(1f), AppIcons.Refresh)
+                        }
                         GlassActionPill("打开链接", { openLink = true }, Modifier.weight(1f), AppIcons.Play)
                         extraActions()
                     }
@@ -201,11 +217,7 @@ internal fun DesktopServerCatalog(
         GlassDialog(onDismiss = { menu = null }) {
             OverlayHeader(title = server.name, subtitle = server.username + " · " + server.baseUrl, onClose = { menu = null })
             if (setAutomaticConnection != null) {
-                SwitchRow(
-                    "启动时连接当前服务器", automaticConnection,
-                    description = "关闭后，只在你选择服务器时读取本机授权。",
-                    onChange = setAutomaticConnection,
-                )
+                StartupConnectionRow(automaticConnection, setAutomaticConnection)
             }
             OverlayActionRow("服务配置", { menu = null; editor = server.id to ServerEditorPage.Configuration })
             if (server.accessToken.isNotBlank()) {
@@ -230,6 +242,16 @@ internal fun DesktopServerCatalog(
 }
 
 @Composable
+private fun StartupConnectionRow(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    SwitchRow(
+        "启动时连接当前服务器", enabled,
+        description = if (enabled) "下次启动可能会请求钥匙串授权。关闭后，选择服务器时再连接。"
+            else "下次启动先打开本机资料，选择服务器时再读取授权。",
+        onChange = onChange,
+    )
+}
+
+@Composable
 private fun ServerTile(
     server: DesktopServerConfig,
     access: ServerAccess,
@@ -249,6 +271,7 @@ private fun ServerTile(
     }
     val label = when {
         access.needsSignIn -> "重新登录"
+        access == ServerAccess.Pending -> "连接"
         current -> "打开媒体库"
         else -> "切换到"
     }
@@ -289,7 +312,10 @@ private fun ServerTile(
                 Icon(AppIcons.TabLibrary, null, Modifier.size(14.dp), tint = palette.sub)
                 val total = if (server.movies != null && server.series != null) (server.movies + server.series).toString() else "—"
                 Text("总资源 $total", Modifier.weight(1f), style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"))
-                if (current) Text("使用中", style = AppTypography.caption.strong, color = LocalAccentColors.current.accent)
+                if (current) Text(
+                    if (access == ServerAccess.Available) "使用中" else "默认",
+                    style = AppTypography.caption.strong, color = LocalAccentColors.current.accent,
+                )
             }
             Text(server.resourceCounts(), style = AppTypography.caption.medium.copy(fontFeatureSettings = "tnum"), color = palette.sub)
         }
