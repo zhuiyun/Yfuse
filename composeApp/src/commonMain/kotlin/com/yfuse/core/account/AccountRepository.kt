@@ -1841,43 +1841,6 @@ class AccountRepository(
         return withContext(cryptoDispatcher) { json.encodeToString(snapshot) }
     }
 
-    private fun EncryptedSyncPayload.toRecoveryEnvelope(): RecoveryKeyEnvelope {
-        requireSupportedMetadata()
-        require(keyVersion == KEY_VERSION) { "暂不支持这个加密数据版本" }
-        val version = requireNotNull(wrapVersion) { "云端缺少密钥恢复版本" }
-        val kdf = requireNotNull(wrapKdf) { "云端缺少密钥恢复算法" }
-        val iterations = requireNotNull(wrapIterations) { "云端缺少密钥恢复参数" }
-        require(version == WRAP_VERSION && kdf == WRAP_KDF) { "暂不支持这个密钥恢复版本" }
-        val salt = requireNotNull(wrapSalt) { "云端缺少密钥恢复信息" }.base64UrlToBytes()
-        val nonce = requireNotNull(wrapNonce) { "云端缺少密钥恢复信息" }.base64UrlToBytes()
-        val wrapped =
-            requireNotNull(wrappedVaultKey) { "云端缺少密钥恢复信息" }
-                .base64UrlToBytes()
-        return RecoveryKeyEnvelope(
-            version = version,
-            salt = salt,
-            iterations = iterations,
-            wrappedKey = AesGcmPayload(nonce, wrapped),
-        )
-    }
-
-    private fun EncryptedSyncPayload.requireSupportedMetadata() {
-        require(
-            schemaVersion == SYNC_SCHEMA_VERSION &&
-                algorithm == "AES-256-GCM" &&
-                keyVersion in KEY_VERSION..MAX_KEY_VERSION,
-        ) { "暂不支持这个加密数据版本" }
-    }
-
-    private fun EncryptedSyncPayload.recoveryAad(userId: String): ByteArray =
-        recoveryAad(
-            userId = userId,
-            keyVersion = keyVersion,
-            wrapVersion = requireNotNull(wrapVersion) { "云端缺少密钥恢复版本" },
-            wrapKdf = requireNotNull(wrapKdf) { "云端缺少密钥恢复算法" },
-            wrapIterations = requireNotNull(wrapIterations) { "云端缺少密钥恢复参数" },
-        )
-
     private fun requireSignedIn(): AccountState.SignedIn =
         _state.value as? AccountState.SignedIn ?: error("请先登录 Yfuse 账号")
 
@@ -1931,27 +1894,9 @@ class AccountRepository(
         require(password.size in MIN_PASSWORD_CHARS..128) { "密码需为 $MIN_PASSWORD_CHARS–128 个字符" }
     }
 
-    private fun syncAad(
-        userId: String,
-        version: Long,
-        keyVersion: Int,
-    ): ByteArray = "yfuse-sync:v$SYNC_SCHEMA_VERSION:$userId:$version:$keyVersion".encodeToByteArray()
-
-    private fun recoveryAad(
-        userId: String,
-        keyVersion: Int,
-        wrapVersion: Int,
-        wrapKdf: String,
-        wrapIterations: Int,
-    ): ByteArray =
-        "yfuse-vault-key:v1:$userId:$keyVersion:$wrapVersion:$wrapKdf:$wrapIterations"
-            .encodeToByteArray()
-
     private companion object {
         const val MIN_PASSWORD_CHARS = 8
-        const val KEY_VERSION = 1
         const val FIRST_KEY_VERSION = 1
-        const val MAX_KEY_VERSION = 1_000_000
         const val REKEY_ATTEMPTS = 3
         const val KEY_AUTH_PROTOCOL = "account_auth_protocol"
         const val KEY_VAULT_KEY_VERSION = "vault_key_version"
@@ -1967,9 +1912,6 @@ class AccountRepository(
         const val KEY_WRAP_VERSION = "vault_wrap_version"
         const val KEY_WRAP_KDF = "vault_wrap_kdf"
         const val KEY_WRAP_ITERATIONS = "vault_wrap_iterations"
-        const val SYNC_SCHEMA_VERSION = 1
-        const val WRAP_VERSION = RecoveryKeyEnvelope.CURRENT_VERSION
-        const val WRAP_KDF = "PBKDF2-HMAC-SHA256"
         const val ACCESS_REFRESH_SKEW_MS = 30_000L
         val USERNAME_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{2,39}")
     }
