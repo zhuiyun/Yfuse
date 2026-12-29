@@ -18,7 +18,7 @@ def tablet_settings(session, apk):
     if "Success" not in result:
         raise RuntimeError(f"Validation APK installation failed: {result}")
     try:
-        for setting, value in [("accelerometer_rotation", "0"), ("user_rotation", "1"), ("font_scale", "1.0")]:
+        for setting, value in [("accelerometer_rotation", "0"), ("user_rotation", "0"), ("font_scale", "1.0")]:
             session.adb("shell", "settings", "put", "system", setting, value)
         session.adb("shell", "cmd", "uimode", "night", "no")
         session.adb("shell", "wm", "density", "240")
@@ -35,6 +35,10 @@ def tablet_settings(session, apk):
             ("settings-1200dp-restored", "1200x1800", 1800, True),
         ]:
             session.adb("shell", "wm", "size", size)
+            # API 37 can revert a rotation requested before the density/size change
+            # when the launcher gives up its orientation override. Lock the display
+            # only after the app owns the window, before each measured viewport.
+            session.adb("shell", "wm", "user-rotation", "lock", "1")
             frame = session.settings_layout(
                 name, paired, index_label="搜索设置", detail_label="背景图", expected_width=width,
             )
