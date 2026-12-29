@@ -14,11 +14,19 @@ internal fun ServersState.passwordTarget(): PasswordTarget? {
 }
 
 @Composable
-fun AccountPasswordControl(account: AccountRepository, state: ServersState, send: (ServersIntent) -> Unit) {
+fun AccountPasswordControl(
+    account: AccountRepository,
+    state: ServersState,
+    send: (ServersIntent) -> Unit,
+) {
     val target = state.passwordTarget() ?: return
     val owner = (account.state.collectAsState().value as? AccountState.SignedIn)?.session?.user ?: return
     ServerPasswordButton(
-        owner.id, owner.username, target, state.form.password, !state.form.submitting,
+        owner.id,
+        owner.username,
+        target,
+        state.form.password,
+        !state.form.submitting,
         perform = { account.serverPassword(owner.id, target, it).getOrThrow() },
         login = { send(ServersIntent.LoginWithPassword(target, it)) },
     )

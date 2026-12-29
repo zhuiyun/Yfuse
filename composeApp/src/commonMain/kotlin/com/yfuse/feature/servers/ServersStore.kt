@@ -294,7 +294,10 @@ sealed interface ServersIntent {
         val id: String,
     ) : ServersIntent
 
-    class LoginWithPassword(val target: com.yfuse.core.account.PasswordTarget, val secret: String) : ServersIntent
+    class LoginWithPassword(
+        val target: com.yfuse.core.account.PasswordTarget,
+        val secret: String,
+    ) : ServersIntent
 
     data object Submit : ServersIntent
 
@@ -1181,7 +1184,10 @@ class ServersStoreFactory(
             )
         }
 
-        private fun submit(secret: String? = null, forceLogin: Boolean = false) {
+        private fun submit(
+            secret: String? = null,
+            forceLogin: Boolean = false,
+        ) {
             val form = state().form
             if (form.submitting) return
             val endpoint = validateEmbyServerEndpoint(form.url, form.httpRiskAccepted)
@@ -1196,7 +1202,8 @@ class ServersStoreFactory(
                 !forceLogin &&
                     existing != null &&
                     endpoint.allowed &&
-                    secret == null && form.password.isBlank() &&
+                    secret == null &&
+                    form.password.isBlank() &&
                     !state().connectionEdited &&
                     !state().reauthenticating
             if (!renameOnly && !form.canSubmit) {

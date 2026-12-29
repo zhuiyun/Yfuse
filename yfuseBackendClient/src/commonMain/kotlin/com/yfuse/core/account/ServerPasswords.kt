@@ -1,7 +1,15 @@
 package com.yfuse.core.account
 
 import io.ktor.http.Url
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /** Exact login target, independent of per-device registry IDs and failover aliases. */
 data class PasswordTarget private constructor(
@@ -11,7 +19,12 @@ data class PasswordTarget private constructor(
     val username: String,
 ) {
     companion object {
-        fun forServer(kind: String, address: String, userId: String, username: String): PasswordTarget? {
+        fun forServer(
+            kind: String,
+            address: String,
+            userId: String,
+            username: String,
+        ): PasswordTarget? {
             if (kind !in listOf("Emby", "Jellyfin") || userId.isBlank() || username.isBlank()) return null
             if (!address.startsWith("https://") || address.any { it <= ' ' || it in "@?#\\" }) return null
             val url = runCatching { Url(address) }.getOrNull() ?: return null
@@ -26,13 +39,30 @@ data class PasswordTarget private constructor(
 
 sealed interface PasswordAction {
     data object Inspect : PasswordAction
-    class Use(val version: Long) : PasswordAction
-    class Save(val version: Long, val value: String) : PasswordAction
-    class Delete(val version: Long) : PasswordAction
+
+    class Use(
+        val version: Long,
+    ) : PasswordAction
+
+    class Save(
+        val version: Long,
+        val value: String,
+    ) : PasswordAction
+
+    class Delete(
+        val version: Long,
+    ) : PasswordAction
 }
 
-class PasswordStatus(val version: Long, val saved: Boolean, val login: String? = null)
-class PasswordProblem(val notice: String) : Exception(notice)
+class PasswordStatus(
+    val version: Long,
+    val saved: Boolean,
+    val login: String? = null,
+)
+
+class PasswordProblem(
+    val notice: String,
+) : Exception(notice)
 
 private const val FIELD = "serverPasswordsV1"
 
@@ -56,12 +86,13 @@ suspend fun editServerPassword(
     val matches = rows.filter { it.jsonObject["target"] == identity }
     require(matches.size <= 1)
     val current = matches.firstOrNull()
-    val expected = when (action) {
-        PasswordAction.Inspect -> return PasswordStatus(version, current != null)
-        is PasswordAction.Save -> action.version
-        is PasswordAction.Use -> action.version
-        is PasswordAction.Delete -> action.version
-    }
+    val expected =
+        when (action) {
+            PasswordAction.Inspect -> return PasswordStatus(version, current != null)
+            is PasswordAction.Save -> action.version
+            is PasswordAction.Use -> action.version
+            is PasswordAction.Delete -> action.version
+        }
     if (version != expected) throw PasswordProblem("云端已更新，请重新检查后再操作")
     val next = rows.filterNot { it == current }.toMutableList()
     when (action) {
@@ -73,11 +104,13 @@ suspend fun editServerPassword(
         is PasswordAction.Save -> {
             if (action.value.length !in 1..1024) throw PasswordProblem("请输入 1 至 1024 个字符的服务器密码")
             require(next.size < 256)
-            next.add(buildJsonObject {
-                current?.jsonObject?.forEach { (name, field) -> put(name, field) }
-                put("target", identity)
-                put("value", action.value)
-            })
+            next.add(
+                buildJsonObject {
+                    current?.jsonObject?.forEach { (name, field) -> put(name, field) }
+                    put("target", identity)
+                    put("value", action.value)
+                },
+            )
         }
         is PasswordAction.Delete -> requireNotNull(current)
         PasswordAction.Inspect -> error("Unexpected action")

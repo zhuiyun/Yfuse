@@ -609,7 +609,10 @@ internal fun AddServerDialog(
                     loading = form.submitting,
                 )
             }
-            if (account != null) com.yfuse.feature.servers.AccountPasswordControl(account, state, sendIntent)
+            if (account != null) {
+                com.yfuse.feature.servers
+                    .AccountPasswordControl(account, state, sendIntent)
+            }
             if (page && saved != null && onRoutes != null && onAdvanced != null && onTest != null) {
                 Spacer(Modifier.height(4.dp))
                 ServerEditorGroup {

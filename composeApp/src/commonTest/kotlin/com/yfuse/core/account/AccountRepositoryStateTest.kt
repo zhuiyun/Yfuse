@@ -209,7 +209,7 @@ class AccountRepositoryStateTest {
                     ).forEach { remove(it) }
                     resetObservations()
                 }
-            val cloudPayload = cloudSyncPayload()
+            val cloudPayload = cloudSyncPayload(assertNotNull(secureStore.get(KEY_VAULT_KEY)))
             var uploaded: PutSyncRequest? = null
             val api =
                 accountApi(
@@ -654,10 +654,19 @@ class AccountRepositoryStateTest {
         refreshExpiresAtEpochMs = 9_000_000_000_000,
     )
 
-    private fun cloudSyncPayload() =
-        EncryptedSyncPayload(
-            nonce = ByteArray(VaultCrypto.GCM_NONCE_SIZE_BYTES) { (it + 5).toByte() }.toBase64Url(),
-            ciphertext = ByteArray(64) { (it + 7).toByte() }.toBase64Url(),
+    private fun cloudSyncPayload(key: ByteArray): EncryptedSyncPayload {
+        val nonce = ByteArray(VaultCrypto.GCM_NONCE_SIZE_BYTES) { (it + 5).toByte() }
+        // Upload reads the previous document to preserve fields owned by other clients.
+        val sealed =
+            FastAccountCryptoPrimitives().aesGcmEncrypt(
+                key = key,
+                nonce = nonce,
+                plaintext = """{"futureField":"synthetic"}""".encodeToByteArray(),
+                aad = "yfuse-sync:v1:account-user-id:5:1".encodeToByteArray(),
+            )
+        return EncryptedSyncPayload(
+            nonce = nonce.toBase64Url(),
+            ciphertext = sealed.toBase64Url(),
             wrappedVaultKey = ByteArray(48) { (it + 11).toByte() }.toBase64Url(),
             wrapSalt = ByteArray(16) { (it + 13).toByte() }.toBase64Url(),
             wrapNonce = ByteArray(VaultCrypto.GCM_NONCE_SIZE_BYTES) { (it + 17).toByte() }.toBase64Url(),
@@ -665,6 +674,7 @@ class AccountRepositoryStateTest {
             wrapKdf = "PBKDF2-HMAC-SHA256",
             wrapIterations = VaultCrypto.DEFAULT_PBKDF2_ITERATIONS,
         )
+    }
 
     private fun io.ktor.client.engine.mock.MockRequestHandleScope.respondAccountJson(
         body: String,

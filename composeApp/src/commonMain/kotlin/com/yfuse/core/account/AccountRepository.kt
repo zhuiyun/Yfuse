@@ -587,19 +587,21 @@ class AccountRepository(
             try {
                 val fields = decryptSnapshotLocked(remote, key).fields
                 editServerPassword(fields, remote.version, target, action) { updated ->
-                    val encrypted = withContext(cryptoDispatcher) {
-                        val plain = requireNotNull(encodeSyncDocument(updated.toString()))
-                        try {
-                            crypto.encrypt(key, plain, syncAad(user, remote.version + 1, payload.keyVersion))
-                        } finally {
-                            plain.fill(0)
+                    val encrypted =
+                        withContext(cryptoDispatcher) {
+                            val plain = requireNotNull(encodeSyncDocument(updated.toString()))
+                            try {
+                                crypto.encrypt(key, plain, syncAad(user, remote.version + 1, payload.keyVersion))
+                            } finally {
+                                plain.fill(0)
+                            }
                         }
-                    }
-                    val sealed = EncryptedSyncPayload(
-                        keyVersion = payload.keyVersion,
-                        nonce = encrypted.nonce.toBase64Url(),
-                        ciphertext = encrypted.ciphertext.toBase64Url(),
-                    )
+                    val sealed =
+                        EncryptedSyncPayload(
+                            keyVersion = payload.keyVersion,
+                            nonce = encrypted.nonce.toBase64Url(),
+                            ciphertext = encrypted.ciphertext.toBase64Url(),
+                        )
                     val result = authorized { api.putSync(it, remote.version, sealed) }
                     noteCloudVersion(result.version)
                     result.version

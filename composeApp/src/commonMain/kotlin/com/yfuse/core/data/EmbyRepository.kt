@@ -359,7 +359,10 @@ class EmbyRepository(
         kind: MediaServerKind = MediaServerKind.Emby,
     ): Result<AuthedServer> = adapterFor(kind).authenticate(baseUrl, username, password)
 
-    internal suspend fun renewWithPassword(server: SavedServer, password: String) = authService.renew(server, password)
+    internal suspend fun renewWithPassword(
+        server: SavedServer,
+        password: String,
+    ) = authService.renew(server, password)
 
     suspend fun libraries(server: SavedServer): Result<List<MediaLibrary>> = adapterFor(server).libraries(server)
 

@@ -550,7 +550,10 @@ private fun TvServerDialog(
                     secret = true,
                 )
             }
-            if (onChooseIcon != null) com.yfuse.feature.servers.AccountPasswordControl(account, state, sendIntent)
+            if (onChooseIcon != null) {
+                com.yfuse.feature.servers
+                    .AccountPasswordControl(account, state, sendIntent)
+            }
             when (val quick = state.quickConnect) {
                 is QuickConnectUiState.AwaitingApproval ->
                     Text(
@@ -590,7 +593,11 @@ private fun TvServerDialog(
                     )
                     Spacer(Modifier.width(10.dp))
                 }
-                if (state.editingServerId != null && !state.reauthenticating && !state.connectionEdited && state.form.password.isEmpty()) {
+                if (state.editingServerId != null &&
+                    !state.reauthenticating &&
+                    !state.connectionEdited &&
+                    state.form.password.isEmpty()
+                ) {
                     TvActionButton(
                         label = "保存资料",
                         stableId = "server-dialog:metadata",
@@ -602,7 +609,14 @@ private fun TvServerDialog(
                     Spacer(Modifier.width(10.dp))
                 }
                 TvActionButton(
-                    label = if (state.form.submitting) "正在登录" else if (state.editingServerId != null) "登录并保存" else "连接",
+                    label =
+                        if (state.form.submitting) {
+                            "正在登录"
+                        } else if (state.editingServerId != null) {
+                            "登录并保存"
+                        } else {
+                            "连接"
+                        },
                     stableId = "server-dialog:submit",
                     focusScope = "server-dialog:actions",
                     focusMemory = focusMemory,

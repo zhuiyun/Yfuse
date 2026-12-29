@@ -27,27 +27,38 @@ internal class EmbyAuthService(
         }
 
     /** Never run path discovery or follow a server suggestion with a recovered password. */
-    suspend fun renew(server: SavedServer, password: String): Result<SavedServer> = offUiThread {
-        try {
-            requireNotNull(
-                com.yfuse.core.account.PasswordTarget.forServer(server.kind.name, server.baseUrl, server.userId, server.userName),
-            )
-            val auth = client.config { followRedirects = false }.use { direct ->
-                direct.post("${server.baseUrl.trimEnd('/')}/Users/AuthenticateByName") {
-                    contentType(ContentType.Application.Json)
-                    setBody(AuthRequestDto(Username = server.userName, Pw = password))
-                }.body<AuthResultDto>()
+    suspend fun renew(
+        server: SavedServer,
+        password: String,
+    ): Result<SavedServer> =
+        offUiThread {
+            try {
+                requireNotNull(
+                    com.yfuse.core.account.PasswordTarget.forServer(
+                        server.kind.name,
+                        server.baseUrl,
+                        server.userId,
+                        server.userName,
+                    ),
+                )
+                val auth =
+                    client.config { followRedirects = false }.use { direct ->
+                        direct
+                            .post("${server.baseUrl.trimEnd('/')}/Users/AuthenticateByName") {
+                                contentType(ContentType.Application.Json)
+                                setBody(AuthRequestDto(Username = server.userName, Pw = password))
+                            }.body<AuthResultDto>()
+                    }
+                require(auth.AccessToken.isNotBlank())
+                require(auth.User.Id == server.userId && auth.User.Name == server.userName)
+                Result.success(server.copy(accessToken = auth.AccessToken))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Do not retain parser exceptions or response excerpts from an untrusted endpoint.
+                Result.failure(EmbyErrorException(EmbyError.Unknown("登录失败，请检查服务器地址、账号和同步密码")))
             }
-            require(auth.AccessToken.isNotBlank())
-            require(auth.User.Id == server.userId && auth.User.Name == server.userName)
-            Result.success(server.copy(accessToken = auth.AccessToken))
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Do not retain parser exceptions or response excerpts from an untrusted endpoint.
-            Result.failure(EmbyErrorException(EmbyError.Unknown("登录失败，请检查服务器地址、账号和同步密码")))
         }
-    }
 
     suspend fun authenticate(
         baseUrl: String,
