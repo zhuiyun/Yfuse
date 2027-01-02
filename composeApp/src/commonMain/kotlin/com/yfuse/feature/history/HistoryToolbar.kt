@@ -36,14 +36,25 @@ internal fun HistoryToolbarActions(
     onSearch: () -> Unit,
     onSwitchView: () -> Unit,
     onManage: () -> Unit,
+    onDeleteSelected: (() -> Unit)? = null,
 ) {
-    HistoryToolbarKey(
-        icon = if (searching) AppIcons.Close else AppIcons.Search,
-        label = if (searching) "收起搜索" else "搜索观看记录",
-        state = if (searching) "搜索已展开" else "搜索已收起",
-        active = searching,
-        onClick = onSearch,
-    )
+    if (onDeleteSelected != null) {
+        HistoryToolbarKey(
+            icon = AppIcons.Remove,
+            label = "删除所选观看记录",
+            state = "已选择",
+            active = false,
+            onClick = onDeleteSelected,
+        )
+    } else {
+        HistoryToolbarKey(
+            icon = if (searching) AppIcons.Close else AppIcons.Search,
+            label = if (searching) "收起搜索" else "搜索观看记录",
+            state = if (searching) "搜索已展开" else "搜索已收起",
+            active = searching,
+            onClick = onSearch,
+        )
+    }
     HistoryToolbarKey(
         icon = if (grid) AppIcons.EpisodeList else AppIcons.Grid,
         label = if (grid) "切换为沉浸列表" else "切换为宫格视图",

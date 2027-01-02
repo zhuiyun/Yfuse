@@ -215,6 +215,7 @@ internal fun PlaybackHistoryRichRowCard(
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
     editMode: Boolean = false,
+    selected: Boolean = false,
     featured: Boolean = false,
     onContinue: (() -> Unit)?,
     onDelete: (() -> Unit)? = null,
@@ -264,17 +265,31 @@ internal fun PlaybackHistoryRichRowCard(
             .padding(horizontal = Dimens.pageHorizontal)
             .fillMaxWidth()
             .heightIn(min = 110.dp)
-            .glass(AppShapes.card, palette.card, if (featured) accent.copy(alpha = 0.36f) else cardBorder)
-            .then(
+            .glass(
+                AppShapes.card,
+                palette.card,
+                if (selected) {
+                    accent
+                } else if (featured) {
+                    accent.copy(alpha = 0.36f)
+                } else {
+                    cardBorder
+                },
+            ).then(
                 if (rowMenu != null) {
                     Modifier.liftable(menu = rowMenu, onOpen = onOpen)
                 } else {
                     Modifier
                 },
             ).pressable(
-                onClickLabel = "查看${row.title}的详情",
+                onClickLabel =
+                    when {
+                        selected -> "取消选择${row.title}"
+                        editMode -> "选择${row.title}"
+                        else -> "查看${row.title}的详情"
+                    },
                 focusShape = AppShapes.card,
-                onClick = sharedMediaOnClick(sharedKey, posterShape, onOpen),
+                onClick = if (editMode) onOpen else sharedMediaOnClick(sharedKey, posterShape, onOpen),
             ),
     ) {
         Row(
@@ -331,7 +346,9 @@ internal fun PlaybackHistoryRichRowCard(
                     }
                 }
             }
-            if (editMode && onDelete != null) {
+            if (selected) {
+                Icon(AppIcons.Check, "已选", tint = accent, modifier = Modifier.size(28.dp))
+            } else if (editMode && onDelete != null) {
                 Box(
                     Modifier
                         .pressableTarget(
@@ -381,6 +398,7 @@ internal fun PlaybackHistoryGridTile(
     posterState: PlaybackHistoryPosterState,
     sharedKey: MediaSharedElementKey?,
     editMode: Boolean = false,
+    selected: Boolean = false,
     featured: Boolean = false,
     onContinue: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -417,7 +435,7 @@ internal fun PlaybackHistoryGridTile(
             .heightIn(min = 58.dp + 84.dp * LocalDensity.current.fontScale)
             .clip(shape)
             .background(palette.card3)
-            .border(Dimens.hairline, if (featured) accent else cardBorder, shape)
+            .border(if (selected) 3.dp else Dimens.hairline, if (selected || featured) accent else cardBorder, shape)
             .then(
                 if (tileMenu != null) {
                     Modifier.liftable(menu = tileMenu, onOpen = onOpen)
@@ -425,9 +443,14 @@ internal fun PlaybackHistoryGridTile(
                     Modifier
                 },
             ).pressable(
-                onClickLabel = "查看${row.title}的详情",
+                onClickLabel =
+                    when {
+                        selected -> "取消选择${row.title}"
+                        editMode -> "选择${row.title}"
+                        else -> "查看${row.title}的详情"
+                    },
                 focusShape = shape,
-                onClick = sharedMediaOnClick(sharedKey, shape, onOpen),
+                onClick = if (editMode) onOpen else sharedMediaOnClick(sharedKey, shape, onOpen),
             ),
     ) {
         Box(
@@ -490,7 +513,20 @@ internal fun PlaybackHistoryGridTile(
                 Modifier.align(Alignment.TopEnd).padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        if (editMode && onDelete != null) {
+        if (selected) {
+            Icon(
+                AppIcons.Check,
+                "已选",
+                Modifier
+                    .align(
+                        Alignment.TopEnd,
+                    ).padding(8.dp)
+                    .background(accent, CircleShape)
+                    .padding(5.dp)
+                    .size(18.dp),
+                tint = Color.White,
+            )
+        } else if (editMode && onDelete != null) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)

@@ -81,6 +81,8 @@ internal class DragSelectRowSpan<K>(
     val key: K,
     val top: Float,
     val bottom: Float,
+    val left: Float = Float.NEGATIVE_INFINITY,
+    val right: Float = Float.POSITIVE_INFINITY,
 )
 
 /**
@@ -91,17 +93,16 @@ internal fun <K> dragSelectRowAt(
     y: Float,
     rows: List<DragSelectRowSpan<K>>,
     exact: Boolean,
+    x: Float = 0f,
 ): K? {
-    if (!y.isFinite()) return null
+    if (!y.isFinite() || !x.isFinite()) return null
     val nearest =
         rows.minByOrNull { row ->
-            when {
-                y < row.top -> row.top - y
-                y > row.bottom -> y - row.bottom
-                else -> 0f
-            }
+            val dx = maxOf(row.left - x, x - row.right, 0f)
+            val dy = maxOf(row.top - y, y - row.bottom, 0f)
+            dx * dx + dy * dy
         } ?: return null
-    return if (!exact || (y >= nearest.top && y <= nearest.bottom)) nearest.key else null
+    return nearest.key.takeIf { !exact || (y in nearest.top..nearest.bottom && x in nearest.left..nearest.right) }
 }
 
 /**
@@ -121,16 +122,16 @@ class DragSelectState<K : Any> {
         internal set
 
     internal fun keyAt(
-        rootY: Float,
+        point: Offset,
         exact: Boolean,
     ): K? {
         rows.keys.removeAll { !it.isAttached }
         val spans =
             rows.map { (coordinates, key) ->
                 val bounds = coordinates.boundsInRoot()
-                DragSelectRowSpan(key, bounds.top, bounds.bottom)
+                DragSelectRowSpan(key, bounds.top, bounds.bottom, bounds.left, bounds.right)
             }
-        return dragSelectRowAt(rootY, spans, exact)
+        return dragSelectRowAt(point.y, spans, exact, point.x)
     }
 }
 
@@ -189,7 +190,7 @@ fun <K : Any> Modifier.dragSelect(
                 val pressed = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 val container = list[0]?.takeIf { it.isAttached } ?: return@awaitEachGesture
                 val anchorKey =
-                    state.keyAt(container.localToRoot(pressed.position).y, exact = true)
+                    state.keyAt(container.localToRoot(pressed.position), exact = true)
                         ?: return@awaitEachGesture
                 if (anchorKey !in latestKeys) return@awaitEachGesture
                 val base = latestSelection
@@ -199,12 +200,12 @@ fun <K : Any> Modifier.dragSelect(
                 latestChange(shown)
                 latestHaptics.play(HapticSignal.DragStart)
                 state.sweeping = true
-                var pointerY = pressed.position.y
+                var pointer = pressed.position
 
-                fun sweepTo(y: Float) {
+                fun sweepTo(position: Offset) {
                     val keysNow = latestKeys
                     val anchor = keysNow.indexOf(anchorKey)
-                    val key = state.keyAt(container.localToRoot(Offset(0f, y)).y, exact = false) ?: return
+                    val key = state.keyAt(container.localToRoot(position), exact = false) ?: return
                     val index = keysNow.indexOf(key)
                     if (anchor < 0 || index < 0 || key == reached) return
                     reached = key
@@ -226,7 +227,7 @@ fun <K : Any> Modifier.dragSelect(
                             last = now
                             val speed =
                                 dragSelectScrollSpeed(
-                                    pointer = pointerY,
+                                    pointer = pointer.y,
                                     top = 0f,
                                     bottom = container.size.height.toFloat(),
                                     edge = edge,
@@ -234,7 +235,7 @@ fun <K : Any> Modifier.dragSelect(
                                 )
                             if (speed != 0f && container.isAttached) {
                                 listState.scrollBy(speed * seconds)
-                                sweepTo(pointerY)
+                                sweepTo(pointer)
                             }
                         }
                     }
@@ -244,8 +245,8 @@ fun <K : Any> Modifier.dragSelect(
                         event.changes.forEach { it.consume() }
                         val change = event.changes.firstOrNull { it.id == pressed.id } ?: break
                         if (!change.pressed) break
-                        pointerY = change.position.y
-                        sweepTo(pointerY)
+                        pointer = change.position
+                        sweepTo(pointer)
                     }
                 } finally {
                     scroller.cancel()

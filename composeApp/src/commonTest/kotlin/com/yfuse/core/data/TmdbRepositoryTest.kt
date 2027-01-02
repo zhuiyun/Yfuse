@@ -72,7 +72,10 @@ class TmdbRepositoryTest {
                                     request.url.parameters[
                                         if (tv) "first_air_date.lte" else "primary_release_date.lte",
                                     ]!!
-                                upcoming -> "2027-01-01"
+                                upcoming ->
+                                    request.url.parameters[
+                                        if (tv) "first_air_date.gte" else "primary_release_date.gte",
+                                    ]!!
                                 else -> "2026-01-01"
                             }
                         json(
@@ -129,7 +132,10 @@ class TmdbRepositoryTest {
                                     request.url.parameters[
                                         if (tv) "first_air_date.lte" else "primary_release_date.lte",
                                     ]!!
-                                upcoming -> "2027-01-01"
+                                upcoming ->
+                                    request.url.parameters[
+                                        if (tv) "first_air_date.gte" else "primary_release_date.gte",
+                                    ]!!
                                 else -> "2026-01-01"
                             }
                         val results =

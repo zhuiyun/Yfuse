@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,8 +25,10 @@ import com.yfuse.core.designsystem.SkeletonRail
 import com.yfuse.core.designsystem.motionItems
 import com.yfuse.core.model.MediaItem
 import com.yfuse.core.network.EmbyImages
+import com.yfuse.feature.history.HistoryDateHeader
 import com.yfuse.feature.history.PlaybackHistoryGridTile
 import com.yfuse.feature.history.PlaybackHistoryRow
+import com.yfuse.feature.history.groupHistoryRowsByRecency
 import com.yfuse.feature.history.playbackHistoryLoadWindow
 import com.yfuse.feature.history.rememberHistoryArtwork
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -80,41 +84,46 @@ internal fun RecentHistoryShelf(
 ) {
     val history = component.history
     val visible = LocalRouteVisible.current
-    val state = history.listState
+    val grouped = groupHistoryRowsByRecency(rows)
+    val states = grouped.map { (bucket, _) -> key(bucket) { rememberLazyListState() } }
     DisposableEffect(history) {
         onDispose { history.updateVisibleRows(emptyList()) }
     }
-    LaunchedEffect(history, rows, visible) {
+    LaunchedEffect(history, rows, visible, states) {
         if (visible) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
-                .distinctUntilChanged()
+            snapshotFlow {
+                states.flatMap { state -> state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+            }.distinctUntilChanged()
                 .collect { history.updateVisibleRows(playbackHistoryLoadWindow(rows, it)) }
         } else {
             history.updateVisibleRows(emptyList())
         }
     }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space.sm)) {
         SectionHeader("观看记录", Modifier.padding(horizontal = Dimens.pageHorizontal), "全部", component.onOpenHistory)
-        LazyRow(
-            state = state,
-            contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            motionItems(rows, key = { it.entry.identity }) { row ->
-                PlaybackHistoryGridTile(
-                    row = rememberHistoryArtwork(history, row),
-                    posterState = history.posterState(row),
-                    sharedKey = null,
-                    onContinue =
-                        if (history.canContinue(row)) {
-                            { if (!history.continuePlayback(row)) component.onOpenHistory() }
-                        } else {
-                            null
-                        },
-                    onOpen = { if (!history.open(row)) component.onOpenHistory() },
-                    modifier = Modifier.width(212.dp),
-                    wide = true,
-                )
+        grouped.forEachIndexed { index, (bucket, entries) ->
+            HistoryDateHeader(bucket, entries.size, first = index == 0)
+            LazyRow(
+                state = states[index],
+                contentPadding = PaddingValues(horizontal = Dimens.pageHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                motionItems(entries, key = { it.entry.identity }) { row ->
+                    PlaybackHistoryGridTile(
+                        row = rememberHistoryArtwork(history, row),
+                        posterState = history.posterState(row),
+                        sharedKey = null,
+                        onContinue =
+                            if (history.canContinue(row)) {
+                                { if (!history.continuePlayback(row)) component.onOpenHistory() }
+                            } else {
+                                null
+                            },
+                        onOpen = { if (!history.open(row)) component.onOpenHistory() },
+                        modifier = Modifier.width(212.dp),
+                        wide = true,
+                    )
+                }
             }
         }
     }

@@ -45,7 +45,10 @@ import com.yfuse.core.designsystem.OverlayHeader
 import com.yfuse.core.designsystem.PageHint
 import com.yfuse.core.designsystem.ScrollToTopOnReselect
 import com.yfuse.core.designsystem.StatusBarIconStyle
+import com.yfuse.core.designsystem.dragSelect
+import com.yfuse.core.designsystem.dragSelectRow
 import com.yfuse.core.designsystem.motionItems
+import com.yfuse.core.designsystem.rememberDragSelectState
 import com.yfuse.core.model.MediaServerKind
 import com.yfuse.core.network.EmbyImages
 import com.yfuse.core.network.TmdbImages
@@ -202,6 +205,24 @@ fun PlaybackHistoryScreen(
             }
         }
     val grouped = remember(filteredRows) { groupHistoryRowsByRecency(filteredRows) }
+    val sweep = rememberDragSelectState<String>()
+    val keys = remember(grouped) { grouped.flatMap { it.second }.map { it.entry.identity } }
+    var selected by remember(
+        scopeToken,
+        editMode,
+        keys,
+        activeFilter,
+        searchQuery,
+    ) { mutableStateOf(emptySet<String>()) }
+
+    fun toggle(row: PlaybackHistoryRow) {
+        val id = row.entry.identity
+        selected = if (id in selected) selected - id else selected + id
+    }
+
+    fun confirmSelection() {
+        clearing = filteredRows.filter { it.entry.identity in selected }.flatMap { it.mergedEntries }
+    }
     StatusBarIconStyle(darkIcons = !LocalPalette.current.isDark)
     if (rootTab) ScrollToTopOnReselect(component.listState)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -236,8 +257,9 @@ fun PlaybackHistoryScreen(
         val count = if (editMode) filteredRows.size else rows.size
         val subtitle =
             when {
+                editMode && selected.isNotEmpty() -> "已选 ${selected.size} 部作品"
                 personal.profiles.size > 1 -> "${personal.activeProfile.name} · $count 部作品"
-                editMode -> "管理中 · $count 部作品"
+                editMode -> "长按滑动多选 · $count 部作品"
                 maxWidth < 360.dp || !rootTab -> "$count 部作品"
                 else -> "$count 部作品 · 最近观看优先"
             }
@@ -246,6 +268,15 @@ fun PlaybackHistoryScreen(
             subtitle = subtitle,
             onBack = component.onBack,
             state = component.listState,
+            modifier =
+                Modifier.dragSelect(
+                    sweep,
+                    component.listState,
+                    keys,
+                    selected,
+                    { selected = it },
+                    enabled = editMode,
+                ),
             showBackButton = !rootTab,
             bottomContentInset = if (rootTab) rootListBottomInset() else systemNavigationContentInset(),
             bottomBlur = rootTab,
@@ -257,6 +288,7 @@ fun PlaybackHistoryScreen(
                             searching = showSearchField,
                             grid = gridView,
                             managing = editMode,
+                            onDeleteSelected = if (selected.isEmpty()) null else ::confirmSelection,
                             onSearch = {
                                 if (showSearchField) {
                                     focusManager.clearFocus()
@@ -305,15 +337,19 @@ fun PlaybackHistoryScreen(
                         Modifier.fillMaxWidth().padding(horizontal = Dimens.pageHorizontal),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
-                        GlassActionPill(
-                            label = if (filtered) "清空筛选结果" else "清空全部",
-                            icon = AppIcons.Remove,
-                            enabled = filteredRows.isNotEmpty(),
-                            onClick = {
-                                clearingFiltered = filtered
-                                clearing = filteredRows.flatMap { it.mergedEntries }
-                            },
-                        )
+                        if (selected.isNotEmpty()) {
+                            GlassActionPill("删除已选 ${selected.size} 部", ::confirmSelection, icon = AppIcons.Remove)
+                        } else {
+                            GlassActionPill(
+                                label = if (filtered) "清空筛选结果" else "清空全部",
+                                icon = AppIcons.Remove,
+                                enabled = filteredRows.isNotEmpty(),
+                                onClick = {
+                                    clearingFiltered = filtered
+                                    clearing = filteredRows.flatMap { it.mergedEntries }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -382,7 +418,9 @@ fun PlaybackHistoryScreen(
                                     onDelete = { target = row },
                                     onNotice = { notice = it },
                                     onOpenLink = { openLink(row.entry) },
-                                    modifier = Modifier.weight(1f),
+                                    selected = row.entry.identity in selected,
+                                    onToggle = { toggle(row) },
+                                    modifier = Modifier.weight(1f).dragSelectRow(sweep, row.entry.identity),
                                 )
                             }
                             repeat((columns - chunk.size).coerceAtLeast(0)) {
@@ -398,6 +436,9 @@ fun PlaybackHistoryScreen(
                             editMode,
                             featured = row.entry.identity == resume?.entry?.identity,
                             grid = false,
+                            selected = row.entry.identity in selected,
+                            onToggle = { toggle(row) },
+                            modifier = Modifier.dragSelectRow(sweep, row.entry.identity),
                             onDelete = { target = row },
                             onNotice = { notice = it },
                             onOpenLink = { openLink(row.entry) },
@@ -431,7 +472,12 @@ fun PlaybackHistoryScreen(
         }
         if (clearing.isNotEmpty()) {
             com.yfuse.core.designsystem.ConfirmDialog(
-                title = if (clearingFiltered) "清空筛选结果？" else "清空播放记录？",
+                title =
+                    when {
+                        selected.isNotEmpty() -> "删除所选观看记录？"
+                        clearingFiltered -> "清空筛选结果？"
+                        else -> "清空播放记录？"
+                    },
                 message = "将移除「${personal.activeProfile.name}」中选中作品的 ${clearing.size} 条记录，含合并剧集。开启同步后也会影响其他设备。",
                 confirmLabel = "删除 ${clearing.size} 条",
                 destructive = true,
@@ -489,6 +535,8 @@ private fun HistoryItem(
     editMode: Boolean,
     featured: Boolean,
     grid: Boolean,
+    selected: Boolean,
+    onToggle: () -> Unit,
     onDelete: () -> Unit,
     onNotice: (String) -> Unit,
     onOpenLink: () -> Unit,
@@ -523,7 +571,8 @@ private fun HistoryItem(
                 featured = featured,
                 onContinue = play,
                 onDelete = onDelete,
-                onOpen = open,
+                selected = selected,
+                onOpen = if (editMode) onToggle else open,
             )
         } else {
             PlaybackHistoryRichRowCard(
@@ -534,7 +583,8 @@ private fun HistoryItem(
                 featured = featured,
                 onContinue = play,
                 onDelete = onDelete,
-                onOpen = open,
+                selected = selected,
+                onOpen = if (editMode) onToggle else open,
             )
         }
         if (featured && link) {
