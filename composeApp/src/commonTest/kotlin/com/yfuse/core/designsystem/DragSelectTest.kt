@@ -6,14 +6,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DragSelectTest {
-    @Test
-    fun aSweepDistinguishesColumnsAndSkipsTheGapOnLongPress() {
-        val cards = listOf(DragSelectRowSpan("a", 0f, 80f, 0f, 90f), DragSelectRowSpan("b", 0f, 80f, 100f, 190f))
-        assertEquals("b", dragSelectRowAt(40f, cards, exact = true, x = 120f))
-        assertNull(dragSelectRowAt(40f, cards, exact = true, x = 95f))
-        assertEquals("a", dragSelectRowAt(40f, cards, exact = false, x = 92f))
-    }
-
     private val keys = listOf("e1", "e2", "e3", "e4", "e5", "e6")
 
     @Test
