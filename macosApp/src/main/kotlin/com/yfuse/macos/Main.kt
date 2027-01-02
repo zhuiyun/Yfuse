@@ -416,11 +416,12 @@ internal fun History(app: MacController) {
                             Modifier
                                 .fillMaxWidth()
                                 .glass(20)
+                                .clickable(onClickLabel = "查看详情") { app.show(item) }
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Poster(app, item, Modifier.width(164.dp).height(92.dp).clickable { app.show(item) }, Artwork.Card, radius = 10)
+                            Poster(app, item, Modifier.width(164.dp).height(92.dp), Artwork.Card, radius = 10)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(

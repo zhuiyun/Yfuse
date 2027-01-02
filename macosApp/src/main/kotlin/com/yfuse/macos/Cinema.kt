@@ -379,7 +379,7 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
     val hovered by interaction.collectIsHoveredAsState()
     val reduced = app.accessibility.reduceMotion
     val scale by animateFloatAsState(if (hovered && !reduced) 1.025f else 1f, tween(140))
-    val playAlpha by animateFloatAsState(if (hovered) 1f else 0f, tween(if (reduced) 90 else 140))
+    val playAlpha by animateFloatAsState(if (hovered) 1f else 0.78f, tween(if (reduced) 90 else 140))
 
     Box(
         Modifier
@@ -392,15 +392,17 @@ internal fun RecentCard(app: MacController, entry: MacHistoryEntry) {
             .pressable(
                 enabled = !app.playing,
                 focusShape = RoundedCornerShape(18.dp),
-                onClickLabel = if (app.ycore.loaded) entry.label() else "查看详情",
-            ) { if (app.ycore.loaded) app.play(item) else app.show(item) },
+                onClickLabel = "查看详情",
+            ) { app.show(item) },
     ) {
         Poster(app, item, Modifier.fillMaxSize(), Artwork.Card, radius = 0)
-        Box(
+        if (app.ycore.loaded) Box(
             Modifier
-                .align(Alignment.Center)
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
                 .alpha(playAlpha)
-                .size(44.dp)
+                .size(48.dp)
+                .pressable(enabled = !app.playing, focusShape = CircleShape, onClickLabel = entry.label()) { app.play(item) }
                 .clip(CircleShape)
                 .background(PlayerSurfaceColors.Scrim.copy(alpha = 0.64f))
                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),

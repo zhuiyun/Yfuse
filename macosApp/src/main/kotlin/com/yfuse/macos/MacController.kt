@@ -616,9 +616,22 @@ internal class MacController(
         detailJob =
             task {
                 val (server, found) = resolve(item)
-                detail = found
-                if (found.isSeries) {
-                    val list = emby.episodes(server, found)
+                val parentId = if (found.isEpisode) found.seriesId ?: item.seriesId?.takeIf { item.serverId == server.id } else null
+                val target = if (parentId.isNullOrBlank()) found else {
+                    // Keep the episode playable when the parent is missing or inaccessible.
+                    detail = found
+                    try {
+                        emby.detail(server, parentId).takeIf { it.isSeries } ?: found
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        found
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                detail = target
+                if (target.isSeries) {
+                    val list = emby.episodes(server, target)
                     currentCoroutineContext().ensureActive()
                     episodes = list
                 }

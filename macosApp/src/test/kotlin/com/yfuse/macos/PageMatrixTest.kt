@@ -69,6 +69,9 @@ class PageMatrixTest {
                     if (app.tab == Tab.Search) {
                         assertTrue(visible.any { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.SetText) })
                     }
+                    if (name == "resume-detail") {
+                        assertTrue("S2E9" in texts, "Last watched episode not visible at $width")
+                    }
                     if (name == "series-detail") {
                         // The episode badge and title must both be visible in the same first episode row.
                         val row = visible.single { node ->
@@ -107,6 +110,9 @@ class PageMatrixTest {
                     )
                 }
                 frame("series-detail")
+                app.episodes = app.episodes + app.episodes.map { it.copy(id = "second-${it.id}", season = 2) }
+                app.change { it.copy(history = listOf(app.episodes[20].history())) }
+                frame("resume-detail")
                 app.detail = null
                 app.episodes = emptyList()
                 app.tab = Tab.Servers

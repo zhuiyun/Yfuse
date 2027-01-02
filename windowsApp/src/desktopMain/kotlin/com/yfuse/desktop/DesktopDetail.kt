@@ -190,13 +190,38 @@ private fun DesktopOverview(item: DesktopMediaItem) {
     }
 }
 
+internal fun lastWatchedEpisode(episodes: List<DesktopMediaItem>, history: List<DesktopHistoryEntry>): DesktopMediaItem? {
+    val byKey = episodes.associateBy { it.key }
+    val local = history.asSequence().mapNotNull { entry ->
+        val episode = byKey[entry.key] ?: if (entry.serverId == "ducklog") {
+            episodes.firstOrNull { it.matches(entry.item()) }
+        } else null
+        episode?.let { it to entry.updatedAtEpochMs }
+    }.maxByOrNull { it.second }
+    val remote = episodes.filter { it.lastPlayed > 0 || it.positionMs > 0 }.maxByOrNull { it.lastPlayed }
+    return if (local != null && local.second >= (remote?.lastPlayed ?: 0L)) local.first else remote
+}
+
 @Composable
 private fun EpisodePicker(app: DesktopController, item: DesktopMediaItem) {
-    val choices = app.episodes.groupBy { it.season ?: 0 }.toSortedMap()
-    var season by remember(item.key, choices.keys.toList()) { mutableStateOf(choices.keys.firstOrNull() ?: 1) }
+    val choices = remember(app.episodes) { app.episodes.groupBy { it.season ?: 0 }.toSortedMap() }
+    val target = remember(app.episodes, app.data.history) { lastWatchedEpisode(app.episodes, app.data.history) }
+    key(item.key, target?.key, choices.keys.toList()) {
+        EpisodeList(app, item, choices, target)
+    }
+}
+
+@Composable
+private fun EpisodeList(
+    app: DesktopController,
+    item: DesktopMediaItem,
+    choices: Map<Int, List<DesktopMediaItem>>,
+    target: DesktopMediaItem?,
+) {
+    var season by remember { mutableStateOf(target?.let { it.season ?: 0 } ?: choices.keys.firstOrNull() ?: 1) }
     val accent = LocalAccentColors.current.accent
     val muted = LocalPalette.current.sub
-    val seasons = rememberLazyListState()
+    val seasons = rememberLazyListState(choices.keys.indexOf(season).coerceAtLeast(0))
     LazyRow(state = seasons, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(choices.keys.toList()) { s ->
             FilterChip(season == s, { season = s }, {
@@ -205,8 +230,9 @@ private fun EpisodePicker(app: DesktopController, item: DesktopMediaItem) {
         }
     }
     HorizontalScrollbar(rememberScrollbarAdapter(seasons), Modifier.fillMaxWidth().height(8.dp))
-    val episodes = rememberLazyListState()
-    LaunchedEffect(item.key, season) { episodes.scrollToItem(0) }
+    val episodes = key(season) {
+        rememberLazyListState(choices[season].orEmpty().indexOfFirst { it.key == target?.key }.coerceAtLeast(0))
+    }
     LazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = 215.dp),
         state = episodes,
@@ -218,7 +244,7 @@ private fun EpisodePicker(app: DesktopController, item: DesktopMediaItem) {
                 Modifier
                     .fillMaxWidth()
                     .testTag("episode-${ep.key}")
-                    .glass(AppShapes.control)
+                    .glass(AppShapes.control, border = if (ep.key == target?.key) accent else null)
                     .clickable(enabled = epEnabled) { app.play(ep) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
