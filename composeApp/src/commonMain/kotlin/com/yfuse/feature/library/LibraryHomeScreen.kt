@@ -519,7 +519,7 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                     libraryHistoryLiftMenu(
                                         item = item,
                                         backdropUrl = EmbyImages.backdrop(baseUrl, item, accessToken = accessToken),
-                                        onOpen = { component.onOpenItem(item.id) },
+                                        onOpen = { component.onOpenHistoryItem(item.id) },
                                         onPlayFromStart = { component.onResumeItem(item, true) },
                                         onMarkWatched = {
                                             store.accept(LibraryIntent.HideFromHistory(item, watched = true))
@@ -550,7 +550,10 @@ fun LibraryHomeScreen(component: LibraryHomeComponent) {
                                             serverId = state.currentServer?.id,
                                             items = state.content.resume,
                                             openedCopy = component.openedCopy,
-                                            onOpen = openCopy,
+                                            onOpen = { place, item ->
+                                                component.openedCopy = libraryHomeCopy(currentServerId, place, item.id)
+                                                component.onOpenHistoryItem(item.id)
+                                            },
                                             liftMenu = historyLiftMenu,
                                         )
                                     }

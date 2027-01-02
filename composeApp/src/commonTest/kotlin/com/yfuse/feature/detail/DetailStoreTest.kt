@@ -549,6 +549,26 @@ class DetailStoreTest {
         }
 
     @Test
+    fun history_shows_the_parent_series_and_keeps_the_recorded_season_and_episode() =
+        runTest {
+            val store =
+                seriesStore(
+                    historyId = "e3",
+                    seasonTwoEpisodesFailure = { null },
+                    mainContext = UnconfinedTestDispatcher(testScheduler),
+                )
+            try {
+                val ready = store.states.first { it.playTarget != null && !it.episodesLoading }
+                assertEquals("s1", ready.detail?.id)
+                assertEquals("season2", ready.selectedSeasonId)
+                assertEquals("e3", ready.selectedEpisodeId)
+                assertEquals("e3", ready.playTarget?.id)
+            } finally {
+                store.dispose()
+            }
+        }
+
+    @Test
     fun cached_resume_episode_without_files_fetches_playback_fields_before_publishing_target() =
         runTest {
             var playbackFieldRequests = 0
@@ -1734,6 +1754,7 @@ class DetailStoreTest {
     }
 
     private fun seriesStore(
+        historyId: String? = null,
         includeSecondSource: Boolean = false,
         seedLightEpisodeSnapshot: Boolean = false,
         onFirstEpisodeDetail: (String?) -> Unit = {},
@@ -1890,7 +1911,8 @@ class DetailStoreTest {
             DefaultStoreFactory(),
             repo,
             registry,
-            itemId = "s1",
+            itemId = historyId ?: "s1",
+            fromHistory = historyId != null,
             serverId = "one",
             sourceSelectionTimeoutMs = sourceSelectionTimeoutMs,
             playbackResolutionTimeoutMs = playbackResolutionTimeoutMs,

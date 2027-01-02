@@ -37,6 +37,7 @@ import kotlin.time.TimeSource
 
 internal class DetailExecutor(
     private val catalog: DetailCatalog? = null,
+    private val fromHistory: Boolean = false,
     private val repo: EmbyRepository,
     private val registry: ServerRegistry,
     private val itemId: String,
@@ -344,7 +345,9 @@ internal class DetailExecutor(
                 dispatch(DetailMsg.Failed("没有可用的服务器"))
                 return@launch
             }
-            val cached = repo.cachedItemDetail(server, itemId)
+            val detailId = if (fromHistory) playbackResolver.historyDetailId(server, itemId) else itemId
+            if (!page.isCurrent) return@launch
+            val cached = repo.cachedItemDetail(server, detailId)
             if (cached != null) {
                 if (forceRefresh && state().server?.id == server.id && state().detail?.id == cached.id) {
                     dispatch(DetailMsg.Refreshed(cached, server))
@@ -359,7 +362,7 @@ internal class DetailExecutor(
             repo
                 .itemDetail(
                     server,
-                    itemId,
+                    detailId,
                     includeInheritedPeople = false,
                     includePlaybackFields = false,
                 ).onSuccess { detail ->
@@ -509,7 +512,7 @@ internal class DetailExecutor(
         val seriesId = playbackResolver.seriesIdOf(detail) ?: return
         val target =
             state().playTarget
-                ?: if (detail.type == "Series") repo.cachedResumeEpisode(server, seriesId) ?: detail else detail
+                ?: if (detail.type == "Series") playbackResolver.resumeEpisode(server, seriesId) ?: detail else detail
         val request = initialCatalog.next()
         failedSeasonId = null
         dispatch(DetailMsg.EpisodesLoading)

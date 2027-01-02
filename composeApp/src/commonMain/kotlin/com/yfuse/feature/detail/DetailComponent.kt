@@ -80,6 +80,7 @@ class DetailComponent(
      * them on a detail page they then have to press 播放 on is a step they already took.
      */
     private val autoPlay: Boolean = false,
+    fromHistory: Boolean = false,
     val dependencies: AppDependencies,
     val onBack: () -> Unit,
     val onOpenRelated: (serverId: String, itemId: String) -> Unit,
@@ -200,6 +201,7 @@ class DetailComponent(
             itemId,
             serverId,
             catalog = catalog,
+            fromHistory = fromHistory,
             playbackTrackRequest = dependencies.playbackTrackRequest,
             syncManager = dependencies.serverSyncManager,
             playbackFailoverRequest = dependencies.playbackFailoverRequest,

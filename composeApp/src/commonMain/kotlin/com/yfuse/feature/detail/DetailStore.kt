@@ -29,6 +29,7 @@ class DetailStoreFactory(
     private val playbackPreferences: PlaybackPreferences? = null,
     private val healthMonitor: ServerHealthMonitor? = null,
     private val catalog: DetailCatalog? = null,
+    private val fromHistory: Boolean = false,
     private val networkClass: () -> PlaybackNetworkClass = { PlaybackNetworkClass.Unknown },
 ) {
     fun create(): Store<DetailIntent, DetailState, DetailLabel> =
@@ -42,6 +43,7 @@ class DetailStoreFactory(
             executorFactory = {
                 DetailExecutor(
                     catalog = catalog,
+                    fromHistory = fromHistory,
                     repo = repo,
                     registry = registry,
                     itemId = itemId,

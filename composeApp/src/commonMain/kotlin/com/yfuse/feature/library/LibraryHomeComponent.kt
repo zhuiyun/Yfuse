@@ -41,6 +41,7 @@ class LibraryHomeComponent(
      * the start. Without a route of its own it goes through 详情's autoplay, as the hero's 播放 does.
      */
     val onResumeItem: (item: MediaItem, fromStart: Boolean) -> Unit = { item, _ -> onPlayItem(item.id) },
+    val onOpenHistoryItem: (String) -> Unit = onOpenItem,
     val onOpenUnified: () -> Unit = {},
     /** No server to show: go and add one. */
     val onAddServer: () -> Unit = {},

@@ -97,6 +97,7 @@ class LibraryComponent(
             val itemId: String,
             /** Skips the detail page's play button — see [DetailComponent]'s `autoPlay`. */
             val autoPlay: Boolean = false,
+            val fromHistory: Boolean = false,
         ) : Config
 
         @Serializable
@@ -279,7 +280,7 @@ class LibraryComponent(
                 serverId,
                 itemId,
             ->
-            navigation.openFrom(config, Config.Detail(serverId, itemId))
+            navigation.openFrom(config, Config.Detail(serverId, itemId, fromHistory = true))
         },
         onContinue = { serverId, itemId, ticks -> openPlayer(Config.Player(serverId, itemId, ticks)) },
         onOpenMetadata = { onOpenDiscoveryTitle(it, null) },
@@ -391,6 +392,12 @@ class LibraryComponent(
                                 ),
                             )
                         },
+                        onOpenHistoryItem = { id ->
+                            navigation.openFrom(
+                                config,
+                                Config.Detail(registry.defaultServer?.id, id, fromHistory = true),
+                            )
+                        },
                         onResumeItem = ::resumeHistoryItem,
                     ),
                 )
@@ -440,6 +447,7 @@ class LibraryComponent(
                         itemId = config.itemId,
                         serverId = config.serverId,
                         autoPlay = config.autoPlay,
+                        fromHistory = config.fromHistory,
                         dependencies = dependencies,
                         onBack = { navigation.pop() },
                         onOpenRelated = { serverId, itemId ->

@@ -15,6 +15,33 @@ internal class DetailPlaybackResolver(
 ) {
     private val seriesCatalogLoader = SeriesCatalogLoader(repo)
 
+    // Keep the history target scoped to this detail page, never to the shared repository.
+    private var historyEpisode: Pair<SavedServer, MediaDetail>? = null
+
+    suspend fun historyDetailId(
+        server: SavedServer,
+        itemId: String,
+    ): String {
+        historyEpisode = null
+
+        suspend fun lookup(id: String) =
+            repo.cachedItemDetail(server, id)
+                ?: repo.itemDetail(server, id, false, false).getOrNull()
+
+        val episode = lookup(itemId)?.takeIf { it.type == "Episode" } ?: return itemId
+        val parent = episode.seriesId?.takeIf { it.isNotBlank() && it != itemId } ?: return itemId
+        val series = lookup(parent)?.takeIf { it.type == "Series" && it.id == parent } ?: return itemId
+        historyEpisode = server to episode
+        return series.id
+    }
+
+    fun resumeEpisode(
+        server: SavedServer,
+        seriesId: String,
+    ): MediaDetail? =
+        historyEpisode?.takeIf { it.first == server && it.second.seriesId == seriesId }?.second
+            ?: repo.cachedResumeEpisode(server, seriesId)
+
     /** The series this detail belongs to, if any. */
     fun seriesIdOf(detail: MediaDetail): String? =
         when (detail.type) {
@@ -53,7 +80,7 @@ internal class DetailPlaybackResolver(
                 )
             }
 
-            repo.cachedResumeEpisode(server, sourceDetail.id)?.let { target ->
+            resumeEpisode(server, sourceDetail.id)?.let { target ->
                 val playableTarget =
                     if (target.versions.isNotEmpty()) {
                         target
